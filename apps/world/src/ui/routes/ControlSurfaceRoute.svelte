@@ -755,7 +755,8 @@
   $effect(() => {
     const runId = simulationRunId, epoch = perspectiveEpoch, roles = JSON.stringify([...(heldRoleIds ?? [])].sort()), ready = richOperationalUiReady && activePack !== null && scenarioDefinition !== null
     void epoch
-    if (!runId || !ready) return
+    // An external screen has no Leitbild Host above it: no guidance session registers, polls or posts to its parent.
+    if (!runId || !ready || externalScreen !== null) return
     const session = untrack(() => createGuidanceSession({
       runId, perspective: roles,
       apply: applyPresentation, clear: clearPresentation,
@@ -2257,7 +2258,8 @@
     window.addEventListener('message', receivePresentationMessage)
     window.addEventListener('message', receiveDisplayWindowMessage)
     window.addEventListener('message', receiveRunAssistantOffer)
-    window.parent.postMessage(displayWindowReadyMessage(), location.origin)
+    // Only Leitbild's own shell hears it: framed by another site, a message for Leitbild's origin would only be refused.
+    if (externalScreen === null) window.parent.postMessage(displayWindowReadyMessage(), location.origin)
     // An external screen greets the site that frames it, when that site is one the server lets frame it.
     const parentOrigin = externalScreen === null ? null : screenParentOrigin({ framed: window.parent !== window, ownOrigin: location.origin, ancestorOrigins: location.ancestorOrigins, referrer: document.referrer })
     let stopLeaving = (): void => {}
@@ -2474,6 +2476,7 @@
           {clock}
           {routeRevision}
           {debugMapInput}
+          hoverCardTakesEscape={externalScreen === null}
           highlightedObjectIds={mapHighlightedObjectIds}
           mutedObjectIds={mapMutedObjectIds}
           prompt={mapPrompt}

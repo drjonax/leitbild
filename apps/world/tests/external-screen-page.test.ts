@@ -65,4 +65,19 @@ describe('the Run page as an external screen', () => {
     expect(frame).toContain('${embeddedViewPath(envelope)}${themeQuery(location.search)}${embeddedViewFragment(envelope)}')
     for (const page of ['ui/index.html', 'ui/embed.html']) expect(source(page)).toContain("const asked = new URLSearchParams(location.search).get('theme')")
   })
+
+  test('framed by another site, nothing is posted for Leitbild\'s own shell: no guidance session, no display-window ready', () => {
+    expect(route).toContain('if (!runId || !ready || externalScreen !== null) return\n    const session = untrack(() => createGuidanceSession({')
+    expect(route).toContain('if (externalScreen === null) window.parent.postMessage(displayWindowReadyMessage(), location.origin)')
+    // Every other post to the parent is behind a control an external screen does not offer.
+    expect(route.match(/window\.parent\.postMessage\(/g)).toHaveLength(2)
+    expect(route.match(/\{ parent: window\.parent, origin: location\.origin \}\)/g)).toHaveLength(2)
+  })
+
+  test('Esc that only closes a map hover card still leaves an external screen', () => {
+    const map = source('ui/OperationalMap.svelte')
+    expect(markup).toContain('hoverCardTakesEscape={externalScreen === null}')
+    expect(map).toContain('hoverCardTakesEscape = true,')
+    expect(map).toMatch(/else if \(!promptController\.dismiss\(\)\) \{\s*if \(!popupController\.dismiss\(\) \|\| !hoverCardTakesEscape\) return\s*\}\s*event\.preventDefault\(\)/)
+  })
 })

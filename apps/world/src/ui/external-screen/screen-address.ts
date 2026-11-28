@@ -22,11 +22,15 @@ export type ExternalScreen =
 
 const runPage = new RegExp(`^/workspaces/${RESERVED_WORKSPACE.id}/world/runs/([^/]+)$`)
 
-/** Null for every page that is not an external screen: a Run of another Workspace, or one that is not `run-ext-`. */
+/**
+ * Null for every page that is not an external screen: a Run of another Workspace, one that is not `run-ext-`, and
+ * an external Run's page that names no item (Leitbild's own shell opening it with `surface=`, after a top-level open).
+ */
 export const readExternalScreen = (location: { readonly pathname: string; readonly search: string }, items: ReadonlyArray<LiveSurfaceItem> = liveSurfaceItems): ExternalScreen | null => {
   const run = location.pathname.match(runPage)?.[1]
   if (run === undefined || !EXTERNAL_RUN_ID_PATTERN.test(decodeURIComponent(run))) return null
   const query = new URLSearchParams(location.search)
+  if (!query.has('item')) return null
   const found = lookUpLiveSurface(items, query.get('item'), query.get('view'))
   return found.kind === 'refused' ? found : { kind: 'screen', item: found.item, view: found.view, theme: themeFromAddress(location.search) }
 }

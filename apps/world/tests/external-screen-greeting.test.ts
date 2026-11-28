@@ -140,7 +140,11 @@ describe('an external screen\'s address', () => {
   })
   test('one that names nothing of the list is refused with a sentence; other Run pages are no external screens', () => {
     expect(readExternalScreen({ pathname: page, search: '?item=nothing&view=map' })).toEqual({ kind: 'refused', reason: 'Leitbild has nothing to show under this name.' })
-    expect(readExternalScreen({ pathname: page, search: '' })).toMatchObject({ kind: 'refused' })
+    expect(readExternalScreen({ pathname: page, search: '?item=' })).toMatchObject({ kind: 'refused' })
+    // Leitbild's own shell opens an external Run's page with a surface and no item (after a top-level open): that is
+    // an ordinary surface page of the Run, not another site's screen.
+    expect(readExternalScreen({ pathname: page, search: '' })).toBeNull()
+    expect(readExternalScreen({ pathname: page, search: '?surface=display%3Adashboard' })).toBeNull()
     expect(readExternalScreen({ pathname: page, search: '?item=offsite-power&view=nope' })).toMatchObject({ kind: 'refused' })
     expect(readExternalScreen({ pathname: `/workspaces/${RESERVED_WORKSPACE.id}/world/runs/run-${crypto.randomUUID()}`, search: '?item=offsite-power' })).toBeNull()
     expect(readExternalScreen({ pathname: `/workspaces/${newWorkspaceId()}/world/runs/${run}`, search: '?item=offsite-power' })).toBeNull()

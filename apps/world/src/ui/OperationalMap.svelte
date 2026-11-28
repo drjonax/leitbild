@@ -80,6 +80,11 @@
     readonly clock?: SimulationClockState | undefined
     readonly routeRevision: number
     readonly debugMapInput?: boolean
+    /**
+     * Whether Esc that only closes a hover card counts as used. An external screen says no: a hover card comes and
+     * goes with the pointer, so the first Esc after a pan still leaves the screen (and closes the card).
+     */
+    readonly hoverCardTakesEscape?: boolean
     readonly highlightedObjectIds?: ReadonlyArray<string>
     /** Objects the screen sees but may not order: drawn muted. */
     readonly mutedObjectIds?: ReadonlyArray<string>
@@ -187,6 +192,7 @@
     clock,
     routeRevision,
     debugMapInput = false,
+    hoverCardTakesEscape = true,
     highlightedObjectIds = [],
     mutedObjectIds = [],
     prompt = null,
@@ -806,7 +812,9 @@
         if (event.key !== 'Escape' || event.defaultPrevented) return
         if (event.target instanceof Element && event.target.closest('[role="dialog"], dialog, input, textarea, select, [contenteditable="true"]')) return
         if (stackChooser.shown()) stackChooser.hide()
-        else if (!promptController.dismiss() && !popupController.dismiss()) return
+        else if (!promptController.dismiss()) {
+          if (!popupController.dismiss() || !hoverCardTakesEscape) return
+        }
         event.preventDefault()
       }
       canvas.addEventListener('pointerdown', onPointerDown)
