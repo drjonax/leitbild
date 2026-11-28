@@ -154,6 +154,18 @@ const buildSignal = (simulationRunId: SimulationRunId, raw: unknown, defaultActo
 }
 
 /**
+ * `?scenario=declarations` asks for the Run read with the Compiled Scenario's
+ * declarations only: its initial objects are left out (an empty list). A Run
+ * page works from the snapshot's objects and never reads them; they repeat
+ * every object's Pack data and are half of a plant's read.
+ */
+export const scenarioReadParameter = 'scenario'
+export const scenarioDeclarationsOnly = 'declarations'
+
+const scenarioReadSchema = z.literal(scenarioDeclarationsOnly).nullable()
+const declarationsOnly = (url: URL): boolean => scenarioReadSchema.parse(url.searchParams.get(scenarioReadParameter)) !== null
+
+/**
  * The Run read. A side view's is built key by key from the allow-list: its
  * objects by audience, the sequence and clock, redacted scenario state, and
  * the Compiled Scenario without initial objects, timeline or restrictions.
@@ -162,6 +174,7 @@ const simulationRunResponse = async (
   registry: SimulationRunRegistry,
   runtime: SimulationRunRuntime,
   sees: RoleSees,
+  declarations: boolean,
 ): Promise<{
   readonly id: typeof runtime.id
   readonly snapshot: ReturnType<SimulationRunRuntime['snapshot']>
@@ -178,7 +191,7 @@ const simulationRunResponse = async (
     id: runtime.id,
     snapshot: isSideView(sees) ? sideViewOfSnapshot(snapshot, sees) : snapshot,
     ...(summary.scenarioRevisionId === null ? {} : { scenarioRevisionId: summary.scenarioRevisionId }),
-    scenario: isSideView(sees) ? sideViewOfCompiledScenario(scenario, sees) : scenario,
+    scenario: isSideView(sees) ? sideViewOfCompiledScenario(scenario, sees) : declarations ? { ...scenario, initialObjects: [] } : scenario,
   }
 }
 
@@ -272,7 +285,7 @@ const handleSimulationRunApiInner = async (
       }
       throw err
     }
-    return json(await simulationRunResponse(config.registry, runtime, sees))
+    return json(await simulationRunResponse(config.registry, runtime, sees, declarationsOnly(url)))
   }
 
   if (simulationRunMatch && req.method === 'DELETE') {
@@ -287,7 +300,7 @@ const handleSimulationRunApiInner = async (
     const simulationRunId = simulationRunIdSchema.parse(decodeURIComponent(snapshotMatch[1] ?? ''))
     const runtime = config.registry.get(simulationRunId)
     if (!runtime) return apiError(404, 'simulation_run_not_found', 'simulation run not found')
-    return json(await simulationRunResponse(config.registry, runtime, sees))
+    return json(await simulationRunResponse(config.registry, runtime, sees, declarationsOnly(url)))
   }
 
   const capabilitiesMatch = pathname.match(/^\/simulation-runs\/([^/]+)\/capabilities$/)
@@ -303,7 +316,7 @@ const handleSimulationRunApiInner = async (
     const simulationRunId = simulationRunIdSchema.parse(decodeURIComponent(resetMatch[1] ?? ''))
     assertControllerRole(perspective, 'Resetting the Run')
     const runtime = await config.registry.reset(simulationRunId)
-    return json(await simulationRunResponse(config.registry, runtime, sees))
+    return json(await simulationRunResponse(config.registry, runtime, sees, declarationsOnly(url)))
   }
 
   const copiesMatch = pathname.match(/^\/simulation-runs\/([^/]+)\/copies$/)

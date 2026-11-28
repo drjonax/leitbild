@@ -303,6 +303,26 @@ describe('Simulation Run API', () => {
     } finally { await registry.shutdown() }
   })
 
+  test('a Run read asked for the Scenario declarations leaves out only its initial objects', async () => {
+    const registry = await createTestRegistry()
+    try {
+      const created = await createRun(registry)
+      type Read = { readonly snapshot: { readonly objects: ReadonlyArray<OperationalObject> }; readonly scenario: Record<string, unknown> & { readonly initialObjects: ReadonlyArray<OperationalObject> } }
+      const whole = await callRoute<Read>(registry, runPath(created.id))
+      expect(whole.body.scenario.initialObjects.length).toBeGreaterThan(0)
+      for (const suffix of ['', '/snapshot']) {
+        const slim = await callRoute<Read>(registry, runPath(created.id, `${suffix}?scenario=declarations`))
+        expect(slim.status).toBe(200)
+        expect(slim.body.scenario.initialObjects).toEqual([])
+        expect({ ...slim.body.scenario, initialObjects: whole.body.scenario.initialObjects }).toEqual(whole.body.scenario)
+        expect(slim.body.snapshot.objects).toHaveLength(whole.body.snapshot.objects.length)
+      }
+      const refused = await callRoute<{ readonly error: { readonly code: string } }>(registry, runPath(created.id, '?scenario=all'))
+      expect(refused.status).toBe(400)
+      expect(refused.body.error.code).toBe('invalid_request')
+    } finally { await registry.shutdown() }
+  })
+
   test('joins only existing runs and exposes their objects and capabilities', async () => {
     const registry = await createTestRegistry()
     try {

@@ -10,6 +10,9 @@ import { activeWorkspaceId, workspaceApiPath } from './workspace-context.ts'
 import { withActiveRoleSet } from './roles/role-session.ts'
 import type { RunRoles } from '../core/model/index.ts'
 
+/** A Run page reads the Compiled Scenario's declarations only: it works from the snapshot's objects (core/api/simulation-run-routes.ts). */
+const runRead = (path: string): string => withActiveRoleSet(`${path}?scenario=declarations`)
+
 /** A World API refusal with its structured code, e.g. role_required. */
 export type WorldApiError = Error & { readonly code?: string }
 
@@ -54,7 +57,7 @@ export const fetchScenario = async (scenarioId: string): Promise<ScenarioRespons
 export const joinSimulationRun = async (
   simulationRunId: SimulationRunId,
 ): Promise<SimulationRunResponse> => {
-  const response = await fetch(withActiveRoleSet(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}`)), {
+  const response = await fetch(runRead(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}`)), {
     cache: 'no-store',
   })
   return await readJsonResponse<SimulationRunResponse>(response, 'simulation run join failed')
@@ -80,14 +83,14 @@ export const ensureExternalRun = async (
 export const syncSimulationRunSnapshot = async (
   simulationRunId: SimulationRunId,
 ): Promise<SimulationRunResponse> => {
-  const response = await fetch(withActiveRoleSet(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}/snapshot`)), { cache: 'no-store' })
+  const response = await fetch(runRead(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}/snapshot`)), { cache: 'no-store' })
   return await readJsonResponse<SimulationRunResponse>(response, 'snapshot sync failed')
 }
 
 export const resetSimulationRun = async (
   simulationRunId: SimulationRunId,
 ): Promise<SimulationRunResponse> => {
-  const response = await fetch(withActiveRoleSet(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}/reset`)), {
+  const response = await fetch(runRead(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}/reset`)), {
     method: 'POST',
   })
   return await readJsonResponse<SimulationRunResponse>(response, 'simulation run reset failed')
