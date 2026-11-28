@@ -1,0 +1,59 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const source = (path: string): string => readFileSync(join(import.meta.dir, '..', 'src', path), 'utf8')
+
+// The Run page as another site's screen (ui/external-screen/). The greeting, the address and the Esc rule have
+// their own unit tests (external-screen-greeting.test.ts); these hold the page to using them.
+describe('the Run page as an external screen', () => {
+  const route = source('ui/routes/ControlSurfaceRoute.svelte')
+  const markup = route.slice(route.indexOf('</script>'))
+  const window = source('ui/process-display/DisplayWindow.svelte')
+  const frame = source('ui/process-display/DisplayFrame.svelte')
+
+  test('a missing Run is ensured once and joined again; an existing one is joined without ensuring', () => {
+    const join = route.slice(route.indexOf('const joinSimulationRun = async'), route.indexOf('const resetScenario = async'))
+    expect(join.match(/ensureExternalRun\(/g)).toHaveLength(1)
+    expect(join).toMatch(/body = await joinSimulationRunClient\(id\)\s*\} catch \(err\) \{\s*const code = worldApiErrorCode\(err\)\s*if \(screenView !== null && code === 'simulation_run_not_found'\) \{\s*\/\/[^\n]*\n\s*await ensureExternalRun\(id, screenView\.item\.item\)\s*body = await joinSimulationRunClient\(id\)/)
+    // No role picker: the item names the roles a screen plays.
+    expect(join).toContain("if ((code !== 'role_required' && code !== 'unknown_role') || externalScreen !== null) throw err")
+    expect(join).toContain('if (screenView !== null) requestedRoleIds = screenView.item.roles ?? null')
+  })
+
+  test('opened on its own, an external screen ensures its Run before the Host\'s page opens it', () => {
+    expect(route).toMatch(/if \(screenView === null\) window\.location\.replace\(target\)\s*else void ensureExternalRun\(route\.simulationRunId, screenView\.item\.item\)\.then\(\s*\(\) => window\.location\.replace\(target\),/)
+  })
+
+  test('the navigation and zoom of the display window show only while a person operates the screen', () => {
+    expect(route).toContain('const screenChromeless = $derived(externalScreen !== null && !screenUsing)')
+    expect(route).toContain('onUse: active => { screenUsing = active },')
+    expect(markup).toContain('chromeless={screenChromeless}')
+    expect(window).toMatch(/\{#if !chromeless\}\s*<!-- ←\/→\/Home\/End step[^>]*-->\s*<!--[^>]*-->\s*<div class="display-window-nav"/)
+    expect(window).toMatch(/\{#if !chromeless\}\s*<div class="display-window-zoom"/)
+    expect(window).toContain("{#if !chromeless && (tier === 'wide' || tier === 'medium')}")
+  })
+
+  test('out of sight the displays stop sampling and the page stops polling the clock', () => {
+    expect(route).toContain('onRate: fps => { screenPaused = fps === 0 },')
+    expect(markup).toContain('paused={screenPaused}')
+    expect(window).toMatch(/\{onEscape\}\s*\{paused\}/)
+    expect(frame).toContain("const presentation: DisplayFramePresentation = { type: 'world:display-frame', shown: shown && !paused,")
+    expect(route).toContain('const executionPoll = window.setInterval(() => { if (!screenPaused) void refreshExecution() }, 1_000)')
+  })
+
+  test('an Esc nothing used leaves, from the page or from inside a display; the Assistant is never offered', () => {
+    expect(route).toContain('stopLeaving = onUnusedEscape(window, () => greeting.leave())')
+    expect(markup).toContain('onEscape={() => screenGreeting?.leave()}')
+    expect(frame).toMatch(/if \(message\.type === 'world:display-escape'\) \{\s*onEscape\(\)/)
+    expect(markup).toContain('openAssistant={runAssistantOffered && simulationRunId !== null && externalScreen === null ? openRunAssistant : null}')
+    expect(markup).toContain('openChat={runAssistantOffered && simulationRunId !== null && externalScreen === null ? openRunAssistant : undefined}')
+  })
+
+  test('the page greets only the parent the server lets frame it, and its theme comes from the address', () => {
+    expect(route).toContain('screenParentOrigin({ framed: window.parent !== window, ownOrigin: location.origin, ancestorOrigins: location.ancestorOrigins, referrer: document.referrer })')
+    expect(route).toContain('const nextTheme = screenView?.theme ?? initialTheme()')
+    expect(frame).toContain('${embeddedViewPath(envelope)}${themeQuery(location.search)}${embeddedViewFragment(envelope)}')
+    for (const page of ['ui/index.html', 'ui/embed.html']) expect(source(page)).toContain("const asked = new URLSearchParams(location.search).get('theme')")
+  })
+})

@@ -66,7 +66,11 @@ describe('Esc respects the innermost card before display Back', () => {
     return {
       addEventListener: (_type: string, listener: (event: Event) => void) => { listeners.add(listener) },
       removeEventListener: (_type: string, listener: (event: Event) => void) => { listeners.delete(listener) },
-      press: (key: string, defaultPrevented = false) => { for (const listener of listeners) listener({ key, defaultPrevented } as unknown as Event) },
+      press: (key: string, defaultPrevented = false): boolean => {
+        const event = { key, defaultPrevented, preventDefault: () => { event.defaultPrevented = true } }
+        for (const listener of listeners) listener(event as unknown as Event)
+        return event.defaultPrevented
+      },
       listening: () => listeners.size,
     }
   }
@@ -75,7 +79,8 @@ describe('Esc respects the innermost card before display Back', () => {
     const stop = escapeGoesBack(host, keys as unknown as Window)
     keys.press('Escape', true)
     expect(posted).toEqual([])
-    keys.press('Escape')
+    // Back uses the key, so a later listener (an external screen's leave) knows it was used.
+    expect(keys.press('Escape')).toBe(true)
     expect(posted).toEqual([{ type: 'world:display-back' }])
     stop()
     expect(keys.listening()).toBe(0)
@@ -83,7 +88,7 @@ describe('Esc respects the innermost card before display Back', () => {
   test('a display opened from none has no Back', () => {
     const { host, posted } = presented(), keys = target()
     escapeGoesBack(host, keys as unknown as Window)
-    keys.press('Escape')
+    expect(keys.press('Escape')).toBe(false)
     expect(posted).toEqual([])
   })
 })

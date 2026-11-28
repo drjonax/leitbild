@@ -9,7 +9,8 @@ describe('the Run page as a screen\'s surface', () => {
   const markup = route.slice(route.indexOf('</script>'))
 
   test('one switch, read from the page\'s query, decides everything a surface page leaves out', () => {
-    expect(route).toContain('const surfaceRoute = readSurfaceRoute(location.search)')
+    // The page's query, or for an external screen the surface its item and view name in the curated list.
+    expect(route).toMatch(/const surfaceRoute: SurfaceRoute = externalScreen === null \? readSurfaceRoute\(location\.search\)\s*: routeForSurface\(screenView === null \? '' : screenView\.view\.surface\)/)
     expect(route).toContain("const surfaceMode = surfaceRoute.kind !== 'run'")
     // The focus opening and the planning guide's own opening never run on a surface page.
     expect(route).toContain('const routeFocus = surfaceMode ? null : objectIdSchema.safeParse(')
@@ -61,7 +62,7 @@ describe('the Run page as a screen\'s surface', () => {
     expect(presentation.match(/\bmap[A-Z]\w*/g)).toEqual(['mapVisible'])
     expect(presentation).toMatch(/\}, mapVisible\)\)\s*$/)
     expect(route).toContain('const mapVisible = $derived(mapConfig !== null)')
-    // The map still mounts underneath: there is no map-less mode.
+    // The map mounts where it is loaded, and only the Run page and the map surface load it.
     expect(markup).toMatch(/\{#if effectiveMapConfig && OperationalMap\}\s*<OperationalMap\b/)
     expect(markup).not.toMatch(/\{#if [^}]*surfaceMode[^}]*\}\s*<OperationalMap\b/)
   })
@@ -169,5 +170,15 @@ describe('the Run page as a screen\'s surface', () => {
     expect(source('ui/app/control-surface-session.ts')).toContain('config.setSelectedControllerId(config.startingControllerId(snapshot.objects))')
     // The display a click opens is requested as from the Run page; only a display or dashboard surface fills the pane (pinned above).
     expect(route).toMatch(/if \(route\.kind === 'display'\) \{[^}]*if \(placementMode === null\) openDisplayFromPress\(route\.objectId\)/)
+  })
+
+  test('a surface other than the map never loads the map module: no map bundle or WebGL context under a display or procedures', () => {
+    expect(route).toContain('const surfaceWantsMap = !surfaceMode || mapSurface')
+    // The only import of the map module is the loader's, and its two callers ask surfaceWantsMap first.
+    expect(route.match(/await import\('\.\.\/OperationalMap\.svelte'\)/g)).toHaveLength(1)
+    expect(route.match(/await loadOperationalMap\(\)/g)).toHaveLength(2)
+    expect(route).toMatch(/const preloadOperationalMapModule = \(\): void => \{\s*if \(!surfaceWantsMap \|\| OperationalMap \|\| operationalMapLoadPromise\) return/)
+    const load = route.slice(route.indexOf('const loadSurfaceForScenario'), route.indexOf('const closeStartupModal'))
+    expect(load).toMatch(/if \(scenario\.view\.map && surfaceWantsMap\) \{[\s\S]*await loadOperationalMap\(\)[\s\S]*\}\s*OperationalMap = null\s*mapReady = false\s*completeStep\('map'\)/)
   })
 })

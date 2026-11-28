@@ -39,3 +39,15 @@ export const toggleTheme = (): ThemeMode => {
   setTheme(next)
   return next
 }
+
+/** The theme an address names (`theme=light|dark`), or null. */
+export const themeFromAddress = (search: string): ThemeMode | null => {
+  const theme = new URLSearchParams(search).get('theme')
+  return theme === 'light' || theme === 'dark' ? theme : null
+}
+
+/** The query that passes the address's theme on to a display page it frames (`?theme=…`), or nothing. */
+export const themeQuery = (search: string): string => {
+  const theme = themeFromAddress(search)
+  return theme === null ? '' : `?theme=${theme}`
+}

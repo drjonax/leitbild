@@ -44,7 +44,10 @@
     fetchRunPresence,
     syncSimulationRunSnapshot as syncSimulationRunSnapshotClient,
     worldApiErrorCode,
+    ensureExternalRun,
   } from '../simulation-run-client.ts'
+  import { readExternalScreen } from '../external-screen/screen-address.ts'
+  import { createScreenGreeting, onUnusedEscape, screenParentOrigin, type ScreenGreeting } from '../external-screen/greeting.ts'
   import {
     parseControlSurfaceRoute,
   } from '../simulation-run-route.ts'
@@ -88,7 +91,7 @@
   import { observedAssetsOf, packObserves, type DeckRunJoin, type DisplayWindowRequest, type DisplayWindowTarget } from '../process-display/display-deck.ts'
   import { displayWindowReadyMessage, readDisplayWindowHostMessage } from '../process-display/display-window-messages.ts'
   import { readRunAssistantOffer, requestRunAssistant } from '../run-assistant-messages.ts'
-  import { presentSurface, procedureWindowSurface, readSurfaceRoute, requestSurfacePlace, surfaceRouteQuery, type TitledSurface } from '../surface-route.ts'
+  import { presentSurface, procedureWindowSurface, readSurfaceRoute, requestSurfacePlace, routeForSurface, surfaceRouteQuery, type SurfaceRoute, type TitledSurface } from '../surface-route.ts'
   import { createProcedureSession, type ProcedureSession } from '../procedures/procedure-session.ts'
   import ProcedureInputRequests from '../procedures/ProcedureInputRequests.svelte'
   import { procedureInputViews, readProcedureInputTarget, resolveProcedureInputFocus, type ProcedureInputFocus, type ProcedureInputView } from '../procedures/procedure-input.ts'
@@ -271,8 +274,21 @@
   // A screen's surface (surface-route.ts): one window of this Run fills the pane. The one switch for all a surface page
   // leaves out: the dock, the guidance briefing, the stored view preferences, the focus and planning-guide openings,
   // and placing on another screen.
-  const surfaceRoute = readSurfaceRoute(location.search)
+  // An external screen (external-screen/screen-address.ts): another site frames this page on one of its screens. Its
+  // address names an item and view of the curated list; the view names the surface. It is a surface page, and more:
+  // its Run is made ready when missing, it greets the site that frames it, and it leaves out what that site has no use
+  // for (the Run Assistant, the deck's navigation and zoom until a person operates the screen).
+  const externalScreen = readExternalScreen(location)
+  const screenView = externalScreen?.kind === 'screen' ? externalScreen : null
+  const surfaceRoute: SurfaceRoute = externalScreen === null ? readSurfaceRoute(location.search)
+    : routeForSurface(screenView === null ? '' : screenView.view.surface)
   const surfaceMode = surfaceRoute.kind !== 'run'
+  let screenGreeting: ScreenGreeting | null = null
+  /** A person operates the screen (the framing site said `use`). */
+  let screenUsing = $state(false)
+  /** The screen is out of sight (the framing site said `rate 0`): displays and the clock poll stop. */
+  let screenPaused = $state(false)
+  const screenChromeless = $derived(externalScreen !== null && !screenUsing)
   // The map surface is the Run's map alone. It leaves out the rail and the Pack panels too, waits for the map at
   // startup, and its clicks order and select nothing (`mapAloneClicks`).
   const mapSurface = surfaceRoute.kind === 'surface' && surfaceRoute.surface.kind === 'map'
@@ -938,8 +954,11 @@
     }
   }
 
+  // A surface other than the map never loads the map: no WebGL context and no map bundle under a display or procedures.
+  const surfaceWantsMap = !surfaceMode || mapSurface
+
   const preloadOperationalMapModule = (): void => {
-    if (OperationalMap || operationalMapLoadPromise) return
+    if (!surfaceWantsMap || OperationalMap || operationalMapLoadPromise) return
     markStartup('map-module:preload:start')
     void (async (): Promise<void> => {
       try {
@@ -1108,7 +1127,7 @@
     const scenario = scenarioDefinition?.id === scenarioId
       ? scenarioDefinition
       : await loadScenarioDefinitionAndPack(scenarioId)
-    if (scenario.view.map) {
+    if (scenario.view.map && surfaceWantsMap) {
       mapReady = false
       startStep('map')
       markStartup('map-module:start')
@@ -1383,7 +1402,7 @@
         const object = objectById.get(objectId)
         return object === undefined ? null : { label: object.label, hasOverview: observedAssetObjects.some(asset => asset.id === object.id), runsProcedures: procedureScopeForObject(object) !== null }
       }, mapVisible))
-  const surfaceRefusal = $derived(surfacePresentation?.kind === 'refused' ? surfacePresentation.reason : null)
+  const surfaceRefusal = $derived(externalScreen?.kind === 'refused' ? externalScreen.reason : surfacePresentation?.kind === 'refused' ? surfacePresentation.reason : null)
   const surfaceOpens = $derived(surfacePresentation !== null && surfacePresentation.kind !== 'refused')
   let surfaceProcedureWindowId = $state<string | null>(null)
   $effect(() => {
@@ -1403,6 +1422,34 @@
       if (object === undefined) throw new Error('A procedures surface was presented for an object the Run does not hold')
       openProcedureWindowAt(object)
       surfaceProcedureWindowId = procedureSystemWindows.find(entry => entry.objectId === object.id)?.id ?? null
+    })
+  })
+
+  // What an external screen tells the site that frames it (external-screen/greeting.ts): starting until the surface
+  // first shows, live, waiting while the live updates reconnect, refused with the sentence the pane shows instead.
+  let screenLive = false
+  const screenShown = (): void => {
+    screenLive = true
+    screenGreeting?.status('live')
+  }
+  const showingOnScreen = (showing: { readonly kind: 'connecting' } | { readonly kind: 'shown' } | { readonly kind: 'problem'; readonly text: string }): void => {
+    if (showing.kind === 'shown') screenShown()
+    else if (showing.kind === 'problem') screenGreeting?.status('refused', showing.text)
+  }
+  $effect(() => {
+    if (surfaceRefusal !== null) untrack(() => screenGreeting?.status('refused', surfaceRefusal))
+  })
+  $effect(() => {
+    // The map surface shows once the map is ready, a procedures surface once its window is open.
+    if (surfaceOpens && ((mapSurface && mapReady) || (surfacePresentation?.kind === 'procedures' && surfaceProcedureWindowId !== null))) untrack(screenShown)
+  })
+  $effect(() => {
+    const failed = startupSteps.find(step => step.status === 'failed')
+    if (failed === undefined) return
+    untrack(() => {
+      // Lost live updates reconnect by themselves; anything else that stops the start is said as it is.
+      if (screenLive || failed.id === 'realtime') screenGreeting?.status('waiting')
+      else screenGreeting?.status('refused', failed.error ?? 'Leitbild could not start this screen.')
     })
   })
 
@@ -1742,6 +1789,7 @@
           return
         }
         realtimeAttached = true
+        if (screenLive) screenGreeting?.status('live')
         procedureEvidenceRevision += 1
         if (parsed.clock) clock = clockOrder.published(parsed.clock)
         if (parsed.perspective) adoptPerspective(parsed.perspective)
@@ -2026,6 +2074,8 @@
         commandFeedback = noteAction(commandFeedback, `Stored roles were unreadable and were cleared: ${err instanceof Error ? err.message : String(err)}`)
         requestedRoleIds = null
       }
+      // An external screen plays the role set its item names, and no other.
+      if (screenView !== null) requestedRoleIds = screenView.item.roles ?? null
       configureActiveRoleSet(requestedRoleIds)
       heldRoleIds = requestedRoleIds
       try {
@@ -2042,9 +2092,16 @@
         body = await joinSimulationRunClient(id)
       } catch (err) {
         const code = worldApiErrorCode(err)
-        if (code !== 'role_required' && code !== 'unknown_role') throw err
-        await openRolePicker(id)
-        return
+        if (screenView !== null && code === 'simulation_run_not_found') {
+          // An external screen's Run is made fresh under its own name when it is missing, then joined.
+          await ensureExternalRun(id, screenView.item.item)
+          body = await joinSimulationRunClient(id)
+        } else {
+          // An external screen never shows the role picker: its item names its roles.
+          if ((code !== 'role_required' && code !== 'unknown_role') || externalScreen !== null) throw err
+          await openRolePicker(id)
+          return
+        }
       }
       markStartup('join-request:done')
       if (heldRoleIds !== null) keepRoleSet(heldRoleIds)
@@ -2105,7 +2162,8 @@
       snapshot: currentInternalDiagnostics,
       clear: clearInternalDiagnostics,
     })
-    const nextTheme = initialTheme()
+    // An external screen's address names its theme; it is applied, never stored as the reader's choice.
+    const nextTheme = screenView?.theme ?? initialTheme()
     theme = nextTheme
     if (getTheme() !== nextTheme) document.documentElement.classList.toggle('dark', nextTheme === 'dark')
     railLayout.initialize()
@@ -2131,8 +2189,14 @@
     if (window.self === window.top) {
       const search = new URLSearchParams({ world: route.simulationRunId })
       if (routeFocus !== null) search.set('focus', routeFocus)
-      for (const [name, value] of Object.entries(surfaceRouteQuery(surfaceRoute))) search.set(name, value)
-      window.location.replace(`/workspaces/${encodeURIComponent(route.workspaceId)}?${search}`)
+      if (externalScreen === null || screenView !== null) for (const [name, value] of Object.entries(surfaceRouteQuery(surfaceRoute))) search.set(name, value)
+      const target = `/workspaces/${encodeURIComponent(route.workspaceId)}?${search}`
+      // An external screen opened on its own makes its Run ready first, so the Host's page opens a Run that exists.
+      if (screenView === null) window.location.replace(target)
+      else void ensureExternalRun(route.simulationRunId, screenView.item.item).then(
+        () => window.location.replace(target),
+        (err: unknown) => failStep('route', err),
+      )
       return () => {
         cleanupInternalDiagnosticsGlobal()
         longTaskMonitor?.stop()
@@ -2192,13 +2256,58 @@
     window.addEventListener('message', receiveDisplayWindowMessage)
     window.addEventListener('message', receiveRunAssistantOffer)
     window.parent.postMessage(displayWindowReadyMessage(), location.origin)
+    // An external screen greets the site that frames it, when that site is one the server lets frame it.
+    const parentOrigin = externalScreen === null ? null : screenParentOrigin({ framed: window.parent !== window, ownOrigin: location.origin, ancestorOrigins: location.ancestorOrigins, referrer: document.referrer })
+    let stopLeaving = (): void => {}
+    if (parentOrigin !== null) {
+      const viewId = new URLSearchParams(location.search).get('view')
+      const greeting = createScreenGreeting({
+        ports: {
+          parent: window.parent,
+          parentOrigin,
+          listen: receive => {
+            const listener = (event: MessageEvent): void => receive(event)
+            window.addEventListener('message', listener)
+            return () => window.removeEventListener('message', listener)
+          },
+        },
+        run: route.simulationRunId,
+        view: screenView?.view.id ?? (viewId !== null && /^[A-Za-z0-9._:-]{1,64}$/.test(viewId) ? viewId : null),
+        onRate: fps => { screenPaused = fps === 0 },
+        onUse: active => { screenUsing = active },
+      })
+      screenGreeting = greeting
+      greeting.start()
+      stopLeaving = onUnusedEscape(window, () => greeting.leave())
+    }
     completeStep('route')
     completeStep('interface')
+    if (externalScreen?.kind === 'refused') {
+      // An address that names nothing of the list is said in the pane and to the site; there is no Run to join.
+      startupDismissed = true
+      screenGreeting?.status('refused', externalScreen.reason)
+      return () => {
+        viewPreferencesKey = null
+        stopLeaving()
+        screenGreeting?.stop()
+        window.removeEventListener('message', receivePresentationMessage)
+        window.removeEventListener('message', receiveDisplayWindowMessage)
+        window.removeEventListener('message', receiveRunAssistantOffer)
+        cleanupInternalDiagnosticsGlobal()
+        longTaskMonitor?.stop()
+        longTaskMonitor = null
+        removePlacementGlobalEvents()
+        railLayout.stopResize()
+      }
+    }
     preloadOperationalMapModule()
     void joinSimulationRun()
-    const executionPoll = window.setInterval(() => { void refreshExecution() }, 1_000)
+    // Out of sight, an external screen asks the Run nothing.
+    const executionPoll = window.setInterval(() => { if (!screenPaused) void refreshExecution() }, 1_000)
     return () => {
       viewPreferencesKey = null
+      stopLeaving()
+      screenGreeting?.stop()
       window.removeEventListener('message', receivePresentationMessage)
       window.removeEventListener('message', receiveDisplayWindowMessage)
       window.removeEventListener('message', receiveRunAssistantOffer)
@@ -2514,19 +2623,23 @@
     procedureSummariesFor={procedureSummariesForObject}
     {openProcedureWindowAt}
     controller={controllerControls}
-    openAssistant={runAssistantOffered && simulationRunId !== null ? openRunAssistant : null}
+    openAssistant={runAssistantOffered && simulationRunId !== null && externalScreen === null ? openRunAssistant : null}
     focusMap={focusMapTarget}
     close={closeDisplayWindow}
     planningDemoHref={routeFocus === null ? null : planningDemoHref}
     asSurface={surfaceRoute.kind === 'surface' && (surfaceRoute.surface.kind === 'display' || surfaceRoute.surface.kind === 'dashboard')}
     placeOnScreen={surfaceMode ? null : placeOnScreen}
+    chromeless={screenChromeless}
+    paused={screenPaused}
+    onEscape={() => screenGreeting?.leave()}
+    onShowing={showingOnScreen}
   />
 {/if}
 
 <ProcedureInputRequests
   requests={procedureInputRequests}
   open={openProcedureInputRequest}
-  openChat={runAssistantOffered && simulationRunId !== null ? openRunAssistant : undefined}
+  openChat={runAssistantOffered && simulationRunId !== null && externalScreen === null ? openRunAssistant : undefined}
 />
 
 {#if ProcedureSystemModal && simulationRunId && procedureSession}

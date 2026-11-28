@@ -11,6 +11,7 @@
 // itself, it asks that page to open a display there (the contract's view-open
 // message).
 import { EMBEDDED_VIEW_MAX_HEIGHT, EMBEDDED_VIEW_MIN_HEIGHT, embeddedViewHostMessageSchema, type EmbeddedViewHeightMessage, type EmbeddedViewListing, type EmbeddedViewOpenMessage } from '@leitbild/contracts'
+import { onUnusedEscape } from '../external-screen/greeting.ts'
 import { parseDisplayFramePresentation, parseDisplayFrameSelect, type DisplayFrameMap, type DisplayFrameMessage, type DisplayFrameRoom } from './display-frame-protocol.ts'
 import { EXTENT_SETTLE_MS, observeDisplayExtent, type DisplayExtent } from './display-extent.ts'
 import type { WorldViewType } from '../process-display/display-window-messages.ts'
@@ -200,9 +201,15 @@ export const createViewHost = (ports: ViewHostPorts) => {
       else fills.delete(reason)
       sendFill()
     },
-    /** Back to the display the window opened this one from (DisplayPresentation.back). */
-    back: (): void => {
-      if (presentedByWindow && presentation.back !== undefined) post({ type: 'world:display-back' })
+    /** Back to the display the window opened this one from (DisplayPresentation.back); false where there is none. */
+    back: (): boolean => {
+      if (!presentedByWindow || presentation.back === undefined) return false
+      post({ type: 'world:display-back' })
+      return true
+    },
+    /** Tells the window that Esc was pressed here and nothing in the display used it. */
+    escape: (): void => {
+      if (presentedByWindow) post({ type: 'world:display-escape' })
     },
   }
 }
@@ -429,7 +436,8 @@ const forwardZoomGestures = (host: ViewHost): (() => void) => {
 export const escapeGoesBack = (host: Pick<ViewHost, 'back'>, target: Pick<Window, 'addEventListener' | 'removeEventListener'>): (() => void) => {
   const key = (event: Event): void => {
     if ((event as KeyboardEvent).key !== 'Escape' || event.defaultPrevented) return
-    host.back()
+    // Used: a later listener (onUnusedEscape) knows it was.
+    if (host.back()) event.preventDefault()
   }
   target.addEventListener('keydown', key)
   return () => target.removeEventListener('keydown', key)
@@ -508,7 +516,7 @@ export const hostDisplayFrame = (config: {
     }),
     followPresentation({ host, presented: config.presented }),
     host.whenPresented(() => {
-      windowStops.push(forwardZoomGestures(host), escapeGoesBack(host, window), observeDisplayExtent({ kind: config.kind, card, drawing: config.drawing, report: host.reportExtent }))
+      windowStops.push(forwardZoomGestures(host), escapeGoesBack(host, window), onUnusedEscape(window, host.escape), observeDisplayExtent({ kind: config.kind, card, drawing: config.drawing, report: host.reportExtent }))
     }),
     // Inline (no window presents it): the frame fits the content's height, once it has drawn (inlineHeight).
     observeInlineHeight({ card, drawing: config.drawing, report: host.reportHeight }),

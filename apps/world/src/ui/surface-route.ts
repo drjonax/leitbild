@@ -59,12 +59,16 @@ export const formatWorldSurface = (surface: WorldSurface): string => {
   return workspaceSurfaceStringSchema.parse(text)
 }
 
+/** The route of a surface string: one of World's surfaces, or text that is none. */
+export const routeForSurface = (text: string): Exclude<SurfaceRoute, { readonly kind: 'run' }> => {
+  const surface = parseWorldSurface(text)
+  return surface === null ? { kind: 'unknown', text } : { kind: 'surface', surface }
+}
+
 /** The surface the page's query names beside the Run's own selection. */
 export const readSurfaceRoute = (search: string): SurfaceRoute => {
   const text = new URLSearchParams(search).get(WORKSPACE_SURFACE_PARAMETER)
-  if (text === null) return { kind: 'run' }
-  const surface = parseWorldSurface(text)
-  return surface === null ? { kind: 'unknown', text } : { kind: 'surface', surface }
+  return text === null ? { kind: 'run' } : routeForSurface(text)
 }
 
 /** The query that names the same surface again, where the page rewrites its own address or hands it to the Host; text that is no surface is kept, so it is still refused there. */

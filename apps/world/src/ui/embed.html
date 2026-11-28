@@ -7,7 +7,9 @@
     <script>
       (() => {
         try {
-          const stored = localStorage.getItem('leitbild.theme')
+          // An external screen's address names its theme (theme=light|dark); it wins over the reader's own.
+          const asked = new URLSearchParams(location.search).get('theme')
+          const stored = asked === 'light' || asked === 'dark' ? asked : localStorage.getItem('leitbild.theme')
           const dark = stored === 'dark' || (!stored && matchMedia('(prefers-color-scheme: dark)').matches)
           document.documentElement.classList.toggle('dark', dark)
           // OpenBridge "night" is a dark-adaptation palette; dusk suits a dark office screen.

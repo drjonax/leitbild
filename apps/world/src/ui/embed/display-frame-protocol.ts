@@ -89,6 +89,11 @@ export interface DisplayFrameBack {
   readonly type: 'world:display-back'
 }
 
+/** Frame -> window: Esc was pressed in the display and nothing in it used the key (an external screen then leaves Use). */
+export interface DisplayFrameEscape {
+  readonly type: 'world:display-escape'
+}
+
 /**
  * Frame -> window: whether the display asks for the body's whole height: a faceplate stands open or pinned on it (not
  * cut at a short display's foot while the window has room, W3.4), or it shows alerts only, its list filling the window
@@ -116,7 +121,7 @@ export const parseDisplayFrameSelect = (value: unknown): DisplayFrameSelect | nu
 
 export interface DisplayFrameSelected { readonly type: 'world:display-selected'; readonly requestId: string; readonly objectId: string; readonly elementId: string; readonly applied: boolean }
 
-export type DisplayFrameMessage = DisplayFrameSelected | DisplayFrameReady | DisplayFrameExtent | DisplayFrameZoomRequest | DisplayFrameOpen | DisplayFrameMap | DisplayFrameBack | DisplayFrameFill
+export type DisplayFrameMessage = DisplayFrameSelected | DisplayFrameReady | DisplayFrameExtent | DisplayFrameZoomRequest | DisplayFrameOpen | DisplayFrameMap | DisplayFrameBack | DisplayFrameEscape | DisplayFrameFill
 
 /** The longest state and title an open request carries (a detail's state is far shorter). */
 const OPEN_STATE_MAX = 4_096
@@ -184,6 +189,7 @@ export const parseDisplayFrameMessage = (value: unknown): DisplayFrameMessage | 
     return { type: 'world:display-map', bounds: [[southWest[0], southWest[1]], [northEast[0], northEast[1]]] }
   }
   if (value.type === 'world:display-back') return hasKeys(value, ['type']) ? { type: 'world:display-back' } : null
+  if (value.type === 'world:display-escape') return hasKeys(value, ['type']) ? { type: 'world:display-escape' } : null
   if (value.type === 'world:display-fill') return hasKeys(value, ['type', 'fill']) && typeof value.fill === 'boolean' ? { type: 'world:display-fill', fill: value.fill } : null
   return null
 }

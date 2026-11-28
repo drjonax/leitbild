@@ -136,6 +136,17 @@
     readonly asSurface?: boolean
     /** Asks the Host to show the display on another screen; null on a page that is itself a screen's surface. */
     readonly placeOnScreen?: ((placed: TitledSurface) => void) | null
+    /**
+     * An external screen nobody operates now: the header keeps the title and the display's own tools but leaves out
+     * the deck's navigation, the zoom, pin, open-elsewhere and maximise, which come back while a person operates it.
+     */
+    readonly chromeless?: boolean
+    /** The page is out of sight: the shown display stops sampling until this is false again. */
+    readonly paused?: boolean
+    /** Esc was pressed in the shown display and nothing in it used the key. */
+    readonly onEscape?: () => void
+    /** What the window shows now: still connecting, the display, or a sentence in its place. */
+    readonly onShowing?: (showing: { readonly kind: 'connecting' } | { readonly kind: 'shown' } | { readonly kind: 'problem'; readonly text: string }) => void
   }
 
   let {
@@ -157,6 +168,10 @@
     planningDemoHref = null,
     asSurface = false,
     placeOnScreen = null,
+    chromeless = false,
+    paused = false,
+    onEscape = () => {},
+    onShowing = () => {},
   }: Props = $props()
 
   type DefaultView =
@@ -295,6 +310,20 @@
   const awaitingFit = $derived(asSurface && current !== null && current.source !== 'dashboard' && currentZoom !== null && awaitsFirstFit(currentZoom))
   const connecting = $derived(current !== null && currentDefault?.state !== 'failed' && currentRefusal === null
     && (currentEnvelope === null || !framesUp.has(current.key) || awaitingFit))
+  // What the window shows, told on each change.
+  // An empty deck is still filling while the Run opens: it counts as connecting, not as a sentence.
+  const showing = $derived(current === null
+    ? { kind: 'connecting' as const }
+    : currentRefusal !== null ? { kind: 'problem' as const, text: `${current.title} cannot be shown here: ${currentRefusal}.` }
+    : currentDefault?.state === 'failed' && current.source === 'asset' ? { kind: 'problem' as const, text: currentDefault.error }
+    : connecting ? { kind: 'connecting' as const } : { kind: 'shown' as const })
+  let toldShowing = ''
+  $effect(() => {
+    const told = JSON.stringify(showing)
+    if (told === toldShowing) return
+    toldShowing = told
+    untrack(() => onShowing(showing))
+  })
   // A screen's surface is the pane itself; a maximised window keeps its margin.
   const effectiveBounds = $derived<ProcessDisplayWindowBounds>(asSurface
     ? { x: 0, y: 0, width: Math.max(1, viewport.width), height: Math.max(1, viewport.height) }
@@ -868,6 +897,7 @@
   >
     <header class="display-window-header">
       {#if planningDemoHref}<a class="display-window-back" href={planningDemoHref} target="_top" aria-label="Back to planning demo">← Planning</a>{/if}
+      {#if !chromeless}
       <!-- ←/→/Home/End step while focus is on any navigation control. -->
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div class="display-window-nav" role="group" aria-label="Displays" onkeydown={navigationKeydown}>
@@ -914,6 +944,7 @@
           >New ›</button>
         {/if}
       </div>
+      {/if}
       {#if backTarget !== null}
         <button
           type="button"
@@ -952,6 +983,7 @@
         {/if}
       </div>
 
+      {#if !chromeless}
       <div class="display-window-zoom" role="group" aria-label="Zoom">
         {#if tier !== 'tiny'}
           <button
@@ -1014,8 +1046,9 @@
           >Fit</button>
         {/if}
       </div>
+      {/if}
 
-      {#if tier === 'wide' || tier === 'medium'}
+      {#if !chromeless && (tier === 'wide' || tier === 'medium')}
         <button type="button" class="display-window-button" aria-label={pinTitle} title={pinTitle} aria-disabled={pinnable === null || pinning} onclick={() => { void pinShown() }}>
           <Pin size={16} aria-hidden="true" />
         </button>
@@ -1056,7 +1089,9 @@
           />
         {/key}
       {/if}
-      {#if tier === 'wide' || tier === 'medium'}
+      {#if chromeless}
+        <!-- An external screen nobody operates: no maximise and no "…" until a person does. -->
+      {:else if tier === 'wide' || tier === 'medium'}
         {#if !asSurface}
         <button
           type="button"
@@ -1123,6 +1158,8 @@
           onOpen={frameOpen}
           onBack={frameBack}
           onMap={bounds => focusMap({ kind: 'bounds', bounds })}
+          {onEscape}
+          {paused}
         />
       {/each}
       {#if current === null}

@@ -60,6 +60,23 @@ export const joinSimulationRun = async (
   return await readJsonResponse<SimulationRunResponse>(response, 'simulation run join failed')
 }
 
+/**
+ * An external screen's page makes its Run ready (core/api/external-screens-api.ts): only in the reserved Workspace,
+ * for an item of the curated list. Answers how the Run was found; the page joins it next.
+ */
+export const ensureExternalRun = async (
+  simulationRunId: SimulationRunId,
+  item: string,
+): Promise<'existing' | 'loaded' | 'created' | 'recreated'> => {
+  const response = await fetch(workspaceApiPath('/live-surfaces/ensure'), {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ run: simulationRunId, item }),
+  })
+  return (await readJsonResponse<{ readonly state: 'existing' | 'loaded' | 'created' | 'recreated' }>(response, 'The screen\'s Run could not be made ready')).state
+}
+
 export const syncSimulationRunSnapshot = async (
   simulationRunId: SimulationRunId,
 ): Promise<SimulationRunResponse> => {

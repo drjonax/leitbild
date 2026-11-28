@@ -27,6 +27,7 @@
   import type { MapInputDebugController } from './map/map-input-debug.ts'
   import { simulationTimeAt } from './simulation-clock.ts'
   import { runOnMount } from './svelte-lifecycle.svelte.ts'
+  import { endDragsOnLeave } from './map/end-drags.ts'
   import { readMapView, type MapView } from './map-view.ts'
   import type { ThemeMode } from './theme.ts'
   import { createMapRuntime } from './map-runtime/map-runtime.ts'
@@ -811,10 +812,13 @@
       canvas.addEventListener('pointerdown', onPointerDown)
       canvas.addEventListener('pointermove', onPointerMove)
       window.addEventListener('keydown', onKeyDown)
+      // A drag whose release this page cannot hear (outside another site's frame) ends when the pointer leaves.
+      const stopEndingDrags = endDragsOnLeave({ surface: nextRuntime.map.getCanvasContainer(), page: document.documentElement, window, stop: () => { nextRuntime.map.stop() } })
       cleanupMapGestures = () => {
         canvas.removeEventListener('pointerdown', onPointerDown)
         canvas.removeEventListener('pointermove', onPointerMove)
         window.removeEventListener('keydown', onKeyDown)
+        stopEndingDrags()
       }
       onMapView(readMapView(nextRuntime.map))
       appliedTheme = theme

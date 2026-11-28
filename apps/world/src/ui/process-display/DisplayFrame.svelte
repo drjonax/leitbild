@@ -12,6 +12,7 @@
     type DisplayFrameZoomRequest,
   } from '../embed/display-frame-protocol.ts'
   import { runOnMount } from '../svelte-lifecycle.svelte.ts'
+  import { themeQuery } from '../theme.ts'
   import {
     displayFrameGeometry,
     presentedFrameGeometry,
@@ -63,12 +64,16 @@
     readonly onBack: (key: string) => void
     /** The display asks for the live map to be framed on these bounds. */
     readonly onMap: (bounds: DisplayFrameMap['bounds']) => void
+    /** Esc was pressed in the display and nothing in it used the key. */
+    readonly onEscape?: () => void
+    /** The page is out of sight (an external screen told to rate 0): the display is told it is hidden, so it stops sampling. */
+    readonly paused?: boolean
   }
 
-  let { entryKey, envelope, title, shown, zoom, kind, extent, back, focus, select, handles, fill, onFill, onUp, onSelected = () => {}, onDown, onExtent, onZoomRequest, onProblem, onOpen, onBack, onMap }: Props = $props()
+  let { entryKey, envelope, title, shown, zoom, kind, extent, back, focus, select, handles, fill, onFill, onUp, onSelected = () => {}, onDown, onExtent, onZoomRequest, onProblem, onOpen, onBack, onMap, onEscape = () => {}, paused = false }: Props = $props()
 
-  // A frame's page is fixed for its life; a new envelope is a new entry.
-  const source = untrack(() => `${embeddedViewPath(envelope)}${embeddedViewFragment(envelope)}`)
+  // A frame's page is fixed for its life; a new envelope is a new entry. It takes the theme this page's address names.
+  const source = untrack(() => `${embeddedViewPath(envelope)}${themeQuery(location.search)}${embeddedViewFragment(envelope)}`)
   const key = untrack(() => entryKey)
 
   let frame = $state<HTMLIFrameElement | null>(null)
@@ -107,13 +112,14 @@
     const target = frame?.contentWindow
     if (!target) return
     const visible = visibleRoom()
-    const presentation: DisplayFramePresentation = { type: 'world:display-frame', shown, zoom, ...(back === null ? {} : { back }), ...(visible === null ? {} : { visible }) }
+    const presentation: DisplayFramePresentation = { type: 'world:display-frame', shown: shown && !paused, zoom, ...(back === null ? {} : { back }), ...(visible === null ? {} : { visible }) }
     target.postMessage(presentation, location.origin)
   }
 
   // The frame hears every change of what it is shown at, and of the part a person sees, once it listens.
   $effect(() => {
     void shown
+    void paused
     void zoom
     void back
     void handles
@@ -185,6 +191,10 @@
       }
       if (message.type === 'world:display-back') {
         onBack(key)
+        return
+      }
+      if (message.type === 'world:display-escape') {
+        onEscape()
         return
       }
       if (message.type === 'world:display-map') {
