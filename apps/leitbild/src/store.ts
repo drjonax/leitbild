@@ -35,7 +35,8 @@ export interface WorkspaceStore {
   readonly count: () => number
   readonly list: () => ReadonlyArray<Workspace>
   readonly get: (id: WorkspaceId) => Workspace | undefined
-  readonly create: (input: { readonly name: string | null; readonly moduleIds: ReadonlyArray<ModuleId> }) => Workspace
+  /** A new Workspace; `id` is given only for a Workspace whose id is fixed (RESERVED_WORKSPACE), else one is drawn. */
+  readonly create: (input: { readonly id?: WorkspaceId; readonly name: string | null; readonly moduleIds: ReadonlyArray<ModuleId> }) => Workspace
   readonly rename: (id: WorkspaceId, name: string | null) => Workspace | undefined
   readonly delete: (id: WorkspaceId) => boolean
   readonly setModuleState: (id: WorkspaceId, state: ModuleProvisioningState) => Workspace | undefined
@@ -139,8 +140,8 @@ export const createWorkspaceStore = (path: string): WorkspaceStore => {
     touchWorkspaceQuery.run(state.updatedAt, workspaceId)
   })
 
-  const create = database.transaction((input: { readonly name: string | null; readonly moduleIds: ReadonlyArray<ModuleId> }): Workspace => {
-    const id = newWorkspaceId()
+  const create = database.transaction((input: { readonly id: WorkspaceId; readonly name: string | null; readonly moduleIds: ReadonlyArray<ModuleId> }): Workspace => {
+    const id = input.id
     const timestamp = new Date().toISOString()
     insertWorkspaceQuery.run(id, input.name, timestamp, timestamp)
     for (const moduleId of input.moduleIds) {
@@ -154,6 +155,7 @@ export const createWorkspaceStore = (path: string): WorkspaceStore => {
     list: () => listWorkspacesQuery.all().map(assemble),
     get,
     create: input => create({
+      id: input.id === undefined ? newWorkspaceId() : workspaceIdSchema.parse(input.id),
       name: input.name,
       moduleIds: input.moduleIds.map(moduleId => moduleIdSchema.parse(moduleId)),
     }),

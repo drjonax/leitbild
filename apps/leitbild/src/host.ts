@@ -1,4 +1,5 @@
 import {
+  RESERVED_WORKSPACE,
   capabilityIdSchema,
   coreModuleIds,
   createWorkspaceInputSchema,
@@ -53,6 +54,12 @@ export interface WorkspaceHost {
   readonly activity: () => Promise<WorkspaceActivityCatalog>
   readonly invoke: (id: WorkspaceId, capabilityId: CapabilityId, input: InvokeCapabilityInput, access: AccessContext, signal?: AbortSignal) => Promise<import('@leitbild/contracts').ModuleCapabilityInvocationResult>
   readonly installedModuleIds: () => ReadonlyArray<ModuleId>
+  /**
+   * Creates the reserved Workspace (RESERVED_WORKSPACE) when it is missing and
+   * provisions every installed Module it does not have ready, the way `create`
+   * does. Safe to call again: a ready Workspace is left as it is.
+   */
+  readonly ensureReserved: () => Promise<Workspace>
 }
 
 const provisioningState = (
@@ -79,6 +86,12 @@ export const createWorkspaceHost = (config: {
     const workspace = config.store.get(id)
     if (!workspace) throw hostError({ status: 404, code: 'workspace_not_found', message: 'Workspace not found' })
     return workspace
+  }
+
+  const refuseReserved = (id: WorkspaceId, action: string): void => {
+    if (id === RESERVED_WORKSPACE.id) {
+      throw hostError({ status: 403, code: 'workspace_reserved', message: `The ${RESERVED_WORKSPACE.name} Workspace is kept by Leitbild and cannot be ${action}` })
+    }
   }
 
   const requireInstalledModule = (moduleId: ModuleId): void => {
@@ -190,12 +203,14 @@ export const createWorkspaceHost = (config: {
     rename: (rawId, rawInput) => {
       const id = workspaceIdSchema.parse(rawId)
       requireWorkspace(id)
+      refuseReserved(id, 'renamed')
       const input = renameWorkspaceInputSchema.parse(rawInput)
       return config.store.rename(id, input.name)!
     },
     delete: async rawId => {
       const id = workspaceIdSchema.parse(rawId)
       const workspace = requireWorkspace(id)
+      refuseReserved(id, 'deleted')
       for (const item of workspace.modules) {
         config.store.setModuleState(id, provisioningState(item.moduleId, 'removing'))
       }
@@ -327,5 +342,14 @@ export const createWorkspaceHost = (config: {
     },
     invoke: invokeCapability,
     installedModuleIds: () => config.modules.list().map(registration => registration.moduleId),
+    ensureReserved: async () => {
+      const id = RESERVED_WORKSPACE.id
+      const workspace = config.store.get(id) ?? config.store.create({ id, name: RESERVED_WORKSPACE.name, moduleIds: installedModuleIds })
+      const ready = new Set(workspace.modules.filter(item => item.status === 'ready').map(item => item.moduleId))
+      const pending = installedModuleIds.filter(moduleId => !ready.has(moduleId))
+      for (const moduleId of pending) config.store.setModuleState(id, provisioningState(moduleId, 'provisioning'))
+      await Promise.all(pending.map(moduleId => provision(id, moduleId)))
+      return requireWorkspace(id)
+    },
   }
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { moduleIdSchema, moduleProvisioningStateSchema } from '@leitbild/contracts'
+import { moduleIdSchema, moduleProvisioningStateSchema, workspaceIdSchema } from '@leitbild/contracts'
 import { createWorkspaceStore } from '../src/store.ts'
 
 const temporaryDirectories: string[] = []
@@ -45,6 +45,14 @@ describe('Workspace Store', () => {
     expect(store.delete(workspace.id)).toBe(true)
     expect(store.count()).toBe(0)
     expect(store.get(workspace.id)).toBeUndefined()
+    store.close()
+  })
+  test('creates a Workspace with a fixed id once, and a second create of that id fails', () => {
+    const store = createWorkspaceStore(':memory:')
+    const id = workspaceIdSchema.parse('ff425285-7069-458c-82f1-da40271b0d35')
+    expect(store.create({ id, name: 'Fixed', moduleIds: [] }).id).toBe(id)
+    expect(() => store.create({ id, name: 'Again', moduleIds: [] })).toThrow()
+    expect(store.list().map(workspace => workspace.name)).toEqual(['Fixed'])
     store.close()
   })
 })

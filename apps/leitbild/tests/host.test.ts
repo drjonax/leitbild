@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
+  RESERVED_WORKSPACE,
   accessContextSchema,
   capabilityIdSchema,
   coreModuleIds,
@@ -11,6 +15,7 @@ import {
 } from '@leitbild/contracts'
 import { createWorkspaceHost } from '../src/host.ts'
 import { createModuleGateway } from '../src/module-gateway.ts'
+import { keepReservedWorkspace, reservedRetryDelayMs } from '../src/reserved-workspace.ts'
 import { createWorkspaceStore } from '../src/store.ts'
 
 const servers: Bun.Server<unknown>[] = []
@@ -214,6 +219,67 @@ describe('Leitbild Workspace Host', () => {
     world.state.available = true
     expect((await host.retryModule(workspace.id, world.registration.moduleId)).modules.find(item => item.moduleId === 'world')?.status).toBe('ready')
     store.close()
+  })
+
+  test('creates the reserved Workspace on an empty store, provisions it, and leaves it alone on the next start', async () => {
+    const { modules, host, store } = createFixture()
+    try {
+      expect(host.list()).toHaveLength(0)
+      const first = await host.ensureReserved()
+      expect(first).toMatchObject({ id: RESERVED_WORKSPACE.id, name: RESERVED_WORKSPACE.name })
+      expect(first.modules.map(item => [String(item.moduleId), item.status])).toEqual([['agents', 'ready'], ['world', 'ready']])
+      expect(modules.every(item => item.state.workspaces.has(RESERVED_WORKSPACE.id))).toBe(true)
+      const again = await host.ensureReserved()
+      expect(again.createdAt).toBe(first.createdAt)
+      expect(host.list().filter(workspace => workspace.id === RESERVED_WORKSPACE.id)).toHaveLength(1)
+    } finally { store.close() }
+  })
+
+  test('the reserved Workspace survives a restart on the same store and refuses rename and delete', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'leitbild-reserved-'))
+    const path = join(directory, 'workspaces.sqlite')
+    const modules = coreModuleIds.map(createModule)
+    const gateway = createModuleGateway({ registrations: modules.map(item => item.registration) })
+    const firstStore = createWorkspaceStore(path)
+    const created = await createWorkspaceHost({ store: firstStore, modules: gateway }).ensureReserved()
+    firstStore.close()
+    const store = createWorkspaceStore(path)
+    try {
+      const host = createWorkspaceHost({ store, modules: gateway })
+      const restarted = await host.ensureReserved()
+      expect(restarted.createdAt).toBe(created.createdAt)
+      expect(() => host.rename(RESERVED_WORKSPACE.id, { name: 'Other' })).toThrow(expect.objectContaining({ status: 403, code: 'workspace_reserved' }))
+      await expect(host.delete(RESERVED_WORKSPACE.id)).rejects.toMatchObject({ status: 403, code: 'workspace_reserved' })
+      expect(host.get(RESERVED_WORKSPACE.id)?.name).toBe(RESERVED_WORKSPACE.name)
+      expect(modules.every(item => item.state.workspaces.has(RESERVED_WORKSPACE.id))).toBe(true)
+    } finally { store.close(); await rm(directory, { recursive: true, force: true }) }
+  })
+
+  test('a Module that was not up at start-up gets the reserved Workspace on a later attempt', async () => {
+    const { modules, host, store } = createFixture()
+    try {
+      const world = modules.find(item => item.registration.moduleId === 'world')!
+      world.state.available = false
+      let sleeps = 0
+      const logged: string[] = []
+      const ready = await keepReservedWorkspace({
+        host,
+        sleep: async () => { sleeps++; world.state.available = true },
+        log: message => logged.push(message),
+      })
+      expect(sleeps).toBe(1)
+      expect(logged).toHaveLength(1)
+      expect(logged[0]).toContain('world provision_failed')
+      expect(ready?.modules.every(item => item.status === 'ready')).toBe(true)
+      expect(world.state.workspaces.has(RESERVED_WORKSPACE.id)).toBe(true)
+    } finally { store.close() }
+  })
+
+  test('the reserved Workspace retry waits 1 s, doubling, at most 30 s, and stops when asked', async () => {
+    expect([2, 3, 4, 5, 6, 7, 20].map(reservedRetryDelayMs)).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000])
+    let calls = 0
+    expect(await keepReservedWorkspace({ host: { ensureReserved: async () => { calls++; throw new Error('never') } }, stopped: () => calls > 0, sleep: async () => {}, log: () => {} })).toBeNull()
+    expect(calls).toBe(1)
   })
 
   test('aggregates and invokes dynamically discovered capabilities', async () => {

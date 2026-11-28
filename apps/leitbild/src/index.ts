@@ -5,6 +5,7 @@ import {
 } from '@leitbild/contracts'
 import { createWorkspaceHost } from './host.ts'
 import { createModuleGateway } from './module-gateway.ts'
+import { keepReservedWorkspace } from './reserved-workspace.ts'
 import { createWorkspaceHostServer } from './server.ts'
 import { createWorkspaceStore } from './store.ts'
 
@@ -34,7 +35,9 @@ const server = createWorkspaceHostServer({
   bindHost: process.env.BIND_HOST ?? '127.0.0.1',
 })
 
+let stopping = false
 const shutdown = (): void => {
+  stopping = true
   server.stop(true)
   store.close()
 }
@@ -43,4 +46,8 @@ process.once('SIGINT', shutdown)
 process.once('SIGTERM', shutdown)
 
 console.log(`Workspace Host listening on http://${server.hostname}:${server.port}`)
+// The Modules may start after the Host: the reserved Workspace is ensured until every one has it.
+void keepReservedWorkspace({ host, stopped: () => stopping }).then(workspace => {
+  if (workspace !== null) console.log(`Reserved Workspace ready: ${workspace.id}`)
+})
 console.log(`Installed Modules: ${registrations.map(registration => registration.moduleId).join(', ') || '(none)'}`)

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  RESERVED_WORKSPACE,
   coreModuleIds,
   featuredDefinitionCatalogSchema,
   moduleDefinitionCollectionSchema,
@@ -200,6 +201,22 @@ describe('Leitbild server', () => {
     expect((await fetch(`${baseUrl}/api/workspaces/${created.id}`)).status).toBe(200)
     expect((await fetch(`${baseUrl}/api/workspaces/${created.id}`, { method: 'DELETE' })).status).toBe(204)
     expect((await fetch(`${baseUrl}/api/workspaces/${created.id}`)).status).toBe(404)
+  })
+
+  test('the reserved Workspace answers, and its rename and delete are refused with workspace_reserved', async () => {
+    const { host, baseUrl } = startHost()
+    const reserved = await host.ensureReserved()
+    expect(reserved).toMatchObject({ id: RESERVED_WORKSPACE.id, name: RESERVED_WORKSPACE.name })
+    expect((await fetch(`${baseUrl}/api/workspaces/${reserved.id}`)).status).toBe(200)
+    const renamed = await fetch(`${baseUrl}/api/workspaces/${reserved.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Mine now' }),
+    })
+    expect(renamed.status).toBe(403)
+    expect(await renamed.json()).toMatchObject({ error: { code: 'workspace_reserved' } })
+    const deleted = await fetch(`${baseUrl}/api/workspaces/${reserved.id}`, { method: 'DELETE' })
+    expect(deleted.status).toBe(403)
+    expect(await deleted.json()).toMatchObject({ error: { code: 'workspace_reserved' } })
+    expect(host.get(reserved.id)?.name).toBe(RESERVED_WORKSPACE.name)
   })
 
   test('does not expose user-controlled Module provisioning routes', async () => {
