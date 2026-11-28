@@ -17,7 +17,7 @@ describe('the Run page as an external screen', () => {
     expect(join.match(/ensureExternalRun\(/g)).toHaveLength(1)
     expect(join).toMatch(/body = await joinSimulationRunClient\(id\)\s*\} catch \(err\) \{\s*const code = worldApiErrorCode\(err\)\s*if \(screenView !== null && code === 'simulation_run_not_found'\) \{\s*\/\/[^\n]*\n\s*await ensureExternalRun\(id, screenView\.item\.item\)\s*body = await joinSimulationRunClient\(id\)/)
     // No role picker: the item names the roles a screen plays.
-    expect(join).toContain("if ((code !== 'role_required' && code !== 'unknown_role') || externalScreen !== null) throw err")
+    expect(join).toMatch(/if \(externalScreen !== null\) throw err\s*if \(code !== 'role_required' && code !== 'unknown_role'\) throw err\s*await openRolePicker\(id\)/)
     expect(join).toContain('if (screenView !== null) requestedRoleIds = screenView.item.roles ?? null')
   })
 

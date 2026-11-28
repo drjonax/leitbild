@@ -2098,7 +2098,8 @@
           body = await joinSimulationRunClient(id)
         } else {
           // An external screen never shows the role picker: its item names its roles.
-          if ((code !== 'role_required' && code !== 'unknown_role') || externalScreen !== null) throw err
+          if (externalScreen !== null) throw err
+          if (code !== 'role_required' && code !== 'unknown_role') throw err
           await openRolePicker(id)
           return
         }

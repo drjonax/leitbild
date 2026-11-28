@@ -127,7 +127,8 @@ describe('the Plant\'s window tools offer what the card offered, each by the car
     expect(more).toMatch(/\{#if toolsMenu !== null\}\s*\{@render toolsMenu\(\(\) => closePopover\(true\)\)\}/)
     const route = source('ui/routes/ControlSurfaceRoute.svelte')
     expect(route).toContain('controller={controllerControls}')
-    expect(route).toContain('openAssistant={runAssistantOffered && simulationRunId !== null ? openRunAssistant : null}')
+    // An external screen (another site's frame) is never offered the Assistant.
+    expect(route).toContain('openAssistant={runAssistantOffered && simulationRunId !== null && externalScreen === null ? openRunAssistant : null}')
   })
 })
 
