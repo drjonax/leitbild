@@ -11,11 +11,18 @@ leitbild.app, leitbild.ai {
 
 	header {
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
-		X-Frame-Options SAMEORIGIN
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
-		Content-Security-Policy "frame-ancestors 'self'"
 		-Server
+	}
+
+	# World sets its own frame-ancestors on every page it serves: an external
+	# screen's Run page may be framed by the sites World lists. Everything else
+	# is framed only by Leitbild itself.
+	@notWorld not path_regexp ^(?:/workspaces/[^/]+/world(?:/.*)?|/api/workspaces/[^/]+/world(?:/.*)?|/assets/world/.*|/map/.*)$
+	header @notWorld {
+		X-Frame-Options SAMEORIGIN
+		Content-Security-Policy "frame-ancestors 'self'"
 	}
 
 	# Internal Module provenance is accepted only on the trusted loopback service path.

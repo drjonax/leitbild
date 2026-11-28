@@ -30,8 +30,8 @@ import { workspaceIdSchema, type ModuleFeaturedDefinitionCollection, type Worksp
 import { createOpenAccessContext } from '../workspaces/request-context.ts'
 import type { WorldWorkspaceRuntime, WorldWorkspaceRuntimeRegistry } from '../workspaces/runtime-registry.ts'
 import { handleWorldActivity, handleWorldFeaturedDefinitions, handleWorldModuleApi } from './workspace-module-api.ts'
+import { frameAncestorsFor } from '../external-screens.ts'
 
-const frameAncestorsHeader = "frame-ancestors 'self'"
 const capabilityInvokePath = /\/capabilities\/[^/]+\/invoke$/
 const workspaceLifecyclePath = /^\/internal\/workspaces\/[^/]+$/
 const capabilityInvokeIdleSeconds = 35
@@ -179,10 +179,10 @@ const serveStatic = async (pathname: string, uiDistPath: string): Promise<Respon
   return new Response(file, { headers: { 'Content-Type': staticContentTypeForPath(filePath), ...staticCacheControl(filePath.slice(uiDistPath.length)) } })
 }
 
-const withSecurityHeaders = (response: Response): Response => {
+const withSecurityHeaders = (response: Response, pathname: string): Response => {
   // Keep the original body: reconstructing a Bun file response from its stream
   // discards a sliced file's offsets and serves the whole archive for a range.
-  response.headers.set('Content-Security-Policy', frameAncestorsHeader)
+  response.headers.set('Content-Security-Policy', frameAncestorsFor(pathname))
   response.headers.delete('X-Frame-Options')
   return response
 }
@@ -322,8 +322,8 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
     port,
     hostname: bindHost,
     async fetch(req, serverApi) {
-      const secure = (response: Response): Response => withSecurityHeaders(response)
       const url = new URL(req.url)
+      const secure = (response: Response): Response => withSecurityHeaders(response, url.pathname)
       if (url.pathname === '/health') {
         return secure(json({
           ok: true,
