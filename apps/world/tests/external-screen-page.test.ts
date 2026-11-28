@@ -12,13 +12,22 @@ describe('the Run page as an external screen', () => {
   const window = source('ui/process-display/DisplayWindow.svelte')
   const frame = source('ui/process-display/DisplayFrame.svelte')
 
-  test('a missing Run is ensured once and joined again; an existing one is joined without ensuring', () => {
+  test('an external screen\'s Run is ensured first, then joined, so a new Run costs no failed join', () => {
     const join = route.slice(route.indexOf('const joinSimulationRun = async'), route.indexOf('const resetScenario = async'))
     expect(join.match(/ensureExternalRun\(/g)).toHaveLength(1)
-    expect(join).toMatch(/body = await joinSimulationRunClient\(id\)\s*\} catch \(err\) \{\s*const code = worldApiErrorCode\(err\)\s*if \(screenView !== null && code === 'simulation_run_not_found'\) \{\s*\/\/[^\n]*\n\s*await ensureExternalRun\(id, screenView\.item\.item\)\s*body = await joinSimulationRunClient\(id\)/)
+    expect(join).toMatch(/if \(screenView !== null\) await ensureExternalRun\(id, screenView\.item\.item\)\s*try \{\s*body = await joinSimulationRunClient\(id\)/)
+    expect(join).not.toContain("'simulation_run_not_found'")
     // No role picker: the item names the roles a screen plays.
     expect(join).toMatch(/if \(externalScreen !== null\) throw err\s*if \(code !== 'role_required' && code !== 'unknown_role'\) throw err\s*await openRolePicker\(id\)/)
     expect(join).toContain('if (screenView !== null) requestedRoleIds = screenView.item.roles ?? null')
+  })
+
+  test('the site hears plain sentences, and live once the surface is ready even while it is out of sight', () => {
+    expect(route).toContain("screenGreeting?.status('refused', startRefusal(failed.id, failed.error))")
+    expect(route).toContain("screenGreeting?.status('refused', viewRefusal('display'))")
+    expect(route).toContain("externalScreen?.kind === 'refused' ? externalScreen.reason : viewRefusal('surface')")
+    expect(route.match(/status\('refused'/g)).toHaveLength(4)
+    expect(route).toContain("if (surfaceOpens && (screenPaused || (mapSurface && mapReady) || (surfacePresentation?.kind === 'procedures' && surfaceProcedureWindowId !== null))) untrack(screenShown)")
   })
 
   test('opened on its own, an external screen ensures its Run before the Host\'s page opens it', () => {

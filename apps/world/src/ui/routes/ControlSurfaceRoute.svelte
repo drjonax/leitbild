@@ -48,6 +48,7 @@
   } from '../simulation-run-client.ts'
   import { readExternalScreen } from '../external-screen/screen-address.ts'
   import { createScreenGreeting, onUnusedEscape, screenParentOrigin, type ScreenGreeting } from '../external-screen/greeting.ts'
+  import { startRefusal, viewRefusal } from '../external-screen/refusal-text.ts'
   import {
     parseControlSurfaceRoute,
   } from '../simulation-run-route.ts'
@@ -1434,14 +1435,17 @@
   }
   const showingOnScreen = (showing: { readonly kind: 'connecting' } | { readonly kind: 'shown' } | { readonly kind: 'problem'; readonly text: string }): void => {
     if (showing.kind === 'shown') screenShown()
-    else if (showing.kind === 'problem') screenGreeting?.status('refused', showing.text)
+    else if (showing.kind === 'problem') screenGreeting?.status('refused', viewRefusal('display'))
   }
   $effect(() => {
-    if (surfaceRefusal !== null) untrack(() => screenGreeting?.status('refused', surfaceRefusal))
+    // The site hears a plain sentence: the address's own refusal, or that the view is not in this simulation.
+    if (surfaceRefusal !== null) untrack(() => screenGreeting?.status('refused', externalScreen?.kind === 'refused' ? externalScreen.reason : viewRefusal('surface')))
   })
   $effect(() => {
-    // The map surface shows once the map is ready, a procedures surface once its window is open.
-    if (surfaceOpens && ((mapSurface && mapReady) || (surfacePresentation?.kind === 'procedures' && surfaceProcedureWindowId !== null))) untrack(screenShown)
+    // The map surface shows once the map is ready, a procedures surface once its window is open. Out of sight
+    // (rate 0) nothing draws, so the joined Run with its surface ready to open is live already: the site cuts the
+    // screen's hole on live and only then shows the screen, which draws once it is in sight again.
+    if (surfaceOpens && (screenPaused || (mapSurface && mapReady) || (surfacePresentation?.kind === 'procedures' && surfaceProcedureWindowId !== null))) untrack(screenShown)
   })
   $effect(() => {
     const failed = startupSteps.find(step => step.status === 'failed')
@@ -1449,7 +1453,7 @@
     untrack(() => {
       // Lost live updates reconnect by themselves; anything else that stops the start is said as it is.
       if (screenLive || failed.id === 'realtime') screenGreeting?.status('waiting')
-      else screenGreeting?.status('refused', failed.error ?? 'Leitbild could not start this screen.')
+      else screenGreeting?.status('refused', startRefusal(failed.id, failed.error))
     })
   })
 
@@ -2088,21 +2092,18 @@
       perspectiveEpoch = 0
       markStartup('join-request:start')
       let body
+      // An external screen's Run is made ready first (loaded, or made fresh under its own name), then joined, so a
+      // new Run costs no failed join.
+      if (screenView !== null) await ensureExternalRun(id, screenView.item.item)
       try {
         body = await joinSimulationRunClient(id)
       } catch (err) {
         const code = worldApiErrorCode(err)
-        if (screenView !== null && code === 'simulation_run_not_found') {
-          // An external screen's Run is made fresh under its own name when it is missing, then joined.
-          await ensureExternalRun(id, screenView.item.item)
-          body = await joinSimulationRunClient(id)
-        } else {
-          // An external screen never shows the role picker: its item names its roles.
-          if (externalScreen !== null) throw err
-          if (code !== 'role_required' && code !== 'unknown_role') throw err
-          await openRolePicker(id)
-          return
-        }
+        // An external screen never shows the role picker: its item names its roles.
+        if (externalScreen !== null) throw err
+        if (code !== 'role_required' && code !== 'unknown_role') throw err
+        await openRolePicker(id)
+        return
       }
       markStartup('join-request:done')
       if (heldRoleIds !== null) keepRoleSet(heldRoleIds)

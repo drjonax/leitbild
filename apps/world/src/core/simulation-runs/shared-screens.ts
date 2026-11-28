@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { EXTERNAL_RUN_ID_PATTERN } from '../external-screens.ts'
+import { EXTERNAL_RUN_ID_PATTERN, SHARED_SCREENS_SENTENCES } from '../external-screens.ts'
 import type { SimulationRunId } from '../model/index.ts'
 
 // The reserved Workspace's limits (packages/contracts RESERVED_WORKSPACE).
@@ -34,9 +34,9 @@ export const isExternalRunId = (id: string): boolean => EXTERNAL_RUN_ID_PATTERN.
 const refusal = (code: string, message: string) => Object.assign(new Error(message), { code })
 
 /** Every loaded external Run is watched: the sentence a screen shows instead. */
-export const sharedScreensFull = () => refusal('shared_screens_full', 'All shared screens are in use. Try again in a minute.')
-export const sharedScreensRateLimited = () => refusal('shared_screens_rate_limited', 'Too many new shared screens from this address. Try again later.')
-export const sharedScreensRealtimeOnly = () => refusal('shared_screens_refused', 'Shared screens play in real time only: background execution and maximum pace are not available in this Workspace.')
+export const sharedScreensFull = () => refusal('shared_screens_full', SHARED_SCREENS_SENTENCES.full)
+export const sharedScreensRateLimited = () => refusal('shared_screens_rate_limited', SHARED_SCREENS_SENTENCES.rateLimited)
+export const sharedScreensRealtimeOnly = () => refusal('shared_screens_refused', SHARED_SCREENS_SENTENCES.realtimeOnly)
 
 /** The HTTP status of a refusal above, or null for any other error. */
 export const sharedScreensStatus = (error: unknown): number | null => {

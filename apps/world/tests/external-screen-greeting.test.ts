@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { RESERVED_WORKSPACE, newWorkspaceId } from '@leitbild/contracts'
 import { createScreenGreeting, GREETING_PROTOCOL, onUnusedEscape, parseSiteMessage, screenParentOrigin, statusText } from '../src/ui/external-screen/greeting.ts'
 import { readExternalScreen } from '../src/ui/external-screen/screen-address.ts'
+import { startRefusal, viewRefusal } from '../src/ui/external-screen/refusal-text.ts'
+import { SHARED_SCREENS_SENTENCES } from '../src/core/external-screens.ts'
+import { sharedScreensFull, sharedScreensRateLimited, sharedScreensRealtimeOnly } from '../src/core/simulation-runs/shared-screens.ts'
 import { endDragsOnLeave } from '../src/ui/map/end-drags.ts'
 import { parseDisplayFrameMessage } from '../src/ui/embed/display-frame-protocol.ts'
 import { createViewHost, type ReceivedMessage } from '../src/ui/embed/view-host.ts'
@@ -197,5 +200,24 @@ describe('operating an external screen', () => {
     expect(stops).toBe(4)
     stop()
     expect(surface.count() + page.count() + win.count()).toBe(0)
+  })
+})
+
+describe('what an external screen tells the site when it cannot show its view', () => {
+  test('a plain sentence for people, never a raw error; World\'s limit sentences pass on as they are', () => {
+    expect(startRefusal('map', 'AJAXError: Service Unavailable (503): /map/tiles/current/9/272/150.mvt')).toBe('The map could not load its tiles.')
+    expect(startRefusal('simulation-run', 'simulation run join failed: 500')).toBe('Leitbild could not open the simulation for this screen.')
+    expect(startRefusal('simulation-run', SHARED_SCREENS_SENTENCES.full)).toBe('All shared screens are in use. Try again in a minute.')
+    expect(startRefusal('simulation-run', SHARED_SCREENS_SENTENCES.rateLimited)).toBe(SHARED_SCREENS_SENTENCES.rateLimited)
+    expect(startRefusal('snapshot', undefined)).toBe('Leitbild could not load the simulation for this screen.')
+    expect(viewRefusal('display')).toBe('This display could not be shown.')
+    expect(viewRefusal('surface')).toBe('This view is not available in this simulation.')
+    // The server refuses with exactly these sentences.
+    expect([sharedScreensFull().message, sharedScreensRateLimited().message, sharedScreensRealtimeOnly().message]).toEqual(Object.values(SHARED_SCREENS_SENTENCES))
+    for (const step of ['route', 'interface', 'simulation-run', 'snapshot', 'map', 'objects', 'realtime', 'ready'] as const) {
+      const sentence = startRefusal(step, 'TypeError: x is undefined at /assets/world/index.js')
+      expect(sentence).toMatch(/^[A-Z][^:/]*\.$/)
+      expect(sentence.length).toBeLessThanOrEqual(140)
+    }
   })
 })
