@@ -92,6 +92,18 @@ describe('ensuring an external Run', () => {
     })
   }, 60_000)
 
+  test('a loaded Run is ensured from memory, without reading its files', async () => {
+    await withRegistry(async (registry, { dataDir, revision }) => {
+      const id = externalId()
+      await registry.ensure(id, { scenarioId: 'test-response', scenarioRevisionId: revision })
+      await joined(registry, id)
+      // An unreadable manifest would make the Run fresh, were it read.
+      await writeFile(join(dataDir, 'workspaces', RESERVED_WORKSPACE.id, 'world', 'simulation-runs', id, 'manifest.json'), 'not json')
+      expect(await registry.ensure(id, { scenarioId: 'test-response', scenarioRevisionId: revision, mayCreate: () => { throw new Error('no creation expected') } })).toBe('existing')
+      expect(registry.get(id)).toBeDefined()
+    })
+  }, 30_000)
+
   test('a creation the address may not make is refused, and nothing is created', async () => {
     await withRegistry(async (registry, { revision }) => {
       const id = externalId()

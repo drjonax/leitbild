@@ -1427,6 +1427,10 @@ export const createSimulationRunRegistry = (config: {
     if (shuttingDown) throw new Error('Workspace runtime is closing')
     // A Run already being built or loaded is the one: its join waits for it.
     if (creatingSimulationRuns.has(id)) return 'existing'
+    // A loaded, healthy Run of the item's Scenario is the one, read from memory: every screen of a Run ensures it,
+    // and a manifest read for each would hold the others behind this lock.
+    const live = simulationRuns.get(id)
+    if (live !== undefined && live.failure() === null && loadedCompiledScenarios.get(id)?.id === request.scenarioId) return 'existing'
     const fresh = async (state: 'created' | 'recreated'): Promise<EnsuredSimulationRunState> => {
       if (request.mayCreate?.() === false) throw sharedScreensRateLimited()
       const { creating } = await startCreate(id, { scenarioId: request.scenarioId, scenarioRevisionId: request.scenarioRevisionId, autoPlay: true })
