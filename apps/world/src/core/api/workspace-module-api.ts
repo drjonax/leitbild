@@ -1,4 +1,5 @@
 import { objectInspectionReferences } from '../packs/inspection.ts'
+import { sharedScreensStatus } from '../simulation-runs/shared-screens.ts'
 import { isQueryReadRefusal } from '../../simulation/query-read-policy.ts'
 import { procedureRunsListInputSchema, procedureRunsListResultSchema, projectProcedureRuns } from '../../features/procedures/run-list.ts'
 import { procedureChecksReadInputSchema, procedureChecksViewSchema, readProcedureChecks } from '../../features/procedures/checks-view.ts'
@@ -2110,6 +2111,8 @@ export const handleWorldModuleApi = async (
     if (error instanceof Error && 'code' in error && error.code === 'storage_budget_exceeded') return apiError(507, 'storage_budget_exceeded', error.message)
     if (error instanceof Error && 'code' in error && error.code === 'history_unavailable') return apiError(503, 'history_unavailable', error.message)
     if (error instanceof Error && 'code' in error && error.code === 'workspace_closing') return apiError(409, 'workspace_closing', error.message)
+    const sharedScreensRefusal = sharedScreensStatus(error)
+    if (sharedScreensRefusal !== null && error instanceof Error && 'code' in error && typeof error.code === 'string') return apiError(sharedScreensRefusal, error.code, error.message)
     if (error instanceof Error && 'code' in error && error.code === 'simulation_run_busy') return apiError(409, 'simulation_run_busy', error.message)
     if (error instanceof Error && 'code' in error && error.code === 'simulation_run_failed') return apiError(409, 'simulation_run_failed', error.message)
     if (error instanceof Error && 'code' in error && typeof error.code === 'string'

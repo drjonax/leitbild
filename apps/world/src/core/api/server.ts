@@ -31,6 +31,8 @@ import { createOpenAccessContext } from '../workspaces/request-context.ts'
 import type { WorldWorkspaceRuntime, WorldWorkspaceRuntimeRegistry } from '../workspaces/runtime-registry.ts'
 import { handleWorldActivity, handleWorldFeaturedDefinitions, handleWorldModuleApi } from './workspace-module-api.ts'
 import { frameAncestorsFor } from '../external-screens.ts'
+import { sharedScreensStatus } from '../simulation-runs/shared-screens.ts'
+import { createExternalScreensApi, type ExternalScreens } from './external-screens-api.ts'
 
 const capabilityInvokePath = /\/capabilities\/[^/]+\/invoke$/
 const workspaceLifecyclePath = /^\/internal\/workspaces\/[^/]+$/
@@ -46,6 +48,8 @@ interface ServerConfig {
   readonly uiDistPath?: string
   readonly mapArtifacts?: MapArtifactConfig
   readonly workspaceHostUrl?: string
+  /** What other sites' screens may show (scenarios/live-surfaces.json); absent, World offers no external screens. */
+  readonly externalScreens?: ExternalScreens
 }
 
 interface WSData {
@@ -193,6 +197,7 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
   const uiDistPath = resolve(config.uiDistPath ?? `${import.meta.dir}/../../ui/dist`)
   const mapArtifacts = config.mapArtifacts ?? createMapArtifactConfigFromEnv()
   const realtimeByWorkspace = new Map<WorkspaceId, { runtime: WorldWorkspaceRuntime; realtime: SimulationRunRealtimeManager<ServerWebSocket<WSData>> }>()
+  const externalScreensApi = config.externalScreens === undefined ? null : createExternalScreensApi({ workspaces: config.workspaces, screens: config.externalScreens })
 
   const realtimeFor = (workspaceRuntime: WorldWorkspaceRuntime): SimulationRunRealtimeManager<ServerWebSocket<WSData>> => {
     for (const [id, entry] of realtimeByWorkspace) {
@@ -359,6 +364,20 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
       if ((req.method === 'PUT' || req.method === 'DELETE') && workspaceLifecyclePath.test(url.pathname)) serverApi.timeout(req, capabilityInvokeIdleSeconds)
       const featuredResponse = handleWorldFeaturedDefinitions(req, url, config.featuredDefinitions)
       if (featuredResponse) return secure(featuredResponse)
+      if (externalScreensApi !== null) {
+        try {
+          const externalScreensResponse = await externalScreensApi(req, url, serverApi.requestIP(req)?.address ?? null)
+          if (externalScreensResponse) return secure(externalScreensResponse)
+        } catch (err) {
+          const sharedScreensRefusal = sharedScreensStatus(err)
+          if (sharedScreensRefusal !== null && err instanceof Error && 'code' in err && typeof err.code === 'string') return secure(apiError(sharedScreensRefusal, err.code, err.message))
+          if (err instanceof Error && err.message.startsWith('World Module not provisioned:')) return secure(apiError(404, 'workspace_not_found', 'World is not enabled in this Workspace'))
+          if (err instanceof Error && 'code' in err && (err.code === 'workspace_closing' || err.code === 'simulation_run_busy')) return secure(apiError(409, err.code, err.message))
+          if (err instanceof Error && 'code' in err && err.code === 'workspace_capacity_exceeded') return secure(apiError(503, 'workspace_capacity_exceeded', err.message))
+          if (err instanceof Error && 'code' in err && err.code === 'storage_budget_exceeded') return secure(apiError(507, 'storage_budget_exceeded', err.message))
+          throw err
+        }
+      }
       const activityResponse = await handleWorldActivity(req, url, config.workspaces)
       if (activityResponse) return secure(activityResponse)
       const workspaceModuleResponse = await handleWorldModuleApi(req, url, config.workspaces)
@@ -454,6 +473,8 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
           if (err instanceof Error && 'code' in err && err.code === 'workspace_closing') return secure(apiError(409, 'workspace_closing', err.message))
           if (err instanceof Error && 'code' in err && err.code === 'workspace_capacity_exceeded') return secure(apiError(503, 'workspace_capacity_exceeded', err.message))
           if (err instanceof Error && 'code' in err && err.code === 'simulation_run_failed') return secure(apiError(409, 'simulation_run_failed', err.message))
+          const sharedScreensRefusal = sharedScreensStatus(err)
+          if (sharedScreensRefusal !== null && err instanceof Error && 'code' in err && typeof err.code === 'string') return secure(apiError(sharedScreensRefusal, err.code, err.message))
           throw err
         }
       }

@@ -1,4 +1,5 @@
 import { isQueryReadRefusal } from '../../simulation/query-read-policy.ts'
+import { sharedScreensStatus } from '../simulation-runs/shared-screens.ts'
 import { sourceDocumentPathSchema,sourceRevisionSchema,type AccessContext } from '@leitbild/contracts'
 import { z } from 'zod'
 import { actorIdSchema,clientIdSchema,interactionEndpointSchema,interactionSignalSchema,isSideView,nowIso,objectIdSchema,procedureIdSchema,procedureSourceIdSchema,runRolesOf,simulationRunIdSchema,type CompiledScenario,type InteractionSignal,type RoleSees,type SimulationRunId } from '../model/index.ts'
@@ -493,6 +494,8 @@ export const handleSimulationRunApi = async (
     if (isRoleGateRefusal(err)) return apiError(err.status, err.code, err.message, err.details)
     if (err instanceof Error && 'code' in err && err.code === 'storage_budget_exceeded') return apiError(507, 'storage_budget_exceeded', err.message)
     if (err instanceof Error && 'code' in err && err.code === 'history_unavailable') return apiError(503, 'history_unavailable', err.message)
+    const sharedScreensRefusal = sharedScreensStatus(err)
+    if (sharedScreensRefusal !== null && err instanceof Error && 'code' in err && typeof err.code === 'string') return apiError(sharedScreensRefusal, err.code, err.message)
     if (err instanceof Error && 'code' in err && err.code === 'simulation_run_busy') return apiError(409, 'simulation_run_busy', err.message)
     if (err instanceof Error && 'code' in err && err.code === 'simulation_run_failed') return apiError(409, 'simulation_run_failed', err.message)
     if (err instanceof Error && 'code' in err && typeof err.code === 'string'

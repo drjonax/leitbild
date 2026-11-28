@@ -1,0 +1,15 @@
+[
+  {
+    "item": "offsite-power",
+    "label": "Off-site power restoration",
+    "scenarioId": "halden-offsite-power-restoration",
+    "views": [
+      { "id": "dashboard", "label": "Dashboard", "surface": "display:dashboard" },
+      { "id": "unit-1", "label": "Unit 1 overview", "surface": "display:plant:halden-1" },
+      { "id": "unit-2", "label": "Unit 2 overview", "surface": "display:plant:halden-2" },
+      { "id": "procedures-1", "label": "Unit 1 procedures", "surface": "procedures:plant:halden-1" },
+      { "id": "grid", "label": "Grid overview", "surface": "display:grid:halden-four-unit" },
+      { "id": "map", "label": "Map", "surface": "map:run" }
+    ]
+  }
+]

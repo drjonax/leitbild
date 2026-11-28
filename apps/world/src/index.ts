@@ -10,6 +10,9 @@ import { createConfiguredProcedureSourceService } from './procedure-sources.ts'
 import { createRoutingAdapterFromEnv } from './routing/config.ts'
 import { builtinScenarioDefinitions } from './scenarios/definitions.ts'
 import { builtinFeaturedScenarioDefinitions } from './scenarios/featured.ts'
+import { liveSurfaceItems } from './scenarios/live-surfaces.ts'
+import { externalScreensFor } from './core/api/external-screens-api.ts'
+import { startExternalRunSweep } from './core/workspaces/external-run-sweep.ts'
 
 const routing = createRoutingAdapterFromEnv()
 const assembly = createWorldApplicationAssembly({ routing })
@@ -35,12 +38,17 @@ const workspaces = createWorldWorkspaceRuntimeRegistry({
   procedureSourceService: createConfiguredProcedureSourceService({ dataDir }),
 })
 
-const server = createServer({ workspaces, featuredDefinitions: builtinFeaturedScenarioDefinitions, workspaceHostUrl })
+const server = createServer({
+  workspaces, featuredDefinitions: builtinFeaturedScenarioDefinitions, workspaceHostUrl,
+  externalScreens: externalScreensFor(liveSurfaceItems, builtinScenarioDefinitions),
+})
+const stopExternalRunSweep = startExternalRunSweep({ workspaces })
 
 let shuttingDown = false
 const shutdown = (): void => {
   if (shuttingDown) return
   shuttingDown = true
+  stopExternalRunSweep()
   void server.stop().then(() => process.exit(0), error => {
     console.error('World shutdown failed:', error)
     process.exit(1)

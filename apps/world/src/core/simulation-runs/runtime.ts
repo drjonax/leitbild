@@ -83,6 +83,8 @@ export interface SimulationRunRuntime {
     readonly onProgress?: (currentSimulationTime: IsoTimestamp) => void | Promise<void>
   }) => Promise<{ readonly currentSimulationTime: IsoTimestamp; readonly stoppedEarly: boolean }>
   readonly failStop: (reason: string) => void
+  /** Why the Run stopped for good (failStop or an uncertain commit), or null while it can run. */
+  readonly failure: () => string | null
   readonly events: (config?: { readonly afterSeq?: number }) => ReadonlyArray<SimulationRunEvent>
   readonly subscribe: (handler: SimulationRunEventHandler) => () => void
   readonly publishResetBoundary: (config: { readonly scenarioId?: string }) => Promise<SimulationRunEvent>
@@ -1786,6 +1788,7 @@ export const createSimulationRunRuntime = async (config: {
     }),
     runMaximumPace,
     failStop: (reason: string): void => { terminalExecutionFailure = reason },
+    failure: (): string | null => terminalExecutionFailure,
     events: (eventsConfig?: { readonly afterSeq?: number }): ReadonlyArray<SimulationRunEvent> => {
       const afterSeq = eventsConfig?.afterSeq ?? -1
       return durableEvents.filter(event => event.seq > afterSeq)

@@ -52,6 +52,7 @@ import { writeAtomic } from '../storage/atomic-write.ts'
 import type { RunContinuationSeed } from './execution.ts'
 import type { PackRuntimeQuery } from '../../simulation/protocol.ts'
 import { createEngineeringService, type EngineeringService } from '../engineering/service.ts'
+import { evictionOrder, isExternalRunId, lastWrittenMs, sharedScreensFull, sharedScreensRateLimited, sharedScreensRealtimeOnly, type SharedScreensPolicy } from './shared-screens.ts'
 
 const maxRestoredEventHistoryBytes = 8 * 1024 * 1024
 
@@ -123,6 +124,17 @@ interface CreateSimulationRun {
   readonly autoPlay?: boolean
 }
 
+/** What `ensure` asks for: an external Run of this Scenario revision, playing. */
+export interface EnsureSimulationRun {
+  readonly scenarioId: string
+  readonly scenarioRevisionId: ScenarioRevisionId
+  /** Asked once, just before a Run is created or recreated; false refuses with shared_screens_rate_limited. */
+  readonly mayCreate?: () => boolean
+}
+
+/** How `ensure` found the Run: loaded already, loaded from disk, made fresh, or made fresh in place of a failed one. */
+export type EnsuredSimulationRunState = 'existing' | 'loaded' | 'created' | 'recreated'
+
 export interface SimulationRunRegistry {
   readonly workspaceId: WorkspaceId
   readonly engineering: EngineeringService
@@ -134,6 +146,17 @@ export interface SimulationRunRegistry {
   readonly installedCapabilities: ReadonlyArray<ActiveSimulationCapability>
   readonly workspaceCapabilities: ReadonlyArray<PackWorkspaceCapability>
   readonly create: (config: CreateSimulationRun) => Promise<SimulationRunRuntime>
+  /**
+   * The external Run with this id, ready to join (only where the registry has
+   * a shared-screens policy): a loaded one is kept, one on disk is loaded, a
+   * failed one or one of another Scenario is deleted and made fresh, a missing
+   * one is created with this id, playing. Answers once the Run is registered,
+   * before it has finished starting; a join waits for it. Concurrent ensures
+   * of one id give one Run.
+   */
+  readonly ensure: (id: SimulationRunId, request: EnsureSimulationRun) => Promise<EnsuredSimulationRunState>
+  /** Deletes stored external Runs not written for the policy's lifetime and not watched now; returns their ids. */
+  readonly sweepExternalRuns: (now: number) => Promise<ReadonlyArray<SimulationRunId>>
   readonly copy: (sourceId: SimulationRunId, input: { readonly name?: string }) => Promise<SimulationRunRuntime>
   /** Whether this loaded Run advances, including a running maximum-pace job over its paused realtime clock. */
   readonly isAdvancing: (id: SimulationRunId) => boolean
@@ -210,6 +233,8 @@ export const createSimulationRunRegistry = (config: {
   readonly idleRuntimeCloseTimer?: IdleRuntimeCloseTimer
   readonly procedureSourceService?: ProcedureSourceService
   readonly readGuidePromptEvidence?: GuidePromptEvidenceReader
+  /** The reserved Workspace's limits (shared-screens.ts); absent everywhere else. */
+  readonly sharedScreens?: SharedScreensPolicy
 }): SimulationRunRegistry => {
   const simulationRuns = new Map<SimulationRunId, SimulationRunRuntime>()
   /**
@@ -234,6 +259,12 @@ export const createSimulationRunRegistry = (config: {
   const executionOperations = createKeyedOperations<SimulationRunId>()
   const familyOperations = createKeyedOperations<SimulationRunId>()
   const idleRuntimeCloseDisarms = new Map<SimulationRunId, () => void>()
+  // Shared screens (config.sharedScreens): when each Run was last watched, as a tick, and the
+  // external Runs admitted but not yet registered as loading, so admission counts them at once.
+  const lastWatched = new Map<SimulationRunId, number>()
+  let watchTick = 0
+  const admitting = new Set<SimulationRunId>()
+  const ensureOperations = createKeyedOperations<SimulationRunId>()
   const idleRuntimeCloseDelayMs = config.idleRuntimeCloseDelayMs ?? defaultSimulationRunRuntimePolicy.idleRuntimeCloseDelayMs
   const armIdleRuntimeClose = config.idleRuntimeCloseTimer ?? wallClockIdleRuntimeCloseTimer
   let nextLeaseNumber = 0
@@ -363,6 +394,7 @@ export const createSimulationRunRegistry = (config: {
   const acquireLease = (id: SimulationRunId, kind: SimulationRunLeaseKind): (() => void) => {
     if (shuttingDown) throw new Error('Simulation Run registry is shutting down')
     clearIdleRuntimeCloseTimer(id)
+    if (kind === 'realtime') lastWatched.set(id, ++watchTick)
     const leaseId = `${kind}:${++nextLeaseNumber}`
     const leases = leasesBySimulationRun.get(id) ?? new Map<string, SimulationRunLeaseKind>()
     leases.set(leaseId, kind)
@@ -375,7 +407,33 @@ export const createSimulationRunRegistry = (config: {
       if (!current) return
       current.delete(leaseId)
       if (current.size === 0) leasesBySimulationRun.delete(id)
+      if (kind === 'realtime') lastWatched.set(id, ++watchTick)
       scheduleIdleRuntimeCloseIfUnleased(id)
+    }
+  }
+
+  /**
+   * Shared screens: room for one more loaded external Run. At the limit the
+   * unleased loaded ones are closed, least recently watched first; when every
+   * loaded one is watched (or busy), the Run is refused. The id is counted
+   * from the moment it is admitted: the caller registers it as loading before
+   * it leaves `admitting`.
+   */
+  const admitExternalRun = async (id: SimulationRunId): Promise<boolean> => {
+    const policy = config.sharedScreens
+    if (policy === undefined || !isExternalRunId(id)) return false
+    const tried = new Set<SimulationRunId>()
+    for (;;) {
+      const occupied = new Set([...simulationRuns.keys(), ...creatingSimulationRuns.keys(), ...admitting].filter(other => other !== id && isExternalRunId(other)))
+      if (occupied.size < policy.maxLoadedRuns) { admitting.add(id); return true }
+      const victim = evictionOrder([...simulationRuns.keys()]
+        .filter(other => occupied.has(other) && !creatingSimulationRuns.has(other) && !tried.has(other))
+        .map(other => ({ id: other, leases: leaseCountFor(other), lastWatched: lastWatched.get(other) ?? 0 })))[0]
+      if (victim === undefined) throw sharedScreensFull()
+      tried.add(victim)
+      try { await close(victim) } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'simulation_run_busy')) throw error
+      }
     }
   }
 
@@ -747,26 +805,33 @@ export const createSimulationRunRegistry = (config: {
     return runtime
   }
 
-  const create = async (createConfig: CreateSimulationRun): Promise<SimulationRunRuntime> => {
+  /** Registers the Run `id` as being created and returns its construction; a shared-screens Run is admitted first. */
+  const startCreate = async (id: SimulationRunId, createConfig: CreateSimulationRun): Promise<{ readonly creating: Promise<SimulationRunRuntime> }> => {
     if (shuttingDown) throw new Error('Workspace runtime is closing')
     const requestedScenarioId = z.string().min(1).parse(createConfig.scenarioId)
-    const id = newSimulationRunId()
     if (simulationRuns.has(id) || creatingSimulationRuns.has(id)) throw new Error(`simulation run already exists: ${id}`)
-    // Conservative admission reservation for initial graphs/checkpoints; ongoing
-    // observation growth is checked separately and never blocks control commands.
-    const creating = storageBudget.withGrowth(workspaceRoot, 16 * 1024 * 1024, async () => {
-      const { manifest, compiledScenario } = await createManifest(id, requestedScenarioId, createConfig?.scenarioRevisionId)
-      await manifestStoreFor(id).create(manifest)
-      await createPlanningSourceEpoch(join(simulationRunRoot, id, 'planning-source-epoch.json'))
-      await createCompiledScenarioStore(join(simulationRunRoot, id, 'compiled-scenario.json')).create(compiledScenario)
-      return await createRuntime({ manifest, ...(createConfig.autoPlay ? { autoPlay: true } : {}) })
-    }).finally(() => {
-      creatingSimulationRuns.delete(id)
-      scheduleIdleRuntimeCloseIfUnleased(id)
-    })
-    creatingSimulationRuns.set(id, creating)
-    return await creating
+    const admitted = await admitExternalRun(id)
+    try {
+      if (simulationRuns.has(id) || creatingSimulationRuns.has(id)) throw new Error(`simulation run already exists: ${id}`)
+      // Conservative admission reservation for initial graphs/checkpoints; ongoing
+      // observation growth is checked separately and never blocks control commands.
+      const creating = storageBudget.withGrowth(workspaceRoot, 16 * 1024 * 1024, async () => {
+        const { manifest, compiledScenario } = await createManifest(id, requestedScenarioId, createConfig?.scenarioRevisionId)
+        await manifestStoreFor(id).create(manifest)
+        await createPlanningSourceEpoch(join(simulationRunRoot, id, 'planning-source-epoch.json'))
+        await createCompiledScenarioStore(join(simulationRunRoot, id, 'compiled-scenario.json')).create(compiledScenario)
+        return await createRuntime({ manifest, ...(createConfig.autoPlay ? { autoPlay: true } : {}) })
+      }).finally(() => {
+        creatingSimulationRuns.delete(id)
+        scheduleIdleRuntimeCloseIfUnleased(id)
+      })
+      creatingSimulationRuns.set(id, creating)
+      return { creating }
+    } finally { if (admitted) admitting.delete(id) }
   }
+
+  const create = async (createConfig: CreateSimulationRun): Promise<SimulationRunRuntime> =>
+    await (await startCreate(newSimulationRunId(), createConfig)).creating
 
   const maximumPaceAvailabilityFor = (
     runtimes: ReadonlyArray<{ readonly id: string; readonly clock: 'simulation' | 'live' | 'none' }>,
@@ -833,6 +898,7 @@ export const createSimulationRunRegistry = (config: {
       readonly resume?: AccelerationState
     },
   ): Promise<RunExecutionState> => {
+    if (config.sharedScreens !== undefined) throw sharedScreensRealtimeOnly()
     if (maximumPaceJobs.has(id)) return await executionStatus(id)
     const runtime = await load(id)
     let currentClock = runtime.snapshot().clock
@@ -1073,15 +1139,20 @@ export const createSimulationRunRegistry = (config: {
     }
     const creating = creatingSimulationRuns.get(id)
     if (creating) return await creating
-    const loading = (async (): Promise<SimulationRunRuntime> => {
-      const manifest = await manifestStoreFor(id).load()
-      if (!manifest) throw new Error(`Simulation Run not found: ${id}`)
-      return await createRuntime({ manifest })
-    })().finally(() => {
-      creatingSimulationRuns.delete(id)
-      scheduleIdleRuntimeCloseIfUnleased(id)
-    })
-    creatingSimulationRuns.set(id, loading)
+    // A shared-screens Run on disk is admitted before it loads; one that is not stored is not found, not refused.
+    const admitted = config.sharedScreens !== undefined && isExternalRunId(id) && await manifestStoreFor(id).load() !== null && await admitExternalRun(id)
+    let loading: Promise<SimulationRunRuntime>
+    try {
+      loading = (async (): Promise<SimulationRunRuntime> => {
+        const manifest = await manifestStoreFor(id).load()
+        if (!manifest) throw new Error(`Simulation Run not found: ${id}`)
+        return await createRuntime({ manifest })
+      })().finally(() => {
+        creatingSimulationRuns.delete(id)
+        scheduleIdleRuntimeCloseIfUnleased(id)
+      })
+      creatingSimulationRuns.set(id, loading)
+    } finally { if (admitted) admitting.delete(id) }
     return await loading
   })
 
@@ -1103,6 +1174,7 @@ export const createSimulationRunRegistry = (config: {
     presentation.clear(runSubject(id))
     simulationRuns.delete(id)
     loadedCompiledScenarios.delete(id)
+    lastWatched.delete(id)
     return true
   }
   const close = (id: SimulationRunId): Promise<boolean> => lifecycle.run(id, () => closeLoaded(id))
@@ -1347,6 +1419,53 @@ export const createSimulationRunRegistry = (config: {
     leases: leaseSummaries(),
   })
 
+  const ensure = (id: SimulationRunId, request: EnsureSimulationRun): Promise<EnsuredSimulationRunState> => ensureOperations.run(id, async () => {
+    if (config.sharedScreens === undefined || !isExternalRunId(id)) throw new Error(`Only an external Run of the shared-screens Workspace can be ensured: ${id}`)
+    if (shuttingDown) throw new Error('Workspace runtime is closing')
+    // A Run already being built or loaded is the one: its join waits for it.
+    if (creatingSimulationRuns.has(id)) return 'existing'
+    const fresh = async (state: 'created' | 'recreated'): Promise<EnsuredSimulationRunState> => {
+      if (request.mayCreate?.() === false) throw sharedScreensRateLimited()
+      const { creating } = await startCreate(id, { scenarioId: request.scenarioId, scenarioRevisionId: request.scenarioRevisionId, autoPlay: true })
+      // The page joins next and waits for the Run there; a failure to build it is reported to that join.
+      void creating.catch(error => console.error(`External Run ${id} could not be created:`, error))
+      return state
+    }
+    const replace = async (): Promise<EnsuredSimulationRunState> => {
+      await deleteSimulationRun(id)
+      return await fresh('recreated')
+    }
+    let manifest: SimulationRunManifest | null
+    try { manifest = await manifestStoreFor(id).load() } catch (error) {
+      console.error(`External Run ${id} has an unreadable manifest; it is made fresh:`, error)
+      return await replace()
+    }
+    if (manifest === null) return await deleteSimulationRun(id) ? await fresh('recreated') : await fresh('created')
+    if (manifest.scenario.id !== request.scenarioId) return await replace()
+    const loaded = simulationRuns.get(id)
+    if (loaded !== undefined) return loaded.failure() === null ? 'existing' : await replace()
+    try {
+      const runtime = await load(id)
+      return runtime.failure() === null ? 'loaded' : await replace()
+    } catch (error) {
+      if (shuttingDown || (error instanceof Error && 'code' in error && typeof error.code === 'string' && error.code.startsWith('shared_screens_'))) throw error
+      console.error(`External Run ${id} could not be loaded; it is made fresh:`, error)
+      return await replace()
+    }
+  })
+
+  const sweepExternalRuns = async (now: number): Promise<ReadonlyArray<SimulationRunId>> => {
+    const policy = config.sharedScreens
+    if (policy === undefined) return []
+    const swept: SimulationRunId[] = []
+    for (const id of await listPersistedIds()) {
+      if (!isExternalRunId(id) || leaseCountFor(id) > 0 || creatingSimulationRuns.has(id)) continue
+      if (now - await lastWrittenMs(join(simulationRunRoot, id)) <= policy.unwatchedLifetimeMs) continue
+      if (await deleteSimulationRun(id)) swept.push(id)
+    }
+    return swept
+  }
+
   const registry: SimulationRunRegistry = {
     workspaceId: config.workspaceId,
     get engineering() { return engineering ??= createEngineeringService({ registry, root: join(workspaceRoot, 'engineering'), storageBudget }) },
@@ -1384,6 +1503,8 @@ export const createSimulationRunRegistry = (config: {
     installedCapabilities,
     workspaceCapabilities: [...config.workspaceCapabilities ?? [], ...config.runtimeAdapters.flatMap(adapter => adapter.workspaceCapabilities ?? [])],
     create,
+    ensure,
+    sweepExternalRuns,
     copy: copyRun,
     isAdvancing: id => {
       const runtime = simulationRuns.get(id)
@@ -1452,6 +1573,7 @@ export const createSimulationRunRegistry = (config: {
       return scenario
     },
     setBackgroundExecution: async (id, enabled) => {
+      if (config.sharedScreens !== undefined && enabled) throw sharedScreensRealtimeOnly()
       await load(id)
       return lifecycle.run(id, async () => {
         if (!simulationRuns.has(id)) throw new Error(`Simulation Run not loaded: ${id}`)

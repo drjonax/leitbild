@@ -1,4 +1,4 @@
-import type { WorkspaceId } from '@leitbild/contracts'
+import { RESERVED_WORKSPACE, type WorkspaceId } from '@leitbild/contracts'
 import type { GuidePromptEvidenceReader } from '../guides/prompt-evidence.ts'
 import { createOperationScope, createStorageBudget } from '@leitbild/module-runtime'
 import type { ProcedureSourceService } from '../../features/procedures/source.ts'
@@ -8,6 +8,7 @@ import type { ScenarioAuthoringCatalog } from '../scenarios/authoring.ts'
 import type { ScenarioDefinition } from '../scenarios/definition.ts'
 import type { ScenarioRuntimeResolver } from '../scenarios/runtime-resolver.ts'
 import { createSimulationRunRegistry,type SimulationRunRegistry } from '../simulation-runs/registry.ts'
+import { SHARED_SCREENS } from '../simulation-runs/shared-screens.ts'
 import { listStoredSimulationRunIds } from '../simulation-runs/stored-runs.ts'
 import { mapWithConcurrency, workspaceFanOutLimit } from '../storage/bounded-fan-out.ts'
 import { createKeyedOperations } from '../storage/keyed-operations.ts'
@@ -85,6 +86,8 @@ export const createWorldWorkspaceRuntimeRegistry = (config: {
       ...(config.workspaceCapabilities === undefined ? {} : { workspaceCapabilities: config.workspaceCapabilities }),
       ...(config.idleRuntimeCloseDelayMs === undefined ? {} : { idleRuntimeCloseDelayMs: config.idleRuntimeCloseDelayMs }),
       ...(config.procedureSourceService === undefined ? {} : { procedureSourceService: config.procedureSourceService }),
+      // The reserved Workspace holds the Runs other sites show on their screens, under its own limits.
+      ...(workspaceId === RESERVED_WORKSPACE.id ? { sharedScreens: SHARED_SCREENS } : {}),
     }),
   })
 
