@@ -44,11 +44,12 @@
   let chosen = $state(0)
   let root: HTMLElement | undefined = $state()
 
-  // T17 is a share of the screen: the browser's viewport, which this page's top window has (one origin), at the window's zoom.
+  // T17 is a share of the screen: this frame's own viewport, at the window's zoom. Never the top window's: framed by
+  // another site (an external screen), reading the top window's size is refused and the dashboard would never draw.
   const phone = $derived(isPhone(innerWidth))
   /** A phone's parts stand at PHONE_SCALE, so no word is below 12 px (D9). */
   const scale = $derived(phone ? PHONE_SCALE : 1)
-  const rows = $derived(frameAlertRows({ screen: innerHeight > 0 ? (window.top ?? window).innerHeight : 0, page: innerHeight / scale, zoom: zoom * scale }, VIGNETTE_ROW_PX))
+  const rows = $derived(frameAlertRows({ screen: innerHeight > 0 ? window.innerHeight : 0, page: innerHeight / scale, zoom: zoom * scale }, VIGNETTE_ROW_PX))
   const entries = $derived((reading?.sections ?? []).map(section => ({ key: sectionKey(section), section, view: section.view === undefined ? null : sectionEnvelope(envelope, section.view), lead: leadObjectOf(section) })))
   const shown = $derived(sectionsShown(entries, phone, chosen))
 

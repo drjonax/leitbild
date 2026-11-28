@@ -273,3 +273,9 @@ describe('the dashboard\'s components', () => {
     expect(embeddedViewListingSchema.parse({ key: 'k', caption: 'c', envelope: dashboard() }).envelope.viewType as string).toBe(DASHBOARD_VIEW_TYPE)
   })
 })
+
+test('the dashboard measures its own frame, never the top window, so it draws when another site frames it', async () => {
+  const dashboard = await Bun.file(new URL('../src/ui/embed/dashboard/Dashboard.svelte', import.meta.url)).text()
+  expect(dashboard).not.toContain('window.top')
+  expect(dashboard).toContain('screen: innerHeight > 0 ? window.innerHeight : 0,')
+})
