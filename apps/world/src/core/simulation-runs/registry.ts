@@ -1267,6 +1267,9 @@ export const createSimulationRunRegistry = (config: {
   const runRoles = async (id: SimulationRunId): Promise<RunRoles | null> => {
     const loaded = simulationRuns.get(id)
     if (loaded) return loaded.roles()
+    // A Run still being created has no manifest yet: its roles are known once it is built.
+    const creating = creatingSimulationRuns.get(id)
+    if (creating) return (await creating).roles()
     if (!await manifestStoreFor(id).load()) throw new Error(`Simulation Run not found: ${id}`)
     return (await pinnedScenarioFactsFor(id)).roles
   }

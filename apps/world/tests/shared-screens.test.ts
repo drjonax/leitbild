@@ -49,6 +49,8 @@ describe('ensuring an external Run', () => {
       const states = await Promise.all(Array.from({ length: 5 }, () => registry.ensure(id, { scenarioId: 'test-response', scenarioRevisionId: revision })))
       expect(states.filter(state => state === 'created')).toHaveLength(1)
       expect(states.filter(state => state === 'existing')).toHaveLength(4)
+      // A join asks the Run's roles first, while it is still being built.
+      expect(await registry.runRoles(id)).toBeNull()
       const runtime = await joined(registry, id)
       expect(runtime.id).toBe(id)
       expect(runtime.snapshot().clock?.paused).toBe(false)
