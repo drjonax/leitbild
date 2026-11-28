@@ -68,7 +68,9 @@ export const preflightLocalStack = async (root: string, expectedKnowledgeRevisio
 }
 
 const reservePort = async () => {
-  const socket = createServer()
+  // A held port answers nothing: a connection to it (the Host provisioning a Module that has not started) is dropped
+  // at once, so it fails fast and cannot keep the reservation from closing.
+  const socket = createServer(connection => connection.destroy())
   await new Promise<void>((resolve, reject) => { socket.once('error', reject); socket.listen(0, loopback, resolve) })
   const address = socket.address()
   if (!address || typeof address === 'string') throw new Error('No loopback port allocated')
