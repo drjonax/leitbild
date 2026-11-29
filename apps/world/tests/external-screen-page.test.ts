@@ -59,6 +59,8 @@ describe('the Run page as an external screen', () => {
     expect(source('ui/OperationalMap.svelte').match(/active: \(\) => !document\.hidden && !paused,/g)).toHaveLength(2)
     expect(source('packs/process-plant/ui/displays/WindowTools.svelte')).toContain('const timer = setInterval(() => { if (!paused) void read() }, PROPOSALS_EVERY_MS)')
     expect(source('ui/procedures/ProcedureSystemModal.svelte')).toContain("const checkInterval = window.setInterval(() => { if (!paused) void refreshVisibleCheck?.() }, 250)")
+    expect(markup).toContain('<WorldStatusLine {clock} paused={screenPaused}')
+    expect(source('ui/WorldStatusLine.svelte')).toContain('const ticker = window.setInterval(() => { if (!paused) wallNow = Date.now() }, 250)')
   })
 
   test('a display or procedures surface loads its window code while the page joins the Run', () => {

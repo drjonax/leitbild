@@ -14,16 +14,18 @@
     readonly connectionProblem: string | null
     readonly mapFocusLabel?: string | null
     readonly planningDemoHref?: string | null
+    /** The page is out of sight (an external screen at rate 0): the clock stands until it is in sight again. */
+    readonly paused?: boolean
   }
 
-  const { clock, execution, feedback, placementHint, connectionProblem, mapFocusLabel = null, planningDemoHref = null }: Props = $props()
+  const { clock, execution, feedback, placementHint, connectionProblem, mapFocusLabel = null, planningDemoHref = null, paused = false }: Props = $props()
 
   let wallNow = $state(Date.now())
   const clockView = $derived(worldClockView({ clock, execution }, wallNow))
   const feedbackStatus = $derived(feedback === null ? null : commandFeedbackStatus(feedback.tone))
 
   runOnMount(() => {
-    const ticker = window.setInterval(() => { wallNow = Date.now() }, 250)
+    const ticker = window.setInterval(() => { if (!paused) wallNow = Date.now() }, 250)
     return () => { window.clearInterval(ticker) }
   })
 </script>
