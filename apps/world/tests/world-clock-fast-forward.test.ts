@@ -203,9 +203,11 @@ describe('World clock order in the World view', () => {
   })
 
   test('an execution read takes its ticket before it fetches and applies only if the ticket still applies', () => {
+    // The page's own read, then the application every read goes through (another screen's included, app/shared-run-poll.ts).
     const start = route.indexOf('const refreshExecution = async')
-    const body = route.slice(start, route.indexOf('\n  }\n', start))
-    const order = ['clockOrder.readAsked()', 'await fetchRunExecution(', 'clockOrder.readApplies(ticket)', 'clock = reading'].map(part => body.indexOf(part))
+    const applying = route.indexOf('const applyExecution = ', start)
+    const body = route.slice(start, route.indexOf('\n  }\n', applying))
+    const order = ['clockOrder.readAsked()', 'applyExecution(await fetchRunExecution(', 'clockOrder.readApplies(ticket)', 'clock = reading'].map(part => body.indexOf(part))
     expect(order.every(index => index >= 0)).toBe(true)
     expect([...order].sort((left, right) => left - right)).toEqual(order)
     expect(body.match(/fetchRunExecution\(/g)).toHaveLength(1)

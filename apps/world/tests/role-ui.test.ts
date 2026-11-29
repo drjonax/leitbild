@@ -168,7 +168,7 @@ describe('per-tab role set', () => {
     let error: unknown
     try { await joinSimulationRun(runId) } catch (caught) { error = caught }
     expect(worldApiErrorCode(error)).toBe('role_required')
-    expect(urls.at(-1)).toBe(`/api/workspaces/${workspaceId}/world/simulation-runs/${runId}?roles=dispatch%2Ccontrol`)
+    expect(urls.at(-1)).toBe(`/api/workspaces/${workspaceId}/world/simulation-runs/${runId}?scenario=declarations&roles=dispatch%2Ccontrol`)
     configureActiveRoleSet(null)
     globalThis.fetch = (async (input: string | URL | Request) => {
       urls.push(String(input))
