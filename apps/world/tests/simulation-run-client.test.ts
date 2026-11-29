@@ -46,8 +46,8 @@ describe('simulation run client', () => {
     await deleteSimulationRun('run-test' as SimulationRunId)
 
     expect(calls).toEqual([
-      `GET ${apiPrefix}/simulation-runs/run-test`,
-      `GET ${apiPrefix}/simulation-runs/run-test/snapshot`,
+      `GET ${apiPrefix}/simulation-runs/run-test?scenario=declarations`,
+      `GET ${apiPrefix}/simulation-runs/run-test/snapshot?scenario=declarations`,
       `DELETE ${apiPrefix}/simulation-runs/run-test`,
     ])
   })
@@ -119,8 +119,8 @@ describe('simulation run client', () => {
     await resetSimulationRun('run-test' as SimulationRunId)
 
     expect(calls).toEqual([
-      { path: `${apiPrefix}/simulation-runs/run-test`, method: 'GET', body: '' },
-      { path: `${apiPrefix}/simulation-runs/run-test/reset`, method: 'POST', body: '' },
+      { path: `${apiPrefix}/simulation-runs/run-test?scenario=declarations`, method: 'GET', body: '' },
+      { path: `${apiPrefix}/simulation-runs/run-test/reset?scenario=declarations`, method: 'POST', body: '' },
     ])
   })
 
