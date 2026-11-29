@@ -48,6 +48,11 @@ export interface RealtimeConnectionController {
   readonly setRoles: (id: SimulationRunId, roleIds: ReadonlyArray<string>) => void
   readonly disconnect: () => void
   readonly sendRuntimeInput: (id: SimulationRunId, input: RuntimeInputRequest) => void
+  /**
+   * Out of sight (true) the Run folds what happens on this channel instead of sending it, and in sight again (false)
+   * it sends the fold at once (core/api/realtime.ts). Kept across reconnects: each new connection is told again.
+   */
+  readonly rest: (resting: boolean) => void
 }
 
 export interface RuntimeInputRequest {
@@ -84,6 +89,17 @@ export const createRealtimeConnectionController = (options: RealtimeConnectionOp
   let switchFromEpoch: number | null = null
   let inputSequence = 0
   let inputSession: string | undefined
+  let restWanted = false
+  // What the current connection's Run was told; a new connection starts awake.
+  let restTold = false
+  const tellRest = (): void => {
+    if (socket === null) return
+    // A socket several pages share rests only when every one of them does (shared-run-socket.ts).
+    if (socket.rest !== undefined) { socket.rest(restWanted); return }
+    if (socket.readyState !== WebSocket.OPEN || restTold === restWanted) return
+    socket.send(JSON.stringify({ type: 'rest', resting: restWanted }))
+    restTold = restWanted
+  }
   const canCarry = (id: SimulationRunId): boolean =>
     socket !== null
     && socketId === id
@@ -124,6 +140,7 @@ export const createRealtimeConnectionController = (options: RealtimeConnectionOp
     switchFromEpoch = null
     inputSequence = 0
     inputSession = undefined
+    restTold = false
     const connectionGate = gate
     let resumed = resumes
 
@@ -173,6 +190,7 @@ export const createRealtimeConnectionController = (options: RealtimeConnectionOp
         stopRetrying()
         const answersReconnect = resumed
         resumed = false
+        tellRest()
         callbacks.onReady(parsed, answersReconnect)
         return
       }
@@ -221,6 +239,10 @@ export const createRealtimeConnectionController = (options: RealtimeConnectionOp
       if (switchFromEpoch !== null) throw new Error('A role switch is already under way')
       socket.send(JSON.stringify({ type: 'role.set', roles: roleIds }))
       switchFromEpoch = gate.epoch()
+    },
+    rest: (resting): void => {
+      restWanted = resting
+      tellRest()
     },
     sendRuntimeInput: (id, input): void => {
       if (inputSession === undefined || socketId !== id || socket === null || socket.readyState !== WebSocket.OPEN) {

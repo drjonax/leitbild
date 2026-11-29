@@ -84,6 +84,11 @@ export interface SimulationRunRealtimeManager<Client> {
   readonly removeClient: (simulationRunId: SimulationRunId, client: Client) => void
   /** Answers a connection whose perspective just changed with a fresh ready snapshot in its new epoch. */
   readonly sendReady: (simulationRunId: SimulationRunId, client: Client) => void
+  /**
+   * A connection whose screens are all out of sight rests: what the Run does meanwhile is folded (createRestFold)
+   * instead of sent, and waking sends the fold at once. A fold that outgrows REST_FOLD_MAX wakes the connection.
+   */
+  readonly rest: (simulationRunId: SimulationRunId, client: Client, resting: boolean) => void
   /** How many connections hold each role, for the public presence route. */
   readonly roleHolders: (simulationRunId: SimulationRunId) => Readonly<Record<string, number>>
   readonly reconcile: () => void
@@ -111,6 +116,45 @@ const realtimeStatusFromClients = <Client>(
   }
 }
 
+/** The entries a resting connection's fold holds at most before it wakes by itself. */
+export const REST_FOLD_MAX = 2_000
+
+/**
+ * What a resting connection missed, in the order it would have heard it, folded: an object's last upsert or its
+ * deletion stands for every change of it before (each upsert carries the whole object), the last clock for every
+ * clock before, and a runtime message for every earlier one of its type and Pack; every other event is kept.
+ */
+export const createRestFold = () => {
+  type Event = SimulationRunEventNotification['events'][number]
+  const events = new Map<string, Event>()
+  const messages = new Map<string, PackRuntimeRealtimeMessage>()
+  let kept = 0
+  const put = <Value>(map: Map<string, Value>, key: string, value: Value): void => {
+    map.delete(key)
+    map.set(key, value)
+  }
+  const eventKey = (event: Event): string => {
+    if (event.type === 'object.upserted') return `object:${event.object.id}`
+    if (event.type === 'object.deleted') return `object:${event.objectId}`
+    if (event.type === 'clock.updated') return 'clock'
+    kept += 1
+    return `event:${kept}`
+  }
+  const messageKey = (message: PackRuntimeRealtimeMessage): string => {
+    const payload = message.payload as { readonly packId?: unknown } | null
+    return `${message.type}:${typeof payload === 'object' && payload !== null && typeof payload.packId === 'string' ? payload.packId : ''}`
+  }
+  return {
+    addEvents: (batch: ReadonlyArray<Event>): void => { for (const event of batch) put(events, eventKey(event), event) },
+    addMessages: (batch: ReadonlyArray<PackRuntimeRealtimeMessage>): void => { for (const message of batch) put(messages, messageKey(message), message) },
+    size: (): number => events.size + messages.size,
+    events: (): ReadonlyArray<Event> => [...events.values()],
+    messages: (): ReadonlyArray<PackRuntimeRealtimeMessage> => [...messages.values()],
+  }
+}
+
+type RestFold = ReturnType<typeof createRestFold>
+
 export const createSimulationRunRealtimeManager = <Client>(config: {
   readonly registry: SimulationRunRegistry
   readonly send: (client: Client, message: RealtimeOutboundMessage) => void
@@ -120,6 +164,8 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
   const clientsBySimulationRun = new Map<SimulationRunId, Set<Client>>()
   const subscriptionsBySimulationRun = new Map<SimulationRunId, RealtimeSubscription>()
   const releasesByClient = new Map<Client, { readonly simulationRunId: SimulationRunId; readonly release: () => void }>()
+  // The connections at rest, with what each missed so far.
+  const restingClients = new Map<Client, { readonly simulationRunId: SimulationRunId; fold: RestFold }>()
 
   const releaseClientLease = (client: Client): void => {
     const lease = releasesByClient.get(client)
@@ -154,6 +200,30 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
   const inEpochOf = <Message extends RealtimeOutboundMessage>(client: Client, message: Message): Message => {
     const perspective = config.perspectiveOf(client)
     return perspective === null ? message : { ...message, epoch: perspective.epoch }
+  }
+
+  /** What a connection missed at rest, sent when it wakes: the folded events, then the folded runtime messages. */
+  const sendFold = (simulationRunId: SimulationRunId, client: Client, fold: RestFold): void => {
+    const runtime = subscriptionsBySimulationRun.get(simulationRunId)?.runtime
+    if (runtime === undefined) return
+    const context = messageContextForRuntime(simulationRunId, runtime)
+    const events = fold.events(), messages = fold.messages()
+    if (events.length > 0) config.send(client, inEpochOf(client, { type: 'events', ...context, events }))
+    if (messages.length > 0) config.send(client, inEpochOf(client, { type: 'runtime.realtime', ...context, messages }))
+  }
+
+  /** A message to one connection: sent, or folded while it rests. */
+  const deliver = (client: Client, message: RealtimeOutboundMessage): void => {
+    const resting = restingClients.get(client)
+    if (resting === undefined) {
+      config.send(client, inEpochOf(client, message))
+      return
+    }
+    if (message.type === 'events') resting.fold.addEvents(message.events)
+    else resting.fold.addMessages(message.messages)
+    if (resting.fold.size() <= REST_FOLD_MAX) return
+    restingClients.delete(client)
+    sendFold(resting.simulationRunId, client, resting.fold)
   }
 
   /**
@@ -205,11 +275,11 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       const events = sees === 'all' ? notification.events : notification.events.filter(event => eventVisibleTo(event, sees, audienceOf))
       if (events.length > 0) {
         const message: RealtimeEventBatchMessage = { type: 'events', ...messageContext, events }
-        for (const client of members) config.send(client, inEpochOf(client, message))
+        for (const client of members) deliver(client, message)
       }
       if (isSideView(sees) || !notification.realtimeMessages || notification.realtimeMessages.length === 0) continue
       const message: RealtimeRuntimeMessageBatch = { type: 'runtime.realtime', ...messageContext, messages: notification.realtimeMessages }
-      for (const client of members) config.send(client, inEpochOf(client, message))
+      for (const client of members) deliver(client, message)
     }
   }
 
@@ -237,7 +307,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
         ...messageContext,
         events: notification.events,
       }
-      for (const client of clients) config.send(client, inEpochOf(client, message))
+      for (const client of clients) deliver(client, message)
     }
     if (notification.realtimeMessages && notification.realtimeMessages.length > 0) {
       const message: RealtimeRuntimeMessageBatch = {
@@ -245,7 +315,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
         ...messageContext,
         messages: notification.realtimeMessages,
       }
-      for (const client of clients) config.send(client, inEpochOf(client, message))
+      for (const client of clients) deliver(client, message)
     }
   }
 
@@ -287,6 +357,9 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
     runtime: NonNullable<ReturnType<SimulationRunRegistry['get']>>,
     client: Client,
   ): void => {
+    // A ready starts the connection afresh: what it missed at rest before is superseded.
+    const resting = restingClients.get(client)
+    if (resting !== undefined) resting.fold = createRestFold()
     config.sendReady(client, readyMessageForRuntime(simulationRunId, runtime, client), runtime)
   }
 
@@ -350,6 +423,17 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       if (changed) sendReadyToSimulationRun(simulationRunId, runtime)
       else sendReadyToClient(simulationRunId, runtime, client)
     },
+    rest: (simulationRunId, client, resting): void => {
+      if (!clientsBySimulationRun.get(simulationRunId)?.has(client)) return
+      const held = restingClients.get(client)
+      if (resting) {
+        if (held === undefined) restingClients.set(client, { simulationRunId, fold: createRestFold() })
+        return
+      }
+      if (held === undefined) return
+      restingClients.delete(client)
+      sendFold(simulationRunId, client, held.fold)
+    },
     roleHolders: (simulationRunId) => {
       const holders: Record<string, number> = {}
       for (const client of clientsBySimulationRun.get(simulationRunId) ?? []) {
@@ -361,6 +445,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       const clients = clientsBySimulationRun.get(simulationRunId)
       if (!clients) return
       clients.delete(client)
+      restingClients.delete(client)
       releaseClientLease(client)
       if (clients.size === 0) clientsBySimulationRun.delete(simulationRunId)
       reconcileSimulationRunSubscription(simulationRunId)
@@ -377,6 +462,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       for (const client of [...releasesByClient.keys()]) releaseClientLease(client)
       subscriptionsBySimulationRun.clear()
       clientsBySimulationRun.clear()
+      restingClients.clear()
     },
   }
 }

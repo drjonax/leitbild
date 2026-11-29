@@ -63,9 +63,9 @@ describe('the Run page as an external screen', () => {
     expect(source('ui/WorldStatusLine.svelte')).toContain('const ticker = window.setInterval(() => { if (!paused) wallNow = Date.now() }, 250)')
   })
 
-  test('out of sight the page draws nothing; its displays\' animations stand', () => {
+  test('out of sight the page draws nothing and its Run\'s channel rests; its displays\' animations stand', () => {
     expect(route).toContain('const pageRest = createPageRest(window)')
-    expect(route).toMatch(/screenPaused = fps === 0\s*if \(screenPaused\) pageRest\.rest\(\)\s*else pageRest\.wake\(\)/)
+    expect(route).toMatch(/screenPaused = fps === 0\s*if \(screenPaused\) pageRest\.rest\(\)\s*else pageRest\.wake\(\)\s*\/\/[^\n]*\n\s*realtimeConnection\.rest\(screenPaused\)/)
     const host = source('ui/embed/view-host.ts')
     expect(host).toContain('const animations = createAnimationRest(document)')
     expect(host).toMatch(/setVisible: visible => \{\s*if \(visible\) animations\.wake\(\)\s*else animations\.rest\(\)\s*config\.setVisible\(visible\)/)

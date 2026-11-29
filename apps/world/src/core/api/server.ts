@@ -78,9 +78,16 @@ const realtimeClientRoleSetMessageSchema = z.object({
   roles: z.array(z.string().min(1).max(128)).max(64),
 }).strict()
 
+// Every screen on this connection is out of sight (true), or one is in sight again (false): realtime.ts `rest`.
+const realtimeClientRestMessageSchema = z.object({
+  type: z.literal('rest'),
+  resting: z.boolean(),
+}).strict()
+
 const realtimeClientMessageSchema = z.union([
   realtimeClientRuntimeInputMessageSchema,
   realtimeClientRoleSetMessageSchema,
+  realtimeClientRestMessageSchema,
 ])
 
 const websocketText = (message: string | Buffer): string =>
@@ -301,6 +308,10 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
     }
     if (parsed.type === 'role.set') {
       setConnectionRoles(socket, parsed.roles)
+      return
+    }
+    if (parsed.type === 'rest') {
+      realtimeByWorkspace.get(socket.data.workspaceId)?.realtime.rest(socket.data.simulationRunId, socket, parsed.resting)
       return
     }
     const { workspaceId, simulationRunId, runtime, clientId } = socket.data

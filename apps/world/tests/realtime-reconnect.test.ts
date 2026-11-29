@@ -20,8 +20,9 @@ class FakeSocket {
   onclose: (() => void) | null = null
   onerror: (() => void) | null = null
   onmessage: ((event: { readonly data: string }) => void) | null = null
+  sent: string[] = []
   constructor(readonly url: string) { FakeSocket.made.push(this) }
-  send(): void {}
+  send(data: string): void { this.sent.push(data) }
   close(): void { this.readyState = FakeSocket.CLOSED }
   open(): void { this.readyState = FakeSocket.OPEN; this.onopen?.() }
   /** The browser's close event: the server went, the network dropped, or Safari closed a locked tab's socket. */
@@ -141,6 +142,37 @@ describe('the realtime channel reconnects after a close the screen did not ask f
       latest().drop()
       jest.advanceTimersByTime(1_000)
       expect(FakeSocket.made.map(socket => new URL(socket.url).searchParams.get('roles'))).toEqual(['dispatch', 'control'])
+    })
+  })
+})
+
+describe('out of sight the channel rests', () => {
+  const rests = (socket: FakeSocket): boolean[] => socket.sent.map(data => JSON.parse(data) as { readonly type: string; readonly resting: boolean }).filter(message => message.type === 'rest').map(message => message.resting)
+
+  test('the Run is told once the channel is open, each change once, and a reconnected channel again', () => {
+    withController(null, (_seen, connection) => {
+      connection.rest(true)
+      latest().open()
+      expect(rests(latest())).toEqual([])
+      latest().receive({ type: 'realtime.ready' })
+      expect(rests(latest())).toEqual([true])
+      connection.rest(true)
+      connection.rest(false)
+      expect(rests(latest())).toEqual([true, false])
+      connection.rest(true)
+      latest().drop()
+      jest.advanceTimersByTime(1_000)
+      latest().open()
+      latest().receive({ type: 'realtime.ready' })
+      expect(rests(latest())).toEqual([true])
+    })
+  })
+
+  test('a channel that never rested tells the Run nothing', () => {
+    withController(null, () => {
+      latest().open()
+      latest().receive({ type: 'realtime.ready' })
+      expect(latest().sent).toEqual([])
     })
   })
 })

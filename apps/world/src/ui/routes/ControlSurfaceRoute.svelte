@@ -292,7 +292,7 @@
   let screenGreeting: ScreenGreeting | null = null
   /** A person operates the screen (the framing site said `use`). */
   let screenUsing = $state(false)
-  /** The screen is out of sight (the framing site said `rate 0`): displays and the clock poll stop, and the page draws nothing. */
+  /** The screen is out of sight (the framing site said `rate 0`): displays and the clock poll stop, the page draws nothing and its Run's channel rests. */
   let screenPaused = $state(false)
   const screenChromeless = $derived(externalScreen !== null && !screenUsing)
   // The map surface is the Run's map alone. It leaves out the rail and the Pack panels too, waits for the map at
@@ -2339,6 +2339,8 @@
           screenPaused = fps === 0
           if (screenPaused) pageRest.rest()
           else pageRest.wake()
+          // The Run sends this screen nothing while it is out of sight, and what it missed when it is in sight again.
+          realtimeConnection.rest(screenPaused)
         },
         onUse: active => { screenUsing = active },
       })
