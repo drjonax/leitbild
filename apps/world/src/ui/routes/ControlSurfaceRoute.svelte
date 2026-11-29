@@ -980,6 +980,16 @@
     })()
   }
 
+  // A display or procedures surface opens its window as soon as the Run is joined: its code loads while the page joins.
+  const preloadSurfaceWindow = (): void => {
+    if (surfaceRoute.kind !== 'surface') return
+    const kind = surfaceRoute.surface.kind
+    const load = kind === 'display' || kind === 'dashboard' ? loadDisplayWindow : kind === 'procedures' ? loadProcedureSystemModal : null
+    if (load === null) return
+    markStartup('surface-window-preload:start')
+    load().then(() => markStartup('surface-window-preload:done'), (err: unknown) => { if (debugStartup) console.warn('Surface window preload failed:', err) })
+  }
+
   const loadCreateObjectModal = async (): Promise<void> => {
     if (CreateObjectModal) return
     const module = await import('../CreateObjectModal.svelte')
@@ -2348,6 +2358,7 @@
       }
     }
     preloadOperationalMapModule()
+    preloadSurfaceWindow()
     void joinSimulationRun()
     // Out of sight, an external screen asks the Run nothing. The screens of one Run share one read a second.
     const executionPoll = sharesRunConnection

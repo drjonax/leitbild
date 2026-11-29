@@ -61,6 +61,11 @@ describe('the Run page as an external screen', () => {
     expect(source('ui/procedures/ProcedureSystemModal.svelte')).toContain("const checkInterval = window.setInterval(() => { if (!paused) void refreshVisibleCheck?.() }, 250)")
   })
 
+  test('a display or procedures surface loads its window code while the page joins the Run', () => {
+    expect(route).toMatch(/preloadOperationalMapModule\(\)\s*preloadSurfaceWindow\(\)\s*void joinSimulationRun\(\)/)
+    expect(route).toContain("const load = kind === 'display' || kind === 'dashboard' ? loadDisplayWindow : kind === 'procedures' ? loadProcedureSystemModal : null")
+  })
+
   test('the screens of one Run without roles share its live connection and its clock read', () => {
     expect(route).toContain('const sharesRunConnection = screenView !== null && screenView.item.roles === undefined && browserSharesRunSockets()')
     expect(route).toContain('{ openSocket: url => createSharedRunSocket(url, browserSharedRunSocketPorts()) }')
