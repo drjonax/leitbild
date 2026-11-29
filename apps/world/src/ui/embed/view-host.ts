@@ -12,6 +12,7 @@
 // message).
 import { EMBEDDED_VIEW_MAX_HEIGHT, EMBEDDED_VIEW_MIN_HEIGHT, embeddedViewHostMessageSchema, type EmbeddedViewHeightMessage, type EmbeddedViewListing, type EmbeddedViewOpenMessage } from '@leitbild/contracts'
 import { onUnusedEscape } from '../external-screen/greeting.ts'
+import { createAnimationRest } from '../page-rest.ts'
 import { parseDisplayFramePresentation, parseDisplayFrameSelect, type DisplayFrameMap, type DisplayFrameMessage, type DisplayFrameRoom } from './display-frame-protocol.ts'
 import { EXTENT_SETTLE_MS, observeDisplayExtent, type DisplayExtent } from './display-extent.ts'
 import type { WorldViewType } from '../process-display/display-window-messages.ts'
@@ -507,12 +508,18 @@ export const hostDisplayFrame = (config: {
       return () => observer.disconnect()
     },
   })
+  // Unseen, its animations stand too (OpenBridge's flashing alert icons recalculate the page's style on every frame).
+  const animations = createAnimationRest(document)
   const stops = [
     trackVisibility({
       host,
       documentVisible: page.visible,
       onDocumentVisibility: page.listen,
-      setVisible: config.setVisible,
+      setVisible: visible => {
+        if (visible) animations.wake()
+        else animations.rest()
+        config.setVisible(visible)
+      },
     }),
     followPresentation({ host, presented: config.presented }),
     host.whenPresented(() => {

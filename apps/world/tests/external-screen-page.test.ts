@@ -44,7 +44,7 @@ describe('the Run page as an external screen', () => {
   })
 
   test('out of sight the displays stop sampling and the page stops polling the clock', () => {
-    expect(route).toContain('onRate: fps => { screenPaused = fps === 0 },')
+    expect(route).toMatch(/onRate: fps => \{\s*screenPaused = fps === 0\s/)
     expect(markup).toContain('paused={screenPaused}')
     expect(window).toMatch(/\{onEscape\}\s*\{paused\}/)
     expect(frame).toContain("const presentation: DisplayFramePresentation = { type: 'world:display-frame', shown: shown && !paused,")
@@ -61,6 +61,15 @@ describe('the Run page as an external screen', () => {
     expect(source('ui/procedures/ProcedureSystemModal.svelte')).toContain("const checkInterval = window.setInterval(() => { if (!paused) void refreshVisibleCheck?.() }, 250)")
     expect(markup).toContain('<WorldStatusLine {clock} paused={screenPaused}')
     expect(source('ui/WorldStatusLine.svelte')).toContain('const ticker = window.setInterval(() => { if (!paused) wallNow = Date.now() }, 250)')
+  })
+
+  test('out of sight the page draws nothing; its displays\' animations stand', () => {
+    expect(route).toContain('const pageRest = createPageRest(window)')
+    expect(route).toMatch(/screenPaused = fps === 0\s*if \(screenPaused\) pageRest\.rest\(\)\s*else pageRest\.wake\(\)/)
+    const host = source('ui/embed/view-host.ts')
+    expect(host).toContain('const animations = createAnimationRest(document)')
+    expect(host).toMatch(/setVisible: visible => \{\s*if \(visible\) animations\.wake\(\)\s*else animations\.rest\(\)\s*config\.setVisible\(visible\)/)
+    expect(source('ui/embed/vignette/Vignette.svelte')).toContain('const tick = setInterval(() => { if (seen) wallNow = Date.now() }, 250)')
   })
 
   test('a display or procedures surface loads its window code while the page joins the Run', () => {

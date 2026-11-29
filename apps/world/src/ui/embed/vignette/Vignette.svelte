@@ -61,11 +61,18 @@
       // An alerts-only display asks a window presenting it for the body's whole height, so its list fills it (W2.5).
       onChange: next => { snapshot = next; if (board === undefined && next.view !== undefined) embeddedDisplayFrame().reportFill('alerts', fillsWindow(next.view)) },
     })
-    const unhost = board !== undefined ? board.visible(visible => session.setVisible(visible)) : hostDisplayFrame({
+    // Unseen it neither samples nor ticks.
+    let seen = true
+    const setVisible = (visible: boolean): void => {
+      seen = visible
+      if (visible) wallNow = Date.now()
+      session.setVisible(visible)
+    }
+    const unhost = board !== undefined ? board.visible(setVisible) : hostDisplayFrame({
       kind: 'advice',
       card: document.querySelector<HTMLElement>('article.vignette'),
       drawing: () => (snapshot.phase === 'connecting' ? undefined : snapshot.view ?? snapshot),
-      setVisible: visible => session.setVisible(visible),
+      setVisible,
       presented: () => {},
     })
     // The room it fills follows the window's body, never its own height: the window gives the frame no less (W2.5).
@@ -73,7 +80,7 @@
     session.start()
     // Staleness is judged on the wall clock, so it shows even while no sample arrives: a quarter-second tick freezes
     // the display within 5.25 s of its last sample (W8.1), not up to a second later.
-    const tick = setInterval(() => { wallNow = Date.now() }, 250)
+    const tick = setInterval(() => { if (seen) wallNow = Date.now() }, 250)
     // The embedding page's theme choice changes the palette live (main.ts).
     const theme = new MutationObserver(() => { palette = readPalette() })
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-obc-theme'] })

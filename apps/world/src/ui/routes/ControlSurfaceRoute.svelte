@@ -49,6 +49,7 @@
   } from '../simulation-run-client.ts'
   import { readExternalScreen } from '../external-screen/screen-address.ts'
   import { createScreenGreeting, onUnusedEscape, screenParentOrigin, type ScreenGreeting } from '../external-screen/greeting.ts'
+  import { createPageRest } from '../page-rest.ts'
   import { startRefusal, viewRefusal } from '../external-screen/refusal-text.ts'
   import {
     parseControlSurfaceRoute,
@@ -291,7 +292,7 @@
   let screenGreeting: ScreenGreeting | null = null
   /** A person operates the screen (the framing site said `use`). */
   let screenUsing = $state(false)
-  /** The screen is out of sight (the framing site said `rate 0`): displays and the clock poll stop. */
+  /** The screen is out of sight (the framing site said `rate 0`): displays and the clock poll stop, and the page draws nothing. */
   let screenPaused = $state(false)
   const screenChromeless = $derived(externalScreen !== null && !screenUsing)
   // The map surface is the Run's map alone. It leaves out the rail and the Pack panels too, waits for the map at
@@ -2320,6 +2321,8 @@
     let stopLeaving = (): void => {}
     if (parentOrigin !== null) {
       const viewId = new URLSearchParams(location.search).get('view')
+      // Out of sight the page draws nothing: no animation frames, its animations stand (page-rest.ts).
+      const pageRest = createPageRest(window)
       const greeting = createScreenGreeting({
         ports: {
           parent: window.parent,
@@ -2332,7 +2335,11 @@
         },
         run: route.simulationRunId,
         view: screenView?.view.id ?? (viewId !== null && /^[A-Za-z0-9._:-]{1,64}$/.test(viewId) ? viewId : null),
-        onRate: fps => { screenPaused = fps === 0 },
+        onRate: fps => {
+          screenPaused = fps === 0
+          if (screenPaused) pageRest.rest()
+          else pageRest.wake()
+        },
         onUse: active => { screenUsing = active },
       })
       screenGreeting = greeting
