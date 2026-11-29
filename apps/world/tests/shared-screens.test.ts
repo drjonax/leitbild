@@ -3,6 +3,7 @@ import { RESERVED_WORKSPACE } from '@leitbild/contracts'
 import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createStorageBudget } from '@leitbild/module-runtime'
 import { createSimulationRunRegistry, type SimulationRunRegistry } from '../src/core/simulation-runs/registry.ts'
 import { createSlidingLimiter, evictionOrder, SHARED_SCREENS, type SharedScreensPolicy } from '../src/core/simulation-runs/shared-screens.ts'
 import { simulationRunIdSchema, type SimulationRunId } from '../src/core/model/index.ts'
@@ -21,9 +22,11 @@ const externalId = (): SimulationRunId => {
 const withRegistry = async (
   work: (registry: SimulationRunRegistry, context: { readonly dataDir: string; readonly revision: ScenarioRevisionId }) => Promise<void>,
   policy: Partial<SharedScreensPolicy> = {},
+  maxWorkspaceBytes?: number,
 ): Promise<void> => {
   const dataDir = await mkdtemp(join(tmpdir(), 'leitbild-shared-screens-'))
   const registry = createSimulationRunRegistry({
+    ...(maxWorkspaceBytes === undefined ? {} : { storageBudget: createStorageBudget({ root: dataDir, maxWorkspaceBytes, minFreeBytes: 0, cacheMs: 0 }) }),
     dataDir, workspaceId: RESERVED_WORKSPACE.id,
     scenarioRuntimeResolver: createTestScenarioRuntimeResolver(), ...testScenarioAuthoring(),
     runtimeAdapters: createTestPackRuntimeAdapters(),
@@ -164,7 +167,7 @@ describe('the shared-screens limits', () => {
     })
   }, 30_000)
 
-  test('the sweep deletes external Runs not written for a day, by file time, and keeps watched and recent ones', async () => {
+  test('the sweep deletes external Runs not written for its lifetime, by file time, and keeps watched and recent ones', async () => {
     await withRegistry(async (registry, { dataDir, revision }) => {
       const request = { scenarioId: 'test-response', scenarioRevisionId: revision }
       const [old, recent, watched] = [externalId(), externalId(), externalId()]
@@ -174,7 +177,7 @@ describe('the shared-screens limits', () => {
       const release = registry.acquireLease(watched, 'realtime')
       const now = Date.now()
       const runRoot = join(dataDir, 'workspaces', RESERVED_WORKSPACE.id, 'world', 'simulation-runs')
-      const dayAndHourAgo = new Date(now - 25 * 60 * 60_000)
+      const dayAndHourAgo = new Date(now - SHARED_SCREENS.unwatchedLifetimeMs - 60 * 60_000)
       for (const id of [old, watched]) {
         for (const file of ['snapshot.json', 'manifest.json']) await utimes(join(runRoot, id, file), dayAndHourAgo, dayAndHourAgo).catch(() => undefined)
       }
@@ -182,6 +185,35 @@ describe('the shared-screens limits', () => {
       expect((await registry.listKnown()).map(summary => summary.id).sort()).toEqual([recent, watched].sort())
       release()
     })
+  }, 60_000)
+
+  test('a new Run that does not fit the storage budget deletes unwatched ones, least recently written first; with only watched ones left it is refused', async () => {
+    // A creation reserves 16 MiB; the budget holds that and about one of the two 24 MiB Runs below.
+    const mib = 1024 * 1024
+    await withRegistry(async (registry, { dataDir, revision }) => {
+      const request = { scenarioId: 'test-response', scenarioRevisionId: revision }
+      const runRoot = join(dataDir, 'workspaces', RESERVED_WORKSPACE.id, 'world', 'simulation-runs')
+      const [older, newer, next, last] = [externalId(), externalId(), externalId(), externalId()]
+      for (const id of [older, newer]) {
+        await registry.ensure(id, request)
+        await joined(registry, id)
+        await registry.close(id)
+        await writeFile(join(runRoot, id, 'history-padding.bin'), new Uint8Array(24 * mib))
+      }
+      const hourAgo = new Date(Date.now() - 60 * 60_000)
+      for (const file of ['snapshot.json', 'manifest.json']) await utimes(join(runRoot, older, file), hourAgo, hourAgo).catch(() => undefined)
+      expect(await registry.ensure(next, request)).toBe('created')
+      await joined(registry, next)
+      expect((await registry.listKnown()).map(summary => summary.id).sort()).toEqual([newer, next].sort())
+      // Only watched Runs are left besides the one asked for: nothing may be deleted, so it is refused.
+      const watching = [registry.acquireLease(newer, 'realtime'), registry.acquireLease(next, 'realtime')]
+      await joined(registry, newer)
+      await writeFile(join(runRoot, next, 'history-padding.bin'), new Uint8Array(24 * mib))
+      await registry.ensure(last, request)
+      await expect(joined(registry, last)).rejects.toMatchObject({ code: 'storage_budget_exceeded' })
+      expect((await registry.listKnown()).map(summary => summary.id).sort()).toEqual([newer, next].sort())
+      for (const release of watching) release()
+    }, {}, 56 * mib)
   }, 60_000)
 
   test('one address may create a limited number of Runs in a window; a refused take is not counted', () => {
@@ -193,6 +225,6 @@ describe('the shared-screens limits', () => {
     expect(limiter.take('a')).toBe(false)
     now = 1_000
     expect(limiter.take('a')).toBe(true)
-    expect(SHARED_SCREENS).toMatchObject({ maxLoadedRuns: 6, maxCreationsPerAddress: 30, creationWindowMs: 3_600_000, unwatchedLifetimeMs: 86_400_000 })
+    expect(SHARED_SCREENS).toMatchObject({ maxLoadedRuns: 6, maxCreationsPerAddress: 30, creationWindowMs: 3_600_000, unwatchedLifetimeMs: 21_600_000, sweepEveryMs: 900_000 })
   })
 })

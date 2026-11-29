@@ -7,7 +7,7 @@ import type { SimulationRunId } from '../model/index.ts'
 // Other sites show its `run-ext-…` Runs on their screens; anyone may open
 // such a screen, so the Runs it holds are bounded here: how many are loaded
 // at once, how many one address may start in an hour, and how long one is
-// kept unwatched. Runs there play in real time only.
+// kept unwatched (or less, when a new one needs its storage). Runs there play in real time only.
 
 export interface SharedScreensPolicy {
   /** The most external Runs loaded at once; at the limit, unwatched ones are closed first, least recently watched first. */
@@ -15,7 +15,8 @@ export interface SharedScreensPolicy {
   /** The most Runs one client address may create or recreate in `creationWindowMs`. */
   readonly maxCreationsPerAddress: number
   readonly creationWindowMs: number
-  /** An external Run whose snapshot is older than this is deleted by the sweep. */
+  /** An external Run whose snapshot is older than this is deleted by the sweep. A new Run that does not fit the
+   *  storage budget deletes unwatched ones before then, least recently written first (registry `withRoomFor`). */
   readonly unwatchedLifetimeMs: number
   /** How often the sweep runs. */
   readonly sweepEveryMs: number
@@ -25,8 +26,9 @@ export const SHARED_SCREENS: SharedScreensPolicy = Object.freeze({
   maxLoadedRuns: 6,
   maxCreationsPerAddress: 30,
   creationWindowMs: 60 * 60_000,
-  unwatchedLifetimeMs: 24 * 60 * 60_000,
-  sweepEveryMs: 60 * 60_000,
+  // A playing Run's history grows by about 0.1-0.2 GB an hour; a Workspace holds 2 GB (LEITBILD_WORKSPACE_MAX_BYTES).
+  unwatchedLifetimeMs: 6 * 60 * 60_000,
+  sweepEveryMs: 15 * 60_000,
 })
 
 export const isExternalRunId = (id: string): boolean => EXTERNAL_RUN_ID_PATTERN.test(id)

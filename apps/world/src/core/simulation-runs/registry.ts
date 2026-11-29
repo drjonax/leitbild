@@ -805,6 +805,42 @@ export const createSimulationRunRegistry = (config: {
     return runtime
   }
 
+  const storageRefused = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'storage_budget_exceeded'
+
+  /**
+   * Shared screens: the stored external Run to delete first when a new one does not fit the storage budget: one not
+   * loaded, not being created or admitted and not watched, least recently written first. Null when there is none.
+   */
+  const leastRecentlyWrittenUnwatched = async (keep: SimulationRunId): Promise<SimulationRunId | null> => {
+    const candidates: Array<{ readonly id: SimulationRunId; readonly writtenMs: number }> = []
+    for (const id of await listPersistedIds()) {
+      if (id === keep || !isExternalRunId(id) || simulationRuns.has(id) || creatingSimulationRuns.has(id) || admitting.has(id) || leaseCountFor(id) > 0) continue
+      candidates.push({ id, writtenMs: await lastWrittenMs(join(simulationRunRoot, id)) })
+    }
+    candidates.sort((left, right) => left.writtenMs - right.writtenMs || left.id.localeCompare(right.id))
+    return candidates[0]?.id ?? null
+  }
+
+  /**
+   * Admits `estimatedBytes` of growth for building Run `id`. In the shared-screens Workspace a Run that does not fit
+   * makes room: unwatched external Runs are deleted, least recently written first, until it fits; it is refused only
+   * when none is left to delete. Elsewhere the budget refuses as it is.
+   */
+  const withRoomFor = async <T>(id: SimulationRunId, estimatedBytes: number, work: () => Promise<T>): Promise<T> => {
+    for (;;) {
+      let admitted = false
+      try {
+        return await storageBudget.withGrowth(workspaceRoot, estimatedBytes, async () => { admitted = true; return await work() })
+      } catch (error) {
+        if (admitted || config.sharedScreens === undefined || !isExternalRunId(id) || !storageRefused(error)) throw error
+        const victim = await leastRecentlyWrittenUnwatched(id)
+        if (victim === null) throw error
+        console.log(`External Run ${victim} deleted to make room for ${id} within the storage budget`)
+        await deleteSimulationRun(victim)
+      }
+    }
+  }
+
   /** Registers the Run `id` as being created and returns its construction; a shared-screens Run is admitted first. */
   const startCreate = async (id: SimulationRunId, createConfig: CreateSimulationRun): Promise<{ readonly creating: Promise<SimulationRunRuntime> }> => {
     if (shuttingDown) throw new Error('Workspace runtime is closing')
@@ -815,7 +851,7 @@ export const createSimulationRunRegistry = (config: {
       if (simulationRuns.has(id) || creatingSimulationRuns.has(id)) throw new Error(`simulation run already exists: ${id}`)
       // Conservative admission reservation for initial graphs/checkpoints; ongoing
       // observation growth is checked separately and never blocks control commands.
-      const creating = storageBudget.withGrowth(workspaceRoot, 16 * 1024 * 1024, async () => {
+      const creating = withRoomFor(id, 16 * 1024 * 1024, async () => {
         const { manifest, compiledScenario } = await createManifest(id, requestedScenarioId, createConfig?.scenarioRevisionId)
         await manifestStoreFor(id).create(manifest)
         await createPlanningSourceEpoch(join(simulationRunRoot, id, 'planning-source-epoch.json'))
