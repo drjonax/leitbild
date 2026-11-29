@@ -38,7 +38,7 @@ describe('display-window tools', () => {
     const object = { id: 'unit:one' as ObjectId } as OperationalObject
     ;(loaded!.default as unknown as (anchor: unknown, props: PackWindowToolsProps) => void)(null, {
       runId: 'run-1' as SimulationRunId, object, openDisplay: subject => opened.push(subject), controller: false, openAssistant: null,
-      runningProcedures: [], openProcedure: () => undefined, room: 'wide', menu: () => undefined,
+      runningProcedures: [], openProcedure: () => undefined, room: 'wide', menu: () => undefined, paused: false,
     })
     expect(mounted.map(({ runId, object: shown }) => ({ runId, objectId: shown.id }))).toEqual([{ runId: 'run-1' as SimulationRunId, objectId: 'unit:one' as ObjectId }])
     mounted[0]!.openDisplay('unit:one#engine')

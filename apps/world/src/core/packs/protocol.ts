@@ -714,6 +714,8 @@ export interface PackWindowToolsProps {
   readonly room: 'wide' | 'short' | 'folded'
   /** Gives the window the items its More menu lists while the tools are folded, null takes them back; each item calls `done` first, which closes the menu. */
   readonly menu: (items: Snippet<[done: () => void]> | null) => void
+  /** The page is out of sight (an external screen at rate 0): the tools ask the Run nothing until it is false again. */
+  readonly paused: boolean
 }
 
 /** What a Pack's settings editor is mounted with in the Scenario Builder: its Pack Selection's configuration. */

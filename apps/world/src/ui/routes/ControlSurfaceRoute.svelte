@@ -54,6 +54,7 @@
   } from '../simulation-run-route.ts'
   import {
     applySimulationRunEventBatchMessage,
+    type SimulationRunEventBatchMessage,
   } from '../simulation-run-events.ts'
   import RoleBar from '../roles/RoleBar.svelte'
   import RoleDialog from '../roles/RoleDialog.svelte'
@@ -66,6 +67,8 @@
   import { createMapFeatureLoader } from '../app/map-feature-loader.ts'
   import { installPlacementGlobalEvents } from '../app/placement-global-events.ts'
   import { createRealtimeConnectionController } from '../app/realtime-connection.ts'
+  import { browserSharedRunSocketPorts, browserSharesRunSockets, createSharedRunSocket } from '../app/shared-run-socket.ts'
+  import { createSharedPoll } from '../app/shared-run-poll.ts'
   import { completeControlSurfaceStartupFromSnapshot } from '../app/control-surface-session.ts'
   import { startupScenarioSource } from '../app/startup-scenario.ts'
   import { loadActivePackViews } from '../pack-loader.ts'
@@ -338,7 +341,12 @@
   let longTaskMonitor: LongTaskDiagnosticsMonitor | null = null
   let latestDroneMotionFrames: ReadonlyArray<DroneMotionFrame> = []
   const droneMotionFrameConsumers = new Set<DroneMotionFrameConsumer>()
-  const realtimeConnection = createRealtimeConnectionController()
+  // The screens of one Run that another site frames share one live connection (app/shared-run-socket.ts); an item that
+  // names roles keeps a socket of its own per screen, since a role switch and steering need one.
+  const sharesRunConnection = screenView !== null && screenView.item.roles === undefined && browserSharesRunSockets()
+  const realtimeConnection = createRealtimeConnectionController(sharesRunConnection
+    ? { openSocket: url => createSharedRunSocket(url, browserSharedRunSocketPorts()) }
+    : {})
   const railLayout = createRailLayoutState()
   $effect(() => { if (physicalOperationalCapture && railLayout.drawer) railLayout.collapse() })
   let surfaceShell = $state<HTMLElement | null>(null)
@@ -1168,12 +1176,16 @@
     if (!simulationRunId) return
     try {
       const ticket = clockOrder.readAsked()
-      executionState = await fetchRunExecution(simulationRunId)
-      const reading = executionClockReading(executionState)
-      if (reading && clockOrder.readApplies(ticket)) clock = reading
+      applyExecution(await fetchRunExecution(simulationRunId), ticket)
     } catch (err) {
       status = err instanceof Error ? err.message : String(err)
     }
+  }
+  /** An execution read: this page's own, or one another screen of the Run asked for (a read counts from its arrival). */
+  const applyExecution = (state: RunExecutionState, ticket: ReturnType<typeof clockOrder.readAsked> = clockOrder.readAsked()): void => {
+    executionState = state
+    const reading = executionClockReading(state)
+    if (reading && clockOrder.readApplies(ticket)) clock = reading
   }
 
   const goToStartPage = (): void => {
@@ -1794,6 +1806,9 @@
           return
         }
         realtimeAttached = true
+        // Batches held out of sight belong to the connection before; a ready that resumes reads the Run afresh.
+        heldBatches = []
+        heldOverflowed = false
         if (screenLive) screenGreeting?.status('live')
         procedureEvidenceRevision += 1
         if (parsed.clock) clock = clockOrder.published(parsed.clock)
@@ -1811,28 +1826,9 @@
         if (parsed.simulationRunId !== id) return
         if (expectedRealtimeScenarioId !== null && parsed.scenarioId !== expectedRealtimeScenarioId) return
         if (!realtimeAttached) return
-        const applied = applySimulationRunEventBatchMessage({ objects, selectedControllerId, scenarioState }, parsed)
-        if (applied.objectUpdate) {
-          objects = [...applied.objectUpdate.objects]
-          selectedControllerId = applied.objectUpdate.selectedControllerId
-        }
-        if (applied.scenarioUpdate) {
-          scenarioState = applied.scenarioUpdate
-        }
-        if (applied.clockUpdate) {
-          clock = clockOrder.published(applied.clockUpdate)
-        }
-        if (applied.routesChanged) {
-          routeRevision += 1
-        }
-        // Some commands update a Pack's I&C state while paused without
-        // upserting its object or moving the simulation clock.
-        if (parsed.events.some(event => event.type === 'command.result' && event.result?.ok === true)) procedureEvidenceRevision += 1
-        if (parsed.events.some(event => event.type.startsWith('procedure.') || event.type === 'object.deleted')) {
-          // Only a live batch opens a window: the snapshot and Run reads never do.
-          for (const runId of procedureAiStartedRunIds(parsed.events)) aiStartedProcedureRunIds.add(runId)
-          procedureRevision += 1
-        }
+        // Out of sight the page changes nothing: the batches wait, in order, and apply at once when it is in sight.
+        if (screenPaused) { holdWhilePaused(parsed); return }
+        applyRunEvents(parsed)
       },
       onRoleRefused: (parsed) => {
         if (pendingRoleIds !== null) failRoleSwitch(pendingRoleIds, parsed.message)
@@ -1845,6 +1841,8 @@
           const payload = packDataChangedSchema.safeParse(message.payload)
           if (payload.success) packDataRevisions = { ...packDataRevisions, [payload.data.packId]: payload.data.revision }
         }
+        // Motion frames are for the eye: out of sight they are passed over.
+        if (screenPaused) return
         const frames = parsed.messages.flatMap(message => {
           try {
             return parseDroneMotionFramesRealtimeMessage(message)?.payload.frames ?? []
@@ -1856,6 +1854,51 @@
         publishDroneMotionFrames(frames)
       },
     }, currentActiveRoleSet())
+  }
+
+  // The event batches an out-of-sight external screen holds; past HELD_BATCHES_MAX it reads the Run afresh instead.
+  const HELD_BATCHES_MAX = 600
+  let heldBatches: SimulationRunEventBatchMessage[] = []
+  let heldOverflowed = false
+  const holdWhilePaused = (batch: SimulationRunEventBatchMessage): void => {
+    if (heldOverflowed) return
+    if (heldBatches.length >= HELD_BATCHES_MAX) { heldBatches = []; heldOverflowed = true; return }
+    heldBatches.push(batch)
+  }
+  $effect(() => {
+    if (screenPaused) return
+    untrack(() => {
+      const batches = heldBatches, overflowed = heldOverflowed
+      heldBatches = []
+      heldOverflowed = false
+      if (overflowed) void resyncAfterReconnect()
+      else for (const batch of batches) applyRunEvents(batch)
+    })
+  })
+
+  const applyRunEvents = (parsed: SimulationRunEventBatchMessage): void => {
+    const applied = applySimulationRunEventBatchMessage({ objects, selectedControllerId, scenarioState }, parsed)
+    if (applied.objectUpdate) {
+      objects = [...applied.objectUpdate.objects]
+      selectedControllerId = applied.objectUpdate.selectedControllerId
+    }
+    if (applied.scenarioUpdate) {
+      scenarioState = applied.scenarioUpdate
+    }
+    if (applied.clockUpdate) {
+      clock = clockOrder.published(applied.clockUpdate)
+    }
+    if (applied.routesChanged) {
+      routeRevision += 1
+    }
+    // Some commands update a Pack's I&C state while paused without
+    // upserting its object or moving the simulation clock.
+    if (parsed.events.some(event => event.type === 'command.result' && event.result?.ok === true)) procedureEvidenceRevision += 1
+    if (parsed.events.some(event => event.type.startsWith('procedure.') || event.type === 'object.deleted')) {
+      // Only a live batch opens a window: the snapshot and Run reads never do.
+      for (const runId of procedureAiStartedRunIds(parsed.events)) aiStartedProcedureRunIds.add(runId)
+      procedureRevision += 1
+    }
   }
 
   /** A fresh snapshot of a new perspective replaces every Run-scoped store; the map view and panel sizes stay. */
@@ -2306,8 +2349,17 @@
     }
     preloadOperationalMapModule()
     void joinSimulationRun()
-    // Out of sight, an external screen asks the Run nothing.
-    const executionPoll = window.setInterval(() => { if (!screenPaused) void refreshExecution() }, 1_000)
+    // Out of sight, an external screen asks the Run nothing. The screens of one Run share one read a second.
+    const executionPoll = sharesRunConnection
+      ? createSharedPoll({
+          name: `${route.workspaceId}:${route.simulationRunId}:execution`,
+          everyMs: 1_000,
+          read: () => fetchRunExecution(route.simulationRunId),
+          apply: applyExecution,
+          wanted: () => !screenPaused && simulationRunId !== null,
+          ports: browserSharedRunSocketPorts(),
+        })
+      : (() => { const id = window.setInterval(() => { if (!screenPaused) void refreshExecution() }, 1_000); return { stop: () => window.clearInterval(id) } })()
     return () => {
       viewPreferencesKey = null
       stopLeaving()
@@ -2321,7 +2373,7 @@
       removePlacementGlobalEvents()
       railLayout.stopResize()
       realtimeConnection.disconnect()
-      window.clearInterval(executionPoll)
+      executionPoll.stop()
     }
   })
 
@@ -2498,6 +2550,7 @@
           onMapDiagnostic={handleMapDiagnostic}
           {simulationRunId}
           packDataRevisionKey={mapFeatureRevisionKey}
+          paused={screenPaused}
           {perspectiveEpoch}
           onPackFeatureSelected={selection => { if (surfacePanels.some(panel => panel.id === selection.panelId)) { packPanelSelections = { ...packPanelSelections, [selection.panelId]: selection.itemId }; setSurfacePanelOpen(selection.panelId, true) } }}
           mapLayerGroups={activeMapLayerGroups}
@@ -2671,6 +2724,7 @@
       openDisplay={(listing) => requestDisplayWindow({ kind: 'listing', listing }, true)}
       asSurface={windowEntry.id === surfaceProcedureWindowId}
       placeOnScreen={surfaceMode ? undefined : () => placeOnScreen(procedureWindowSurface({ objectId: windowEntry.object.id, label: windowEntry.object.label }))}
+      paused={screenPaused}
       close={() => closeProcedureSystem(windowEntry.id)}
     />
   {/each}

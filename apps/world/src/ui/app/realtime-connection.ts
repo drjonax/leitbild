@@ -8,6 +8,7 @@ import {
 import { createPerspectiveGate, type PerspectiveGate, type RealtimePerspective } from '../roles/perspective.ts'
 import { roleSetQueryParameter } from '../roles/role-session.ts'
 import { activeWorkspaceId, workspaceApiPath } from '../workspace-context.ts'
+import type { RunSocket } from './shared-run-socket.ts'
 
 export interface RealtimeReadyMessage {
   readonly simulationRunId: SimulationRunId
@@ -64,8 +65,14 @@ interface WantedChannel {
   roleIds: ReadonlyArray<string> | null
 }
 
-export const createRealtimeConnectionController = (): RealtimeConnectionController => {
-  let socket: WebSocket | null = null
+export interface RealtimeConnectionOptions {
+  /** How the channel's socket is made: a WebSocket of its own, unless the screen shares its Run's (shared-run-socket.ts). */
+  readonly openSocket?: (url: string) => RunSocket
+}
+
+export const createRealtimeConnectionController = (options: RealtimeConnectionOptions = {}): RealtimeConnectionController => {
+  const openSocket = options.openSocket ?? ((url: string): RunSocket => new WebSocket(url) as unknown as RunSocket)
+  let socket: RunSocket | null = null
   let socketId: SimulationRunId | null = null
   // What connect() asked for, kept until disconnect(), so a close the screen did not ask for reconnects.
   let wanted: WantedChannel | null = null
@@ -109,7 +116,7 @@ export const createRealtimeConnectionController = (): RealtimeConnectionControll
     const { id, callbacks, roleIds } = channel
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const roleQuery = roleIds === null || roleIds.length === 0 ? '' : `&${roleSetQueryParameter}=${encodeURIComponent(roleIds.join(','))}`
-    const nextSocket = new WebSocket(`${protocol}//${location.host}${workspaceApiPath('/ws')}?simulationRun=${encodeURIComponent(id)}${roleQuery}`)
+    const nextSocket = openSocket(`${protocol}//${location.host}${workspaceApiPath('/ws')}?simulationRun=${encodeURIComponent(id)}${roleQuery}`)
     socket = nextSocket
     socketId = id
     // Epochs count per connection.
@@ -144,7 +151,7 @@ export const createRealtimeConnectionController = (): RealtimeConnectionControll
       if (socket !== nextSocket) return
       let parsed
       try {
-        parsed = parseSimulationRunWebSocketMessage(message.data as string)
+        parsed = parseSimulationRunWebSocketMessage(message.data)
       } catch (err) {
         callbacks.onInvalidMessage(err instanceof Error ? err.message : 'Invalid WebSocket message')
         return

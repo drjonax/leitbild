@@ -120,6 +120,8 @@
     readonly asSurface?: boolean
     /** Asks the Host to show this unit's procedures on another screen; absent on a page that is itself a screen's surface. */
     readonly placeOnScreen?: (() => void) | undefined
+    /** The page is out of sight (an external screen at rate 0): the window asks the Run nothing until it is false again. */
+    readonly paused?: boolean
     readonly close: () => void
   }
 
@@ -189,6 +191,7 @@
     openDisplay = undefined,
     asSurface = false,
     placeOnScreen = undefined,
+    paused = false,
     close,
   }: Props = $props()
 
@@ -1502,11 +1505,13 @@
     }
     const unsubscribe = session.subscribe(state => { runs = state.runs; runDocuments = state.documents })
     void loadCatalogAndRuns()
+    // Out of sight the readings wait; the first period back in sight reads again.
     const interval = window.setInterval(() => {
+      if (paused) return
       csfPresentationTime = Date.now()
       void refreshCsfStatus()
     }, 2_000)
-    const checkInterval = window.setInterval(() => void refreshVisibleCheck?.(), 250)
+    const checkInterval = window.setInterval(() => { if (!paused) void refreshVisibleCheck?.() }, 250)
     const handleResize = (): void => {
       applyWindowBounds(clampWindowBounds(windowBounds))
     }

@@ -1086,6 +1086,7 @@
             openProcedure={openProcedures}
             room={toolsRoom}
             menu={items => { toolsMenu = items }}
+            {paused}
           />
         {/key}
       {/if}

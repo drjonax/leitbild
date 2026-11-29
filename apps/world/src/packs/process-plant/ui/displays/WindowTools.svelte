@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { ChevronDown, ChevronRight, ClipboardList, Ellipsis, FileText, GitBranch, History, Library, ShieldCheck, Sparkles, X, Zap } from 'lucide-svelte'
   import type { PackWindowToolsProps } from '../../../../core/packs/protocol.ts'
   import { invokeSimulationRunCapability } from '../../../../ui/simulation-run-client.ts'
@@ -26,7 +27,7 @@
   // the chips stay and the tools are items of the window's More menu. The
   // window keeps one of these per Plant it shows.
 
-  let { runId, object, openDisplay, controller, openAssistant, runningProcedures, openProcedure, room, menu }: PackWindowToolsProps = $props()
+  let { runId, object, openDisplay, controller, openAssistant, runningProcedures, openProcedure, room, menu, paused }: PackWindowToolsProps = $props()
 
   type Engineering =
     | { readonly kind: 'artifact'; readonly artifact: ProcessPlantArtifactKind }
@@ -90,8 +91,9 @@
         reading = false
       }
     }
-    void read()
-    const timer = setInterval(() => { void read() }, PROPOSALS_EVERY_MS)
+    // Out of sight the chip is not seen: the read waits, and the first period back in sight asks again.
+    if (!untrack(() => paused)) void read()
+    const timer = setInterval(() => { if (!paused) void read() }, PROPOSALS_EVERY_MS)
     return () => clearInterval(timer)
   })
 

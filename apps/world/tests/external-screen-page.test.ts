@@ -48,7 +48,23 @@ describe('the Run page as an external screen', () => {
     expect(markup).toContain('paused={screenPaused}')
     expect(window).toMatch(/\{onEscape\}\s*\{paused\}/)
     expect(frame).toContain("const presentation: DisplayFramePresentation = { type: 'world:display-frame', shown: shown && !paused,")
-    expect(route).toContain('const executionPoll = window.setInterval(() => { if (!screenPaused) void refreshExecution() }, 1_000)')
+    expect(route).toContain('const id = window.setInterval(() => { if (!screenPaused) void refreshExecution() }, 1_000)')
+    expect(route).toContain('wanted: () => !screenPaused && simulationRunId !== null,')
+  })
+
+  test('out of sight the page changes nothing and asks nothing: events wait, the map, procedures and window tools rest', () => {
+    expect(route).toContain('if (screenPaused) { holdWhilePaused(parsed); return }')
+    expect(route).toContain('else for (const batch of batches) applyRunEvents(batch)')
+    expect(markup.match(/paused=\{screenPaused\}/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(source('ui/OperationalMap.svelte').match(/active: \(\) => !document\.hidden && !paused,/g)).toHaveLength(2)
+    expect(source('packs/process-plant/ui/displays/WindowTools.svelte')).toContain('const timer = setInterval(() => { if (!paused) void read() }, PROPOSALS_EVERY_MS)')
+    expect(source('ui/procedures/ProcedureSystemModal.svelte')).toContain("const checkInterval = window.setInterval(() => { if (!paused) void refreshVisibleCheck?.() }, 250)")
+  })
+
+  test('the screens of one Run without roles share its live connection and its clock read', () => {
+    expect(route).toContain('const sharesRunConnection = screenView !== null && screenView.item.roles === undefined && browserSharesRunSockets()')
+    expect(route).toContain('{ openSocket: url => createSharedRunSocket(url, browserSharedRunSocketPorts()) }')
+    expect(route).toMatch(/const executionPoll = sharesRunConnection\s*\? createSharedPoll\(/)
   })
 
   test('an Esc nothing used leaves, from the page or from inside a display; the Assistant is never offered', () => {

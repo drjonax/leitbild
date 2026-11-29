@@ -145,6 +145,8 @@
     readonly focusRequest?: MapFocusRequest | null
     readonly cancelFocusRevision?: number | null
     readonly packDataRevisionKey?: string
+    /** The page is out of sight (an external screen at rate 0): the map's live layers and Pack features ask nothing. */
+    readonly paused?: boolean
     /** A role Run's perspective epoch: a hover card of an earlier one is never left showing. */
     readonly perspectiveEpoch?: number
     readonly onPackFeatureSelected?: (selection: NonNullable<PackMapFeature['selection']>) => void
@@ -231,6 +233,7 @@
     focusRequest = null,
     cancelFocusRevision = null,
     packDataRevisionKey = '',
+    paused = false,
     perspectiveEpoch = 0,
     onPackFeatureSelected = () => {},
     cameraInteraction,
@@ -486,7 +489,7 @@
   const liveLayerController = createPackLiveLayerController({
     query: (request, signal) => queryLiveMapLayer(request, signal),
     rasterize: rasterizeSymbol,
-    active: () => !document.hidden,
+    active: () => !document.hidden && !paused,
     onSelect: selection => { clickHandled = true; featureSelection = selection },
     onHover: hover => { if (hover && hoverCardsFor(lastPointerType)) popupController.showCard(hover); else popupController.hide() },
     onError: message => onMapError(`Live map layer: ${message}`),
@@ -616,7 +619,7 @@
     getViewport: currentViewport,
     getCurrentTime: currentDisplayTime,
     getSourceRevisionKey: packFeatureSourceRevisionKey,
-    active: () => !document.hidden,
+    active: () => !document.hidden && !paused,
     enabled: packFeaturesEnabled,
     loadFeatures: context => mapFeaturesFor(context),
     setFeatures: features => {
@@ -632,6 +635,13 @@
     packOverlayController.syncEnabled()
     syncLiveLayers()
   }
+  // Paused and resumed like a hidden tab.
+  let demandPaused = false
+  $effect(() => {
+    if (paused === demandPaused) return
+    demandPaused = paused
+    untrack(syncViewportDemand)
+  })
 
   const registerReferenceLayers = (): void => {
     const currentRuntime = runtime
