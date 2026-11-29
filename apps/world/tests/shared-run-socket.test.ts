@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createSharedPoll } from '../src/ui/app/shared-run-poll.ts'
+import { SHARED_READ_SLACK_MS, sharedRunRead } from '../src/ui/app/shared-run-read.ts'
 import { createSharedRunSocket, type RunSocket, type SharedRunSocketPorts } from '../src/ui/app/shared-run-socket.ts'
 
 // The pages of one browser that show one Run share its live connection: one WebSocket, its messages passed on.
@@ -232,5 +233,41 @@ describe('a Run\'s pages in one browser share its periodic reads', () => {
     expect(reads).toBe(1)
     expect(seen).toEqual([1])
     second.stop()
+  })
+})
+
+describe('a Run\'s pages in one browser that join at once take one read of it', () => {
+  test('pages asking together get the one answer; the server is asked once', async () => {
+    const { page } = browser()
+    let reads = 0
+    const read = async (): Promise<string> => { reads += 1; await settle(); return '{"id":"run-ext-a"}' }
+    const texts = await Promise.all([0, 1, 2].map(() => sharedRunRead({ name: 'w:run-ext-a:join', read, ports: page(), now: () => 0 })))
+    expect(texts).toEqual(['{"id":"run-ext-a"}', '{"id":"run-ext-a"}', '{"id":"run-ext-a"}'])
+    expect(reads).toBe(1)
+  })
+
+  test('a page asking well after the read began reads the Run itself', async () => {
+    const { page } = browser()
+    let clock = 0, reads = 0
+    let finishFirst = (): void => {}
+    const first = sharedRunRead({ name: 'w:r:join', ports: page(), now: () => clock, read: () => new Promise(resolve => { reads += 1; finishFirst = () => resolve('old') }) })
+    await settle()
+    clock = SHARED_READ_SLACK_MS + 1
+    const later = sharedRunRead({ name: 'w:r:join', ports: page(), now: () => clock, read: async () => { reads += 1; return 'new' } })
+    await settle()
+    finishFirst()
+    expect(await first).toBe('old')
+    expect(await later).toBe('new')
+    expect(reads).toBe(2)
+  })
+
+  test('a refusal is not shared: the holder fails, the next page asks for itself', async () => {
+    const { page } = browser()
+    let reads = 0
+    const failing = sharedRunRead({ name: 'w:f:join', ports: page(), now: () => 0, read: async () => { reads += 1; await settle(); throw new Error('simulation run not found') } })
+    const next = sharedRunRead({ name: 'w:f:join', ports: page(), now: () => 0, read: async () => { reads += 1; return 'joined' } })
+    await expect(failing).rejects.toThrow('simulation run not found')
+    expect(await next).toBe('joined')
+    expect(reads).toBe(2)
   })
 })

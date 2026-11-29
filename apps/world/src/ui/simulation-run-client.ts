@@ -8,6 +8,7 @@ import type {
 import { recordCapabilityQueryDiagnostics } from './internal-diagnostics.ts'
 import { activeWorkspaceId, workspaceApiPath } from './workspace-context.ts'
 import { withActiveRoleSet } from './roles/role-session.ts'
+import { sharedRunRead, type SharedReadPorts } from './app/shared-run-read.ts'
 import type { RunRoles } from '../core/model/index.ts'
 
 /** A Run page reads the Compiled Scenario's declarations only: it works from the snapshot's objects (core/api/simulation-run-routes.ts). */
@@ -61,6 +62,26 @@ export const joinSimulationRun = async (
     cache: 'no-store',
   })
   return await readJsonResponse<SimulationRunResponse>(response, 'simulation run join failed')
+}
+
+/**
+ * The join shared with the other pages of this browser that join the same Run at once (app/shared-run-read.ts): the
+ * screens of a framing site, which take one read of the Run instead of one each.
+ */
+export const joinSimulationRunShared = async (
+  simulationRunId: SimulationRunId,
+  ports: SharedReadPorts,
+): Promise<SimulationRunResponse> => {
+  const text = await sharedRunRead({
+    name: `${activeWorkspaceId()}:${simulationRunId}:join`,
+    ports,
+    read: async () => {
+      const response = await fetch(runRead(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}`)), { cache: 'no-store' })
+      if (!response.ok) await readJsonResponse(response, 'simulation run join failed')
+      return await response.text()
+    },
+  })
+  return JSON.parse(text) as SimulationRunResponse
 }
 
 /**

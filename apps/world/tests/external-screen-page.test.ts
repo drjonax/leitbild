@@ -15,7 +15,7 @@ describe('the Run page as an external screen', () => {
   test('an external screen\'s Run is ensured first, then joined, so a new Run costs no failed join', () => {
     const join = route.slice(route.indexOf('const joinSimulationRun = async'), route.indexOf('const resetScenario = async'))
     expect(join.match(/ensureExternalRun\(/g)).toHaveLength(1)
-    expect(join).toMatch(/if \(screenView !== null\) await ensureExternalRun\(id, screenView\.item\.item\)\s*try \{\s*body = await joinSimulationRunClient\(id\)/)
+    expect(join).toMatch(/if \(screenView !== null\) await ensureExternalRun\(id, screenView\.item\.item\)\s*try \{\s*\/\/[^\n]*\n\s*body = await \(sharesRunConnection \? joinSimulationRunShared\(id, browserSharedRunSocketPorts\(\)\) : joinSimulationRunClient\(id\)\)/)
     expect(join).not.toContain("'simulation_run_not_found'")
     // No role picker: the item names the roles a screen plays.
     expect(join).toMatch(/if \(externalScreen !== null\) throw err\s*if \(code !== 'role_required' && code !== 'unknown_role'\) throw err\s*await openRolePicker\(id\)/)
@@ -70,6 +70,7 @@ describe('the Run page as an external screen', () => {
     expect(route).toContain('const sharesRunConnection = screenView !== null && screenView.item.roles === undefined && browserSharesRunSockets()')
     expect(route).toContain('{ openSocket: url => createSharedRunSocket(url, browserSharedRunSocketPorts()) }')
     expect(route).toMatch(/const executionPoll = sharesRunConnection\s*\? createSharedPoll\(/)
+    expect(route).toContain('body = await (sharesRunConnection ? joinSimulationRunShared(id, browserSharedRunSocketPorts()) : joinSimulationRunClient(id))')
   })
 
   test('an Esc nothing used leaves, from the page or from inside a display; the Assistant is never offered', () => {

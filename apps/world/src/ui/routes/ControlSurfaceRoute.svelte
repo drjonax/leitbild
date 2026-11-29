@@ -37,6 +37,7 @@
   import {
     fetchScenario,
     joinSimulationRun as joinSimulationRunClient,
+    joinSimulationRunShared,
     resetSimulationRun,
     invokeSimulationRunCapability,
     querySimulationRunCapability,
@@ -2150,7 +2151,8 @@
       // new Run costs no failed join.
       if (screenView !== null) await ensureExternalRun(id, screenView.item.item)
       try {
-        body = await joinSimulationRunClient(id)
+        // The screens of one Run that a site frames start together and take one read of it.
+        body = await (sharesRunConnection ? joinSimulationRunShared(id, browserSharedRunSocketPorts()) : joinSimulationRunClient(id))
       } catch (err) {
         const code = worldApiErrorCode(err)
         // An external screen never shows the role picker: its item names its roles.
