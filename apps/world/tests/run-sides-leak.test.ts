@@ -374,7 +374,7 @@ describe('the wire oracle on a sided fixture Run', () => {
     // This proves the requests the client modules made for the steps scripted
     // here, not every request a full World screen could make.
     const runPath = `/api/workspaces/${oracle.workspaceId()}/world/simulation-runs/${oracle.runId()}`
-    const allowed = (screen: Screen) => new RegExp(`^${runPath.replaceAll('.', '\\.')}(/snapshot|/presence|/capabilities/world\\.(fixture|einsatz)\\.[a-z.-]+/invoke)?\\?roles=${encodeURIComponent(screen.roleIds.join(','))}$`)
+    const allowed = (screen: Screen) => new RegExp(`^${runPath.replaceAll('.', '\\.')}((/snapshot)?\\?scenario=declarations&|(/presence|/capabilities/world\\.(fixture|einsatz)\\.[a-z.-]+/invoke)?\\?)roles=${encodeURIComponent(screen.roleIds.join(','))}$`)
     for (const screen of [red, blue]) {
       const probe = `${runPath}/capabilities/world.object.delete/invoke?roles=${encodeURIComponent(screen.roleIds.join(','))}`
       const refused = (entry: typeof screen.http[number]) => entry.url === probe && entry.status === 403
