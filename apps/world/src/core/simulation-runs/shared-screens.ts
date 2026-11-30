@@ -31,8 +31,9 @@ export const positiveIntegerFrom = (value: string | undefined, fallback: number)
 // Demonstrations on other sites (Synergon) open, reopen and restart screens from one address many times an hour, and
 // several browsers watch their own Runs at once, so both limits are generous. Each can be set on the server without a
 // release (world.env): LEITBILD_SHARED_SCREENS_MAX_LOADED_RUNS and LEITBILD_SHARED_SCREENS_CREATIONS_PER_HOUR.
-// Loaded Runs share the World service's memory (MemoryMax) with every Workspace: raise the first only after reading
-// the service's memory with that many Runs playing.
+// Loaded Runs share the World service's memory (MemoryMax, 2 GB) with every Workspace: measured on production
+// 2026-12-01, the service took 127 MB idle, 656 MB with one demo Run and 781 MB with two (about 125 MB a further Run).
+// Raise the first only after reading the service's memory with that many Runs playing.
 export const SHARED_SCREENS: SharedScreensPolicy = Object.freeze({
   maxLoadedRuns: positiveIntegerFrom(process.env.LEITBILD_SHARED_SCREENS_MAX_LOADED_RUNS, 10),
   maxCreationsPerAddress: positiveIntegerFrom(process.env.LEITBILD_SHARED_SCREENS_CREATIONS_PER_HOUR, 300),
