@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { RESERVED_WORKSPACE, newWorkspaceId } from '@leitbild/contracts'
 import { clientAddressOf, createExternalScreensApi, externalScreensFor, fromLeitbildPage } from '../src/core/api/external-screens-api.ts'
 import type { WorldWorkspaceRuntimeRegistry } from '../src/core/workspaces/runtime-registry.ts'
+import { SHARED_SCREENS } from '../src/core/simulation-runs/shared-screens.ts'
 import { builtinFeaturedScenarioDefinitions } from '../src/scenarios/featured.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
 import { LIVE_SURFACE_PAGE, assertLiveSurfacesBundled, liveSurfaceItems, liveSurfaceListSchema, lookUpLiveSurface, servedLiveSurfaceList } from '../src/scenarios/live-surfaces.ts'
@@ -128,11 +129,11 @@ describe('the external screens routes', () => {
     expect(calls).toHaveLength(0)
   })
 
-  test('each address may create at most 30 Runs an hour; others are not held back', async () => {
+  test('each address may create at most SHARED_SCREENS.maxCreationsPerAddress Runs an hour; others are not held back', async () => {
     let now = 0
     const { workspaces } = fakeWorkspaces(async (_run, mayCreate) => { if (!mayCreate()) throw Object.assign(new Error('Too many'), { code: 'shared_screens_rate_limited' }); return 'created' })
     const api = createExternalScreensApi({ workspaces, screens, now: () => now })
-    for (let index = 0; index < 30; index++) expect((await api(post({ run, item: 'offsite-power' }), new URL(`http://x${listPath}/ensure`), null))!.status).toBe(201)
+    for (let index = 0; index < SHARED_SCREENS.maxCreationsPerAddress; index++) expect((await api(post({ run, item: 'offsite-power' }), new URL(`http://x${listPath}/ensure`), null))!.status).toBe(201)
     await expect(api(post({ run, item: 'offsite-power' }), new URL(`http://x${listPath}/ensure`), null)).rejects.toMatchObject({ code: 'shared_screens_rate_limited' })
     expect((await api(post({ run, item: 'offsite-power' }, { 'X-Forwarded-For': '198.51.100.1' }), new URL(`http://x${listPath}/ensure`), null))!.status).toBe(201)
     now = 3_600_000

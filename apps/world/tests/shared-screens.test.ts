@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createStorageBudget } from '@leitbild/module-runtime'
 import { createSimulationRunRegistry, type SimulationRunRegistry } from '../src/core/simulation-runs/registry.ts'
-import { createSlidingLimiter, evictionOrder, SHARED_SCREENS, type SharedScreensPolicy } from '../src/core/simulation-runs/shared-screens.ts'
+import { createSlidingLimiter, evictionOrder, positiveIntegerFrom, SHARED_SCREENS, type SharedScreensPolicy } from '../src/core/simulation-runs/shared-screens.ts'
 import { simulationRunIdSchema, type SimulationRunId } from '../src/core/model/index.ts'
 import type { ScenarioRevisionId } from '../src/core/scenarios/library.ts'
 import { createTestPackRuntimeAdapters, createTestScenarioRuntimeResolver, testScenarioAuthoring } from './helpers.ts'
@@ -225,6 +225,13 @@ describe('the shared-screens limits', () => {
     expect(limiter.take('a')).toBe(false)
     now = 1_000
     expect(limiter.take('a')).toBe(true)
-    expect(SHARED_SCREENS).toMatchObject({ maxLoadedRuns: 6, maxCreationsPerAddress: 30, creationWindowMs: 3_600_000, unwatchedLifetimeMs: 21_600_000, sweepEveryMs: 900_000 })
+    expect(SHARED_SCREENS).toMatchObject({ maxLoadedRuns: 10, maxCreationsPerAddress: 300, creationWindowMs: 3_600_000, unwatchedLifetimeMs: 21_600_000, sweepEveryMs: 900_000 })
+  })
+})
+
+describe('the limits from the server environment', () => {
+  test('a positive whole number replaces the default; anything else keeps it', () => {
+    expect(positiveIntegerFrom('20', 10)).toBe(20)
+    for (const value of [undefined, '', ' ', '0', '-3', '2.5', 'many', '1e400']) expect(positiveIntegerFrom(value, 10)).toBe(10)
   })
 })
