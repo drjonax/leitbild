@@ -141,7 +141,8 @@ describe('the Run page as a screen\'s surface', () => {
     expect(route).toContain('const railConfig = $derived(startingView?.rail ?? null)')
     expect(route).toContain('categoryRowsForStartingView(allCategoryRows, railConfig)')
     // No Pack panel exists there: the one list every panel use reads is empty, so none is drawn, loaded or given keys, map targets or camera padding.
-    expect(route).toContain('const surfacePanels = $derived(mapSurface ? [] : activePack?.surfacePanels ?? [])')
+    // The one exception is another site's screen while a person operates it (surface-panel-open.test.ts).
+    expect(route).toContain('const surfacePanels = $derived(surfacePanelsOffered(activePack?.surfacePanels ?? [], { mapAlone: mapSurface, operatedScreen: screenView !== null && screenUsing }))')
     expect(route.match(/activePack(\?)?\.surfacePanels/g)).toHaveLength(1)
     expect(markup).toContain('{#each surfacePanels as panel (panel.id)}')
     expect(markup.match(/class="presentation-panel-host"/g)).toHaveLength(1)

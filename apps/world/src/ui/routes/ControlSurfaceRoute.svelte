@@ -75,7 +75,7 @@
   import { startupScenarioSource } from '../app/startup-scenario.ts'
   import { loadActivePackViews } from '../pack-loader.ts'
   import { groundClicksWanted, mapAloneClicks, previewObjectTarget, routeGroundClick, routeObjectClick, targetPickingWanted, targetPreviewsWanted, type ClosedMapTargetPanel, type MapClickContext, type MapClickRoute, type MapTargetPanel } from '../map-target-routing.ts'
-  import { assertMapCover, assertMapPrompt, assertMapTargeting, assertPanelInteraction, cameraPaddingFor, armedPanelStays, mapCameraInteractionFor, openPanelDeclaring, railStartsCollapsed, startingControllerId, surfacePanelIsOpen, surfacePanelPackId, type MapPrompt, type MapTargeting, type SurfacePanelInteraction, type SurfacePanelProps } from '../surface-panel-interaction.ts'
+  import { assertMapCover, assertMapPrompt, assertMapTargeting, assertPanelInteraction, cameraPaddingFor, armedPanelStays, mapCameraInteractionFor, openPanelDeclaring, railStartsCollapsed, startingControllerId, surfacePanelIsOpen, surfacePanelPackId, surfacePanelsOffered, type MapPrompt, type MapTargeting, type SurfacePanelInteraction, type SurfacePanelProps } from '../surface-panel-interaction.ts'
   import type { MapCover } from '../surface-panel-contract.ts'
   import PanelKeyRouter from '../keys/PanelKeyRouter.svelte'
   import type { PanelKey } from '../keys/panel-key.ts'
@@ -298,6 +298,9 @@
   // The map surface is the Run's map alone. It leaves out the rail and the Pack panels too, waits for the map at
   // startup, and its clicks order and select nothing (`mapAloneClicks`).
   const mapSurface = surfaceRoute.kind === 'surface' && surfaceRoute.surface.kind === 'map'
+  // One exception: on an external screen, while a person operates it, a click on a Pack's map feature (a power line,
+  // a generator) opens that feature's panel over the map, and the panels go again when the person stops
+  // (`surfacePanelsOffered`). Without it the framing site could show such a feature and never operate it.
   const routeFocus = surfaceMode ? null : objectIdSchema.safeParse(new URLSearchParams(location.search).get('focus')).data ?? null
   const routeElement = idSchema.safeParse(new URLSearchParams(location.search).get('element')).data ?? null
   let focusedMapObjectId = $state<ObjectId | null>(null)
@@ -399,7 +402,7 @@
   let guidanceBottom = $state(0)
   // Only the eyes this tab switched, restored with the Run view record; every reader shows a category absent here.
   let categoryMapVisibility = $state<Record<string, boolean>>({})
-  const surfacePanels = $derived(mapSurface ? [] : activePack?.surfacePanels ?? [])
+  const surfacePanels = $derived(surfacePanelsOffered(activePack?.surfacePanels ?? [], { mapAlone: mapSurface, operatedScreen: screenView !== null && screenUsing }))
   const surfacePanelLaunchers = $derived(surfacePanels.map(panel => ({ id: panel.id, label: panel.label, open: surfacePanelIsOpen(panel, surfacePanelOpen) })))
   // Handlers the mounted panels lend the surface; only panels whose contribution declares a hook connect one.
   let panelInteractions = $state.raw<Readonly<Record<string, SurfacePanelInteraction>>>({})

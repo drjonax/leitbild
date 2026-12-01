@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { objectIdSchema } from '../src/core/model/index.ts'
 import type { PackSurfacePanelContribution } from '../src/core/packs/protocol.ts'
 import { loadUiPack } from '../src/ui/pack-loader.ts'
-import { armedPanelStays, openPanelDeclaring, surfacePanelIsOpen, type MapTargeting } from '../src/ui/surface-panel-interaction.ts'
+import { armedPanelStays, openPanelDeclaring, surfacePanelIsOpen, surfacePanelsOffered, type MapTargeting } from '../src/ui/surface-panel-interaction.ts'
 
 const panelOf = (id: string, defaultOpen: boolean, hooks: Pick<PackSurfacePanelContribution, 'mapTargets'> = {}): PackSurfacePanelContribution => ({
   id,
@@ -11,6 +11,25 @@ const panelOf = (id: string, defaultOpen: boolean, hooks: Pick<PackSurfacePanelC
   defaultOpen,
   load: async () => { throw new Error('fixture panels are never loaded') },
   ...hooks,
+})
+
+describe('the Pack panels a page offers', () => {
+  const panels = [panelOf('grid.operations', true), panelOf('orders.targets', true, { mapTargets: true }), panelOf('notes.list', false)]
+  test('the Run page offers every panel, the map alone none', () => {
+    expect(surfacePanelsOffered(panels, { mapAlone: false, operatedScreen: false })).toBe(panels)
+    expect(surfacePanelsOffered(panels, { mapAlone: false, operatedScreen: true })).toBe(panels)
+    expect(surfacePanelsOffered(panels, { mapAlone: true, operatedScreen: false })).toEqual([])
+  })
+  test('the map alone on another site\'s screen, while a person operates it, offers the panels a map click can open, each closed until that click', () => {
+    const offered = surfacePanelsOffered(panels, { mapAlone: true, operatedScreen: true })
+    // A panel that takes map targets stays out: the map alone routes no orders.
+    expect(offered.map(panel => panel.id)).toEqual(['grid.operations', 'notes.list'])
+    for (const panel of offered) expect(surfacePanelIsOpen(panel, {})).toBe(false)
+    // The click that opens one is this tab's choice, as on the Run page.
+    expect(surfacePanelIsOpen(offered[0]!, { 'grid.operations': true })).toBe(true)
+    // The contributions themselves are untouched.
+    expect(panels[0]!.defaultOpen).toBe(true)
+  })
 })
 
 describe('surface panel open state', () => {

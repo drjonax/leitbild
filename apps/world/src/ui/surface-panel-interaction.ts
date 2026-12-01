@@ -200,6 +200,28 @@ export const assertPanelInteraction = (panel: PackSurfacePanelContribution, inte
   }
 }
 
+/**
+ * The Pack panels a Run page offers. The Run page offers them all; the map
+ * shown alone (a screen's map surface, `surface-route.ts`) offers none.
+ *
+ * One exception: the map alone on another site's screen, while a person
+ * operates it (`external-screen/greeting.ts`, `use`). That map is the only
+ * place its site shows the Run's map, so a click on a Pack's map feature (a
+ * power line, a generator) opens the feature's panel there as it does on the
+ * Run page. Each panel starts closed, whatever its `defaultOpen`: the screen
+ * stays the map until such a click, and is the map alone again when the
+ * person stops. A panel that takes map targets stays out, because the map
+ * alone routes no orders (`map-target-routing.ts`, `mapAloneClicks`).
+ */
+export const surfacePanelsOffered = (
+  panels: ReadonlyArray<PackSurfacePanelContribution>,
+  page: { readonly mapAlone: boolean; readonly operatedScreen: boolean },
+): ReadonlyArray<PackSurfacePanelContribution> => {
+  if (!page.mapAlone) return panels
+  if (!page.operatedScreen) return []
+  return panels.filter(panel => panel.mapTargets !== true).map(panel => ({ ...panel, defaultOpen: false }))
+}
+
 /** The open panel that declares the hook, if any; active Pack views admit at most one per hook. */
 export const openPanelDeclaring = (
   panels: ReadonlyArray<PackSurfacePanelContribution>,
