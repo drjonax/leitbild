@@ -7,10 +7,18 @@
     <script>
       (() => {
         try {
-          // An external screen's address names its theme (theme=light|dark); it wins over the reader's own.
-          const asked = new URLSearchParams(location.search).get('theme')
-          const stored = asked === 'light' || asked === 'dark' ? asked : localStorage.getItem('leitbild.theme')
-          const dark = stored === 'dark' || (!stored && matchMedia('(prefers-color-scheme: dark)').matches)
+          // An external screen's address names its theme (theme=light|dark); it wins over the reader's own, and a
+          // choice made on such a screen wins over the address (theme.ts keeps the two choices apart).
+          const valid = value => value === 'light' || value === 'dark' ? value : null
+          const asked = valid(new URLSearchParams(location.search).get('theme'))
+          let stored = null
+          try {
+            stored = valid(localStorage.getItem(asked ? 'leitbild.screen-theme' : 'leitbild.theme'))
+          } catch (error) {
+            console.warn('Unable to read Leitbild theme preference', error)
+          }
+          const theme = stored ?? asked
+          const dark = theme === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches)
           document.documentElement.classList.toggle('dark', dark)
         } catch (error) {
           console.warn('Unable to apply Leitbild theme before startup', error)

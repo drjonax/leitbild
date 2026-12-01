@@ -44,7 +44,7 @@
   import { createMapPromptController } from './map/map-prompt.ts'
   import { createCameraControl, type CameraControl } from './map/camera-control.ts'
   import type { ViewMode } from './map/view-mode-control.ts'
-  import type { RunCameraActionId, RunCameraButton } from './run-view-actions.ts'
+  import type { RunViewActionId, RunViewButton } from './run-view-actions.ts'
   import { createMapStackChooser } from './map/map-stack-chooser.ts'
   import { needsSingleTargetChoice, objectsUnder, stackPick } from './map/map-stack.ts'
   import { disksPickFor, hoverCardsFor, pickingRadiusFor } from './map/map-pointer.ts'
@@ -154,9 +154,9 @@
     readonly cameraInteraction: CameraInteraction
     /** How far open surface panels reach over the map: the camera centres and fits clear of them, and so do the map's own controls. */
     readonly cameraPadding?: MapCover
-    /** The camera group's buttons, in the map's lower-right control stack above the 3D switch (`camera-control.ts`). */
-    readonly cameraButtons: ReadonlyArray<RunCameraButton>
-    readonly onCameraAction: (id: RunCameraActionId) => void
+    /** The view group's buttons (the theme switch, Fit selection), in the map's lower-right control stack above the 3D switch (`camera-control.ts`). */
+    readonly cameraButtons: ReadonlyArray<RunViewButton>
+    readonly onCameraAction: (id: RunViewActionId) => void
     /**
      * Whether map taps pick targets for an order, so each must reach exactly
      * the object it lands on; the surface opts in while a panel takes map
@@ -540,8 +540,7 @@
     startingCamera = false
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650
     if (request.target.kind === 'view') {
-      const container = current.getContainer()
-      current.flyTo({ center: [...request.target.center], zoom: request.target.fitToAvailableArea ? startingZoomFor(request.target.zoom, { width: container.clientWidth, height: container.clientHeight }, cameraPadding) : request.target.zoom, bearing: request.target.bearing, padding: { ...cameraPadding }, duration })
+      current.flyTo({ center: [...request.target.center], zoom: request.target.zoom, bearing: request.target.bearing, padding: { ...cameraPadding }, duration })
       return
     }
     if (request.target.kind === 'point') {
@@ -1089,12 +1088,12 @@
     left: var(--map-cover-left);
   }
 
-  /* The camera group keeps the footprint of its three 29 px buttons and draws its row at the right of it, so nothing
+  /* The view group keeps the footprint of its two 29 px buttons and draws its row at the right of it, so nothing
      that keeps clear of the control stack moves when Fit selection comes and goes. The empty part takes no clicks. */
   .map :global(.maplibregl-ctrl-group.camera-control) {
     display: flex;
     justify-content: flex-end;
-    width: 87px;
+    width: 58px;
     background: none;
     box-shadow: none;
     pointer-events: none;

@@ -3,20 +3,21 @@ import { parseEmbeddedViewFragment } from '@leitbild/contracts'
 import { configureActiveRoleSet, initialRoleSet, roleSetStorageKey } from '../roles/role-session.ts'
 import { configureActiveWorkspace } from '../workspace-context.ts'
 import EmbeddedView from './EmbeddedView.svelte'
-import { themeFromAddress } from '../theme.ts'
+import { applyTheme, themeAfterStorageChange, themeFromAddress } from '../theme.ts'
 import './embed.css'
 
 const target = document.getElementById('view')
 if (!target) throw new Error('missing #view mount point')
 
-// The embedding page stores the reader's theme choice; follow it live, unless the address names the theme (an
-// external screen, embed.html). OpenBridge "night" is a dark-adaptation palette; dusk suits a dark screen.
+// The embedding page stores the theme choice; follow it live. A page whose address names its theme (a display an
+// external screen frames) follows the choice made on a screen, every other the reader's own (theme.ts).
+// OpenBridge "night" is a dark-adaptation palette; dusk suits a dark screen.
 const addressTheme = themeFromAddress(location.search)
 window.addEventListener('storage', event => {
-  if (event.key !== 'leitbild.theme' || addressTheme !== null) return
-  const dark = event.newValue === 'dark' || (event.newValue === null && matchMedia('(prefers-color-scheme: dark)').matches)
-  document.documentElement.classList.toggle('dark', dark)
-  document.documentElement.dataset.obcTheme = dark ? 'dusk' : 'day'
+  const theme = themeAfterStorageChange(event, addressTheme)
+  if (theme === null) return
+  applyTheme(theme)
+  document.documentElement.dataset.obcTheme = theme === 'dark' ? 'dusk' : 'day'
 })
 
 const workspaceFromPath = (): string => {

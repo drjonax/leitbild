@@ -94,9 +94,20 @@ describe('the Run page as an external screen', () => {
 
   test('the page greets only the parent the server lets frame it, and its theme comes from the address', () => {
     expect(route).toContain('screenParentOrigin({ framed: window.parent !== window, ownOrigin: location.origin, ancestorOrigins: location.ancestorOrigins, referrer: document.referrer })')
-    expect(route).toContain('const nextTheme = screenView?.theme ?? initialTheme()')
+    expect(route).toContain('const addressTheme = screenView?.theme ?? null')
+    expect(route).toContain('const nextTheme = initialTheme(addressTheme)')
+    // The map's switch keeps its choice apart on a screen, and every screen of the browser follows it at once.
+    expect(route).toContain('theme = toggleThemeMode(addressTheme)')
+    expect(route).toContain("window.addEventListener('storage', followStoredTheme)")
+    expect(route).toContain("window.removeEventListener('storage', followStoredTheme)")
+    expect(source('ui/embed/main.ts')).toContain('const theme = themeAfterStorageChange(event, addressTheme)')
     expect(frame).toContain('${embeddedViewPath(envelope)}${themeQuery(location.search)}${embeddedViewFragment(envelope)}')
-    for (const page of ['ui/index.html', 'ui/embed.html']) expect(source(page)).toContain("const asked = new URLSearchParams(location.search).get('theme')")
+    for (const page of ['ui/index.html', 'ui/embed.html']) {
+      expect(source(page)).toContain("const asked = valid(new URLSearchParams(location.search).get('theme'))")
+      // Before startup too, a choice made on a screen wins over the address, and the reader's own is never read there.
+      expect(source(page)).toContain("stored = valid(localStorage.getItem(asked ? 'leitbild.screen-theme' : 'leitbild.theme'))")
+      expect(source(page)).toContain('const theme = stored ?? asked')
+    }
   })
 
   test('framed by another site, nothing is posted for Leitbild\'s own shell: no guidance session, no display-window ready', () => {

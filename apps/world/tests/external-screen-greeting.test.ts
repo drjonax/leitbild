@@ -9,7 +9,7 @@ import { endDragsOnLeave } from '../src/ui/map/end-drags.ts'
 import { parseDisplayFrameMessage } from '../src/ui/embed/display-frame-protocol.ts'
 import { createViewHost, type ReceivedMessage } from '../src/ui/embed/view-host.ts'
 import { routeForSurface } from '../src/ui/surface-route.ts'
-import { themeFromAddress, themeQuery } from '../src/ui/theme.ts'
+import { themeAfterStorageChange, themeFromAddress, themeQuery, themeStorageKey } from '../src/ui/theme.ts'
 
 const run = `run-ext-${'o4rixhaipecaxyubndzqtwzkax'}`
 const site = 'https://synergon.mightwork.ai'
@@ -154,6 +154,20 @@ describe('an external screen\'s address', () => {
     expect(themeFromAddress('?theme=blue')).toBeNull()
     expect(themeQuery('?item=x&theme=light')).toBe('?theme=light')
     expect(themeQuery('')).toBe('')
+  })
+  test('a choice made on a screen is kept apart from the reader\'s own, and every screen follows it', () => {
+    expect(themeStorageKey(null)).toBe('leitbild.theme')
+    expect(themeStorageKey('dark')).toBe('leitbild.screen-theme')
+    expect(themeStorageKey('light')).toBe('leitbild.screen-theme')
+    // A screen follows the screens' choice, whatever its address asked for, and returns to the address when the choice goes.
+    expect(themeAfterStorageChange({ key: 'leitbild.screen-theme', newValue: 'light' }, 'dark')).toBe('light')
+    expect(themeAfterStorageChange({ key: 'leitbild.screen-theme', newValue: null }, 'dark')).toBe('dark')
+    expect(themeAfterStorageChange({ key: 'leitbild.screen-theme', newValue: 'blue' }, 'light')).toBe('light')
+    // It never follows the reader's own Leitbild theme, and a Leitbild page never follows a screen's.
+    expect(themeAfterStorageChange({ key: 'leitbild.theme', newValue: 'light' }, 'dark')).toBeNull()
+    expect(themeAfterStorageChange({ key: 'leitbild.screen-theme', newValue: 'dark' }, null)).toBeNull()
+    expect(themeAfterStorageChange({ key: 'leitbild.theme', newValue: 'dark' }, null)).toBe('dark')
+    expect(themeAfterStorageChange({ key: null, newValue: null }, 'dark')).toBeNull()
   })
 })
 

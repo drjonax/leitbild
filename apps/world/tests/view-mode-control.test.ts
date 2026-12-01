@@ -61,11 +61,11 @@ test('the remembered mode is written where the switch changes it and restored on
 // The map's bottom-right stack as MapLibre lays it out: the compact credit
 // (24 x 24, 10 px margins), the navigation group above it (29 x 87: zoom in,
 // zoom out, compass) and, new, the 3D switch above that (one 29 px button
-// after a 10 px margin, so the stack grows by 39 px). The camera group tops
-// the stack on every map, after another 10 px margin: a row of two or three
-// 29 px buttons (Home, Fit all visible and, with a selection on the map, Fit
-// selection) that always keeps the footprint of three, so it is 58 px wider
-// than the groups below it whether or not anything is selected.
+// after a 10 px margin, so the stack grows by 39 px). The view group tops
+// the stack on every map, after another 10 px margin: a row of one or two
+// 29 px buttons (the switch between light and dark mode and, with a selection
+// on the map, Fit selection) that always keeps the footprint of two, so it is
+// 29 px wider than the groups below it whether or not anything is selected.
 const stack = (size: { readonly width: number; readonly height: number }, withSwitch: boolean, withCamera = false): ReadonlyArray<ExplorerViewportRect> => {
   const credit = { x: size.width - 34, y: size.height - 34, width: 24, height: 24 }
   const navigation = { x: size.width - 39, y: size.height - 44 - 87, width: 29, height: 87 }
@@ -73,7 +73,7 @@ const stack = (size: { readonly width: number; readonly height: number }, withSw
   const below = withSwitch ? [credit, navigation, viewMode] : [credit, navigation]
   if (!withCamera) return below
   const top = below.at(-1)!
-  return [...below, { x: size.width - 10 - 87, y: top.y - 10 - 29, width: 87, height: 29 }]
+  return [...below, { x: size.width - 10 - 58, y: top.y - 10 - 29, width: 58, height: 29 }]
 }
 const noPadding: ExplorerViewportPadding = { top: 0, right: 0, bottom: 0, left: 0 }
 
@@ -118,7 +118,7 @@ test('the camera row above the switch costs a fitted layout at most its own widt
       }
       const drawn = (rect: ExplorerViewportRect): number => Math.min(rect.width / target.width, rect.height / target.height)
       const before = fit(false), after = fit(true), label = `${size.width}x${size.height} ${name} ${withSwitch ? 'with' : 'without'} 3D`
-      const extraWidth = 58
+      const extraWidth = 29
       // Bound 1: the layout is drawn smaller by at most what the row takes, its extra width or its 39 px of height, and no smaller at all in a pane of ordinary height.
       expect(drawn(before) - drawn(after), label).toBeLessThanOrEqual(Math.max(extraWidth / target.width, 39 / target.height) + 1e-9)
       if (size.height >= 600) expect(drawn(after), label).toBe(drawn(before))
@@ -140,8 +140,8 @@ test('the camera group tops the lower-right stack on every map and keeps itself 
   // The explorer adds the switch later and MapLibre would stack it above: the row moves itself back to the top of its corner.
   expect(control).toContain("corner = map.getContainer().querySelector('.maplibregl-ctrl-bottom-right')")
   expect(control).toContain('if (corner !== null && container.parentElement === corner && corner.firstElementChild !== container) corner.prepend(container)')
-  // Its footprint is three buttons wide whatever it shows, and only the row drawn inside it takes clicks.
-  expect(map.match(/\.map :global\(\.maplibregl-ctrl-group\.camera-control\) \{[^}]*\}/)?.[0].replace(/\s+/g, ' ')).toBe('.map :global(.maplibregl-ctrl-group.camera-control) { display: flex; justify-content: flex-end; width: 87px; background: none; box-shadow: none; pointer-events: none; }')
+  // Its footprint is two buttons wide whatever it shows, and only the row drawn inside it takes clicks.
+  expect(map.match(/\.map :global\(\.maplibregl-ctrl-group\.camera-control\) \{[^}]*\}/)?.[0].replace(/\s+/g, ' ')).toBe('.map :global(.maplibregl-ctrl-group.camera-control) { display: flex; justify-content: flex-end; width: 58px; background: none; box-shadow: none; pointer-events: none; }')
   expect(map).toMatch(/\.map :global\(\.camera-control-row\) \{[^}]*pointer-events: auto;/)
   expect(control).toMatch(/row\.className = 'camera-control-row'\s*container\.append\(row\)/)
 })

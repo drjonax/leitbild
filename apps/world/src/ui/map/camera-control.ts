@@ -1,29 +1,31 @@
 import { mount, unmount } from 'svelte'
 import type { IControl } from 'maplibre-gl'
-import { Focus, House, Maximize } from 'lucide-svelte'
-import type { RunCameraActionId, RunCameraButton } from '../run-view-actions.ts'
+import { Focus, Moon, Sun } from 'lucide-svelte'
+import type { RunViewActionId, RunViewButton } from '../run-view-actions.ts'
 
 export interface CameraControl extends IControl {
-  update(buttons: ReadonlyArray<RunCameraButton>): void
+  update(buttons: ReadonlyArray<RunViewButton>): void
 }
 
-const icons = { home: House, 'fit-visible': Maximize, 'fit-selected': Focus } as const
-const order: ReadonlyArray<RunCameraActionId> = ['home', 'fit-visible', 'fit-selected']
+const icons = { sun: Sun, moon: Moon, focus: Focus } as const
+const order: ReadonlyArray<RunViewActionId> = ['theme', 'fit-selected']
 
 /**
- * The map's camera group: one row of icon buttons in a MapLibre control
- * group, showing the buttons its owner lists (`runCameraButtons`). A button
- * that cannot act stays focusable and says why in its hover text.
+ * The map's view group: one row of icon buttons in a MapLibre control
+ * group, showing the buttons its owner lists (`runViewButtons`): the switch
+ * between light and dark mode and, with a selection on the map, Fit
+ * selection. A button that cannot act stays focusable and says why in its
+ * hover text.
  *
- * The control keeps the footprint of all three buttons while it shows two, so
- * the dock and a fitted layout, which both keep clear of the control stack,
- * stay where they are when a selection comes and goes.
+ * The control keeps the footprint of both buttons while it shows one, so the
+ * dock and a fitted layout, which both keep clear of the control stack, stay
+ * where they are when a selection comes and goes.
  *
  * MapLibre puts a control added to a bottom corner above those already there,
  * and the 3D switch is added later, with the layouts. The row therefore keeps
  * itself the top of its corner, so 3D stays directly above zoom.
  */
-export const createCameraControl = (options: { readonly initial: ReadonlyArray<RunCameraButton>; readonly onAction: (id: RunCameraActionId) => void }): CameraControl => {
+export const createCameraControl = (options: { readonly initial: ReadonlyArray<RunViewButton>; readonly onAction: (id: RunViewActionId) => void }): CameraControl => {
   const container = document.createElement('div')
   container.className = 'maplibregl-ctrl maplibregl-ctrl-group camera-control'
   const row = document.createElement('div')
@@ -33,15 +35,21 @@ export const createCameraControl = (options: { readonly initial: ReadonlyArray<R
   const elements = new Map(order.map(id => {
     const button = document.createElement('button')
     button.type = 'button'
-    const icon = mount(icons[id], { target: button, props: { size: 16, 'aria-hidden': 'true' } })
     button.addEventListener('click', () => { if (shown.get(id)?.disabledReason === null) options.onAction(id) })
-    return [id, { button, icon }] as const
+    return [id, button] as const
   }))
+  const drawn = new Map<RunViewActionId, { readonly name: RunViewButton['icon']; readonly icon: Record<string, unknown> }>()
   const render = (): void => {
     let previous: HTMLButtonElement | null = null
     for (const id of order) {
-      const { button } = elements.get(id)!, state = shown.get(id)
+      const button = elements.get(id)!, state = shown.get(id)
       if (state === undefined) { button.remove(); continue }
+      // The picture follows the button's state (the theme switch shows the mode a press changes to); the button itself stays, so focus does.
+      const picture = drawn.get(id)
+      if (picture?.name !== state.icon) {
+        if (picture !== undefined) void unmount(picture.icon)
+        drawn.set(id, { name: state.icon, icon: mount(icons[state.icon], { target: button, props: { size: 16, 'aria-hidden': 'true' } }) })
+      }
       button.setAttribute('aria-label', state.label)
       button.title = state.disabledReason === null ? state.label : `${state.label} · ${state.disabledReason}`
       if (state.disabledReason === null) button.removeAttribute('aria-disabled')
@@ -67,7 +75,8 @@ export const createCameraControl = (options: { readonly initial: ReadonlyArray<R
       if (corner === null) return
       stayOnTop.disconnect()
       corner = null
-      for (const { icon } of elements.values()) void unmount(icon)
+      for (const picture of drawn.values()) void unmount(picture.icon)
+      drawn.clear()
       container.remove()
     },
     update: buttons => { shown = new Map(buttons.map(button => [button.id, button])); render() },

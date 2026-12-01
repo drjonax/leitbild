@@ -7,7 +7,7 @@
   import GuidePanel from '../GuidePanel.svelte'
   import { createGuidanceSession, type GuidanceSession, type GuidanceScreen, type PresentationApplication } from '../guidance-session.ts'
   import type { PresentationRequest } from '@leitbild/contracts'
-  import { fitObjectsTarget, homeMapTarget, runCameraButtons, type RunCameraActionId } from '../run-view-actions.ts'
+  import { fitObjectsTarget, runViewButtons, type RunViewActionId } from '../run-view-actions.ts'
   import { alertRows, unacknowledged } from '../../features/displays/alerts/rows.ts'
   import type { Component } from 'svelte'
   import { tick, untrack } from 'svelte'
@@ -116,7 +116,7 @@
   import {
     categoryRowsForStartingView,
   } from '../starting-view.ts'
-  import { getTheme, initialTheme, toggleTheme as toggleThemeMode, type ThemeMode } from '../theme.ts'
+  import { applyTheme, getTheme, initialTheme, themeAfterStorageChange, toggleTheme as toggleThemeMode, type ThemeMode } from '../theme.ts'
   import {
     completeStartupStep,
     createStartupSteps,
@@ -505,8 +505,17 @@
   const mapFeaturesFollowSelection = $derived(activePack?.presentation.mapFeaturesFollowSelection === true)
   const mapFeatureRevisionKey = $derived(mapFeaturesFollowSelection ? JSON.stringify([mapFeatureDataKey, selectedControllerId]) : mapFeatureDataKey)
 
+  // The theme this page's address names: an external screen's. A choice made on such a screen is the screens' own (theme.ts).
+  const addressTheme = screenView?.theme ?? null
   const toggleTheme = (): void => {
-    theme = toggleThemeMode()
+    theme = toggleThemeMode(addressTheme)
+  }
+  // The choice changed in another frame or tab of this browser (another screen of the same room, say): follow it at once.
+  const followStoredTheme = (event: StorageEvent): void => {
+    const next = themeAfterStorageChange(event, addressTheme)
+    if (next === null) return
+    theme = next
+    applyTheme(next)
   }
 
   const setCategoryMapVisibility = (categoryId: string, visible: boolean): void => {
@@ -629,20 +638,19 @@
     return presentationComposer.present(object, options)
   }
 
-  const drawnOnMap = (object: OperationalObject): boolean => object.spatial.position !== undefined && !hiddenObjectCategoryIds.includes(presentationFor(object).categoryId)
   const fitSelectedTarget = $derived(fitObjectsTarget(selectedControllerId === null ? [] : objects.filter(object => object.id === selectedControllerId)))
-  // The map's camera group (`camera-control.ts`): Home, Fit all visible and, with a selection on the map, Fit selection.
-  const anyDrawnOnMap = $derived(objects.some(drawnOnMap))
+  // The map's view group (`camera-control.ts`): the switch between light and dark mode and, with a selection on the map, Fit selection.
   const selectionOnMap = $derived(fitSelectedTarget !== null)
-  const cameraButtons = $derived(runCameraButtons({ visiblePositions: anyDrawnOnMap, selectionOnMap }))
+  const cameraButtons = $derived(runViewButtons({ theme, selectionOnMap }))
   const viewAlarmCount = $derived(alertRows(objects, object => ({ label: object.label, categoryId: presentationFor(object).categoryId })).filter(row => row.priority !== 'none' && unacknowledged(row)).length)
   $effect(() => {
     const key = viewPreferencesKey
     if (key === null) return
     try { writeRunViewPreferences(sessionStorage, key, { guidance: guidancePreferences, alarms: alarmStripVisible, layout: layoutControlsVisible, panels: surfacePanelOpen, layers: mapLayerGroupVisibility, weather: weatherLayerVisible, categories: categoryMapVisibility, layoutMode }) } catch { /* A denied storage getter must not prevent local presentation. */ }
   })
-  const actOnCamera = (id: RunCameraActionId): void => {
-    const target = id === 'home' ? mapConfig && homeMapTarget(mapConfig) : id === 'fit-selected' ? fitSelectedTarget : fitObjectsTarget(objects.filter(drawnOnMap))
+  const actOnCamera = (id: RunViewActionId): void => {
+    if (id === 'theme') { toggleTheme(); return }
+    const target = fitSelectedTarget
     if (!target) throw new Error(`Camera action is unavailable: ${id}`)
     guidanceSession?.manualCamera()
     focusMapTarget(target)
@@ -2221,10 +2229,11 @@
       snapshot: currentInternalDiagnostics,
       clear: clearInternalDiagnostics,
     })
-    // An external screen's address names its theme; it is applied, never stored as the reader's choice.
-    const nextTheme = screenView?.theme ?? initialTheme()
+    // An external screen's address names its theme; it is applied, never stored as the reader's choice. A choice made
+    // on a screen with the map's switch wins over the address (theme.ts).
+    const nextTheme = initialTheme(addressTheme)
     theme = nextTheme
-    if (getTheme() !== nextTheme) document.documentElement.classList.toggle('dark', nextTheme === 'dark')
+    if (getTheme() !== nextTheme) applyTheme(nextTheme)
     railLayout.initialize()
     const removePlacementGlobalEvents = installPlacementGlobalEvents({
       placementMode: () => placementMode,
@@ -2314,6 +2323,7 @@
     window.addEventListener('message', receivePresentationMessage)
     window.addEventListener('message', receiveDisplayWindowMessage)
     window.addEventListener('message', receiveRunAssistantOffer)
+    window.addEventListener('storage', followStoredTheme)
     // Only Leitbild's own shell hears it: framed by another site, a message for Leitbild's origin would only be refused.
     if (externalScreen === null) window.parent.postMessage(displayWindowReadyMessage(), location.origin)
     // An external screen greets the site that frames it, when that site is one the server lets frame it.
@@ -2389,6 +2399,7 @@
       window.removeEventListener('message', receivePresentationMessage)
       window.removeEventListener('message', receiveDisplayWindowMessage)
       window.removeEventListener('message', receiveRunAssistantOffer)
+      window.removeEventListener('storage', followStoredTheme)
       cleanupInternalDiagnosticsGlobal()
       longTaskMonitor?.stop()
       longTaskMonitor = null

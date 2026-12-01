@@ -1,8 +1,5 @@
-import type { OperationalObject, StartingMapView } from '../core/model/index.ts'
+import type { OperationalObject } from '../core/model/index.ts'
 import type { MapFocusTarget } from './map-view.ts'
-
-/** Exact authored camera view; the map applies its current observed padding. */
-export const homeMapTarget = (view: StartingMapView): MapFocusTarget => ({ kind: 'view', center: [view.center.coordinates[0], view.center.coordinates[1]], zoom: view.zoom, bearing: 0, fitToAvailableArea: true })
 
 /** Fit only available point positions. Absent positions are not guessed from labels. */
 export const fitObjectsTarget = (objects: ReadonlyArray<Pick<OperationalObject, 'spatial'>>): MapFocusTarget | null => {
@@ -19,23 +16,26 @@ export const fitObjectsTarget = (objects: ReadonlyArray<Pick<OperationalObject, 
   return { kind: 'bounds', bounds: [[west, south], [east, north]] }
 }
 
-export type RunCameraActionId = 'home' | 'fit-visible' | 'fit-selected'
+export type RunViewActionId = 'theme' | 'fit-selected'
 
-export interface RunCameraButton {
-  readonly id: RunCameraActionId
-  /** Names the button's target: its accessible name and hover text. */
+export interface RunViewButton {
+  readonly id: RunViewActionId
+  /** Names what a press does: the button's accessible name and hover text. */
   readonly label: string
+  /** The picture on the button. The theme switch shows the mode a press changes to. */
+  readonly icon: 'sun' | 'moon' | 'focus'
   /** Why a press does nothing now; null when it acts. */
   readonly disabledReason: string | null
 }
 
 /**
- * The map's camera buttons, in row order. Home and Fit all visible are always
- * in reach; Fit selection is present only while an object with a map position
- * is selected.
+ * The buttons of the map's view group, in row order. The theme switch is
+ * always in reach and changes the whole page; Fit selection is present only
+ * while an object with a map position is selected.
  */
-export const runCameraButtons = (input: { readonly visiblePositions: boolean; readonly selectionOnMap: boolean }): ReadonlyArray<RunCameraButton> => [
-  { id: 'home', label: 'Home: the scenario\u2019s starting view', disabledReason: null },
-  { id: 'fit-visible', label: 'Fit everything visible', disabledReason: input.visiblePositions ? null : 'No visible object positions' },
-  ...(input.selectionOnMap ? [{ id: 'fit-selected' as const, label: 'Fit the selected object', disabledReason: null }] : []),
+export const runViewButtons = (input: { readonly theme: 'light' | 'dark'; readonly selectionOnMap: boolean }): ReadonlyArray<RunViewButton> => [
+  input.theme === 'dark'
+    ? { id: 'theme', label: 'Switch to light mode', icon: 'sun', disabledReason: null }
+    : { id: 'theme', label: 'Switch to dark mode', icon: 'moon', disabledReason: null },
+  ...(input.selectionOnMap ? [{ id: 'fit-selected' as const, label: 'Fit the selected object', icon: 'focus' as const, disabledReason: null }] : []),
 ]
