@@ -742,6 +742,12 @@ export interface PackUiContribution {
   readonly windowTools?: () => Promise<{ readonly default: Component<PackWindowToolsProps> }>
   /** A press on one of this Pack's objects (its map icon or rail row) that orders nothing opens its display in the display window, where the Run observes it. */
   readonly displayOnPress?: true
+  /**
+   * This Pack's alerts sound as a control room's annunciator sounds them, while they are unacknowledged news
+   * (features/displays/alerts/audible.ts): every page that shows the Run knows it, one page of a browser sounds it, and
+   * each shows a toggle that mutes it in that browser. A Pack without it sounds nothing.
+   */
+  readonly audibleAlarms?: true
 }
 
 /** Pack-owned inputs to shared procedure observation queries. The generic UI

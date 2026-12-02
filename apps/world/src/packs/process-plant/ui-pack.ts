@@ -52,5 +52,7 @@ export const processPlantPackView = {
     windowTools: async () => await import('./ui/displays/WindowTools.svelte'),
     // A press on a unit's map icon or rail row opens its overview display.
     displayOnPress: true,
+    // Its alarms and trips sound as a main control room's annunciator sounds them, the worst unacknowledged priority's tone.
+    audibleAlarms: true,
   },
 } satisfies WorldPackView

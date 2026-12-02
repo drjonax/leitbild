@@ -147,6 +147,8 @@
     readonly onEscape?: () => void
     /** What the window shows now: still connecting, the display, or a sentence in its place. */
     readonly onShowing?: (showing: { readonly kind: 'connecting' } | { readonly kind: 'shown' } | { readonly kind: 'problem'; readonly text: string }) => void
+    /** The window fills the page (maximised, or the screen's surface), so it covers the map's corner. */
+    readonly onFills?: (fills: boolean) => void
   }
 
   let {
@@ -172,6 +174,7 @@
     paused = false,
     onEscape = () => {},
     onShowing = () => {},
+    onFills = () => {},
   }: Props = $props()
 
   type DefaultView =
@@ -323,6 +326,10 @@
     if (told === toldShowing) return
     toldShowing = told
     untrack(() => onShowing(showing))
+  })
+  $effect(() => {
+    const fills = asSurface || maximised
+    untrack(() => onFills(fills))
   })
   // A screen's surface is the pane itself; a maximised window keeps its margin.
   const effectiveBounds = $derived<ProcessDisplayWindowBounds>(asSurface

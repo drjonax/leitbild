@@ -93,6 +93,9 @@
   import ScenarioGuidance from '../ScenarioGuidance.svelte'
   import WorldStatusLine from '../WorldStatusLine.svelte'
   import AlertStrip from '../displays/AlertStrip.svelte'
+  import AlarmSoundButton from '../alarm-sound/AlarmSoundButton.svelte'
+  import type { AlarmSoundView } from '../alarm-sound/alarm-sound.ts'
+  import { startPageAlarmSound, type PageAlarmSound } from '../alarm-sound/run-page.ts'
   import StartupModal from '../StartupModal.svelte'
   import { observedAssetsOf, packObserves, type DeckRunJoin, type DisplayWindowRequest, type DisplayWindowTarget } from '../process-display/display-deck.ts'
   import { displayWindowReadyMessage, readDisplayWindowHostMessage } from '../process-display/display-window-messages.ts'
@@ -646,6 +649,18 @@
   const selectionOnMap = $derived(fitSelectedTarget !== null)
   const cameraButtons = $derived(runViewButtons({ theme, selectionOnMap }))
   const viewAlarmCount = $derived(alertRows(objects, object => ({ label: object.label, categoryId: presentationFor(object).categoryId })).filter(row => row.priority !== 'none' && unacknowledged(row)).length)
+  // The Run's alarm sound (alarm-sound/run-page.ts), from the alerts of the Packs that annunciate audibly. Its toggle
+  // stands in the map's lower-right control stack where the map's corner is in sight, else alone in the screen's
+  // lower-right corner: on a display, dashboard or procedure screen, and under a display window that fills the page.
+  let alarmSoundView = $state.raw<AlarmSoundView>({ kind: 'quiet' })
+  let pageAlarmSound = $state.raw<PageAlarmSound | null>(null)
+  let displayWindowFills = $state(false)
+  const audibleObjects = $derived(objects.filter(object => activePack?.packForObject(object).ui?.audibleAlarms === true))
+  const audibleAlertRows = $derived(alertRows(audibleObjects, object => ({ label: object.label, categoryId: presentationFor(object).categoryId })))
+  $effect(() => { pageAlarmSound?.update(audibleAlertRows, audibleObjects.length > 0) })
+  $effect(() => { pageAlarmSound?.rest(screenPaused) })
+  const alarmSoundOnMap = $derived(mapVisible && (!surfaceMode || mapSurface) && !(displayWindowOpen && displayWindowFills))
+  const pressAlarmSound = (): void => pageAlarmSound?.press()
   $effect(() => {
     const key = viewPreferencesKey
     if (key === null) return
@@ -2395,6 +2410,8 @@
           ports: browserSharedRunSocketPorts(),
         })
       : (() => { const id = window.setInterval(() => { if (!screenPaused) void refreshExecution() }, 1_000); return { stop: () => window.clearInterval(id) } })()
+    const alarmSound = startPageAlarmSound({ workspaceId: route.workspaceId, runId: route.simulationRunId, onView: view => { alarmSoundView = view } })
+    pageAlarmSound = alarmSound
     return () => {
       viewPreferencesKey = null
       stopLeaving()
@@ -2410,6 +2427,8 @@
       railLayout.stopResize()
       realtimeConnection.disconnect()
       executionPoll.stop()
+      alarmSound.stop()
+      pageAlarmSound = null
     }
   })
 
@@ -2610,6 +2629,7 @@
           cameraPadding={mapCameraPadding}
           {cameraButtons}
           onCameraAction={actOnCamera}
+          alarmSound={alarmSoundOnMap ? { view: alarmSoundView, press: pressAlarmSound } : undefined}
           targetPicking={targetPickingWanted(mapClickContext)}
           onGroundSelected={groundClicksWanted(mapClickContext) ? selectGround : undefined}
           targetPreviewFor={targetPreviewsWanted(mapClickContext) ? previewTarget : undefined}
@@ -2727,10 +2747,16 @@
     paused={screenPaused}
     onEscape={() => screenGreeting?.leave()}
     onShowing={showingOnScreen}
+    onFills={fills => { displayWindowFills = fills }}
   />
 {/if}
 
+{#if !alarmSoundOnMap}
+  <AlarmSoundButton view={alarmSoundView} onPress={pressAlarmSound} />
+{/if}
+
 <ProcedureInputRequests
+  clearBelow={alarmSoundView.kind !== 'quiet'}
   requests={procedureInputRequests}
   open={openProcedureInputRequest}
   openChat={runAssistantOffered && simulationRunId !== null && externalScreen === null ? openRunAssistant : undefined}

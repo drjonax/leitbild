@@ -43,6 +43,8 @@
   import type { MapCover } from './surface-panel-contract.ts'
   import { createMapPromptController } from './map/map-prompt.ts'
   import { createCameraControl, type CameraControl } from './map/camera-control.ts'
+  import { createAlarmSoundControl, type AlarmSoundControl } from './map/alarm-sound-control.ts'
+  import type { AlarmSoundView } from './alarm-sound/alarm-sound.ts'
   import type { ViewMode } from './map/view-mode-control.ts'
   import type { RunViewActionId, RunViewButton } from './run-view-actions.ts'
   import { createMapStackChooser } from './map/map-stack-chooser.ts'
@@ -157,6 +159,8 @@
     /** The view group's buttons (the theme switch, Fit selection), in the map's lower-right control stack above the 3D switch (`camera-control.ts`). */
     readonly cameraButtons: ReadonlyArray<RunViewButton>
     readonly onCameraAction: (id: RunViewActionId) => void
+    /** The Run's alarm sound, where the page shows its toggle on the map: the lowest of the lower-right stack, while a sound is due (`alarm-sound-control.ts`). */
+    readonly alarmSound?: { readonly view: AlarmSoundView; readonly press: () => void } | undefined
     /**
      * Whether map taps pick targets for an order, so each must reach exactly
      * the object it lands on; the surface opts in while a panel takes map
@@ -240,6 +244,7 @@
     cameraPadding = noMapCover,
     cameraButtons,
     onCameraAction,
+    alarmSound,
     targetPicking = false,
     onGroundSelected,
     targetPreviewFor,
@@ -250,6 +255,8 @@
   let runtime = $state<MapRuntimeHandle | null>(null)
   let cameraControl = $state.raw<CameraControl | null>(null)
   $effect(() => { cameraControl?.update(cameraButtons) })
+  let alarmSoundControl = $state.raw<AlarmSoundControl | null>(null)
+  $effect(() => { alarmSoundControl?.update(alarmSound?.view ?? { kind: 'quiet' }) })
   let mapInputDebugEntries = $state<ReadonlyArray<string>>([])
   let mapInputDebugSummary = $state('Waiting for map input')
   let cachedPackMapFeatures = $state<ReadonlyArray<PackMapFeature>>([])
@@ -787,6 +794,9 @@
       // Removed with the map: runtime.destroy() takes every control with it.
       cameraControl = createCameraControl({ initial: cameraButtons, onAction: id => onCameraAction(id) })
       nextRuntime.map.addControl(cameraControl, 'bottom-right')
+      // The page decides each time it draws whether the toggle is on the map; the control stays, empty and hidden, while it is not.
+      alarmSoundControl = createAlarmSoundControl({ initial: alarmSound?.view ?? { kind: 'quiet' }, onPress: () => alarmSound?.press() })
+      nextRuntime.map.addControl(alarmSoundControl, 'bottom-right')
       // Icons that would overlap fan out anew at each zoom step (point-declutter.ts).
       nextRuntime.map.on('zoom', () => operationalRenderController.syncZoom())
       const canvas = nextRuntime.map.getCanvas()
@@ -880,6 +890,7 @@
       runtime?.destroy()
       runtime = null
       cameraControl = null
+      alarmSoundControl = null
       appliedTheme = null
       appliedCameraKey = null
       startingCamera = true
@@ -1115,6 +1126,23 @@
   }
 
   .map :global(.camera-control-row button) {
+    display: grid;
+    place-items: center;
+    color: #333;
+  }
+
+  /* The alarm sound's toggle stands in the map's corner half see-through, so what lies under it still reads; it is whole under the pointer or the keyboard. */
+  .map :global(.maplibregl-ctrl-group.alarm-sound-control) {
+    opacity: 0.6;
+    transition: opacity 120ms ease;
+  }
+
+  .map :global(.maplibregl-ctrl-group.alarm-sound-control:hover),
+  .map :global(.maplibregl-ctrl-group.alarm-sound-control:focus-within) {
+    opacity: 1;
+  }
+
+  .map :global(.alarm-sound-control button) {
     display: grid;
     place-items: center;
     color: #333;

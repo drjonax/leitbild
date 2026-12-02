@@ -1,10 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import type { ProcedureInputView } from './procedure-input.ts'
-  let { requests, open, openChat = undefined }: {
+  let { requests, open, openChat = undefined, clearBelow = false }: {
     requests: ReadonlyArray<ProcedureInputView>
     open: (request: ProcedureInputView) => Promise<boolean>
     openChat?: (() => void) | undefined
+    /** The alarm sound's toggle stands in the corner below: the requests stand above it. */
+    clearBelow?: boolean
   } = $props()
   let dismissed = $state<ReadonlySet<string>>(new Set())
   let opening = $state<string | null>(null)
@@ -25,7 +27,7 @@
 </script>
 
 {#if shown.length}
-  <aside class="procedure-input-requests" aria-label="Procedure input requests" data-map-ui>
+  <aside class="procedure-input-requests" class:clear-below={clearBelow} aria-label="Procedure input requests" data-map-ui>
     {#each shown as request (request.key)}
       <article role="alert">
         <strong>Agent needs your input</strong>
@@ -44,6 +46,7 @@
 <style>
   /* Above procedure/display windows (92/93), without blocking the map or taking focus. */
   .procedure-input-requests { position: fixed; right: 12px; bottom: 20px; z-index: 94; width: min(27rem, calc(100vw - 24px)); max-height: calc(100dvh - 110px); overflow-y: auto; display: grid; gap: 8px; color: var(--text); }
+  .procedure-input-requests.clear-below { bottom: 52px; }
   article { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 16%, transparent); }
   strong { font-size: 15px; }
   p { margin: 8px 0; font-size: 14px; overflow-wrap: anywhere; }
