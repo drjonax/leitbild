@@ -18,6 +18,7 @@ import {
   isBaseMapReadinessFailure,
   waitForBaseMapReadiness,
 } from './base-map-readiness.ts'
+import { installContainerResize } from './container-resize.ts'
 import { createMapDiagnostics } from './map-diagnostics.ts'
 import { createMapErrorRouter } from './map-error-router.ts'
 import { mapPerformanceDiagnostics } from './map-performance-diagnostics.ts'
@@ -63,37 +64,6 @@ const containerDetails = (element: HTMLElement): ReadonlyArray<MapRuntimeDiagnos
   return [
     { label: 'Container', value: `${Math.round(rect.width)}x${Math.round(rect.height)}` },
   ]
-}
-
-const installResizeObserver = (
-  element: HTMLElement,
-  map: MapLibreMap,
-): Cleanup => {
-  let lastWidth = 0
-  let lastHeight = 0
-  const resizeIfNeeded = (width: number, height: number, source: string): void => {
-    const nextWidth = Math.round(width)
-    const nextHeight = Math.round(height)
-    if (nextWidth < 1 || nextHeight < 1) return
-    if (nextWidth === lastWidth && nextHeight === lastHeight) return
-    lastWidth = nextWidth
-    lastHeight = nextHeight
-    map.resize({ source: `leitbild-${source}` })
-  }
-  const rect = element.getBoundingClientRect()
-  resizeIfNeeded(rect.width, rect.height, 'initial-resize')
-  if (typeof ResizeObserver === 'undefined') {
-    return () => undefined
-  }
-  const observer = new ResizeObserver((entries) => {
-    const entry = entries[0]
-    if (!entry) return
-    resizeIfNeeded(entry.contentRect.width, entry.contentRect.height, 'observed-resize')
-  })
-  observer.observe(element)
-  return () => {
-    observer.disconnect()
-  }
 }
 
 const waitForBase = async (
@@ -185,6 +155,8 @@ export const createMapRuntime = async (
     touchZoomRotate: true,
     keyboard: true,
     cooperativeGestures: false,
+    // The container's observed geometry is resized by one observer, ours (container-resize.ts).
+    trackResize: false,
   }
   const current = mapPerformanceDiagnostics.measure(
     'base',
@@ -230,7 +202,7 @@ export const createMapRuntime = async (
     'add navigation control',
     () => current.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right'),
   )
-  cleanups.push(installResizeObserver(config.element, current))
+  cleanups.push(installContainerResize(config.element, current))
   let resourcesDestroyed = false
   const destroyResources = (): void => {
     if (resourcesDestroyed) return
