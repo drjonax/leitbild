@@ -69,7 +69,9 @@ describe('the Run page as an external screen', () => {
     const host = source('ui/embed/view-host.ts')
     expect(host).toContain('const animations = createAnimationRest(document)')
     expect(host).toMatch(/setVisible: visible => \{\s*if \(visible\) animations\.wake\(\)\s*else animations\.rest\(\)\s*config\.setVisible\(visible\)/)
-    expect(source('ui/embed/vignette/Vignette.svelte')).toContain('const tick = setInterval(() => { if (seen) wallNow = Date.now() }, 250)')
+    // Unseen, a vignette's footer clock wakes for nothing (stale-watch.ts).
+    expect(source('ui/embed/vignette/Vignette.svelte')).toMatch(/const setVisible = \(visible: boolean\): void => \{\s*stale\.setSeen\(visible\)\s*session\.setVisible\(visible\)/)
+    expect(source('ui/embed/vignette/stale-watch.ts')).toContain('if (!seen || shown === null) return')
   })
 
   test('a display or procedures surface loads its window code while the page joins the Run', () => {
