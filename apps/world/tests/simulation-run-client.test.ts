@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { SimulationRunId } from '../src/core/model/index.ts'
+import type { ObjectId, SimulationRunId } from '../src/core/model/index.ts'
 import { workspaceIdSchema } from '@leitbild/contracts'
 import { configureActiveWorkspace } from '../src/ui/workspace-context.ts'
 import {
@@ -9,6 +9,7 @@ import {
   invokeSimulationRunCapability,
   querySimulationRunCapability,
   fetchRunExecution,
+  readSimulationRunObject,
   syncSimulationRunSnapshot,
 } from '../src/ui/simulation-run-client.ts'
 
@@ -106,6 +107,27 @@ describe('simulation run client', () => {
     const response = await fetchRunExecution('run-test' as SimulationRunId)
 
     expect(response).toMatchObject({ playback: 'paused', pace: 'realtime' })
+  })
+
+  test('reads one object as the Run holds it through the read-object Capability, validated', async () => {
+    const object = { id: 'layout:one', label: 'Layout', kind: 'facility', packId: 'physical-layout', lifecycle: 'active', revision: 0, spatial: { frame: { kind: 'wgs84' } },
+      operational: { status: 'available', priority: 'normal', mode: 'simulated' }, alerts: [], provenance: { source: 'import' },
+      timestamps: { createdAt: '2026-01-01T10:00:00.000Z', updatedAt: '2026-01-01T10:00:00.000Z' }, packData: { retained: true } }
+    let answer: unknown = object
+    const calls: Array<{ readonly path: string; readonly body: unknown }> = []
+    installFetch((input, init) => {
+      calls.push({ path: String(input), body: JSON.parse(String(init?.body)) })
+      return new Response(JSON.stringify({ result: answer }), { status: 200 })
+    })
+
+    expect(await readSimulationRunObject('run-test' as SimulationRunId, 'layout:one' as ObjectId)).toEqual(object as never)
+    expect(calls).toEqual([{ path: `/api/workspaces/${workspaceId}/capabilities/world.simulation-run.read-object/invoke`, body: {
+      resource: { workspaceId, moduleId: 'world', type: 'world.simulation-run', id: 'run-test' }, input: { objectId: 'layout:one' }, actor: { kind: 'human' },
+    } }])
+    answer = { ...object, id: 'layout:two' }
+    await expect(readSimulationRunObject('run-test' as SimulationRunId, 'layout:one' as ObjectId)).rejects.toThrow('answered object layout:two')
+    answer = { id: 'layout:one' }
+    await expect(readSimulationRunObject('run-test' as SimulationRunId, 'layout:one' as ObjectId)).rejects.toThrow()
   })
 
   test('does not accept Scenario replacement on join or reset', async () => {

@@ -9,7 +9,7 @@ import { recordCapabilityQueryDiagnostics } from './internal-diagnostics.ts'
 import { activeWorkspaceId, workspaceApiPath } from './workspace-context.ts'
 import { withActiveRoleSet } from './roles/role-session.ts'
 import { sharedRunRead, type SharedReadPorts } from './app/shared-run-read.ts'
-import type { RunRoles } from '../core/model/index.ts'
+import { operationalObjectSchema, type ObjectId, type OperationalObject, type RunRoles } from '../core/model/index.ts'
 
 /** A Run page reads the Compiled Scenario's declarations only: it works from the snapshot's objects (core/api/simulation-run-routes.ts). */
 const runRead = (path: string): string => withActiveRoleSet(`${path}?scenario=declarations`)
@@ -169,7 +169,30 @@ export const fetchRunExecution = async (simulationRunId: SimulationRunId): Promi
   return (await readJsonResponse<{ readonly result: RunExecutionState }>(response, 'execution status failed')).result
 }
 
-const capabilityQueryFailureMessage = (status: number, text: string): string => {
+/**
+ * One object as the Run holds it (world.simulation-run.read-object), for a reader that needs what the Run read leaves
+ * out of its page form: a physical layout's scene source when its scene loads. Physical layouts exist only in Runs
+ * without roles, where this Workspace Capability answers people.
+ */
+export const readSimulationRunObject = async (simulationRunId: SimulationRunId, objectId: ObjectId): Promise<OperationalObject> => {
+  const workspaceId = activeWorkspaceId()
+  const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/capabilities/world.simulation-run.read-object/invoke`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify({
+      resource: { workspaceId, moduleId: 'world', type: 'world.simulation-run', id: simulationRunId },
+      input: { objectId },
+      actor: { kind: 'human' },
+    }),
+  })
+  // Validated in full; the cast only states the parsed optional keys as the model type does.
+  const object = operationalObjectSchema.parse((await readJsonResponse<{ readonly result: unknown }>(response, 'object read failed')).result) as OperationalObject
+  if (object.id !== objectId) throw new Error(`The Run answered object ${object.id} for ${objectId}`)
+  return object
+}
+
+const capabilityQueryFailureMessage =(status: number, text: string): string => {
   try {
     const parsed = JSON.parse(text) as unknown
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return `Capability query failed: ${status}`

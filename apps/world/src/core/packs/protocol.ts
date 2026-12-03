@@ -845,10 +845,15 @@ export interface WorldPackView {
   readonly procedures?: PackProcedureContribution
   readonly roles?: PackRoleContribution
   readonly physicalScenes?: {
+    /** The object as a Run page's reads carry it (pageObjectsOf): what
+     * `describe` needs, without retained material that only `load` reads. */
+    readonly pageObject: (object: OperationalObject) => OperationalObject
+    /** Describe a page-form object among the page's objects, without the retained material. */
     readonly describe: (object: OperationalObject, objects: ReadonlyArray<OperationalObject>) => PackPhysicalSceneDescriptor | null
-    /** Admit external/retained input and return a validated scene. Generic
-     * rendering and its private workers consume this projection as owned data. */
-    readonly load: (object: OperationalObject) => Promise<PackPhysicalScene>
+    /** Admit external/retained input and return a validated scene: `retained`
+     * reads the object as the Run holds it. Generic rendering and its private
+     * workers consume this projection as owned data. */
+    readonly load: (object: OperationalObject, retained: () => Promise<OperationalObject>) => Promise<PackPhysicalScene>
   }
 }
 

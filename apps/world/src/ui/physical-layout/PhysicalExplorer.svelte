@@ -40,6 +40,7 @@
   import { physicalScopeRegions } from '../map/physical-scene/scope-regions.ts'
   import { drawPhysicalFlowMark, type PhysicalFlowGlyph } from '../displays/physical-flow-marks.ts'
   import { physicalLayoutSources, type PhysicalLayoutBinding, type PhysicalLayoutMapInteraction } from './sources.ts'
+  import { readSimulationRunObject } from '../simulation-run-client.ts'
   let { suspendPickingForNavigation, controlsOpen = $bindable(false), rememberedMode = '2d', onmode = () => {}, map, active = true, objects, bindings, hiddenCategoryIds, presentationFor, runId, perspectiveEpoch, suspended, theme, clearTop = 0, reservedPadding = { top: 0, right: 0, bottom: 0, left: 0 }, onDetailedOwners = () => {}, onoverview, onopen, onerror, onconnect = () => {} }: {
     suspendPickingForNavigation?: (() => (() => void)) | undefined
     controlsOpen?: boolean
@@ -285,7 +286,8 @@
 
   $effect(() => {
     const current = controller
-    const sources = physicalLayoutSources({ bindings, objects, hiddenCategoryIds, presentationFor })
+    const run = runId
+    const sources = physicalLayoutSources({ bindings, objects, hiddenCategoryIds, presentationFor, readObject: objectId => readSimulationRunObject(run, objectId) })
     untrack(() => current?.setSources(sources))
   })
   $effect(() => { void theme; const element = controller?.surface.element; if (!element) return; const palette = untrack(() => physicalLayoutPalette(element)); draftingPalette = palette; untrack(() => { controller?.setPalette(palette); overviewLayer?.setPalette(palette) }); const color = (role: string) => `rgb(${palette.materials[role]!.map(channel => channel * 255).join(' ')})`; draftingColors = { line: color('line'), allowance: color('outage'), access: color('access') } })

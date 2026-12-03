@@ -2,6 +2,7 @@ import type { SimulationRunRegistry } from '../simulation-runs/registry.ts'
 import type { SimulationRunEventNotification } from '../simulation-runs/runtime.ts'
 import type { SimulationRunStateSnapshot } from '../simulation-runs/state-store.ts'
 import { eventVisibleTo } from '../simulation-runs/event-audience.ts'
+import { pageEventsOf, pageObjectsOf } from '../packs/page-objects.ts'
 import { sideViewOfCompiledScenario, sideViewOfSnapshot } from '../simulation-runs/side-view.ts'
 import { isSideView, seesForRoleSet, type CompiledScenario, type ObjectAudience, type ObjectId, type RoleSees, type RunRoles, type SimulationRunId, type SimulationClockState } from '../model/index.ts'
 import type { PackRuntimeRealtimeMessage } from '../../simulation/protocol.ts'
@@ -286,12 +287,14 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
   const broadcastToSimulationRun = (
     simulationRunId: SimulationRunId,
     runtime: NonNullable<ReturnType<SimulationRunRegistry['get']>>,
-    notification: SimulationRunEventNotification,
+    runNotification: SimulationRunEventNotification,
   ): void => {
     const subscription = subscriptionsBySimulationRun.get(simulationRunId)
     if (subscription?.runtime !== runtime) return
     const clients = clientsBySimulationRun.get(simulationRunId)
     if (!clients) return
+    // Pages receive each upserted object in its page form, as their Run read carries it.
+    const notification = { ...runNotification, events: pageEventsOf(runtime.packs(), runNotification.events) }
     const messageContext = notification.events.length > 0
       ? messageContextForRuntime(simulationRunId, runtime)
       : subscription.context
@@ -319,6 +322,9 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
     }
   }
 
+  const pageSnapshot = (runtime: NonNullable<ReturnType<SimulationRunRegistry['get']>>, view: SimulationRunStateSnapshot): SimulationRunStateSnapshot =>
+    ({ ...view, objects: pageObjectsOf(runtime.packs(), view.objects) })
+
   const readyMessageForRuntime = (
     simulationRunId: SimulationRunId,
     runtime: NonNullable<ReturnType<SimulationRunRegistry['get']>>,
@@ -337,7 +343,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       ...(perspective === null || compiledScenario === null ? {} : {
         epoch: perspective.epoch,
         roleIds: perspective.roleIds,
-        snapshot: isSideView(sees) ? sideViewOfSnapshot(snapshot, sees) : snapshot,
+        snapshot: pageSnapshot(runtime, isSideView(sees) ? sideViewOfSnapshot(snapshot, sees) : snapshot),
         compiledScenario: isSideView(sees) ? sideViewOfCompiledScenario(compiledScenario, sees) : compiledScenario,
       }),
     }
