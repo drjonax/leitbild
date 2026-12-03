@@ -39,7 +39,6 @@ export interface CreateMapRuntimeConfig {
   readonly styleUrl: string
   readonly center: GeoJsonPoint
   readonly zoom: number
-  readonly preserveDrawingBuffer?: boolean
   /** Camera gestures on or off; only an active Pack switches one off. */
   readonly cameraInteraction: CameraInteraction
   readonly placementActive: () => boolean
@@ -173,7 +172,7 @@ export const createMapRuntime = async (
     config.onError(error)
   }
 
-  const mapOptions: MapOptions & { readonly preserveDrawingBuffer?: boolean } = {
+  const mapOptions: MapOptions = {
     container: config.element,
     style: config.styleUrl,
     center: [config.center.coordinates[0], config.center.coordinates[1]],
@@ -186,7 +185,6 @@ export const createMapRuntime = async (
     touchZoomRotate: true,
     keyboard: true,
     cooperativeGestures: false,
-    preserveDrawingBuffer: config.preserveDrawingBuffer === true,
   }
   const current = mapPerformanceDiagnostics.measure(
     'base',
