@@ -191,6 +191,64 @@ test('procedure HTTP reads independently restore a cold Run and keep missing Run
   } finally { await registry.shutdown() }
 })
 
+// A page read the E-0 document (93 kB) with `no-store` once for every procedure Run of every unit, though a document
+// at its revision is fixed. Its answer now carries an ETag naming the compiled document, so a browser keeps one copy
+// for every page and revalidates it; a release that compiles the document differently answers with a new one.
+test('a procedure document answers with an ETag of the compiled document, a 304 to a page that holds it, and every check on each read', async () => {
+  let fetches = 0
+  let title = 'Reactor Trip or Safety Injection'
+  const base = createProcedureDocument()
+  const service = createProcedureSourceService(base)
+  const registry = await createTestRegistry({ procedureSourceService: {
+    ...service,
+    // As the knowledge source does, each read is stamped with the time it was fetched.
+    readDocument: async () => ({ ...base, title, source: { ...base.source, fetchedAt: new Date(Date.UTC(2026, 11, 3, 12, 0, fetches++)).toISOString() as IsoTimestamp } }),
+  } })
+  const read = async (path: string, ifNoneMatch?: string): Promise<Response> => {
+    const request = new Request(`http://leitbild.test/api/workspaces/${encodeURIComponent(registry.workspaceId)}/world${path}`, ifNoneMatch === undefined ? {} : { headers: { 'If-None-Match': ifNoneMatch } })
+    const response = await handleSimulationRunApi(request, new URL(request.url), {
+      registry, accessContext: accessContextSchema.parse({ workspaceId: registry.workspaceId, requestId: newRequestId(), actor: { kind: 'anonymous' } }), roleHolders: () => ({}),
+    })
+    if (!response) throw new Error(`route did not handle ${path}`)
+    return response
+  }
+  try {
+    const created = await createRun(registry)
+    const documentPath = runPath(created.id, `/procedures/E-0?sourceId=pwr-ops&sourceRevision=${procedureSource.revision}`)
+    const first = await read(documentPath)
+    expect(first.status).toBe(200)
+    expect(first.headers.get('Cache-Control')).toBe('private, no-cache')
+    const etag = first.headers.get('ETag')!
+    expect(etag).toMatch(/^"[0-9a-f]{64}"$/)
+    expect(((await first.json()) as { procedure: ProcedureDocument }).procedure.title).toBe(title)
+    // Fetched again later: the same document, the same tag.
+    const again = await read(documentPath)
+    expect(again.headers.get('ETag')).toBe(etag)
+    expect(((await again.json()) as { procedure: ProcedureDocument }).procedure.source.fetchedAt).not.toBe(base.source.fetchedAt)
+    // A page that holds it: no body.
+    const held = await read(documentPath, etag)
+    expect(held.status).toBe(304)
+    expect(held.headers.get('ETag')).toBe(etag)
+    expect(held.headers.get('Cache-Control')).toBe('private, no-cache')
+    expect(await held.text()).toBe('')
+    // Compiled differently, as after a release: a new tag and the whole document to the page that held the old one.
+    title = 'Reactor Trip or Safety Injection, revised compiler'
+    const changed = await read(documentPath, etag)
+    expect(changed.status).toBe(200)
+    expect(changed.headers.get('ETag')).not.toBe(etag)
+    expect(((await changed.json()) as { procedure: ProcedureDocument }).procedure.title).toBe(title)
+    // The catalog and the procedure Runs change at any time and carry no validator.
+    for (const suffix of ['/procedures', '/procedure-runs']) {
+      const changeable = await read(runPath(created.id, suffix))
+      expect(changeable.status).toBe(200)
+      expect([changeable.headers.get('ETag'), changeable.headers.get('Cache-Control')]).toEqual([null, null])
+    }
+    // Every read still passes the route's checks: a deleted Run is missing to a page that holds its document.
+    await registry.delete(created.id)
+    expect((await read(documentPath, changed.headers.get('ETag')!)).status).toBe(404)
+  } finally { await registry.shutdown() }
+})
+
 test('presence reports a cold Run without loading it or holding a lease', async () => {
   const registry = await createTestRegistry()
   try {

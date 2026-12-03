@@ -35,7 +35,7 @@ const run = () => {
   const sent = new Map<string, RealtimeOutboundMessage[]>()
   const realtime = createSimulationRunRealtimeManager<string>({
     registry,
-    send: (client, message) => { sent.set(client, [...(sent.get(client) ?? []), message]) },
+    send: (client, text) => { sent.set(client, [...(sent.get(client) ?? []), JSON.parse(text) as RealtimeOutboundMessage]) },
     sendReady: () => {},
     perspectiveOf: () => null,
   })

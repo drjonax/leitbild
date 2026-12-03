@@ -6,7 +6,7 @@ import { newWorkspaceId } from '@leitbild/contracts'
 import { actorIdSchema, deleteObjectCommandKind, type SimulationRunEvent } from '../src/core/model/index.ts'
 import { createSimulationRunRegistry } from '../src/core/simulation-runs/registry.ts'
 import { createSimulationRunStateStore } from '../src/core/simulation-runs/state-store.ts'
-import { createSimulationRunRealtimeManager } from '../src/core/api/realtime.ts'
+import { createSimulationRunRealtimeManager, type RealtimeOutboundMessage } from '../src/core/api/realtime.ts'
 import { createLocalWeatherPackRuntimeAdapter } from '../src/packs/weather/sim/adapter.ts'
 import { createFixturePackRuntimeAdapter } from './fixtures/fixture-runtime.ts'
 import { createTestScenarioRuntimeResolver, testScenarioAuthoring } from './helpers.ts'
@@ -32,7 +32,8 @@ describe('procedure commands through the real publish queue and realtime project
     const clients = [createSimulationRunStateStore(), createSimulationRunStateStore()]
     const batches: ReadonlyArray<SimulationRunEvent>[] = []
     const realtime = createSimulationRunRealtimeManager<(typeof clients)[number]>({ registry, perspectiveOf: () => null,
-      send: (client, message) => {
+      send: (client, text) => {
+        const message = JSON.parse(text) as RealtimeOutboundMessage
         if (message.type === 'events') { batches.push(message.events); for (const event of message.events) client.apply(event) }
       }, sendReady: () => {} })
     const unit = runtime.snapshot().objects.find(object => object.id.startsWith('unit:'))!

@@ -9,7 +9,7 @@ import { sideViewOfCompiledScenario, sideViewOfSnapshot } from '../simulation-ru
 import { CommandIdempotencyConflictError } from '../simulation-runs/command-idempotency.ts'
 import type { SimulationRunRegistry } from '../simulation-runs/registry.ts'
 import type { SimulationRunRuntime } from '../simulation-runs/runtime.ts'
-import { apiError,json,readJson,zodReason } from './responses.ts'
+import { apiError,json,readJson,revalidatedJson,zodReason } from './responses.ts'
 import { runCopyInputSchema } from '../simulation-runs/execution.ts'
 import { recordingSeriesQuerySchema } from '../model/recording.ts'
 import { displayRunOf, handleDashboard, handleDisplayRoute, handleLayoutDisplay } from './display-capabilities.ts'
@@ -467,7 +467,9 @@ const handleSimulationRunApiInner = async (
       ...(sourceRevisionParam === null ? {} : { sourceRevision: sourceRevisionSchema.parse(sourceRevisionParam) }),
       ...(sourcePathParam === null ? {} : { sourcePath: sourceDocumentPathSchema.parse(sourcePathParam) }),
     })
-    return json({ procedure })
+    // A document at a revision is fixed, but what World compiles from it can change with a release: the tag names the
+    // compiled document, apart from when this request fetched it, so every page of a browser reuses one copy until then.
+    return revalidatedJson(req, { procedure }, { ...procedure, source: { ...procedure.source, fetchedAt: undefined } })
   }
 
   const procedureRunsMatch = pathname.match(/^\/simulation-runs\/([^/]+)\/procedure-runs$/)
