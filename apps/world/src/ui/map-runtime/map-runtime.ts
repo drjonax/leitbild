@@ -206,6 +206,9 @@ export const createMapRuntime = async (
       'Deck overlay constructor',
       () => new MapboxOverlay({
         interleaved: false,
+        // luma.gl asks for a preserved drawing buffer unless told otherwise; nothing reads the overlay's canvas back
+        // (tests/map-runtime-context.test.ts), so it keeps no copy, as MapLibre's own context does not.
+        deviceProps: { webgl: { preserveDrawingBuffer: false } },
         layers: [],
         // Layer clicks dispatch inside MapLibre's click event, which is how the map tells an
         // object click from a ground click; 'auto' would turn async on a WebGPU device.
