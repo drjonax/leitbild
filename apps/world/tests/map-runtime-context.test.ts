@@ -12,6 +12,14 @@ const uiSources = (dir: string): readonly string[] =>
     return /\.(ts|svelte)$/.test(entry) ? [path] : []
   })
 
+describe('operational map workers', () => {
+  test('the page has one MapLibre worker in every browser, set before the map takes the worker pool', () => {
+    const configure = mapRuntime.slice(mapRuntime.indexOf('const configureMapLibreWorker'), mapRuntime.indexOf('const containerDetails'))
+    expect(configure).toContain('setWorkerCount(1)')
+    expect(mapRuntime.indexOf('configureMapLibreWorker()')).toBeLessThan(mapRuntime.indexOf('new MapLibre(mapOptions)'))
+  })
+})
+
 describe('operational map drawing buffers', () => {
   test('the deck overlay keeps no preserved drawing buffer', () => {
     expect(mapRuntime).toContain('deviceProps: { webgl: { preserveDrawingBuffer: false } }')

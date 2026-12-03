@@ -2,6 +2,7 @@ import {
   getWorkerUrl,
   Map as MapLibre,
   NavigationControl,
+  setWorkerCount,
   setWorkerUrl,
   type IControl,
   type Map as MapLibreMap,
@@ -53,6 +54,9 @@ export interface CreateMapRuntimeConfig {
 }
 
 const configureMapLibreWorker = (): string => {
+  // One worker per page in every browser; MapLibre gives Safari up to three otherwise. Set before the first map takes
+  // the page's worker pool.
+  setWorkerCount(1)
   if (getWorkerUrl() !== maplibreWorkerUrl) {
     setWorkerUrl(maplibreWorkerUrl)
   }
