@@ -24,6 +24,7 @@ const run = () => {
     subscribe: (next: typeof handler) => { handler = next; return () => { handler = null } },
     snapshot: () => ({ seq, scenario: { scenarioId: 'scenario-rest' }, objects: [] }),
     roles: () => null,
+    packs: () => [],
   }
   const registry = {
     workspaceId: 'workspace-rest',

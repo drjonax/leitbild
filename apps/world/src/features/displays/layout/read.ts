@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { SimulationRunId } from '../../../core/model/index.ts'
 import type { PackPhysicalSceneDescriptor } from '../../../core/packs/scene.ts'
+import { pageObjectsOf } from '../../../core/packs/page-objects.ts'
 import { declarationOf, declaredRefs, valueOf, visibleObject } from '../compose/declared.ts'
 import { planElementLeads, readLeads } from '../compose/defaults.ts'
 import type { VignetteElement, VignetteSample, VignetteValue } from '../compose/model.ts'
@@ -43,8 +44,9 @@ const refuse = (code: string, message: string): never => { throw Object.assign(n
 export const layoutDescriptorOf = async (run: ViewRun, input: z.infer<typeof layoutReadInputSchema>): Promise<PackPhysicalSceneDescriptor> => {
   const object = visibleObject(run, input.layoutObjectId)
   if (object === undefined) return refuse('layout_unavailable', 'This layout is not available in the current Run view')
-  const pack = run.packs.find(candidate => candidate.descriptor.id === object.packId)
-  const descriptor = pack?.physicalScenes?.describe(object, run.objects.filter(candidate => !run.denied.has(candidate.id)))
+  const scenes = run.packs.find(candidate => candidate.descriptor.id === object.packId)?.physicalScenes
+  // The same description a Run page makes, from the same page forms.
+  const descriptor = scenes?.describe(scenes.pageObject(object), pageObjectsOf(run.packs, run.objects.filter(candidate => !run.denied.has(candidate.id))))
   if (descriptor === null || descriptor === undefined) return refuse('layout_unavailable', 'This object supplies no physical layout')
   if (descriptor.revision !== input.expectedRevision) return refuse('layout_revision_mismatch', 'The layout read names a different retained revision')
   if (!descriptor.locationValid) return refuse('layout_location_mismatch', descriptor.reason ?? 'The layout no longer agrees with its owner location')

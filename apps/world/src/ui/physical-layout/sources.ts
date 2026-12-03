@@ -17,6 +17,8 @@ export const physicalLayoutSources = (input: {
   readonly objects: ReadonlyArray<OperationalObject>
   readonly hiddenCategoryIds: ReadonlyArray<string>
   readonly presentationFor: (object: OperationalObject) => PackObjectPresentation
+  /** Reads an object as the Run holds it; a scene loads its retained source through it. */
+  readonly readObject: (objectId: OperationalObject['id']) => Promise<OperationalObject>
 }): ReadonlyArray<PhysicalSceneSource> => {
   const hidden = new Set(input.hiddenCategoryIds)
   const visible = input.objects.filter(object => !hidden.has(input.presentationFor(object).categoryId))
@@ -26,6 +28,6 @@ export const physicalLayoutSources = (input: {
     // still need related members from the same already-authorized Run picture.
     const descriptor = contribution.describe(object, input.objects)
     if (descriptor === null || !byId.has(descriptor.targetObjectId)) return []
-    return [{ descriptor, load: () => contribution.load(object) }]
+    return [{ descriptor, load: () => contribution.load(object, () => input.readObject(object.id)) }]
   }))
 }

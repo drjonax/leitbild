@@ -339,6 +339,7 @@ describe('server health', () => {
       },
       // A Run without roles: one batch for every connection.
       roles: () => null,
+      packs: () => [],
       subscribe: (handler: Parameters<NonNullable<ReturnType<SimulationRunRegistry['get']>>['subscribe']>[0]) => {
         handlers.add(handler)
         return () => handlers.delete(handler)

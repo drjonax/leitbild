@@ -7,7 +7,7 @@ import { isCurrentPhysicalDesign, physicalDesignRefSchema, physicalLayoutDataSch
 import { physicalLayoutPackView } from './ui-pack.ts'
 import { physicalCoverageIssues } from './coverage.ts'
 import { validatePhysicalConnections } from './connections.ts'
-import { physicalLayoutDependencyFailure } from './dependencies.ts'
+import { physicalLayoutDependencyFacts, physicalLayoutDependencyFailure } from './dependencies.ts'
 import { physicalDesignTargets } from './targets.ts'
 import { physicalLayoutWorkspaceCapabilities } from './workspace-capabilities.ts'
 
@@ -48,6 +48,7 @@ export const physicalLayoutPack: WorldPack = {
   scenario: {
     validateInitialObjects: (objects, _config, _at, _sides, connections) => {
       const layouts = objects.filter(object => object.packId === physicalLayoutPackId).map(object => ({ object, data: physicalLayoutDataSchema.parse(object.packData) }))
+      const facts = layouts.map(({ object, data }) => ({ object, data: physicalLayoutDependencyFacts(data) }))
       const groups = new Map<string, string>()
       for (const { data } of layouts) {
         if (data.group !== undefined) {
@@ -56,7 +57,7 @@ export const physicalLayoutPack: WorldPack = {
           groups.set(data.group.id, data.group.label)
         }
         validatePhysicalConnections(data, connections)
-        const failure = physicalLayoutDependencyFailure(data, layouts)
+        const failure = physicalLayoutDependencyFailure(physicalLayoutDependencyFacts(data), facts)
         if (failure !== null) throw new Error(failure)
       }
     },
