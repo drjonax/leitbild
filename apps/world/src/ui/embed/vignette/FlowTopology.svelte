@@ -33,6 +33,35 @@
   import type { DrawnSeries } from './trend.ts'
   import { numberText, unitSymbol } from '../../../core/observation/model.ts'
   import './openbridge.ts'
+  // The OpenBridge it draws (policy §5): its buses, devices on automation buttons, tanks, heat exchangers and valves.
+  import '@oicl/openbridge-webcomponents/dist/automation/bus/bus.js'
+  import '@oicl/openbridge-webcomponents/dist/automation/automation-button/automation-button.js'
+  import '@oicl/openbridge-webcomponents/dist/automation/automation-tank/automation-tank.js'
+  import '@oicl/openbridge-webcomponents/dist/automation/heat-exchanger/heat-exchanger.js'
+  import '@oicl/openbridge-webcomponents/dist/automation/valve-analoge-two-way-icon/valve-analog-two-way-icon.js'
+  // Every glyph a device can take (flow-symbols.ts glyphOf), chosen at run time.
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-pump-on-horizontal.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-pump-off-horizontal.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-pump-static-horizontal.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-pump-on-vertical.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-pump-off-vertical.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-pump-static-vertical.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-electric-generator-ac-on.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-electric-generator-ac-off.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-electric-generator-ac-static.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-twoway-digital-static.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-switch-01-on.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-switch-01-off.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-transformer-01.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-transformer-01-on.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-transformer-01-off.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-sources-01.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-sources-01-on.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-sources-01-off.js'
+  // What waits on an item (W3.6): OpenBridge's automation badge with its command request and AI pending glyphs.
+  import '@oicl/openbridge-webcomponents/dist/automation/automation-badge/automation-badge.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-command-request.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-ai-pending.js'
 
   // A flow topology (architecture B3) in OpenBridge (flow-symbols.ts): pipes,
   // header bars and end caps through connector-diagram on a canvas; devices,

@@ -18,10 +18,9 @@
   import Continues from './Continues.svelte'
   import ElementBlocks from './ElementBlocks.svelte'
   import EntityTable from './EntityTable.svelte'
-  import FlowTopology from './FlowTopology.svelte'
+  import { flowDrawing, networkDrawing, type DrawingComponents } from './drawings.ts'
   import GroupedValues from './GroupedValues.svelte'
   import MapFocus from './MapFocus.svelte'
-  import NetworkTopology from './NetworkTopology.svelte'
   import Readout from './Readout.svelte'
   import StateWord from './StateWord.svelte'
   import TrendStrip from './TrendStrip.svelte'
@@ -36,9 +35,11 @@
   // its size, scaled to the width or scrolled sideways under an edge fade
   // that says it continues. Frozen, values, trends and alerts read in
   // OpenBridge's low-integrity style: they no longer follow the Run.
-  let { view, snapshot, palette, frozen, runId, from, fills, frame }: {
+  let { view, snapshot, drawings, palette, frozen, runId, from, fills, frame }: {
     view: VignetteView
     snapshot: VignetteSnapshot
+    /** The code of each drawing the view has (drawings.ts): the vignette shows its sections only once it has loaded. */
+    drawings: DrawingComponents
     palette: Palette
     frozen: boolean
     runId: SimulationRunId
@@ -136,8 +137,10 @@
         {@const drawingSection = section.heading === undefined ? section : { ...section, rows: section.rows - 1 }}
         {#if section.heading !== undefined}<h2 class="owner-heading" title={section.heading} aria-label={section.heading}>{section.heading}</h2>{/if}
         {#if section.family === 'flow'}
+          {@const FlowTopology = flowDrawing(drawings)}
           <FlowTopology section={drawingSection} {observations} alerts={latest?.alerts ?? []} series={snapshot.series} {now} {palette} {frozen} {runId} {from} {fit} complete={layout?.kind === 'beside' && !toRoom && opening?.where === 'window'} />
         {:else}
+          {@const NetworkTopology = networkDrawing(drawings)}
           {#key JSON.stringify([runId, section.objectId, section.packId])}<NetworkTopology section={drawingSection} {observations} alerts={latest?.alerts ?? []} {runId} {from} {palette} {frozen} {fit} />{/key}
         {/if}
       {/if}

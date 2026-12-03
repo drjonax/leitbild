@@ -21,8 +21,8 @@ const builtFiles = async (): Promise<ReadonlyArray<{ readonly name: string; read
   text: file.type === 'chunk' ? file.code : typeof file.source === 'string' ? file.source : new TextDecoder().decode(file.source),
 })))
 
-/** The chunks a page's entry loads, statically or lazily. */
-const chunksOf = async (page: string): Promise<ReadonlyArray<Rolldown.OutputChunk>> => {
+/** The chunks a page's entry loads, statically or also lazily. */
+const chunksOf = async (page: string, lazily = true): Promise<ReadonlyArray<Rolldown.OutputChunk>> => {
   const chunks = (await built()).flatMap(output => output.output.filter((file): file is Rolldown.OutputChunk => file.type === 'chunk'))
   const byName = new Map(chunks.map(chunk => [chunk.fileName, chunk]))
   const entry = chunks.find(chunk => chunk.isEntry && chunk.facadeModuleId?.endsWith(`/src/ui/${page}`) === true)
@@ -33,7 +33,7 @@ const chunksOf = async (page: string): Promise<ReadonlyArray<Rolldown.OutputChun
     const chunk = pending.pop()!
     if (reached.has(chunk.fileName)) continue
     reached.set(chunk.fileName, chunk)
-    pending.push(...[...chunk.imports, ...chunk.dynamicImports].flatMap(name => byName.get(name) ?? []))
+    pending.push(...[...chunk.imports, ...(lazily ? chunk.dynamicImports : [])].flatMap(name => byName.get(name) ?? []))
   }
   return [...reached.values()]
 }
@@ -55,6 +55,15 @@ describe('built World UI', () => {
     const tags = [...new Set(embedDrawnTags.map(drawn => drawn.tag))].sort()
     expect(tags).toContain('obc-heat-exchanger')
     expect(tags.filter(tag => !new RegExp(`\\[[A-Za-z_$][\\w$]*\\(\`${tag}\`\\)[,\\]]`).test(code))).toEqual([])
+  }, 120_000)
+
+  // A display loads the OpenBridge its sections draw (vignette/drawings.ts): a dashboard of values and alerts loads no
+  // drawing, and with no flow drawing no tank, trend gauge or chart.js. The drawings load lazily, with what they draw.
+  test('loads a drawing\'s OpenBridge only with a display that draws one: none of it is in the chunks every embed page loads', async () => {
+    const drawingOnly = ['/node_modules/chart.js/', '/automation/automation-tank/', '/automation/heat-exchanger/', '/automation/bus/', '/automation/switch/', '/components/card/', '/embed/vignette/FlowTopology.svelte', '/embed/vignette/NetworkTopology.svelte', '/embed/vignette/Faceplate.svelte']
+    const reached = (chunks: ReadonlyArray<Rolldown.OutputChunk>): ReadonlyArray<string> => drawingOnly.filter(mark => chunks.some(chunk => chunk.moduleIds.some(id => id.includes(mark))))
+    expect(reached(await chunksOf('embed.html', false))).toEqual([])
+    expect(reached(await chunksOf('embed.html'))).toEqual(drawingOnly)
   }, 120_000)
 
   test('keeps OpenBridge out of every chunk the World application loads (D-03: embed bundles only)', async () => {
