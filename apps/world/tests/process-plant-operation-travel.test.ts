@@ -8,7 +8,8 @@ import {
 import { resolveProcessPlantSignalBinding } from '../src/packs/process-plant/signals.ts'
 import { operatorControllerBindings } from '../src/packs/process-plant/graph/valve-controller.ts'
 import { validateOperatorWrite } from '../src/packs/process-plant/operations/command-guard.ts'
-import { derivePlantControls, followAllowanceMs, offeredOption, type OfferedControl } from '../src/packs/process-plant/operations/controls.ts'
+import { followAllowanceMs } from '../src/packs/process-plant/operations/control-settings.ts'
+import { derivePlantControls, offeredOption, type OfferedControl } from '../src/packs/process-plant/operations/controls.ts'
 import { guardPlantTests } from './plant-hang-guard.ts'
 
 guardPlantTests()
