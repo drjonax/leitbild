@@ -167,7 +167,9 @@ export const readProcedureDocument = async (
   if (config.sourceRevision) params.set('sourceRevision', config.sourceRevision)
   if (config.sourcePath) params.set('sourcePath', config.sourcePath)
   const suffix = params.size > 0 ? `?${params.toString()}` : ''
-  const response = await fetch(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}/procedures/${encodeURIComponent(procedureId)}${suffix}`), { cache: 'no-store', signal: config.signal ?? null })
+  // The browser keeps the document and revalidates it by its ETag (core/api/responses.ts revalidatedJson), so every
+  // page of this browser reuses one copy while World compiles the same document.
+  const response = await fetch(workspaceApiPath(`/simulation-runs/${encodeURIComponent(simulationRunId)}/procedures/${encodeURIComponent(procedureId)}${suffix}`), { signal: config.signal ?? null })
   const body = await readJson<{ readonly procedure: ProcedureDocument }>(response, 'procedure fetch failed')
   return procedureDocumentSchema.parse(body.procedure) as ProcedureDocument
 }

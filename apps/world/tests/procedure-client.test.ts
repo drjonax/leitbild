@@ -100,6 +100,25 @@ describe('procedure client', () => {
     await expect(readProcedureRuns(id)).rejects.toThrow()
   })
 
+  test('a procedure document is read through the browser cache; the catalog and the procedure Runs are not', async () => {
+    const id = 'run-test' as SimulationRunId
+    const caches = new Map<string, RequestCache | undefined>()
+    const document = parseProcedureMarkdown({ source: procedureTestSource, sourcePath: 'wiki/procedures/E-0.md', sourceUrl: 'https://example.test/E-0.md',
+      rawMarkdown: readFileSync(`${import.meta.dir}/../../../packages/procmd/fixtures/pwr-ops/E-0.md`, 'utf8') })
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const path = new URL(String(input), 'http://leitbild.test').pathname
+      caches.set(path.slice(path.lastIndexOf('/') + 1), init?.cache)
+      if (path.endsWith('/procedures')) return Response.json({ catalog: { source: document.source, procedures: [] } })
+      if (path.endsWith('/procedure-runs')) return Response.json({ procedures: { runs: [] } })
+      return Response.json({ procedure: document })
+    }) as typeof fetch
+    await readProcedureCatalog(id)
+    await readProcedureDocument(id, 'E-0', { sourceId: document.source.sourceId, sourceRevision: document.source.revision })
+    await readProcedureRuns(id)
+    // The document's answer carries its ETag and `private, no-cache` (simulation-run-api.test.ts); the read follows them.
+    expect(Object.fromEntries(caches)).toEqual({ procedures: 'no-store', 'E-0': undefined, 'procedure-runs': 'no-store' })
+  })
+
   test('validates all tags through one tolerant Process Plant query', async () => {
     const requests: unknown[] = []
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
