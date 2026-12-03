@@ -45,13 +45,17 @@ describe('Svelte lifecycle policy', () => {
   test('keeps MapLibre lifecycle and resize ownership inside MapRuntime', () => {
     const operationalMap = readFileSync(join(uiRoot, 'OperationalMap.svelte'), 'utf8')
     const mapRuntime = readFileSync(join(uiRoot, 'map-runtime', 'map-runtime.ts'), 'utf8')
+    const containerResize = readFileSync(join(uiRoot, 'map-runtime', 'container-resize.ts'), 'utf8')
 
     expect(operationalMap).not.toContain('new MapLibre')
     expect(operationalMap).not.toContain('ResizeObserver')
     expect(operationalMap).not.toContain('PmtilesProtocol')
     expect(operationalMap).toContain('createMapRuntime')
     expect(mapRuntime).toContain('new MapLibre')
-    expect(mapRuntime).toContain('ResizeObserver')
+    // One observer of the container's geometry resizes the map: the runtime's own, not MapLibre's trackResize.
+    expect(mapRuntime).toContain('installContainerResize(config.element, current)')
+    expect(mapRuntime).toContain('trackResize: false')
+    expect(containerResize).toContain('new ResizeObserver')
     expect(mapRuntime).not.toContain('PmtilesProtocol')
     expect(mapRuntime).toContain('maplibre-gl/dist/maplibre-gl-worker.mjs?url')
     expect(mapRuntime).toContain('setWorkerUrl')

@@ -2,6 +2,7 @@ import {
   getWorkerUrl,
   Map as MapLibre,
   NavigationControl,
+  setWorkerCount,
   setWorkerUrl,
   type IControl,
   type Map as MapLibreMap,
@@ -18,6 +19,7 @@ import {
   isBaseMapReadinessFailure,
   waitForBaseMapReadiness,
 } from './base-map-readiness.ts'
+import { installContainerResize } from './container-resize.ts'
 import { createMapDiagnostics } from './map-diagnostics.ts'
 import { createMapErrorRouter } from './map-error-router.ts'
 import { mapPerformanceDiagnostics } from './map-performance-diagnostics.ts'
@@ -39,7 +41,6 @@ export interface CreateMapRuntimeConfig {
   readonly styleUrl: string
   readonly center: GeoJsonPoint
   readonly zoom: number
-  readonly preserveDrawingBuffer?: boolean
   /** Camera gestures on or off; only an active Pack switches one off. */
   readonly cameraInteraction: CameraInteraction
   readonly placementActive: () => boolean
@@ -53,6 +54,9 @@ export interface CreateMapRuntimeConfig {
 }
 
 const configureMapLibreWorker = (): string => {
+  // One worker per page in every browser; MapLibre gives Safari up to three otherwise. Set before the first map takes
+  // the page's worker pool.
+  setWorkerCount(1)
   if (getWorkerUrl() !== maplibreWorkerUrl) {
     setWorkerUrl(maplibreWorkerUrl)
   }
@@ -64,37 +68,6 @@ const containerDetails = (element: HTMLElement): ReadonlyArray<MapRuntimeDiagnos
   return [
     { label: 'Container', value: `${Math.round(rect.width)}x${Math.round(rect.height)}` },
   ]
-}
-
-const installResizeObserver = (
-  element: HTMLElement,
-  map: MapLibreMap,
-): Cleanup => {
-  let lastWidth = 0
-  let lastHeight = 0
-  const resizeIfNeeded = (width: number, height: number, source: string): void => {
-    const nextWidth = Math.round(width)
-    const nextHeight = Math.round(height)
-    if (nextWidth < 1 || nextHeight < 1) return
-    if (nextWidth === lastWidth && nextHeight === lastHeight) return
-    lastWidth = nextWidth
-    lastHeight = nextHeight
-    map.resize({ source: `leitbild-${source}` })
-  }
-  const rect = element.getBoundingClientRect()
-  resizeIfNeeded(rect.width, rect.height, 'initial-resize')
-  if (typeof ResizeObserver === 'undefined') {
-    return () => undefined
-  }
-  const observer = new ResizeObserver((entries) => {
-    const entry = entries[0]
-    if (!entry) return
-    resizeIfNeeded(entry.contentRect.width, entry.contentRect.height, 'observed-resize')
-  })
-  observer.observe(element)
-  return () => {
-    observer.disconnect()
-  }
 }
 
 const waitForBase = async (
@@ -173,7 +146,7 @@ export const createMapRuntime = async (
     config.onError(error)
   }
 
-  const mapOptions: MapOptions & { readonly preserveDrawingBuffer?: boolean } = {
+  const mapOptions: MapOptions = {
     container: config.element,
     style: config.styleUrl,
     center: [config.center.coordinates[0], config.center.coordinates[1]],
@@ -186,7 +159,8 @@ export const createMapRuntime = async (
     touchZoomRotate: true,
     keyboard: true,
     cooperativeGestures: false,
-    preserveDrawingBuffer: config.preserveDrawingBuffer === true,
+    // The container's observed geometry is resized by one observer, ours (container-resize.ts).
+    trackResize: false,
   }
   const current = mapPerformanceDiagnostics.measure(
     'base',
@@ -208,6 +182,9 @@ export const createMapRuntime = async (
       'Deck overlay constructor',
       () => new MapboxOverlay({
         interleaved: false,
+        // luma.gl asks for a preserved drawing buffer unless told otherwise; nothing reads the overlay's canvas back
+        // (tests/map-runtime-context.test.ts), so it keeps no copy, as MapLibre's own context does not.
+        deviceProps: { webgl: { preserveDrawingBuffer: false } },
         layers: [],
         // Layer clicks dispatch inside MapLibre's click event, which is how the map tells an
         // object click from a ground click; 'auto' would turn async on a WebGPU device.
@@ -229,7 +206,7 @@ export const createMapRuntime = async (
     'add navigation control',
     () => current.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right'),
   )
-  cleanups.push(installResizeObserver(config.element, current))
+  cleanups.push(installContainerResize(config.element, current))
   let resourcesDestroyed = false
   const destroyResources = (): void => {
     if (resourcesDestroyed) return
