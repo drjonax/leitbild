@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import { build, type Rolldown } from 'vite'
 import { embedDrawnTags } from './openbridge-elements.ts'
+import { isPlantRuntimeModule } from './process-plant-runtime-modules.ts'
 
 // The built World UI (main app and embed) as the browser receives it, built in
 // memory from vite.config.ts so the scan never reads a stale dist, once for
@@ -61,6 +62,13 @@ describe('built World UI', () => {
     const chunks = await chunksOf('index.html')
     expect(chunks.length).toBeGreaterThan(0)
     expect(chunks.flatMap(chunk => chunk.moduleIds.filter(id => id.includes('/@oicl/')).map(id => `${chunk.fileName}: ${id.slice(id.indexOf('/@oicl/') + 1)}`))).toEqual([])
+  }, 120_000)
+
+  // The bundler's view of process-plant-ui-boundary.test.ts: whatever a source imports, no page's chunk holds the plant simulator.
+  test('keeps the plant models, solver and runtime out of every chunk the World page and the embed page load', async () => {
+    const offenders = (await Promise.all(['index.html', 'embed.html'].map(chunksOf))).flat().flatMap(chunk => chunk.moduleIds
+      .map(id => relative(join(root, 'src'), id)).filter(isPlantRuntimeModule).map(path => `${chunk.fileName}: ${path}`))
+    expect(offenders).toEqual([])
   }, 120_000)
 
   // World serves everything under assets/world as immutable (server.ts staticCacheControl):
