@@ -2,7 +2,7 @@
   import type { EmbeddedViewEnvelope } from '@leitbild/contracts'
   import { DASHBOARD_VIEW_TYPE, VIGNETTE_VIEW_TYPE } from '../process-display/display-window-messages.ts'
   import Vignette from './vignette/Vignette.svelte'
-  import { LAYOUT_INSPECTION_VIEW_TYPE } from '../physical-layout/inspection.ts'
+  import { LAYOUT_INSPECTION_VIEW_TYPE } from '../physical-layout/inspection-view-type.ts'
   import { PROCEDURE_DECISION_VIEW_TYPE } from '../../features/procedures/decision-view-type.ts'
 
   let { envelope }: { envelope: EmbeddedViewEnvelope } = $props()

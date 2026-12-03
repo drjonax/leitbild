@@ -3,9 +3,7 @@ import { z } from 'zod'
 import type { SimulationRunId } from '../../core/model/ids.ts'
 import { layoutLiveExpectedSchema, layoutLiveResponseSchema, type LayoutLiveExpected } from './read-model.ts'
 import type { LayoutLiveSnapshot } from './client.ts'
-
-/** Map-hosted faceplate only; component detail remains the existing vignette. */
-export const LAYOUT_INSPECTION_VIEW_TYPE = 'physical-layout.inspection'
+import { LAYOUT_INSPECTION_VIEW_TYPE } from './inspection-view-type.ts'
 
 /** Only actual reserved UI geometry constrains space, never camera-fit padding or current card size. */
 export const layoutInspectionHostRoom = (size: { readonly width: number; readonly height: number }, padding: { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number }, clearTop: number) => {
