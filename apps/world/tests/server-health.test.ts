@@ -32,8 +32,9 @@ const operatorActor: Actor = {
 
 const captureRealtimeMessage = (
   targetClient: CapturedRealtimeClient,
-  message: RealtimeOutboundMessage,
+  text: string,
 ): void => {
+  const message = JSON.parse(text) as RealtimeOutboundMessage
   if (message.type !== 'events') return
   targetClient.eventMessages.push(message)
   targetClient.events.push(...message.events)
@@ -351,8 +352,8 @@ describe('server health', () => {
     const realtime = createSimulationRunRealtimeManager<{ readonly id: string }>({
       registry,
       perspectiveOf: () => null,
-      send: (_client, message) => {
-        messages.push(message)
+      send: (_client, text) => {
+        messages.push(JSON.parse(text) as RealtimeOutboundMessage)
       },
       sendReady: () => {},
     })
