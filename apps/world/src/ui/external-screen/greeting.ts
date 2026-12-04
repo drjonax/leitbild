@@ -88,6 +88,8 @@ export const createScreenGreeting = (config: {
     if (message === null) return
     if (message.type === 'hello') {
       sendStatus()
+      // A hello carries the screen's rate as a rate message does: a frame loaded out of sight starts at 0.
+      config.onRate(message.fps)
       config.onUse(message.use)
       return
     }

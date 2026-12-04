@@ -25,7 +25,7 @@ const fakeSite = () => {
 }
 
 describe('the greeting with the site that frames an external screen', () => {
-  test('ready, hello answered with the status, rate and use, and leave, each with the protocol, to the exact origin', () => {
+  test('ready, hello answered with the status and taken as rate and use, rate, use and leave, each with the protocol, to the exact origin', () => {
     const { posted, ports, send, listening } = fakeSite()
     const rates: number[] = [], uses: boolean[] = []
     const greeting = createScreenGreeting({ ports, run, view: 'dashboard', onRate: fps => rates.push(fps), onUse: active => uses.push(active) })
@@ -42,8 +42,10 @@ describe('the greeting with the site that frames an external screen', () => {
     send({ protocol: GREETING_PROTOCOL, type: 'rate', fps: 30 })
     send({ protocol: GREETING_PROTOCOL, type: 'use', active: true })
     send({ protocol: GREETING_PROTOCOL, type: 'use', active: false })
-    expect(rates).toEqual([0, 30])
-    expect(uses).toEqual([false, true, false])
+    // A frame loaded out of sight: its hello says rate 0.
+    send({ protocol: GREETING_PROTOCOL, type: 'hello', width: 1280, height: 720, fps: 0, use: false })
+    expect(rates).toEqual([30, 0, 30, 0])
+    expect(uses).toEqual([false, true, false, false])
     greeting.leave()
     expect(posted.at(-1)).toEqual({ message: { protocol: GREETING_PROTOCOL, type: 'leave' }, origin: site })
     greeting.status('refused', 'All shared screens are in use. Try again in a minute.')
