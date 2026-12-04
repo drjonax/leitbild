@@ -6,6 +6,7 @@ import { sideViewOfCompiledScenario, sideViewOfSnapshot } from '../simulation-ru
 import { isSideView, seesForRoleSet, type CompiledScenario, type ObjectAudience, type ObjectId, type RoleSees, type RunRoles, type SimulationRunId, type SimulationClockState } from '../model/index.ts'
 import type { PackRuntimeRealtimeMessage } from '../../simulation/protocol.ts'
 import type { WorkspaceId } from '@leitbild/contracts'
+import type { UiBuild } from '../ui-build.ts'
 
 type RealtimeMessageContext = Omit<RealtimeReadyMessage, 'type' | 'clock' | 'epoch' | 'roleIds' | 'snapshot' | 'compiledScenario'>
 
@@ -55,6 +56,16 @@ export interface RealtimeReadyMessage {
   readonly roleIds?: ReadonlyArray<string>
   readonly snapshot?: SimulationRunStateSnapshot
   readonly compiledScenario?: CompiledScenario
+}
+
+/**
+ * A ready as the server sends it to a connection: the manager's message, the UI build World serves where it serves
+ * one (a page that runs another knows it must reload; ui-build.ts), and, in a Run without roles, the connection's
+ * input session.
+ */
+export interface RealtimeReadyFrame extends RealtimeReadyMessage {
+  readonly ui?: UiBuild
+  readonly inputSession?: string
 }
 
 export interface RealtimeEventBatchMessage {

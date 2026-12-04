@@ -13,6 +13,7 @@ import { builtinFeaturedScenarioDefinitions } from './scenarios/featured.ts'
 import { liveSurfaceItems } from './scenarios/live-surfaces.ts'
 import { externalScreensFor } from './core/api/external-screens-api.ts'
 import { startExternalRunSweep } from './core/workspaces/external-run-sweep.ts'
+import { builtUiPath, readServedUiBuild } from './core/api/served-ui.ts'
 
 const routing = createRoutingAdapterFromEnv()
 const assembly = createWorldApplicationAssembly({ routing })
@@ -24,6 +25,9 @@ const workspaceHostUrl = process.env.WORKSPACE_HOST_URL
 if (workspaceHostUrl === undefined) {
   throw new Error('WORKSPACE_HOST_URL is required: World is entered through the Workspace Host')
 }
+// The UI this process serves, read once: every page learns it, and a page that runs another reloads (core/ui-build.ts).
+const uiBuild = await readServedUiBuild(builtUiPath)
+if (uiBuild === null) console.warn(`World serves no pages: no UI is built in ${builtUiPath}`)
 const moduleState = createWorldModuleState({ dataDir })
 const workspaces = createWorldWorkspaceRuntimeRegistry({
   dataDir,
@@ -39,7 +43,7 @@ const workspaces = createWorldWorkspaceRuntimeRegistry({
 })
 
 const server = createServer({
-  workspaces, featuredDefinitions: builtinFeaturedScenarioDefinitions, workspaceHostUrl,
+  workspaces, featuredDefinitions: builtinFeaturedScenarioDefinitions, workspaceHostUrl, ...(uiBuild === null ? {} : { uiBuild }),
   externalScreens: externalScreensFor(liveSurfaceItems, builtinScenarioDefinitions),
 })
 const stopExternalRunSweep = startExternalRunSweep({ workspaces })

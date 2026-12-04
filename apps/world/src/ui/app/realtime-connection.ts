@@ -9,6 +9,7 @@ import { createPerspectiveGate, type PerspectiveGate, type RealtimePerspective }
 import { roleSetQueryParameter } from '../roles/role-session.ts'
 import { activeWorkspaceId, workspaceApiPath } from '../workspace-context.ts'
 import type { RunSocket } from './shared-run-socket.ts'
+import type { UiBuild } from '../../core/ui-build.ts'
 
 export interface RealtimeReadyMessage {
   readonly simulationRunId: SimulationRunId
@@ -16,6 +17,8 @@ export interface RealtimeReadyMessage {
   readonly clock?: SimulationClockState
   /** Role Runs: the adopted epoch's role set and the snapshot that replaces every Run store. */
   readonly perspective?: RealtimePerspective
+  /** The UI World serves (core/ui-build.ts). */
+  readonly ui: UiBuild
 }
 
 /** The reconnect a close the screen did not ask for starts: the attempt that runs next and its wait. */
