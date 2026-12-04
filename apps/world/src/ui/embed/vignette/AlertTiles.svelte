@@ -4,6 +4,9 @@
   import { countedAs } from '../../../features/displays/alerts/census.ts'
   import { tileBadge } from './tile-fit.ts'
   import './openbridge.ts'
+  // The OpenBridge it draws (policy §5): an alerts section's tiles (W2.2).
+  import '@oicl/openbridge-webcomponents/dist/components/alert-subsystem-counter/alert-subsystem-counter.js'
+  import '@oicl/openbridge-webcomponents/dist/components/badge/badge.js'
 
   // An alert list's tiles (plan v5 W2.2): one OpenBridge
   // obc-alert-subsystem-counter per category its Pack declares, all of them,

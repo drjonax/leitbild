@@ -3,6 +3,9 @@
   import { alertIcon, alertTitle, detailText, UNACK_WORD, type RowParts } from './alerts.ts'
   import { wholeWords } from './fit-words.ts'
   import './openbridge.ts'
+  // The OpenBridge it draws (policy §5).
+  import '@oicl/openbridge-webcomponents/dist/components/alert-icon/alert-icon.js'
+  import '@oicl/openbridge-webcomponents/dist/components/badge/badge.js'
 
   // One alert row (plan v5 W2.5, W2.7), always one line: OpenBridge's alert
   // icon as its record stands (alerts.ts alertIcon: flashing while

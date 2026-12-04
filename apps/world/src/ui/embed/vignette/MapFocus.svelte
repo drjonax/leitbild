@@ -1,4 +1,6 @@
 <script lang="ts">
+  // The OpenBridge it draws (policy §5).
+  import '@oicl/openbridge-webcomponents/dist/components/button/button.js'
   import { runOnMount } from '../../svelte-lifecycle.svelte.ts'
   import { embeddedDisplayFrame, type DisplayOpening } from '../view-host.ts'
   import { mapCaption } from './collection.ts'

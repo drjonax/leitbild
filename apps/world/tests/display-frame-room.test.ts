@@ -66,7 +66,7 @@ describe('the part of a display a person sees', () => {
     // On a dashboard (R4 B4) a section neither fills nor asks: its dashboard hosts the page.
     expect(vignette).toContain("const fills = $derived(board === undefined && opening.where === 'window' && view !== undefined && fillsWindow(view))")
     expect(vignette).toContain("embeddedDisplayFrame().reportFill('alerts', fillsWindow(next.view))")
-    expect(vignette).toContain('<Sections {view} {snapshot} {palette} {frozen} {runId} {from} {fills} frame={board?.frame === true} />')
+    expect(vignette).toContain('<Sections {view} {snapshot} {drawings} {palette} {frozen} {runId} {from} {fills} frame={board?.frame === true} />')
     // It fills the part of the frame a person sees, which follows the window's body: never its own height, which the
     // window's frame height (at least the content's) would feed back so the frame could never shrink. It is that tall,
     // no taller, so the full alerts view's list scrolls in it and the window does not zoom it out.

@@ -14,6 +14,8 @@
   import { chipOrder, stateChipLook } from './state-chip.ts'
   import { createVignetteSession, sampleStale, vignetteRoutes, type VignetteSnapshot } from './vignette-client.ts'
   import { provideOpening } from './opening.svelte.ts'
+  import { createDrawingGate, loadDrawings, NO_DRAWINGS, type DrawingComponents } from './drawings.ts'
+  import { createStaleWatch } from './stale-watch.ts'
   import AnswerNotice from './AnswerNotice.svelte'
   import Sections from './Sections.svelte'
   import StateChip from './StateChip.svelte'
@@ -40,6 +42,8 @@
   } = $props()
 
   let snapshot = $state.raw<VignetteSnapshot>({ phase: 'connecting', series: new Map(), sampleError: null })
+  /** The code of the drawings the shown sample's view has (drawings.ts). */
+  let drawings = $state.raw<DrawingComponents>(NO_DRAWINGS)
   const readPalette = (): Palette => (document.documentElement.dataset.obcTheme as Palette | undefined) ?? 'day'
   let palette = $state<Palette>(readPalette())
   let wallNow = $state(Date.now())
@@ -54,18 +58,30 @@
   // What its alerts, trip line and worst chip open (opening.svelte.ts).
   const { opening, stop: stopOpening } = provideOpening({ runId: () => runId, envelope: () => envelope, at: () => snapshot.latest?.at })
   runOnMount(() => {
+    // Staleness is judged on the wall clock, so it shows even while no sample arrives: the wall time steps a quarter
+    // second at a time from here, which freezes the display within 5.25 s of its last sample (W8.1), not up to a second
+    // later; it wakes only at the step where the shown sample turns stale (stale-watch.ts).
+    const stale = createStaleWatch({ now: () => Date.now(), schedule: (run, delayMs) => { const timer = setTimeout(run, delayMs); return () => clearTimeout(timer) }, wall: at => { wallNow = at } })
+    // A sample shows once the code of its view's drawings has loaded (drawings.ts).
+    const gate = createDrawingGate({
+      load: loadDrawings,
+      show: (next, loaded) => {
+        drawings = loaded
+        snapshot = next
+        stale.shows(next)
+        // An alerts-only display asks a window presenting it for the body's whole height, so its list fills it (W2.5).
+        if (board === undefined && next.view !== undefined) embeddedDisplayFrame().reportFill('alerts', fillsWindow(next.view))
+      },
+    })
     const session = createVignetteSession({
       runId,
       state: envelope.state,
       routes: vignetteRoutes,
-      // An alerts-only display asks a window presenting it for the body's whole height, so its list fills it (W2.5).
-      onChange: next => { snapshot = next; if (board === undefined && next.view !== undefined) embeddedDisplayFrame().reportFill('alerts', fillsWindow(next.view)) },
+      onChange: gate.receive,
     })
-    // Unseen it neither samples nor ticks.
-    let seen = true
+    // Unseen it neither samples nor wakes.
     const setVisible = (visible: boolean): void => {
-      seen = visible
-      if (visible) wallNow = Date.now()
+      stale.setSeen(visible)
       session.setVisible(visible)
     }
     const unhost = board !== undefined ? board.visible(setVisible) : hostDisplayFrame({
@@ -78,13 +94,10 @@
     // The room it fills follows the window's body, never its own height: the window gives the frame no less (W2.5).
     const unroom = board !== undefined ? () => {} : embeddedDisplayFrame().subscribe(next => { room = next.visible?.height ?? null })
     session.start()
-    // Staleness is judged on the wall clock, so it shows even while no sample arrives: a quarter-second tick freezes
-    // the display within 5.25 s of its last sample (W8.1), not up to a second later.
-    const tick = setInterval(() => { if (seen) wallNow = Date.now() }, 250)
     // The embedding page's theme choice changes the palette live (main.ts).
     const theme = new MutationObserver(() => { palette = readPalette() })
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-obc-theme'] })
-    return () => { clearInterval(tick); theme.disconnect(); unroom(); unhost(); session.close(); stopOpening() }
+    return () => { stale.stop(); theme.disconnect(); unroom(); unhost(); session.close(); gate.close(); stopOpening() }
   })
 
   const view = $derived(snapshot.view)
@@ -160,7 +173,7 @@
       {:else}Connecting to the Run…{/if}
     </p>
   {:else}
-    <Sections {view} {snapshot} {palette} {frozen} {runId} {from} {fills} frame={board?.frame === true} />
+    <Sections {view} {snapshot} {drawings} {palette} {frozen} {runId} {from} {fills} frame={board?.frame === true} />
   {/if}
 
   <footer title={footer.why}>

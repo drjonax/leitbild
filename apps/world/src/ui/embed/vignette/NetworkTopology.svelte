@@ -22,6 +22,11 @@
   import ElementFaceplate from './ElementFaceplate.svelte'
   import type { AlertTone } from './readout.ts'
   import './openbridge.ts'
+  // The OpenBridge it draws (policy §5), network.ts's elements with it.
+  import '@oicl/openbridge-webcomponents/dist/automation/bus/bus.js'
+  import '@oicl/openbridge-webcomponents/dist/automation/switch/switch.js'
+  import '@oicl/openbridge-webcomponents/dist/automation/transformer/transformer.js'
+  import '@oicl/openbridge-webcomponents/dist/automation/source/source.js'
 
   // A network topology (architecture B2) in OpenBridge: lines, crossings and
   // end caps through connector-diagram on a canvas; obc-bus, obc-switch,
