@@ -58,7 +58,7 @@ describe('the Run page as an external screen', () => {
     expect(markup.match(/paused=\{screenPaused\}/g)?.length).toBeGreaterThanOrEqual(3)
     expect(source('ui/OperationalMap.svelte').match(/active: \(\) => !document\.hidden && !paused,/g)).toHaveLength(2)
     expect(source('packs/process-plant/ui/displays/WindowTools.svelte')).toContain('const timer = setInterval(() => { if (!paused) void read() }, PROPOSALS_EVERY_MS)')
-    expect(source('ui/procedures/ProcedureSystemModal.svelte')).toMatch(/\$effect\(\(\) => \{\s*if \(!checkRequest \|\| paused\) return\s*const samples = window\.setInterval\(\(\) => \{ void refreshVisibleCheck\?\.\(\) \}, 250\)/)
+    expect(source('ui/procedures/ProcedureSystemModal.svelte')).toMatch(/\$effect\(\(\) => \{\s*if \(!checkRequest \|\| paused\) return\s*return sampleCheck\(\(\) => \{ void refreshVisibleCheck\?\.\(\) \}\)/)
     expect(markup).toContain('<WorldStatusLine {clock} paused={screenPaused}')
     expect(source('ui/WorldStatusLine.svelte')).toContain('return wakeWorldClockAtChange(clock, paused, () => { wakes += 1 })')
   })

@@ -33,6 +33,7 @@
   import { runOnMount } from '../svelte-lifecycle.svelte.ts'
   import ProcedureRunBadges from './ProcedureRunBadges.svelte'
   import { procedureDialog } from './procedure-dialog.ts'
+  import { sampleCheck } from './check-samples.ts'
   import { procedureFollowAction, procedureFollowMark, type ProcedureFollowMark } from './procedure-follow.ts'
   import ProcedureTagDisplay from './ProcedureTagDisplay.svelte'
   import ProcedureLineLight from './ProcedureLineLight.svelte'
@@ -397,8 +398,7 @@
   // The check's samples, every 250 ms only while a check is on screen and the window is in sight.
   $effect(() => {
     if (!checkRequest || paused) return
-    const samples = window.setInterval(() => { void refreshVisibleCheck?.() }, 250)
-    return () => { window.clearInterval(samples) }
+    return sampleCheck(() => { void refreshVisibleCheck?.() })
   })
 
   const activeCheck = (branchIndex: number) => {

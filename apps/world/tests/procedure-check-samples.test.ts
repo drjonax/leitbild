@@ -6,6 +6,7 @@ import type { IsoTimestamp, SimulationClockState } from '../src/core/model/index
 import { procedureCriterionReadingSchema, type ProcedureCriterionReading } from '../src/core/model/procedure-criteria.ts'
 import { procedureInlineValue, procedureLineCheckEvidence, type ProcedureLineCheck } from '../src/ui/procedures/procedure-view.ts'
 import { simulationTimeAt } from '../src/ui/simulation-clock.ts'
+import { CHECK_SAMPLE_MS } from '../src/ui/procedures/check-samples.ts'
 import { createTestTimers } from './sample-timers.ts'
 
 // The procedure window (ProcedureSystemModal.svelte) once ran a 250 ms
@@ -207,7 +208,8 @@ describe('procedure window check samples', () => {
   test('the window samples its check only in the effect that follows the check on screen and the window\'s sight', () => {
     const modal = readFileSync(join(import.meta.dir, '..', 'src', 'ui', 'procedures', 'ProcedureSystemModal.svelte'), 'utf8')
 
-    expect(modal).toMatch(/\$effect\(\(\) => \{\s*if \(!checkRequest \|\| paused\) return\s*const samples = window\.setInterval\(\(\) => \{ void refreshVisibleCheck\?\.\(\) \}, 250\)\s*return \(\) => \{ window\.clearInterval\(samples\) \}\s*\}\)/)
+    expect(modal).toMatch(/\$effect\(\(\) => \{\s*if \(!checkRequest \|\| paused\) return\s*return sampleCheck\(\(\) => \{ void refreshVisibleCheck\?\.\(\) \}\)\s*\}\)/)
+    expect(CHECK_SAMPLE_MS).toBe(250)
     expect(modal.match(/refreshVisibleCheck\?\.\(\)/g)).toHaveLength(1)
     // The check read's own periods stand: at most every 750 ms while a check is on screen, the safety functions every 2 s.
     expect(modal).toContain('if (window.document.hidden || !currentClock || inFlight || now - lastRead < 750) return')
