@@ -18,14 +18,15 @@ export const physicalLayoutScenarioItemSchema = z.object({
   bearing: z.number().finite().min(-360).max(360),
   group: physicalPlacementGroupSchema.optional(),
 }).strict()
-const retainedLayoutPin = z.object({ design: physicalDesignRefSchema })
 
 export const physicalLayoutPack: WorldPack = {
   inspectionReferences: object => { const data = physicalLayoutDataSchema.parse(object.packData); return [data.owner.objectId, ...data.relatedMembers.map(member => member.objectId)] },
+  // The whole retained layout, as every read of the Run parses it (page-object.ts): a layout this World no longer
+  // reads, of a retired Design or another compiler, refuses the Run before a read would fail.
   validateRetainedObjects: objects => {
     for (const object of objects) {
-      const pin = retainedLayoutPin.safeParse(object.packData)
-      if (!pin.success || !isCurrentPhysicalDesign(pin.data.design)) {
+      const retained = physicalLayoutDataSchema.safeParse(object.packData)
+      if (!retained.success || !isCurrentPhysicalDesign(retained.data.design)) {
         throw Object.assign(new Error('This Run uses an unavailable Physical Design. Start a fresh Run from a current Physical Design.'), { code: 'simulation_run_failed' })
       }
     }

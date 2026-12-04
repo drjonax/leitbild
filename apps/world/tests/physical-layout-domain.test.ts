@@ -160,6 +160,17 @@ describe('Physical layout admission and retained scene', () => {
     }
   })
 
+  // Every read of a Run parses its layouts in full (page-object.ts), so the check of a stored Run before it loads does too:
+  // a layout an older World compiled with another compiler is refused with the same advice as a retired Design.
+  test('a stored layout of another compiler, or one this World cannot read, is refused with the advice to start a fresh Run', async () => {
+    const layout = find((await compile(source())).initialObjects, 'layout:a')
+    const data = physicalLayoutDataSchema.parse(layout.packData)
+    const refused = (packData: unknown) => () => physicalLayoutPack.validateRetainedObjects!([{ ...layout, packData }])
+    expect(refused(data)).not.toThrow()
+    expect(refused({ ...data, compiler: { ...data.compiler, digest: 'f'.repeat(64) } })).toThrow('Start a fresh Run from a current Physical Design')
+    expect(refused({ ...data, presentation: undefined })).toThrow('Start a fresh Run from a current Physical Design')
+  })
+
   test('a stored retired layout refuses Run admission and Reset before deletion is needed', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'leitbild-retired-layout-'))
     const workspaceId = newWorkspaceId(), definition = source()
