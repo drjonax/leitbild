@@ -224,7 +224,9 @@ describe('Role sets on the WebSocket', () => {
     const run = await createRun(workspaces, workspaceId, 'open-run')
     const { socket, messages } = await openSocket(`${ws}?simulationRun=${run}`)
     const ready = await nextOf(messages, 'realtime.ready', 0)
-    expect(Object.keys(ready).sort()).toEqual(['clock', 'inputSession', 'scenarioId', 'simulationRunId', 'snapshotSeq', 'type', 'workspaceId'])
+    // `ui`: every ready names the UI World serves (core/ui-build.ts); this World has none built and says so.
+    expect(Object.keys(ready).sort()).toEqual(['clock', 'inputSession', 'scenarioId', 'simulationRunId', 'snapshotSeq', 'type', 'ui', 'workspaceId'])
+    expect(ready.ui).toBeNull()
     expect(ready.inputSession).toMatch(/^realtime:/)
     let mark = messages.length
     const removed = await fetch(`${http}/simulation-runs/${run}/capabilities/world.object.delete/invoke`, {
