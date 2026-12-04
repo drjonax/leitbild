@@ -3,6 +3,7 @@
   import { parseControlSurfaceRoute } from './simulation-run-route.ts'
   import { runOnMount } from './svelte-lifecycle.svelte.ts'
   import { configureActiveWorkspace } from './workspace-context.ts'
+  import UpdateNotice from './release/UpdateNotice.svelte'
 
   type RouteComponent = Component
 
@@ -40,3 +41,5 @@
 {:else}
   <div class="boot-shell">{status}</div>
 {/if}
+<!-- Said here while no status line (WorldStatusLine.svelte) says it. -->
+<UpdateNotice placement="floating" />

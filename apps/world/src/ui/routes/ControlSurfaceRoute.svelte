@@ -69,6 +69,7 @@
   import { createMapFeatureLoader } from '../app/map-feature-loader.ts'
   import { installPlacementGlobalEvents } from '../app/placement-global-events.ts'
   import { createRealtimeConnectionController } from '../app/realtime-connection.ts'
+  import { noteScreenInUse, noteServedEntry } from '../release/page-release.svelte.ts'
   import { browserSharedRunSocketPorts, browserSharesRunSockets, createSharedRunSocket } from '../app/shared-run-socket.ts'
   import { createSharedPoll } from '../app/shared-run-poll.ts'
   import { completeControlSurfaceStartupFromSnapshot } from '../app/control-surface-session.ts'
@@ -1831,6 +1832,8 @@
         status = message
       },
       onReady: (parsed, resumed) => {
+        // Every ready names the UI World serves: after a release, the first ready of the new process says this page is older.
+        noteServedEntry(parsed.ui.main)
         const refuse = (message: string): void => {
           failStep('realtime', message)
           if (resumed) liveUpdatesProblem = message
@@ -2370,7 +2373,7 @@
           // The Run sends this screen nothing while it is out of sight, and what it missed when it is in sight again.
           realtimeConnection.rest(screenPaused)
         },
-        onUse: active => { screenUsing = active },
+        onUse: active => { screenUsing = active; noteScreenInUse(active) },
       })
       screenGreeting = greeting
       greeting.start()

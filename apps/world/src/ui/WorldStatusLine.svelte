@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SimulationClockState } from '../core/model/index.ts'
   import type { RunExecutionState } from './types.ts'
+  import UpdateNotice from './release/UpdateNotice.svelte'
   import { commandFeedbackStatus, type CommandFeedbackLine } from './command-feedback.ts'
   import { runOnMount } from './svelte-lifecycle.svelte.ts'
   import { worldClockView } from './world-clock.ts'
@@ -37,6 +38,7 @@
       {#if clockView.paused}<span class="world-clock-paused">Paused</span>{/if}
     </span>
   {/if}
+  <UpdateNotice placement="inline" />
   {#if connectionProblem}<p class="command-feedback" data-tone="failed" role="status"><span class="command-feedback-subject">{connectionProblem}</span></p>{/if}
   <div class="command-feedback-region" role="status" aria-live="polite">
     {#if placementHint}

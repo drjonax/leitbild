@@ -36,7 +36,7 @@ describe('the Run page as an external screen', () => {
 
   test('the navigation and zoom of the display window show only while a person operates the screen', () => {
     expect(route).toContain('const screenChromeless = $derived(externalScreen !== null && !screenUsing)')
-    expect(route).toContain('onUse: active => { screenUsing = active },')
+    expect(route).toContain('onUse: active => { screenUsing = active; noteScreenInUse(active) },')
     expect(markup).toContain('chromeless={screenChromeless}')
     expect(window).toMatch(/\{#if !chromeless\}\s*<!-- ←\/→\/Home\/End step[^>]*-->\s*<!--[^>]*-->\s*<div class="display-window-nav"/)
     expect(window).toMatch(/\{#if !chromeless\}\s*<div class="display-window-zoom"/)

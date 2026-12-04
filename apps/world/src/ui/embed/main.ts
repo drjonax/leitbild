@@ -3,11 +3,18 @@ import { parseEmbeddedViewFragment } from '@leitbild/contracts'
 import { configureActiveRoleSet, initialRoleSet, roleSetStorageKey } from '../roles/role-session.ts'
 import { configureActiveWorkspace } from '../workspace-context.ts'
 import EmbeddedView from './EmbeddedView.svelte'
+import EmbedUpdateNotice from './EmbedUpdateNotice.svelte'
+import { startPageRelease } from '../release/page-release.svelte.ts'
 import { applyTheme, themeAfterStorageChange, themeFromAddress } from '../theme.ts'
 import './embed.css'
 
 const target = document.getElementById('view')
 if (!target) throw new Error('missing #view mount point')
+
+// This module's own address is the embed page's entry script, which World names when it serves another (ui/release/).
+// Framed by a World page, the view leaves its release to that page; otherwise its notice says it must reload.
+startPageRelease(import.meta.url)
+mount(EmbedUpdateNotice, { target: document.body })
 
 // The embedding page stores the theme choice; follow it live. A page whose address names its theme (a display an
 // external screen frames) follows the choice made on a screen, every other the reader's own (theme.ts).
