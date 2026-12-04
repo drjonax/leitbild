@@ -7,7 +7,6 @@
   import { readProcedureTagValue } from './procedure-client.ts'
   import { canInspectProcedureBranchCheck, type ProcedureChecksView } from '../../features/procedures/checks-view.ts'
   import { simulationTimeAt } from '../simulation-clock.ts'
-  import { createSampleGrid, sampleEvery } from '../sample-grid.ts'
   import { procedureViewKey, procedureCategories, procedureOperatorRows, procedureLineChecks, procedureLineCheckEvidence, procedureCheckVersion, procedureChipTarget, procedureUsageHref, procedureTagLabels, procedureJudgementLine, procedureFoldoutBeforeStart, procedurePriorFoldout, procedureDecisionAgainst, procedureLightRows, procedureLightTone, procedureReferenceNotice, procedureStepCounterText, procedureReadingName, procedureReadingText, procedureRequirementText, procedureEvidenceStatusWord, type ProcedureLineCheck, type StepItem, procedureStepTagBindings, procedureTextSegments, procedureBlockLabel, procedureObservationEvidence, procedureSampledEvidence, procedureObservationBasis, procedureObservationLabel, procedureSourceEvidenceRequest, procedureUnitJump } from './procedure-view.ts'
   import type {
     SimulationRunId,
@@ -395,11 +394,11 @@
     untrack(() => void refresh())
     return () => { refreshVisibleCheck = undefined; abort.abort() }
   })
-  // The check's 250 ms samples, on the grid laid when the window opened: they run only while a check is on screen and the window is in sight.
-  const checkSamples = createSampleGrid(Date.now(), 250)
+  // The check's samples, every 250 ms only while a check is on screen and the window is in sight.
   $effect(() => {
     if (!checkRequest || paused) return
-    return sampleEvery(checkSamples, () => { void refreshVisibleCheck?.() })
+    const samples = window.setInterval(() => { void refreshVisibleCheck?.() }, 250)
+    return () => { window.clearInterval(samples) }
   })
 
   const activeCheck = (branchIndex: number) => {

@@ -1,5 +1,4 @@
 import type { IsoTimestamp, SimulationClockState } from '../core/model/index.ts'
-import { browserSampleTimers, type SampleGrid, type SampleTimers } from './sample-grid.ts'
 import { simulationTimeAt } from './simulation-clock.ts'
 import type { RunExecutionState } from './types.ts'
 
@@ -100,73 +99,52 @@ export const worldClockView = (input: WorldClockInput, wallTimeMs: number): Worl
   }
 }
 
-/** The status line reads the wall clock on a grid of this period, laid from when it mounted. */
-export const WORLD_CLOCK_SAMPLE_MS = 250
+/** The wall clock and one-shot timer the status line wakes by: the browser's, or a test's. */
+export interface WorldClockTimers {
+  readonly now: () => number
+  /** Runs `run` once after `delayMs`; the returned function cancels it. */
+  readonly after: (delayMs: number, run: () => void) => () => void
+}
+
+export const browserWorldClockTimers: WorldClockTimers = {
+  now: () => Date.now(),
+  after: (delayMs, run) => {
+    const timer = setTimeout(run, delayMs)
+    return () => { clearTimeout(timer) }
+  },
+}
 
 /**
- * The wall time the World clock is shown at. It is the latest sample of the
- * status line's grid at which its screen was in sight, or the mount instant
- * before the first: out of sight the reading stands, and back in sight it
- * moves on at the next sample. A sample at the instant the screen goes out of
- * sight or back is taken before that change.
+ * The wall time at which the time `clock` shows next changes: its next whole
+ * second. Undefined while it cannot change by itself: no clock, or a paused
+ * one (a paused Run, or a Run stepping at maximum pace, whose reading moves
+ * with each execution read).
  */
-export interface WorldClockSampler {
-  readonly readingAt: (nowMs: number) => number
-  readonly setPaused: (paused: boolean, nowMs: number) => void
-  /**
-   * The first sample after `nowMs` at which the shown time changes: the next
-   * second of a playing Run's clock. Undefined while it cannot change by
-   * itself: no clock, a paused clock (a paused Run, or a Run stepping at
-   * maximum pace, whose reading moves with each execution read), or a screen
-   * out of sight.
-   */
-  readonly nextChangeAfter: (clock: SimulationClockState | undefined, nowMs: number) => number | undefined
-}
-
-export const createWorldClockSampler = (grid: SampleGrid): WorldClockSampler => {
-  let held = grid.originMs
-  let inSight = true
-  let since = held
-  const readingAt = (nowMs: number): number => {
-    if (!inSight) return held
-    const sample = grid.latestAt(nowMs)
-    return sample > since ? sample : held
-  }
-  return {
-    readingAt,
-    setPaused: (paused, nowMs) => {
-      if (paused === !inSight) return
-      held = readingAt(nowMs)
-      inSight = !paused
-      since = nowMs
-    },
-    nextChangeAfter: (clock, nowMs) => {
-      if (!inSight || clock === undefined || clock.paused) return undefined
-      const current = Date.parse(clock.currentTime)
-      const updated = Date.parse(clock.updatedAt)
-      if (!Number.isFinite(current) || !Number.isFinite(updated)) throw new Error('The Run clock reading has no valid time')
-      const shownMs = current + Math.max(0, readingAt(nowMs) - updated)
-      const nextSecondMs = (Math.floor(shownMs / 1000) + 1) * 1000
-      return Math.max(grid.nextAfter(nowMs), grid.firstFrom(updated + nextSecondMs - current))
-    },
-  }
+export const nextWorldClockChangeAt = (clock: SimulationClockState | undefined, nowMs: number): number | undefined => {
+  if (clock === undefined || clock.paused) return undefined
+  const current = Date.parse(clock.currentTime)
+  const updated = Date.parse(clock.updatedAt)
+  if (!Number.isFinite(current) || !Number.isFinite(updated)) throw new Error('The Run clock reading has no valid time')
+  // As simulationTimeAt reads it: a reading from the future (the server's clock ahead of the browser's) stands until its own instant.
+  const shownMs = current + Math.max(0, nowMs - updated)
+  return updated + (Math.floor(shownMs / 1000) + 1) * 1000 - current
 }
 
 /**
- * Wakes the status line once, at the sample at which the time it shows next
- * changes. Returns the cancel, or undefined while the time cannot change by
- * itself; the line asks again after each wake and each change of its clock or
- * of its screen's sight.
+ * Wakes the status line once, at the instant the time it shows next changes.
+ * Returns the cancel, or undefined while its screen is out of sight or the time
+ * cannot change by itself; the line asks again after each wake and each change
+ * of its clock or of its screen's sight. A wake a little early finds the old
+ * second still shown and asks again for the same instant.
  */
 export const wakeWorldClockAtChange = (
-  sampler: WorldClockSampler,
   clock: SimulationClockState | undefined,
   paused: boolean,
   wake: () => void,
-  timers: SampleTimers = browserSampleTimers,
+  timers: WorldClockTimers = browserWorldClockTimers,
 ): (() => void) | undefined => {
+  if (paused) return undefined
   const now = timers.now()
-  sampler.setPaused(paused, now)
-  const at = sampler.nextChangeAfter(clock, now)
+  const at = nextWorldClockChangeAt(clock, now)
   return at === undefined ? undefined : timers.after(at - now, wake)
 }

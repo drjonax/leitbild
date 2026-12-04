@@ -3,8 +3,7 @@
   import type { RunExecutionState } from './types.ts'
   import UpdateNotice from './release/UpdateNotice.svelte'
   import { commandFeedbackStatus, type CommandFeedbackLine } from './command-feedback.ts'
-  import { createSampleGrid } from './sample-grid.ts'
-  import { createWorldClockSampler, wakeWorldClockAtChange, WORLD_CLOCK_SAMPLE_MS, worldClockView } from './world-clock.ts'
+  import { wakeWorldClockAtChange, worldClockView } from './world-clock.ts'
 
   interface Props {
     readonly clock: SimulationClockState | undefined
@@ -21,18 +20,19 @@
 
   const { clock, execution, feedback, placementHint, connectionProblem, mapFocusLabel = null, planningDemoHref = null, paused = false }: Props = $props()
 
-  // The clock is read on a 250 ms grid laid at mount, and the line wakes only at the sample at which the time it shows changes.
-  const sampler = createWorldClockSampler(createSampleGrid(Date.now(), WORLD_CLOCK_SAMPLE_MS))
+  // The line reads the wall clock when the time it shows changes: it wakes at each new second of a playing Run, never
+  // while the Run is paused or steps at maximum pace, nor out of sight, and reads the time again when back in sight.
   let wakes = $state(0)
   const clockView = $derived.by(() => {
     void wakes
-    return worldClockView({ clock, execution }, sampler.readingAt(Date.now()))
+    void paused
+    return worldClockView({ clock, execution }, Date.now())
   })
   const feedbackStatus = $derived(feedback === null ? null : commandFeedbackStatus(feedback.tone))
 
   $effect(() => {
     void wakes
-    return wakeWorldClockAtChange(sampler, clock, paused, () => { wakes += 1 })
+    return wakeWorldClockAtChange(clock, paused, () => { wakes += 1 })
   })
 </script>
 

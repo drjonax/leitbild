@@ -1,4 +1,4 @@
-import type { SampleTimers } from '../src/ui/sample-grid.ts'
+import type { WorldClockTimers } from '../src/ui/world-clock.ts'
 
 /**
  * A test's wall clock and timers: time moves only when the test advances it,
@@ -10,7 +10,7 @@ export const createTestTimers = (startMs: number) => {
   let serial = 0
   let fired = 0
   const pending = new Map<number, { readonly at: number; readonly run: () => void }>()
-  const timers: SampleTimers = {
+  const timers: WorldClockTimers = {
     now: () => now,
     after: (delayMs, run) => {
       const id = ++serial
@@ -20,14 +20,16 @@ export const createTestTimers = (startMs: number) => {
   }
   return {
     timers,
-    /** A `setInterval` begun now. */
-    every: (periodMs: number, run: () => void): void => {
+    /** A `setInterval` begun now; returns its `clearInterval`. */
+    every: (periodMs: number, run: () => void): (() => void) => {
       let at = now
+      let cancel = (): void => {}
       const arm = (): void => {
         at += periodMs
-        timers.after(at - now, () => { arm(); run() })
+        cancel = timers.after(at - now, () => { arm(); run() })
       }
       arm()
+      return () => { cancel() }
     },
     advanceTo: (atMs: number): void => {
       for (;;) {
