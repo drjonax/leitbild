@@ -17,8 +17,8 @@ export interface RealtimeReadyMessage {
   readonly clock?: SimulationClockState
   /** Role Runs: the adopted epoch's role set and the snapshot that replaces every Run store. */
   readonly perspective?: RealtimePerspective
-  /** The UI World serves (core/ui-build.ts). */
-  readonly ui: UiBuild
+  /** The UI World serves, null where it serves no pages (core/ui-build.ts). */
+  readonly ui: UiBuild | null
 }
 
 /** The reconnect a close the screen did not ask for starts: the attempt that runs next and its wait. */

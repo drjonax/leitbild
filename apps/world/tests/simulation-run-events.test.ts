@@ -74,7 +74,8 @@ describe('simulation run event helpers', () => {
     }))).toBeNull()
   })
 
-  // A page compares the build World names with its own (ui/release/): a ready without one, or with a malformed one, is refused.
+  // A page compares the build World names with its own (ui/release/): a ready without one, or with a malformed one, is
+  // refused. A World that serves no pages says so with null, which is not a missing build.
   test('reads the UI build World serves from every ready, and refuses a ready without a valid one', () => {
     const ready = (extra: Record<string, unknown>): string => JSON.stringify({ type: 'realtime.ready', ...messageScope, snapshotSeq: 12, ...extra })
     expect(() => parseSimulationRunWebSocketMessage(ready({}))).toThrow('invalid realtime ready message: missing UI build')
@@ -83,6 +84,8 @@ describe('simulation run event helpers', () => {
     expect(() => parseSimulationRunWebSocketMessage(ready({ ui: { ...ui, embed: 'https://elsewhere.test/embed.js' } }))).toThrow('invalid realtime ready message: malformed UI build')
     expect(() => parseSimulationRunWebSocketMessage(ready({ ui: { ...ui, main: '/assets/world/../main.js' } }))).toThrow('invalid realtime ready message: malformed UI build')
     expect(parseSimulationRunWebSocketMessage(ready({ ui: { ...ui, extra: true } }))).toEqual({ type: 'realtime.ready', ...messageScope, snapshotSeq: 12, ui } as never)
+    expect(parseSimulationRunWebSocketMessage(ready({ ui: null }))).toEqual({ type: 'realtime.ready', ...messageScope, snapshotSeq: 12, ui: null } as never)
+    expect(() => parseSimulationRunWebSocketMessage(ready({ ui: false }))).toThrow('invalid realtime ready message: missing UI build')
   })
 
   test('parses runtime realtime messages separately from event batches', () => {

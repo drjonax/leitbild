@@ -60,8 +60,8 @@ export interface ReleaseWatchPorts {
 }
 
 export interface ReleaseWatch {
-  /** World named the UI entry it serves for this kind of page. */
-  readonly served: (entry: string) => void
+  /** World named the UI entry it serves for this kind of page, or said it serves no pages (null). */
+  readonly served: (entry: string | null) => void
   /** A part of the page no longer matches what World serves: a chunk of its code failed to load, or a frame is stale. */
   readonly partStale: () => void
   /** The person pressed Reload. */

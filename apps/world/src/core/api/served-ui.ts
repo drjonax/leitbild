@@ -8,8 +8,8 @@ const uiPages = ['index.html', 'embed.html'] as const
 
 /**
  * The UI build World serves from `distPath`, read once at start. Null where nothing is built there (a checkout whose
- * UI was never built serves no page, and so no page can run another build); throws when only one of the two pages is
- * there or a page names no entry script.
+ * UI was never built serves no page, and World says so wherever it would name its build); throws when only one of the
+ * two pages is there or a page names no entry script.
  */
 export const readServedUiBuild = async (distPath: string): Promise<UiBuild | null> => {
   const files = uiPages.map(page => Bun.file(join(distPath, page)))

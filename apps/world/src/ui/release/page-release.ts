@@ -76,8 +76,8 @@ export const startPageRelease = (entryUrl: string, onStale: (stale: boolean) => 
   document.addEventListener(FRAME_STALE_EVENT, () => { watch.partStale() })
 }
 
-/** World named the UI entry it serves for this kind of page (core/ui-build.ts). */
-export const noteServedEntry = (entry: string): void => {
+/** World named the UI entry it serves for this kind of page, or said it serves no pages (null; core/ui-build.ts). */
+export const noteServedEntry = (entry: string | null): void => {
   const current = started()
   if (current.kind === 'watch') current.watch.served(entry)
   else if (entry !== current.own) reportToFrame(current)

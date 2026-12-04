@@ -34,7 +34,7 @@ import { frameAncestorsFor } from '../external-screens.ts'
 import { sharedScreensStatus } from '../simulation-runs/shared-screens.ts'
 import { createExternalScreensApi, type ExternalScreens } from './external-screens-api.ts'
 import { builtUiPath } from './served-ui.ts'
-import { UI_EMBED_HEADER, type UiBuild } from '../ui-build.ts'
+import { UI_EMBED_HEADER, UI_EMBED_NONE, type UiBuild } from '../ui-build.ts'
 
 const capabilityInvokePath = /\/capabilities\/[^/]+\/invoke$/
 const runPresencePath = /^\/api\/workspaces\/[^/]+\/world\/simulation-runs\/[^/]+\/presence$/
@@ -49,7 +49,7 @@ interface ServerConfig {
   readonly port?: number
   readonly bindHost?: string
   readonly uiDistPath?: string
-  /** The UI the pages under `uiDistPath` load (served-ui.ts), named to every page so an older one knows it is (ui-build.ts); absent where none is built, and so no page is served. */
+  /** The UI the pages under `uiDistPath` load (served-ui.ts), named to every page so an older one knows it is (ui-build.ts); absent where none is built: World then tells every page it serves none. */
   readonly uiBuild?: UiBuild
   readonly mapArtifacts?: MapArtifactConfig
   readonly workspaceHostUrl?: string
@@ -225,7 +225,7 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
           socket.data.runtime = runtime
           socket.data.clientId = newRealtimeInputSession()
         }
-        const frame: RealtimeReadyFrame = { ...message, ...(config.uiBuild === undefined ? {} : { ui: config.uiBuild }), ...(message.epoch === undefined ? { inputSession: socket.data.clientId } : {}) }
+        const frame: RealtimeReadyFrame = { ...message, ui: config.uiBuild ?? null, ...(message.epoch === undefined ? { inputSession: socket.data.clientId } : {}) }
         socket.send(JSON.stringify(frame))
       },
       perspectiveOf: socket => socket.data.perspective,
@@ -450,8 +450,8 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
       })
       if (simulationRunApiResponse) {
         realtime.reconcile()
-        // A display page reads its Run's presence every few seconds: the answer names the embed page World serves.
-        if (config.uiBuild !== undefined && req.method === 'GET' && runPresencePath.test(url.pathname)) simulationRunApiResponse.headers.set(UI_EMBED_HEADER, config.uiBuild.embed)
+        // A display page reads its Run's presence every few seconds: the answer names the embed page World serves, or says it serves none.
+        if (req.method === 'GET' && runPresencePath.test(url.pathname)) simulationRunApiResponse.headers.set(UI_EMBED_HEADER, config.uiBuild?.embed ?? UI_EMBED_NONE)
         return secure(simulationRunApiResponse)
       }
 

@@ -1833,8 +1833,9 @@
         status = message
       },
       onReady: (parsed, resumed) => {
-        // Every ready names the UI World serves: after a release, the first ready of the new process says this page is older.
-        noteServedEntry(parsed.ui.main)
+        // Every ready names the UI World serves, or says it serves none: after a release, the first ready of the new
+        // process says this page is not the one World serves.
+        noteServedEntry(parsed.ui === null ? null : parsed.ui.main)
         const refuse = (message: string): void => {
           failStep('realtime', message)
           if (resumed) liveUpdatesProblem = message

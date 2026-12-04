@@ -208,6 +208,30 @@ describe('a page that learns which UI World serves', () => {
     expect(tab.reloads).toHaveLength(1)
   })
 
+  test('a World that says it serves no pages makes it stale; it reloads only once World serves its address again', async () => {
+    let up = false
+    const tab = page({ random: () => 0, served: () => up })
+    tab.watch.served(null)
+    expect(tab.watch.staleReason()).toBe('release')
+    expect(tab.log).toEqual(['notice shown'])
+    await tab.advance(3 * SERVED_RETRY_MS)
+    expect(tab.reloads).toEqual([])
+    expect(tab.log.filter(line => line === 'served? false')).toHaveLength(4)
+    up = true
+    await tab.advance(SERVED_RETRY_MS)
+    expect(tab.reloads).toHaveLength(1)
+  })
+
+  test('a World that serves no pages, then the build it runs again, makes it current again', async () => {
+    const tab = page({ served: () => false })
+    tab.watch.served(null)
+    tab.watch.served(own)
+    expect(tab.log).toEqual(['notice shown', 'notice gone'])
+    expect(tab.watch.staleReason()).toBeNull()
+    await tab.advance(10 * 60_000)
+    expect(tab.reloads).toEqual([])
+  })
+
   test('World back on the build it runs (a release rolled back) makes it current again', async () => {
     const tab = page()
     tab.set({ dialogOpen: true })

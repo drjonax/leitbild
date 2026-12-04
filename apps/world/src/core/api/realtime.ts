@@ -59,12 +59,12 @@ export interface RealtimeReadyMessage {
 }
 
 /**
- * A ready as the server sends it to a connection: the manager's message, the UI build World serves where it serves
- * one (a page that runs another knows it must reload; ui-build.ts), and, in a Run without roles, the connection's
- * input session.
+ * A ready as the server sends it to a connection: the manager's message, the UI build World serves (a page that
+ * runs another knows it must reload; ui-build.ts), null where it serves no pages, and, in a Run without roles, the
+ * connection's input session.
  */
 export interface RealtimeReadyFrame extends RealtimeReadyMessage {
-  readonly ui?: UiBuild
+  readonly ui: UiBuild | null
   readonly inputSession?: string
 }
 

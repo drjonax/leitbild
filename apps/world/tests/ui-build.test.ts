@@ -5,14 +5,15 @@ import { join } from 'node:path'
 import { newWorkspaceId } from '@leitbild/contracts'
 import { createServer } from '../src/core/api/server.ts'
 import { readServedUiBuild } from '../src/core/api/served-ui.ts'
-import { entryScriptOf, UI_EMBED_HEADER, type UiBuild } from '../src/core/ui-build.ts'
+import { entryScriptOf, servedEmbedOf, UI_EMBED_HEADER, UI_EMBED_NONE, type UiBuild } from '../src/core/ui-build.ts'
 import { parseSimulationRunWebSocketMessage } from '../src/ui/simulation-run-events.ts'
 import { configureActiveWorkspace } from '../src/ui/workspace-context.ts'
 import { createRoleRunWorkspaces } from './fixtures/role-runs.ts'
 import { waitForCondition } from './helpers.ts'
 
 // World names the UI it serves to every page (core/ui-build.ts): read from its built pages once at start, sent in
-// each realtime ready and in a header on a Run's presence, which display pages read every few seconds.
+// each realtime ready and in a header on a Run's presence, which display pages read every few seconds. A World with
+// no built UI says in both places that it serves none.
 
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
@@ -96,11 +97,25 @@ describe('the UI build World serves', () => {
     expect(read.headers.get(UI_EMBED_HEADER)).toBeNull()
   })
 
-  test('a World with no built UI serves no page and names none', async () => {
+  test('a World with no built UI says it serves none, in every ready and on a Run\'s presence, and the page reads that', async () => {
     const { http, ws, run, firstReady } = await startServer(null)
     const id = await run('open-run')
-    expect((await fetch(`${http}/simulation-runs/${id}/presence`)).headers.get(UI_EMBED_HEADER)).toBeNull()
-    const frame = JSON.parse(await firstReady(`${ws}?simulationRun=${id}`)) as Record<string, unknown>
-    expect(frame.ui).toBeUndefined()
+    const presence = await fetch(`${http}/simulation-runs/${id}/presence`)
+    expect(presence.headers.get(UI_EMBED_HEADER)).toBe(UI_EMBED_NONE)
+    expect(servedEmbedOf(presence.headers.get(UI_EMBED_HEADER), 'Run status')).toBeNull()
+    const open = await firstReady(`${ws}?simulationRun=${id}`)
+    expect((JSON.parse(open) as Record<string, unknown>).ui).toBeNull()
+    expect(parseSimulationRunWebSocketMessage(open)).toMatchObject({ type: 'realtime.ready', ui: null })
+    const roled = await firstReady(`${ws}?simulationRun=${await run('role-run')}&roles=dispatch`)
+    expect((JSON.parse(roled) as Record<string, unknown>).ui).toBeNull()
+    expect(parseSimulationRunWebSocketMessage(roled)).toMatchObject({ type: 'realtime.ready', ui: null, perspective: { epoch: 1, roleIds: ['dispatch'] } })
+  })
+
+  test('a presence answer\'s header names the embed page or says World serves none; anything else is refused', () => {
+    expect(servedEmbedOf(uiBuild.embed, 'Run status')).toBe(uiBuild.embed)
+    expect(servedEmbedOf(UI_EMBED_NONE, 'Run status')).toBeNull()
+    expect(() => servedEmbedOf(null, 'Run status')).toThrow('Run status names no UI World serves: Leitbild-Ui-Embed is missing')
+    expect(() => servedEmbedOf('', 'Run status')).toThrow('Run status names no UI World serves: Leitbild-Ui-Embed is ')
+    expect(() => servedEmbedOf('https://elsewhere.test/embed.js', 'Run status')).toThrow('Run status names no UI World serves')
   })
 })

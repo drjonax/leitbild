@@ -18,7 +18,7 @@ import { zoneRows, type VignetteSample, type VignetteValue, type VignetteView } 
 import { decodeSample, type WireSample } from '../../../features/displays/compose/wire.ts'
 import { keptAfter, shownSeries, unkept, widestWindow } from './kept-series.ts'
 import type { DrawnSeries } from './trend.ts'
-import { isUiEntryPath, UI_EMBED_HEADER } from '../../../core/ui-build.ts'
+import { servedEmbedOf, UI_EMBED_HEADER } from '../../../core/ui-build.ts'
 import { noteServedEntry } from '../../release/page-release.ts'
 
 export interface RunPresence {
@@ -277,10 +277,9 @@ export const vignetteRoutes: VignetteRoutes = {
     const response = await fetch(runPath(runId, '/presence'))
     if (response.status === 404) return null
     const body = await read<{ readonly loaded: boolean; readonly execution: { readonly currentSimulationTime: string } }>(response, 'Run status')
-    // The answer names the embed page World serves: a display page that runs another reloads, or says it must.
-    const served = response.headers.get(UI_EMBED_HEADER)
-    if (!isUiEntryPath(served)) throw new Error(`Run status names no UI World serves: ${UI_EMBED_HEADER} is ${served ?? 'missing'}`)
-    noteServedEntry(served)
+    // The answer names the embed page World serves, or says it serves none: a display page that runs another
+    // reloads, or says it must.
+    noteServedEntry(servedEmbedOf(response.headers.get(UI_EMBED_HEADER), 'Run status'))
     return { loaded: body.loaded, at: body.execution.currentSimulationTime }
   },
   view: async (runId, state) => (await post<{ readonly view: VignetteView }>(runId, '/displays/view', { state }, 'Drawing the display')).view,
