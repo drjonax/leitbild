@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { releaseStale, reloadForRelease } from '../release/page-release.svelte.ts'
+  import { reloadForRelease } from '../release/page-release.ts'
+  import { releaseStale } from '../release/release-notice.svelte.ts'
 
   // An embed page that watches its own release says here that it must reload (ui/release/). It is part of the embed's
   // entry, so it shows even when a chunk of the view could not be loaded; plain HTML in OpenBridge tokens, as the

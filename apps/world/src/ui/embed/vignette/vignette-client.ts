@@ -19,7 +19,7 @@ import { decodeSample, type WireSample } from '../../../features/displays/compos
 import { keptAfter, shownSeries, unkept, widestWindow } from './kept-series.ts'
 import type { DrawnSeries } from './trend.ts'
 import { isUiEntryPath, UI_EMBED_HEADER } from '../../../core/ui-build.ts'
-import { noteServedEntry } from '../../release/page-release.svelte.ts'
+import { noteServedEntry } from '../../release/page-release.ts'
 
 export interface RunPresence {
   readonly loaded: boolean

@@ -16,10 +16,9 @@ type PageRelease =
   | { readonly kind: 'framed'; readonly own: string; readonly frame: Element; reported: boolean }
 
 let page: PageRelease | null = null
-let stale = $state(false)
 
 const started = (): PageRelease => {
-  if (page === null) throw new Error('This page has no release watch; its entry starts one (ui/release/page-release.svelte.ts)')
+  if (page === null) throw new Error('This page has no release watch; its entry starts one (ui/release/page-release.ts)')
   return page
 }
 
@@ -41,8 +40,11 @@ const reportToFrame = (framed: Extract<PageRelease, { kind: 'framed' }>): void =
   framed.frame.dispatchEvent(new view.Event(FRAME_STALE_EVENT, { bubbles: true }))
 }
 
-/** Starts this page's watch; `entryUrl` is its entry module's `import.meta.url`. */
-export const startPageRelease = (entryUrl: string): void => {
+/**
+ * Starts this page's watch; `entryUrl` is its entry module's `import.meta.url`, and `onStale` hears when the page
+ * must reload, and when it no longer must (release-notice.svelte.ts).
+ */
+export const startPageRelease = (entryUrl: string, onStale: (stale: boolean) => void): void => {
   if (page !== null) throw new Error('This page already watches its release')
   const own = new URL(entryUrl).pathname
   // Null where the parent is another site's page, or there is none.
@@ -64,7 +66,7 @@ export const startPageRelease = (entryUrl: string): void => {
     signals: tracker.signals,
     served: servedNow,
     reload: () => { location.reload() },
-    onStale: value => { stale = value },
+    onStale,
   })
   page = { kind: 'watch', watch, tracker }
   document.documentElement.setAttribute(RELEASE_WATCH_ATTRIBUTE, '')
@@ -87,20 +89,6 @@ export const noteScreenInUse = (active: boolean): void => {
   if (current.kind !== 'watch') throw new Error('A framed view is not greeted by a site')
   current.tracker.setScreenInUse(active)
 }
-
-/** Whether this page must reload: its notice shows while it is. */
-export const releaseStale = (): boolean => stale
-
-// The notices in a status line now: the page's own floating notice shows only while there is none.
-let inlineNotices = $state(0)
-
-/** A notice in a status line is mounted; returns its release, for when it unmounts. */
-export const holdInlineNotice = (): (() => void) => {
-  inlineNotices += 1
-  return () => { inlineNotices -= 1 }
-}
-
-export const inlineNoticeShown = (): boolean => inlineNotices > 0
 
 /** The person pressed Reload in the notice. */
 export const reloadForRelease = (): void => {

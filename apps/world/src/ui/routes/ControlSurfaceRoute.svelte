@@ -69,7 +69,8 @@
   import { createMapFeatureLoader } from '../app/map-feature-loader.ts'
   import { installPlacementGlobalEvents } from '../app/placement-global-events.ts'
   import { createRealtimeConnectionController } from '../app/realtime-connection.ts'
-  import { noteScreenInUse, noteServedEntry } from '../release/page-release.svelte.ts'
+  import { noteScreenInUse, noteServedEntry } from '../release/page-release.ts'
+  import UpdateNotice from '../release/UpdateNotice.svelte'
   import { browserSharedRunSocketPorts, browserSharesRunSockets, createSharedRunSocket } from '../app/shared-run-socket.ts'
   import { createSharedPoll } from '../app/shared-run-poll.ts'
   import { completeControlSurfaceStartupFromSnapshot } from '../app/control-surface-session.ts'
@@ -2756,6 +2757,8 @@
 
 {#if !alarmSoundOnMap}
   <AlarmSoundButton view={alarmSoundView} onPress={pressAlarmSound} />
+  <!-- Where windows fill the pane the status line is under them: the update notice stands beside this toggle. -->
+  <UpdateNotice placement="corner" />
 {/if}
 
 <ProcedureInputRequests

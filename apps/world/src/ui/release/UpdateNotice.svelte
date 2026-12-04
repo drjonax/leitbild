@@ -1,20 +1,25 @@
 <script lang="ts">
   import { runOnMount } from '../svelte-lifecycle.svelte.ts'
-  import { holdInlineNotice, inlineNoticeShown, releaseStale, reloadForRelease } from './page-release.svelte.ts'
+  import { reloadForRelease } from './page-release.ts'
+  import { holdNotice, noticeShowsAt, releaseStale, type NoticePlacement } from './release-notice.svelte.ts'
 
   interface Props {
-    /** `inline` in the World status line's row, beside the clock; `floating` where the page shows no status line. */
-    readonly placement: 'inline' | 'floating'
+    /**
+     * `inline` in the World status line's row, beside the clock; `corner` alone in the screen's lower-right corner,
+     * beside the alarm sound's toggle and above the windows, where they fill the pane; `floating` where the page shows
+     * neither (release-notice.svelte.ts NoticePlacement).
+     */
+    readonly placement: NoticePlacement
   }
 
   const { placement }: Props = $props()
-  const shown = $derived(releaseStale() && (placement === 'inline' || !inlineNoticeShown()))
+  const shown = $derived(releaseStale() && noticeShowsAt(placement))
 
-  runOnMount(() => (placement === 'inline' ? holdInlineNotice() : undefined))
+  runOnMount(() => holdNotice(placement))
 </script>
 
 {#if shown}
-  <p class="update-notice" class:floating={placement === 'floating'} role="status">
+  <p class="update-notice {placement}" role="status">
     <span class="update-notice-text">Leitbild was updated. Reload to continue.</span>
     <button type="button" onclick={reloadForRelease}>Reload</button>
   </p>
@@ -37,6 +42,15 @@
     font-size: 12px;
     line-height: 1.35;
     pointer-events: auto;
+  }
+
+  /* Beside the alarm sound's toggle (AlarmSoundButton.svelte: 29 px wide, 10 px from the corner), at its height. */
+  .update-notice.corner {
+    position: fixed;
+    z-index: 95;
+    right: 48px;
+    bottom: 10px;
+    max-width: calc(100vw - 60px);
   }
 
   .update-notice.floating {

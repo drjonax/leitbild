@@ -82,7 +82,7 @@ describe('built World UI', () => {
   })
 
   // World names each page's entry to every page (core/ui-build.ts, read from the built pages by api/served-ui.ts), and a
-  // page compares it with its own entry module's import.meta.url (ui/release/page-release.svelte.ts). The script each
+  // page compares it with its own entry module's import.meta.url (ui/release/page-release.ts). The script each
   // page names is its entry chunk, and the entry module reads its own address there, as the bundler leaves it: so the
   // two are the same string in the browser.
   test('names in each page the entry chunk whose module reads its own address, the one World names to the page', async () => {
