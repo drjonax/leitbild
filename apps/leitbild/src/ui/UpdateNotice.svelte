@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chunkFailed, reloadAfterChunkFailure } from './chunk-failure-page.svelte.ts'
+  import { chunkFailed, chunkFailureText, reloadAfterChunkFailure } from './chunk-failure-page.svelte.ts'
 
   // A chunk of the page failed to load (chunk-failure.ts). Part of the entry, so it shows when the page's other code
   // cannot be loaded.
@@ -8,7 +8,7 @@
 
 {#if stale}
   <p class="update-notice" role="status">
-    <span>Leitbild was updated. Reload to continue.</span>
+    <span>{chunkFailureText()}</span>
     <button type="button" onclick={reloadAfterChunkFailure}>Reload</button>
   </p>
 {/if}

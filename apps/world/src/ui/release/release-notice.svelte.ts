@@ -2,13 +2,19 @@
 // page must reload, as its release watch (page-release.ts) reports it, and which placement shows the notice. Apart from
 // the watch so that plain modules (a display's Run client) reach the watch without the Svelte compiler.
 
-let stale = $state(false)
+import type { StaleReason } from './release-watch.ts'
 
-/** The release watch's report (page-release.ts `onStale`). */
-export const setReleaseStale = (value: boolean): void => { stale = value }
+let stale = $state<StaleReason | null>(null)
+
+/** The release watch's report (page-release.ts `onStale`): why the page must reload, or null. */
+export const setReleaseStale = (reason: StaleReason | null): void => { stale = reason }
 
 /** Whether this page must reload: its notice shows while it is. */
-export const releaseStale = (): boolean => stale
+export const releaseStale = (): boolean => stale !== null
+
+/** What the notice says: Leitbild was updated, or (the page's code unchanged) a part of it did not load. */
+export const releaseNoticeText = (): string =>
+  stale === 'part' ? 'Part of this page did not load. Reload to try again.' : 'Leitbild was updated. Reload to continue.'
 
 /**
  * Where the page's notice stands (UpdateNotice.svelte): in the screen's lower-right corner where the map is out of

@@ -69,7 +69,7 @@
   import { createMapFeatureLoader } from '../app/map-feature-loader.ts'
   import { installPlacementGlobalEvents } from '../app/placement-global-events.ts'
   import { createRealtimeConnectionController } from '../app/realtime-connection.ts'
-  import { noteScreenInUse, noteServedEntry } from '../release/page-release.ts'
+  import { lookForRelease, noteScreenInUse } from '../release/page-release.ts'
   import UpdateNotice from '../release/UpdateNotice.svelte'
   import { browserSharedRunSocketPorts, browserSharesRunSockets, createSharedRunSocket } from '../app/shared-run-socket.ts'
   import { createSharedPoll } from '../app/shared-run-poll.ts'
@@ -1833,9 +1833,8 @@
         status = message
       },
       onReady: (parsed, resumed) => {
-        // Every ready names the UI World serves, or says it serves none: after a release, the first ready of the new
-        // process says this page is not the one World serves.
-        noteServedEntry(parsed.ui === null ? null : parsed.ui.main)
+        // The connection came back: World may have restarted for a release, so the page reads what its address serves.
+        if (resumed) lookForRelease()
         const refuse = (message: string): void => {
           failStep('realtime', message)
           if (resumed) liveUpdatesProblem = message

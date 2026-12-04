@@ -4,7 +4,7 @@ import { configureActiveRoleSet, initialRoleSet, roleSetStorageKey } from '../ro
 import { configureActiveWorkspace } from '../workspace-context.ts'
 import EmbeddedView from './EmbeddedView.svelte'
 import EmbedUpdateNotice from './EmbedUpdateNotice.svelte'
-import { startPageRelease } from '../release/page-release.ts'
+import { EMBED_LOOK_EVERY_MS, startPageRelease } from '../release/page-release.ts'
 import { setReleaseStale } from '../release/release-notice.svelte.ts'
 import { applyTheme, themeAfterStorageChange, themeFromAddress } from '../theme.ts'
 import './embed.css'
@@ -12,9 +12,10 @@ import './embed.css'
 const target = document.getElementById('view')
 if (!target) throw new Error('missing #view mount point')
 
-// This module's own address is the embed page's entry script, which World names when it serves another (ui/release/).
-// Framed by a World page, the view leaves its release to that page; otherwise its notice says it must reload.
-startPageRelease(import.meta.url, setReleaseStale)
+// This module's own address is the embed page's entry script, which the page's HTML names until a release (ui/release/).
+// Framed by a World page, the view leaves its release to that page; otherwise it reads its HTML once a minute, as it
+// has no live connection whose loss would tell it of a release, and its notice says when it must reload.
+startPageRelease(import.meta.url, setReleaseStale, EMBED_LOOK_EVERY_MS)
 mount(EmbedUpdateNotice, { target: document.body })
 
 // The embedding page stores the theme choice; follow it live. A page whose address names its theme (a display an

@@ -9,8 +9,6 @@ import { configureActiveWorkspace } from '../src/ui/workspace-context.ts'
 const workspaceId = workspaceIdSchema.parse('22222222-2222-4222-8222-222222222222')
 const runId = 'run-reconnect' as SimulationRunId
 configureActiveWorkspace(workspaceId)
-// The UI build World names in every ready (core/ui-build.ts); the other messages carry it too here, and the page ignores it there.
-const ui = { main: '/assets/world/main-Reconnct.js', embed: '/assets/world/embed-Reconnct.js' }
 
 class FakeSocket {
   static readonly CONNECTING = 0
@@ -29,7 +27,7 @@ class FakeSocket {
   open(): void { this.readyState = FakeSocket.OPEN; this.onopen?.() }
   /** The browser's close event: the server went, the network dropped, or Safari closed a locked tab's socket. */
   drop(): void { this.readyState = FakeSocket.CLOSED; this.onclose?.() }
-  receive(message: Record<string, unknown>): void { this.onmessage?.({ data: JSON.stringify({ workspaceId, simulationRunId: runId, snapshotSeq: 1, ui, ...message }) }) }
+  receive(message: Record<string, unknown>): void { this.onmessage?.({ data: JSON.stringify({ workspaceId, simulationRunId: runId, snapshotSeq: 1, ...message }) }) }
 }
 
 const page = Object.assign(new EventTarget(), { visibilityState: 'hidden' as 'hidden' | 'visible' })

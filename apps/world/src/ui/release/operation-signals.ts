@@ -41,7 +41,6 @@ export const trackOperationSignals = (page: Window, now: () => number = Date.now
     const field = event.composedPath()[0]
     if (isElement(field) && field.matches(TEXT_FIELDS)) typedInto.add(field)
   }
-  const watchedWindows = new WeakSet<Window>()
   const watchedDocuments = new WeakSet<Document>()
   const watchFrame = (frame: HTMLIFrameElement): void => {
     if (frame.contentDocument !== null && frame.contentWindow !== null) watch(frame.contentWindow)
@@ -49,11 +48,10 @@ export const trackOperationSignals = (page: Window, now: () => number = Date.now
   // A frame's load is heard in the capture phase of the document that holds it, each time it loads a page.
   const frameLoaded = (event: Event): void => { if (isFrame(event.target)) watchFrame(event.target) }
   const watch = (view: Window): void => {
-    if (!watchedWindows.has(view)) {
-      watchedWindows.add(view)
-      for (const type of inputEvents) view.addEventListener(type, noteInput, { capture: true, passive: true })
-      view.addEventListener('input', noteTyping, { capture: true, passive: true })
-    }
+    // A frame that loads another page keeps its window object but not the listeners on it, so they are added at every
+    // load; on a window that has them already, adding them again does nothing.
+    for (const type of inputEvents) view.addEventListener(type, noteInput, { capture: true, passive: true })
+    view.addEventListener('input', noteTyping, { capture: true, passive: true })
     const document = view.document
     if (watchedDocuments.has(document)) return
     watchedDocuments.add(document)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { runOnMount } from '../svelte-lifecycle.svelte.ts'
   import { reloadForRelease } from './page-release.ts'
-  import { holdNotice, noticeShowsAt, releaseStale, type NoticePlacement } from './release-notice.svelte.ts'
+  import { holdNotice, noticeShowsAt, releaseNoticeText, releaseStale, type NoticePlacement } from './release-notice.svelte.ts'
 
   interface Props {
     /**
@@ -20,7 +20,7 @@
 
 {#if shown}
   <p class="update-notice {placement}" role="status">
-    <span class="update-notice-text">Leitbild was updated. Reload to continue.</span>
+    <span class="update-notice-text">{releaseNoticeText()}</span>
     <button type="button" onclick={reloadForRelease}>Reload</button>
   </p>
 {/if}

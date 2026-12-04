@@ -11,7 +11,6 @@ import {
   simulationRunIdSchema,
 } from '../core/model/index.ts'
 import type { RealtimePerspective } from './roles/perspective.ts'
-import { parseServedUi, type UiBuild } from '../core/ui-build.ts'
 
 export interface SimulationRunEventPayload {
   readonly type: string
@@ -66,8 +65,6 @@ export interface RealtimeReadyMessage {
   readonly clock?: SimulationClockState
   readonly inputSession?: string
   readonly perspective?: RealtimePerspective
-  /** The UI World serves, null where it serves no pages: a page that runs another reloads, or says it must (ui/release/). */
-  readonly ui: UiBuild | null
 }
 
 export interface RuntimeRealtimeMessageBatch extends PerspectiveEpochTag {
@@ -245,7 +242,6 @@ export const parseSimulationRunWebSocketMessage = (raw: string): SimulationRunWe
       ...(isRecord(parsed.clock) ? { clock: parsed.clock as unknown as SimulationClockState } : {}),
       ...(typeof parsed.inputSession === 'string' ? { inputSession: parsed.inputSession } : {}),
       ...(perspective === undefined ? {} : { perspective }),
-      ui: parseServedUi(parsed.ui, 'realtime ready message'),
     }
   }
   if (parsed.type === 'runtime.realtime') {

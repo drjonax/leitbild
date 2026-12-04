@@ -1,4 +1,4 @@
-import { createChunkFailureWatch, type ChunkFailureWatch, type OperationSignals } from './chunk-failure.ts'
+import { createChunkFailureWatch, servedPageOf, type ChunkFailure, type ChunkFailureWatch, type OperationSignals, type ServedPage } from './chunk-failure.ts'
 
 // The Host page's chunk-failure watch (chunk-failure.ts), started by main.ts before it loads any chunk. Input and
 // typing count in the page and in every same-origin frame it holds (a Module's page there is part of what a person
@@ -23,7 +23,6 @@ const trackSignals = (page: Window): (() => OperationSignals) => {
     const field = event.composedPath()[0]
     if (isElement(field) && field.matches(TEXT_FIELDS)) typedInto.add(field)
   }
-  const watchedWindows = new WeakSet<Window>()
   const watchedDocuments = new WeakSet<Document>()
   const watchFrame = (frame: HTMLIFrameElement): void => {
     if (frame.contentDocument !== null && frame.contentWindow !== null) watch(frame.contentWindow)
@@ -31,11 +30,10 @@ const trackSignals = (page: Window): (() => OperationSignals) => {
   // A frame's load is heard in the capture phase of the document that holds it, each time it loads a page.
   const frameLoaded = (event: Event): void => { if (isFrame(event.target)) watchFrame(event.target) }
   const watch = (view: Window): void => {
-    if (!watchedWindows.has(view)) {
-      watchedWindows.add(view)
-      for (const type of inputEvents) view.addEventListener(type, noteInput, { capture: true, passive: true })
-      view.addEventListener('input', noteTyping, { capture: true, passive: true })
-    }
+    // A frame that loads another page keeps its window object but not the listeners on it, so they are added at every
+    // load; on a window that has them already, adding them again does nothing.
+    for (const type of inputEvents) view.addEventListener(type, noteInput, { capture: true, passive: true })
+    view.addEventListener('input', noteTyping, { capture: true, passive: true })
     if (watchedDocuments.has(view.document)) return
     watchedDocuments.add(view.document)
     view.document.addEventListener('load', frameLoaded, true)
@@ -52,22 +50,33 @@ const trackSignals = (page: Window): (() => OperationSignals) => {
   }
 }
 
-/** Whether the Host serves this page's address now: before a reload a page makes sure it will not land on an error. */
-const servedNow = async (): Promise<boolean> => {
+/** A read of the page's HTML that takes longer counts as unread. */
+const READ_TIMEOUT_MS = 10_000
+
+/** What the HTML this page's address serves says to a page whose entry is at `own` (chunk-failure.ts servedPageOf). */
+const servedPage = async (own: string): Promise<ServedPage> => {
   try {
-    return (await fetch(location.href, { cache: 'no-store' })).ok
+    const response = await fetch(location.href, { cache: 'no-store', signal: AbortSignal.timeout(READ_TIMEOUT_MS) })
+    if (!response.ok) {
+      console.warn(`This page's address answered HTTP ${response.status}; it reads it again later to learn whether Leitbild was updated`)
+      return 'unread'
+    }
+    const served = servedPageOf(await response.text(), response.url, own)
+    if (served === 'unread') console.warn('This page\'s address answered with no module script; it reads it again later to learn whether Leitbild was updated')
+    return served
   } catch (error) {
-    console.warn('Leitbild was updated; this page reloads once the Host answers again', error)
-    return false
+    console.warn('This page\'s address did not answer; it reads it again later to learn whether Leitbild was updated', error)
+    return 'unread'
   }
 }
 
 let watch: ChunkFailureWatch | null = null
-let stale = $state(false)
+let failure = $state<ChunkFailure | null>(null)
 
-/** Starts the page's watch: from now on a chunk that fails to load makes the page say Leitbild was updated. */
-export const startChunkFailureWatch = (): void => {
+/** Starts the page's watch, `entryUrl` being its entry module's `import.meta.url`: from now on a chunk that fails to load makes the page say so. */
+export const startChunkFailureWatch = (entryUrl: string): void => {
   if (watch !== null) throw new Error('The Host page already watches its chunks')
+  const own = new URL(entryUrl).pathname
   const signals = trackSignals(window)
   const started = createChunkFailureWatch({
     now: Date.now,
@@ -77,9 +86,9 @@ export const startChunkFailureWatch = (): void => {
       return () => { window.clearTimeout(id) }
     },
     signals,
-    served: servedNow,
+    servedPage: () => servedPage(own),
     reload: () => { location.reload() },
-    onStale: () => { stale = true },
+    onStale: next => { failure = next },
   })
   watch = started
   // The import that failed still fails where it was asked for, and says so there.
@@ -87,7 +96,11 @@ export const startChunkFailureWatch = (): void => {
 }
 
 /** Whether a chunk failed: the page's notice shows while it did. */
-export const chunkFailed = (): boolean => stale
+export const chunkFailed = (): boolean => failure !== null
+
+/** What the notice says: Leitbild was updated, or (the page's code unchanged) a part of it did not load. */
+export const chunkFailureText = (): string =>
+  failure === 'release' ? 'Leitbild was updated. Reload to continue.' : 'Part of this page did not load. Reload to try again.'
 
 /** The person pressed Reload in the notice. */
 export const reloadAfterChunkFailure = (): void => {

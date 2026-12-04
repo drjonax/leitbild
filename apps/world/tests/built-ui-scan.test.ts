@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import { build, type Rolldown } from 'vite'
-import { entryScriptOf } from '../src/core/ui-build.ts'
+import { moduleScriptPaths } from '../src/ui/release/page-entry.ts'
 import { embedDrawnTags } from './openbridge-elements.ts'
 
 // The built World UI (main app and embed) as the browser receives it, built in
@@ -81,18 +81,17 @@ describe('built World UI', () => {
     expect(files.filter(file => !file.endsWith(`.${createHash('sha256').update(readFileSync(join(publicDir, file))).digest('hex').slice(0, 8)}${extname(file)}`))).toEqual([])
   })
 
-  // World names each page's entry to every page (core/ui-build.ts, read from the built pages by api/served-ui.ts), and a
-  // page compares it with its own entry module's import.meta.url (ui/release/page-release.ts). The script each
-  // page names is its entry chunk, and the entry module reads its own address there, as the bundler leaves it: so the
-  // two are the same string in the browser.
-  test('names in each page the entry chunk whose module reads its own address, the one World names to the page', async () => {
+  // A page reads its own HTML and compares the module script it names with its entry module's import.meta.url
+  // (ui/release/page-entry.ts). Each built page names exactly one module script, its entry chunk, and the entry module
+  // reads its own address there, as the bundler leaves it: so the two are the same path in the browser.
+  test('names in each page one module script, the entry chunk whose module reads its own address', async () => {
     const outputs = (await built()).flatMap(output => output.output)
     for (const [page, entryModule] of [['index.html', '/src/ui/main.ts'], ['embed.html', '/src/ui/embed/main.ts']] as const) {
       const html = outputs.find((file): file is Rolldown.OutputAsset => file.type === 'asset' && file.fileName === page)
       if (html === undefined) throw new Error(`no built ${page}`)
       const entry = outputs.find((file): file is Rolldown.OutputChunk => file.type === 'chunk' && file.isEntry && file.facadeModuleId?.endsWith(`/src/ui/${page}`) === true)
       if (entry === undefined) throw new Error(`no entry chunk for ${page}`)
-      expect(entryScriptOf(String(html.source), page)).toBe(`/${entry.fileName}`)
+      expect(moduleScriptPaths(String(html.source), 'https://leitbild.test/world/run')).toEqual([`/${entry.fileName}`])
       const own = Object.entries(entry.modules).find(([id]) => id.endsWith(entryModule))
       expect(own?.[1].code ?? '').toContain('import.meta.url')
     }

@@ -7,8 +7,8 @@ import './styles.css'
 const target = document.querySelector('#app')
 if (!(target instanceof HTMLElement)) throw new Error('Workspace Host UI root is missing')
 
-// Before any chunk loads: one that a release replaced makes the page say Leitbild was updated (chunk-failure.ts).
-startChunkFailureWatch()
+// Before any chunk loads: one that does not load makes the page say so, and reload once it serves other code (chunk-failure.ts).
+startChunkFailureWatch(import.meta.url)
 mount(UpdateNotice, { target: document.body })
 
 // The landing page is the first thing a newcomer loads, so it ships in the

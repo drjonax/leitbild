@@ -19,11 +19,6 @@ import { createTestPackRuntimeAdapters, createTestScenarioRuntimeResolver, testS
  * snapshot, every realtime message as wire JSON, and each execution read,
  * asked for and answered, in the clock order the route keeps.
  */
-/** A message as the server sends it: to a ready it adds the UI build it serves (server.ts), which the page reads. */
-const asSent = (wire: unknown): unknown => (wire as { readonly type?: unknown }).type === 'realtime.ready'
-  ? { ...wire as object, ui: { main: '/assets/world/main-ClockFwd.js', embed: '/assets/world/embed-ClockFwd.js' } }
-  : wire
-
 const createWorldView = (snapshot: SimulationRunStateSnapshot) => {
   const order = createWorldClockOrder()
   let objects: ReadonlyArray<OperationalObject> = snapshot.objects
@@ -37,7 +32,7 @@ const createWorldView = (snapshot: SimulationRunStateSnapshot) => {
   }
   return {
     receive: (wire: unknown): void => {
-      const message = parseSimulationRunWebSocketMessage(JSON.stringify(asSent(wire)))
+      const message = parseSimulationRunWebSocketMessage(JSON.stringify(wire))
       if (message?.type === 'realtime.ready') {
         if (message.clock) clock = order.published(message.clock)
         return

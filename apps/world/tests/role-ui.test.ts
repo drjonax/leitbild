@@ -40,8 +40,6 @@ import { compileWithRolePacks, declaredPresets, declaredRoles, openRunDefinition
 const declaration: RunRoles = { roles: [...declaredRoles], presets: [...declaredPresets] }
 const workspaceId = workspaceIdSchema.parse('11111111-1111-4111-8111-111111111111')
 const runId = 'run-roles' as SimulationRunId
-/** The UI build World names in every ready (core/ui-build.ts). */
-const ui = { main: '/assets/world/main-RoleTest.js', embed: '/assets/world/embed-RoleTest.js' }
 configureActiveWorkspace(workspaceId)
 
 const originalFetch = globalThis.fetch
@@ -252,9 +250,9 @@ describe('perspective epochs', () => {
   test('parses epochs, ready snapshots and role refusals, and leaves open-mode messages as they were', async () => {
     const compiled = await roleRunScenario()
     const scope = { workspaceId, simulationRunId: runId }
-    const ready = parseSimulationRunWebSocketMessage(JSON.stringify({ type: 'realtime.ready', ...scope, snapshotSeq: 4, epoch: 2, roleIds: ['control'], snapshot: { objects: [object('a')], seq: 4 }, compiledScenario: compiled, ui }))
+    const ready = parseSimulationRunWebSocketMessage(JSON.stringify({ type: 'realtime.ready', ...scope, snapshotSeq: 4, epoch: 2, roleIds: ['control'], snapshot: { objects: [object('a')], seq: 4 }, compiledScenario: compiled }))
     expect(ready).toMatchObject({ type: 'realtime.ready', perspective: { epoch: 2, roleIds: ['control'], snapshot: { objects: [object('a')], seq: 4 }, compiledScenario: { id: 'role-run', roles: [...declaredRoles] } } })
-    expect(parseSimulationRunWebSocketMessage(JSON.stringify({ type: 'realtime.ready', ...scope, snapshotSeq: 4, ui }))).toEqual({ type: 'realtime.ready', ...scope, snapshotSeq: 4, ui })
+    expect(parseSimulationRunWebSocketMessage(JSON.stringify({ type: 'realtime.ready', ...scope, snapshotSeq: 4 }))).toEqual({ type: 'realtime.ready', ...scope, snapshotSeq: 4 })
     expect(parseSimulationRunWebSocketMessage(JSON.stringify({ type: 'events', ...scope, snapshotSeq: 4, events: [], epoch: 3 }))).toMatchObject({ epoch: 3 })
     expect(parseSimulationRunWebSocketMessage(JSON.stringify({ type: 'events', ...scope, snapshotSeq: 4, events: [] }))).toEqual({ type: 'events', ...scope, snapshotSeq: 4, events: [] })
     expect(parseSimulationRunWebSocketMessage(JSON.stringify({ type: 'role.refused', ...scope, code: 'unknown_role', message: 'nope', epoch: 1 }))).toEqual({ type: 'role.refused', ...scope, code: 'unknown_role', message: 'nope', epoch: 1 })
@@ -306,7 +304,7 @@ describe('realtime connection in a role Run', () => {
   }
 
   const readyMessage = (compiledScenario: CompiledScenario, epoch: number, roleIds: ReadonlyArray<string>, objectIds: ReadonlyArray<string>) =>
-    ({ type: 'realtime.ready', snapshotSeq: epoch, epoch, roleIds, snapshot: { objects: objectIds.map(id => object(id)), seq: epoch }, compiledScenario, ui })
+    ({ type: 'realtime.ready', snapshotSeq: epoch, epoch, roleIds, snapshot: { objects: objectIds.map(id => object(id)), seq: epoch }, compiledScenario })
 
 
   test('switches in place: the new epoch replaces the stores and late messages of the old one are ignored', async () => {

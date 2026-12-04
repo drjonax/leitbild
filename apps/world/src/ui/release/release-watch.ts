@@ -1,19 +1,29 @@
-// What a page does once it is stale: World serves a UI build other than the one it runs (a release, core/ui-build.ts),
-// or a part of it no longer matches what World serves (a chunk a release removed, or a frame of it that is stale). It
-// says so in its notice at once. A page nobody operates then reloads itself, at a moment spread over RELOAD_SPREAD_MS
-// so the screens of one browser do not all reload together, and only once World serves the page again (it may be
-// restarting). A page someone operates never reloads by itself: its notice stays until the person presses Reload, or
-// until they stop operating it, when it reloads as a page nobody operates would. Pure: time, chance, timers, the
-// page's signals and the reload are ports.
+// What a page does when Leitbild may have been updated. The page's own address serves the HTML a reload would load,
+// and that names the entry script the page would then run (page-entry.ts): the build content-addresses every chunk
+// (vite.config.ts), so the name changes exactly when the page's code would. The page looks at it when it may have
+// missed a release (its connection to World came back: a release restarts World) and when a part of its code fails
+// to load. Only the page decides, from what a reload would really give it; World sends it nothing about releases.
+//
+// - The HTML names another entry: the page is stale. It says so in its notice at once. Nobody operating it, it
+//   reloads at a moment spread over RELOAD_SPREAD_MS, so that the screens of every browser do not reload together,
+//   after it has read its HTML once more: still another entry, it reloads; its own again (a release rolled back), it
+//   is current again; not readable now (World may be restarting), it tries again later. Someone operating it, it
+//   never reloads by itself: the notice stays until they press Reload, or until they stop operating it.
+// - A part failed to load and the HTML names the page's own entry: a reload would give it the same code, so it does
+//   not reload by itself. Its notice offers Reload. A later look that finds another entry makes it stale.
+// - A frame of it runs code its own address no longer names (page-release.ts): the page is stale as after a release;
+//   before reloading it only makes sure its own address answers.
+// Pure: time, chance, timers, the page's signals, its HTML and the reload are ports.
 
 /** Input this recent means someone operates the page. */
 export const OPERATED_FOR_MS = 120_000
 /** A page nobody operates reloads at a moment drawn evenly from [0, RELOAD_SPREAD_MS) after it learns it is stale. */
-export const RELOAD_SPREAD_MS = 5_000
+export const RELOAD_SPREAD_MS = 30_000
 /** A stale page operated only through an open dialog, unsent text or a framing site's use looks again this often. */
 export const OPERATED_RECHECK_MS = 15_000
-/** A stale page that found World not serving it looks again after this long. */
-export const SERVED_RETRY_MS = 5_000
+/** A page that could not read its HTML reads it again after this long, doubling each time up to LOOK_RETRY_MAX_MS. */
+export const LOOK_RETRY_MS = 5_000
+export const LOOK_RETRY_MAX_MS = 60_000
 
 /** What says someone operates the page now. */
 export interface OperationSignals {
@@ -40,10 +50,16 @@ export const recheckInMs = (signals: OperationSignals, nowMs: number): number =>
 }
 
 /**
- * Why a page is stale: `release`, World names another build for it (and the page is current again should World name
- * its own once more); `part`, a part of it no longer matches what World serves, whatever World names next.
+ * What the page's HTML says now (page-entry.ts): `own`, it names the entry the page runs; `other`, it names another;
+ * `unread`, it could not be read (no answer, an error status, or no entry named).
  */
-export type StaleReason = 'release' | 'part'
+export type ServedPage = 'own' | 'other' | 'unread'
+
+/**
+ * Why a page must reload: `release`, its HTML names another entry; `frame`, a frame of it runs code its own address
+ * no longer names; `part`, a part of its code failed to load while its HTML names its own entry.
+ */
+export type StaleReason = 'release' | 'frame' | 'part'
 
 export interface ReleaseWatchPorts {
   readonly now: () => number
@@ -52,78 +68,118 @@ export interface ReleaseWatchPorts {
   /** Runs `run` after `delayMs`; returns its cancel. */
   readonly schedule: (run: () => void, delayMs: number) => () => void
   readonly signals: () => OperationSignals
-  /** Whether World serves the page's address now; false while it cannot be reached. */
-  readonly served: () => Promise<boolean>
+  /** Reads the HTML the page's own address serves now. */
+  readonly servedPage: () => Promise<ServedPage>
   readonly reload: () => void
-  /** The page became stale (true), or is current again (false: World went back to the build it runs). */
-  readonly onStale: (stale: boolean) => void
+  /** Why the page must reload now (its notice shows), or null: it no longer must. */
+  readonly onStale: (reason: StaleReason | null) => void
 }
 
 export interface ReleaseWatch {
-  /** World named the UI entry it serves for this kind of page, or said it serves no pages (null). */
-  readonly served: (entry: string | null) => void
-  /** A part of the page no longer matches what World serves: a chunk of its code failed to load, or a frame is stale. */
-  readonly partStale: () => void
+  /** The page may have missed a release (its connection to World came back): it reads its HTML. */
+  readonly look: () => void
+  /** A part of the page's code failed to load: its notice shows at once, and it reads its HTML. */
+  readonly partFailed: () => void
+  /** A frame of the page runs code its own address no longer names. */
+  readonly frameStale: () => void
   /** The person pressed Reload. */
   readonly reloadNow: () => void
-  readonly staleReason: () => StaleReason | null
 }
 
-/** A watch for a page whose own entry script is `ownEntry` (its `import.meta.url` path). */
-export const createReleaseWatch = (ownEntry: string, ports: ReleaseWatchPorts): ReleaseWatch => {
+export const createReleaseWatch = (ports: ReleaseWatchPorts): ReleaseWatch => {
   let reason: StaleReason | null = null
-  let cancel: (() => void) | null = null
   let reloading = false
+  // One read of the HTML at a time; a look asked for during one reads again after it.
+  let reading = false
+  let readAgain = false
+  let retryMs = LOOK_RETRY_MS
+  let cancelRetry: (() => void) | null = null
+  // The next step of a page that must reload: its recheck while operated, or its moment in the spread.
+  let cancelStep: (() => void) | null = null
 
-  const wait = (delayMs: number, then: () => void): void => {
-    cancel?.()
-    cancel = ports.schedule(() => { cancel = null; then() }, delayMs)
+  const step = (delayMs: number, then: () => void): void => {
+    cancelStep?.()
+    cancelStep = ports.schedule(() => { cancelStep = null; then() }, delayMs)
+  }
+  const nextRetryMs = (): number => {
+    const delayMs = retryMs
+    retryMs = Math.min(retryMs * 2, LOOK_RETRY_MAX_MS)
+    return delayMs
+  }
+  const set = (next: StaleReason | null): void => {
+    if (next === reason) return
+    reason = next
+    if (next === null) { cancelStep?.(); cancelStep = null }
+    ports.onStale(next)
   }
   const reload = (): void => {
     reloading = true
-    cancel?.()
-    cancel = null
+    cancelStep?.()
+    cancelStep = null
+    cancelRetry?.()
+    cancelRetry = null
     ports.reload()
   }
-  // A stale page, operated or not, decides what comes next.
+  // Whether the page has no reload of its own to make: it reloads already, need not, or waits for the person (a part
+  // failed). A function, as it is asked again after a read of the HTML, during which any of that may have changed.
+  const noReloadDue = (): boolean => reloading || reason === null || reason === 'part'
+  // A page that must reload decides what comes next; one whose part failed waits for the person.
   const settle = (): void => {
-    if (reason === null || reloading) return
+    if (noReloadDue()) return
     const now = ports.now()
     const signals = ports.signals()
-    if (isOperated(signals, now)) { wait(recheckInMs(signals, now), settle); return }
-    wait(Math.floor(ports.random() * RELOAD_SPREAD_MS), () => { void reloadIfIdle() })
+    if (isOperated(signals, now)) { step(recheckInMs(signals, now), settle); return }
+    step(Math.floor(ports.random() * RELOAD_SPREAD_MS), () => { void reloadIfIdle() })
+  }
+  const becomeStale = (next: 'release' | 'frame'): void => {
+    // A frame's report stays the reason: the page's own HTML cannot take it back.
+    if (reloading || reason === next || reason === 'frame') return
+    set(next)
+    settle()
   }
   const reloadIfIdle = async (): Promise<void> => {
-    if (reason === null || reloading) return
+    if (noReloadDue()) return
     // Someone may have begun to operate it during the spread.
     if (isOperated(ports.signals(), ports.now())) { settle(); return }
-    if (await ports.served()) {
-      if (reason !== null && !reloading) reload()
-      return
-    }
-    if (reason !== null) wait(SERVED_RETRY_MS, settle)
+    const served = await ports.servedPage()
+    if (noReloadDue()) return
+    // Or while its HTML was read.
+    if (isOperated(ports.signals(), ports.now())) { settle(); return }
+    if (served === 'unread') { step(nextRetryMs(), settle); return }
+    retryMs = LOOK_RETRY_MS
+    // The release rolled back: a reload would give it the code it runs.
+    if (served === 'own' && reason === 'release') { set(null); return }
+    reload()
   }
-  const become = (next: StaleReason): void => {
-    const was = reason
-    // A stale part stays the reason: World naming the page's own build again does not bring a missing chunk back.
-    reason = was === 'part' ? 'part' : next
-    if (was !== null) return
-    ports.onStale(true)
-    settle()
+  const read = async (): Promise<void> => {
+    if (reloading) return
+    if (reading) { readAgain = true; return }
+    reading = true
+    cancelRetry?.()
+    cancelRetry = null
+    let served: ServedPage
+    try {
+      served = await ports.servedPage()
+    } finally {
+      reading = false
+    }
+    if (reloading) return
+    if (served === 'unread') cancelRetry = ports.schedule(() => { cancelRetry = null; void read() }, nextRetryMs())
+    else {
+      retryMs = LOOK_RETRY_MS
+      if (served === 'other') becomeStale('release')
+      else if (reason === 'release') set(null)
+    }
+    if (readAgain) { readAgain = false; void read() }
   }
 
   return {
-    served: (entry): void => {
-      if (entry !== ownEntry) { become('release'); return }
-      if (reason !== 'release') return
-      // World went back to the build this page runs (a release rolled back): the page is current again.
-      reason = null
-      cancel?.()
-      cancel = null
-      ports.onStale(false)
+    look: (): void => { void read() },
+    partFailed: (): void => {
+      if (reason === null) set('part')
+      void read()
     },
-    partStale: (): void => { become('part') },
+    frameStale: (): void => { becomeStale('frame') },
     reloadNow: reload,
-    staleReason: () => reason,
   }
 }

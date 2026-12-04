@@ -23,7 +23,7 @@ import {
   type MapArtifactConfig,
 } from '../../map/artifacts.ts'
 import { handleSimulationRunApi } from './simulation-run-routes.ts'
-import { createSimulationRunRealtimeManager, emptyRealtimeStatus, type ClientPerspective, type RealtimeReadyFrame, type RealtimeStatus, type SimulationRunRealtimeManager } from './realtime.ts'
+import { createSimulationRunRealtimeManager, emptyRealtimeStatus, type ClientPerspective, type RealtimeStatus, type SimulationRunRealtimeManager } from './realtime.ts'
 import { assertHoldsRole, isRoleGateRefusal, parseRoleSetParameter, resolveRunPerspective, roleSetParameter } from '../simulation-runs/role-gates.ts'
 import { apiError, json } from './responses.ts'
 import { workspaceIdSchema, type ModuleFeaturedDefinitionCollection, type WorkspaceId } from '@leitbild/contracts'
@@ -33,11 +33,8 @@ import { handleWorldActivity, handleWorldFeaturedDefinitions, handleWorldModuleA
 import { frameAncestorsFor } from '../external-screens.ts'
 import { sharedScreensStatus } from '../simulation-runs/shared-screens.ts'
 import { createExternalScreensApi, type ExternalScreens } from './external-screens-api.ts'
-import { builtUiPath } from './served-ui.ts'
-import { UI_EMBED_HEADER, UI_EMBED_NONE, type UiBuild } from '../ui-build.ts'
 
 const capabilityInvokePath = /\/capabilities\/[^/]+\/invoke$/
-const runPresencePath = /^\/api\/workspaces\/[^/]+\/world\/simulation-runs\/[^/]+\/presence$/
 const workspaceLifecyclePath = /^\/internal\/workspaces\/[^/]+$/
 const capabilityInvokeIdleSeconds = 35
 const defaultRealtimeInputActorId = actorIdSchema.parse('actor:operator')
@@ -49,8 +46,6 @@ interface ServerConfig {
   readonly port?: number
   readonly bindHost?: string
   readonly uiDistPath?: string
-  /** The UI the pages under `uiDistPath` load (served-ui.ts), named to every page so an older one knows it is (ui-build.ts); absent where none is built: World then tells every page it serves none. */
-  readonly uiBuild?: UiBuild
   readonly mapArtifacts?: MapArtifactConfig
   readonly workspaceHostUrl?: string
   /** What other sites' screens may show (scenarios/live-surfaces.json); absent, World offers no external screens. */
@@ -206,7 +201,7 @@ const withSecurityHeaders = (response: Response, pathname: string): Response => 
 export const createServer = (config: ServerConfig): { readonly stop: () => Promise<void>; readonly port: number } => {
   const port = config.port ?? Number(process.env.PORT ?? 3000)
   const bindHost = config.bindHost ?? process.env.LEITBILD_BIND_HOST ?? '0.0.0.0'
-  const uiDistPath = resolve(config.uiDistPath ?? builtUiPath)
+  const uiDistPath = resolve(config.uiDistPath ?? `${import.meta.dir}/../../ui/dist`)
   const mapArtifacts = config.mapArtifacts ?? createMapArtifactConfigFromEnv()
   const realtimeByWorkspace = new Map<WorkspaceId, { runtime: WorldWorkspaceRuntime; realtime: SimulationRunRealtimeManager<ServerWebSocket<WSData>> }>()
   const externalScreensApi = config.externalScreens === undefined ? null : createExternalScreensApi({ workspaces: config.workspaces, screens: config.externalScreens })
@@ -225,8 +220,7 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
           socket.data.runtime = runtime
           socket.data.clientId = newRealtimeInputSession()
         }
-        const frame: RealtimeReadyFrame = { ...message, ui: config.uiBuild ?? null, ...(message.epoch === undefined ? { inputSession: socket.data.clientId } : {}) }
-        socket.send(JSON.stringify(frame))
+        socket.send(JSON.stringify(message.epoch === undefined ? { ...message, inputSession: socket.data.clientId } : message))
       },
       perspectiveOf: socket => socket.data.perspective,
     })
@@ -450,8 +444,6 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
       })
       if (simulationRunApiResponse) {
         realtime.reconcile()
-        // A display page reads its Run's presence every few seconds: the answer names the embed page World serves, or says it serves none.
-        if (req.method === 'GET' && runPresencePath.test(url.pathname)) simulationRunApiResponse.headers.set(UI_EMBED_HEADER, config.uiBuild?.embed ?? UI_EMBED_NONE)
         return secure(simulationRunApiResponse)
       }
 

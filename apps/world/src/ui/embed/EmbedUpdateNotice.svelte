@@ -1,6 +1,6 @@
 <script lang="ts">
   import { reloadForRelease } from '../release/page-release.ts'
-  import { releaseStale } from '../release/release-notice.svelte.ts'
+  import { releaseNoticeText, releaseStale } from '../release/release-notice.svelte.ts'
 
   // An embed page that watches its own release says here that it must reload (ui/release/). It is part of the embed's
   // entry, so it shows even when a chunk of the view could not be loaded; plain HTML in OpenBridge tokens, as the
@@ -10,7 +10,7 @@
 
 {#if stale}
   <p class="update-notice" role="status">
-    <span>Leitbild was updated. Reload to continue.</span>
+    <span>{releaseNoticeText()}</span>
     <button type="button" onclick={reloadForRelease}>Reload</button>
   </p>
 {/if}

@@ -14,8 +14,6 @@ import { workspaceIdSchema } from '@leitbild/contracts'
 
 const workspaceId = workspaceIdSchema.parse('11111111-1111-4111-8111-111111111111')
 const messageScope = { workspaceId, simulationRunId: 'run-event-helper-test' }
-/** The UI build World names in every ready (core/ui-build.ts). */
-const ui = { main: '/assets/world/main-Bq3x_9Zk.js', embed: '/assets/world/embed-Cw1-7aQe.js' }
 
 const scenarioObjects = () => structuredClone(responseScenario.initialObjects)
 
@@ -56,7 +54,6 @@ describe('simulation run event helpers', () => {
       ...messageScope,
       scenarioId: 'halden',
       snapshotSeq: 12,
-      ui,
     }))
 
     expect(parsed?.type).toBe('realtime.ready')
@@ -65,27 +62,11 @@ describe('simulation run event helpers', () => {
     expect(parsed.workspaceId).toBe(workspaceId)
     expect(parsed.scenarioId).toBe('halden')
     expect(parsed.snapshotSeq).toBe(12)
-    expect(parsed.ui).toEqual(ui)
     expect(parseSimulationRunEventBatchMessage(JSON.stringify({
       type: 'realtime.ready',
       ...messageScope,
       snapshotSeq: 12,
-      ui,
     }))).toBeNull()
-  })
-
-  // A page compares the build World names with its own (ui/release/): a ready without one, or with a malformed one, is
-  // refused. A World that serves no pages says so with null, which is not a missing build.
-  test('reads the UI build World serves from every ready, and refuses a ready without a valid one', () => {
-    const ready = (extra: Record<string, unknown>): string => JSON.stringify({ type: 'realtime.ready', ...messageScope, snapshotSeq: 12, ...extra })
-    expect(() => parseSimulationRunWebSocketMessage(ready({}))).toThrow('invalid realtime ready message: missing UI build')
-    expect(() => parseSimulationRunWebSocketMessage(ready({ ui: '/assets/world/main-Bq3x_9Zk.js' }))).toThrow('invalid realtime ready message: missing UI build')
-    expect(() => parseSimulationRunWebSocketMessage(ready({ ui: { main: ui.main } }))).toThrow('invalid realtime ready message: malformed UI build')
-    expect(() => parseSimulationRunWebSocketMessage(ready({ ui: { ...ui, embed: 'https://elsewhere.test/embed.js' } }))).toThrow('invalid realtime ready message: malformed UI build')
-    expect(() => parseSimulationRunWebSocketMessage(ready({ ui: { ...ui, main: '/assets/world/../main.js' } }))).toThrow('invalid realtime ready message: malformed UI build')
-    expect(parseSimulationRunWebSocketMessage(ready({ ui: { ...ui, extra: true } }))).toEqual({ type: 'realtime.ready', ...messageScope, snapshotSeq: 12, ui } as never)
-    expect(parseSimulationRunWebSocketMessage(ready({ ui: null }))).toEqual({ type: 'realtime.ready', ...messageScope, snapshotSeq: 12, ui: null } as never)
-    expect(() => parseSimulationRunWebSocketMessage(ready({ ui: false }))).toThrow('invalid realtime ready message: missing UI build')
   })
 
   test('parses runtime realtime messages separately from event batches', () => {

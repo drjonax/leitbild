@@ -18,8 +18,7 @@ import { zoneRows, type VignetteSample, type VignetteValue, type VignetteView } 
 import { decodeSample, type WireSample } from '../../../features/displays/compose/wire.ts'
 import { keptAfter, shownSeries, unkept, widestWindow } from './kept-series.ts'
 import type { DrawnSeries } from './trend.ts'
-import { servedEmbedOf, UI_EMBED_HEADER } from '../../../core/ui-build.ts'
-import { noteServedEntry } from '../../release/page-release.ts'
+import { lookForRelease } from '../../release/page-release.ts'
 
 export interface RunPresence {
   readonly loaded: boolean
@@ -258,6 +257,22 @@ export type VignetteSession = ReturnType<typeof createVignetteSession>
 /** A Run's World-direct path, with the role set this view plays where its Run declares roles (ui/embed/main.ts). */
 const runPath = (runId: SimulationRunId, suffix: string): string => withActiveRoleSet(workspaceApiPath(`/simulation-runs/${encodeURIComponent(runId)}${suffix}` as `/${string}`))
 
+// A display page that lost World (no answer, or an error status from the proxy while World restarts) reads what its
+// own address serves at the first answer after: World may have restarted for a release (ui/release/page-release.ts).
+let worldLost = false
+const ask = async (input: string, init?: RequestInit): Promise<Response> => {
+  let response: Response
+  try {
+    response = await fetch(input, init)
+  } catch (error) {
+    worldLost = true
+    throw error
+  }
+  if (response.status >= 500) { worldLost = true; return response }
+  if (worldLost) { worldLost = false; lookForRelease() }
+  return response
+}
+
 const read = async <T>(response: Response, action: string): Promise<T> => {
   const text = await response.text()
   if (response.ok) return JSON.parse(text) as T
@@ -269,17 +284,14 @@ const read = async <T>(response: Response, action: string): Promise<T> => {
 }
 
 const post = async <T>(runId: SimulationRunId, suffix: string, body: unknown, action: string): Promise<T> =>
-  read<T>(await fetch(runPath(runId, suffix), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), action)
+  read<T>(await ask(runPath(runId, suffix), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), action)
 
 /** World's display routes, as a person calls them. */
 export const vignetteRoutes: VignetteRoutes = {
   presence: async runId => {
-    const response = await fetch(runPath(runId, '/presence'))
+    const response = await ask(runPath(runId, '/presence'))
     if (response.status === 404) return null
     const body = await read<{ readonly loaded: boolean; readonly execution: { readonly currentSimulationTime: string } }>(response, 'Run status')
-    // The answer names the embed page World serves, or says it serves none: a display page that runs another
-    // reloads, or says it must.
-    noteServedEntry(servedEmbedOf(response.headers.get(UI_EMBED_HEADER), 'Run status'))
     return { loaded: body.loaded, at: body.execution.currentSimulationTime }
   },
   view: async (runId, state) => (await post<{ readonly view: VignetteView }>(runId, '/displays/view', { state }, 'Drawing the display')).view,
