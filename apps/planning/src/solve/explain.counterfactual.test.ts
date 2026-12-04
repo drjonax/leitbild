@@ -23,7 +23,7 @@ type Option = NonNullable<Plan['options']>['options'][number]
 describe('why-start names the causes that hold each job', () => {
   test('every job of the flagship plan: 0 counterfactual failures, joint sets minimal', async () => {
     const inputs = trainAInputs({ read: true })
-    const pool = createSolverPool({ rssLimitMb: 4_000 })
+    const pool = createSolverPool({ memoryLimitMb: 4_000 })
     const result = await generate({ engine: pool, check: laneKCheck, verify: laneKVerify, verifyBound: laneKVerifyBound }, { inputs, revision: 1, previous: null, input: {}, by: { kind: 'service', name: 'test' }, signal: new AbortController().signal, seed: 1, evals: 1_500 })
     const option = result.optionSet.options.find(candidate => candidate.key === result.optionSet.recommended)!
     expect(option.status.word).toBe('validated feasible')
@@ -44,7 +44,7 @@ describe('why-start names the causes that hold each job', () => {
   }, 300_000)
 
   test('Supply run (case2 v1.1): every cause is in the plan and passes; U-1 names Truck 2 off shift and the coverage rule, never the window', async () => {
-    const pool = createSolverPool({ rssLimitMb: 4_000 })
+    const pool = createSolverPool({ memoryLimitMb: 4_000 })
     const solver = createRealSolver(pool)
     for (const inputs of [supplyRun, lateTruck]) {
       const option = await supplyOption(pool, inputs)
@@ -65,7 +65,7 @@ describe('why-start names the causes that hold each job', () => {
   }, 300_000)
 
   test('Supply run: a job at the window start, which is the data date, names its whole binding set', async () => {
-    const pool = createSolverPool({ rssLimitMb: 4_000 })
+    const pool = createSolverPool({ memoryLimitMb: 4_000 })
     const solver = createRealSolver(pool)
     const inputs = supplyRun
     const option = await supplyOption(pool, inputs)

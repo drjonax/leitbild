@@ -4,7 +4,7 @@ import { twinPlan, twinV3Options } from '../../tests/harness/twin-plan.ts'
 import { planInputsSchema } from '../plan/schema.ts'
 import { jobsPerSolve } from '../plan/summary.ts'
 import { CERTIFIED_SIZE, generate } from './generate.ts'
-import { CHILD_RSS_LIMIT_MB, createSolverPool, SOLVER_CPU_CAP_CORES } from './pool.ts'
+import { CHILD_MEMORY_LIMIT_MB, createSolverPool, SOLVER_CPU_CAP_CORES } from './pool.ts'
 import { methodLabel } from './keys.ts'
 import { ladderRungs, rungRequest } from './ladder.ts'
 import { laneKCheck, laneKVerify, laneKVerifyBound } from './fixtures/lane-k.ts'
@@ -52,10 +52,10 @@ describe.skipIf(!enabled)('solver floors at the certified size (opt-in)', () => 
       const request = rungRequest(flagship, rung, combo => `${methodLabel(flagship, combo)}: rung ${rung.rung}`)
       const result = await run(flagship, request, CERTIFIED_SIZE, previous)
       const wallMs = performance.now() - at
-      const childPeaksMb = pool.records().slice(-(request.variants?.length ?? 2)).map(record => record.peakRssMb ?? 0)
+      const childPeaksMb = pool.records().slice(-(request.variants?.length ?? 2)).map(record => record.peakMemoryMb ?? 0)
       rungs.push({ rung: rung.rung, wallMs: Math.round(wallMs), servicePeakMb: stop(), childPeaksMb, words: wordsOf(result), stoppedBy: stoppedOf(result), robust: result.optionSet.options.map(option => option.robust === undefined ? null : 'notWorkedOut' in option.robust ? 'not worked out' : option.robust.allPessimistic.holds) })
       expect(wallMs).toBeLessThanOrEqual(20_000)
-      for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_RSS_LIMIT_MB)
+      for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_MEMORY_LIMIT_MB)
       previous = result.optionSet
     }
     console.log(JSON.stringify({ ladder: rungs }))
@@ -66,11 +66,11 @@ describe.skipIf(!enabled)('solver floors at the certified size (opt-in)', () => 
     const at = performance.now()
     const result = await run(flagship, { variants: [{ label: 'Finish AFW A first', lead: { group: 'AFW-A' } }] })
     const wallMs = performance.now() - at
-    const childPeaksMb = pool.records().slice(-2).map(record => record.peakRssMb ?? 0)
+    const childPeaksMb = pool.records().slice(-2).map(record => record.peakMemoryMb ?? 0)
     const status = result.optionSet.options[0]!.status
     console.log(JSON.stringify({ leadGroup: { wallMs: Math.round(wallMs), servicePeakMb: stop(), childPeaksMb, words: wordsOf(result), stoppedBy: stoppedOf(result), lead: status.word === 'validated feasible' ? status.lead : null } }))
     expect(wallMs).toBeLessThanOrEqual(20_000)
-    for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_RSS_LIMIT_MB)
+    for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_MEMORY_LIMIT_MB)
   }, 60_000)
 
   test('flagship: Generate within 20 s and 200 MB, solver CPU within the cap; preview p95 within 300 ms', async () => {
@@ -79,7 +79,7 @@ describe.skipIf(!enabled)('solver floors at the certified size (opt-in)', () => 
     const result = await run()
     const wallMs = performance.now() - at
     const servicePeakMb = stop()
-    const childPeaksMb = pool.records().slice(-4).map(record => record.peakRssMb ?? 0)
+    const childPeaksMb = pool.records().slice(-4).map(record => record.peakMemoryMb ?? 0)
     const cpuMs = cpuOf(result)
     const option = result.optionSet.options.find(candidate => candidate.key === result.optionSet.recommended)!
     const times: number[] = []
@@ -87,7 +87,7 @@ describe.skipIf(!enabled)('solver floors at the certified size (opt-in)', () => 
     console.log(JSON.stringify({ flagship: { wallMs: Math.round(wallMs), cpuMs, servicePeakMb, childPeaksMb, words: wordsOf(result), stoppedBy: stoppedOf(result), previewP95Ms: +p95(times).toFixed(1) } }))
     expect(wallMs).toBeLessThanOrEqual(20_000)
     expect(cpuMs).toBeLessThanOrEqual(SOLVER_CPU_CAP_CORES * 20_000 + 300)
-    for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_RSS_LIMIT_MB)
+    for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_MEMORY_LIMIT_MB)
     expect(p95(times)).toBeLessThanOrEqual(300)
   }, 60_000)
 
@@ -104,12 +104,12 @@ describe.skipIf(!enabled)('solver floors at the certified size (opt-in)', () => 
     const result = await run(inputs)
     const wallMs = performance.now() - at
     const servicePeakMb = stop()
-    const childPeaksMb = pool.records().slice(-2).map(record => record.peakRssMb ?? 0)
+    const childPeaksMb = pool.records().slice(-2).map(record => record.peakMemoryMb ?? 0)
     console.log(JSON.stringify({ jobs40: { wallMs: Math.round(wallMs), cpuMs: cpuOf(result), servicePeakMb, childPeaksMb, words: wordsOf(result), stoppedBy: stoppedOf(result) } }))
     expect(wallMs).toBeLessThanOrEqual(20_000)
     expect(result.optionSet.options.map(option => [option.status.word, option.sizeCaution])).toEqual([['validated feasible', true], ['validated feasible', true]])
     expect(stoppedOf(result)).not.toContain('memory')
-    for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_RSS_LIMIT_MB)
+    for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_MEMORY_LIMIT_MB)
   }, 60_000)
 
   test('S60, or\'s frozen 60-job subset, the limit lifted: why Planning stops at 40 (child peak recorded, above its ceiling)', async () => {
@@ -123,8 +123,8 @@ describe.skipIf(!enabled)('solver floors at the certified size (opt-in)', () => 
     const result = await run(twin.inputs, { variants: [{ label: 'S60', methods: [...twin.variant.methods], buy: [...twin.variant.purchases] }] }, { ...CERTIFIED_SIZE, limitJobs: 60 })
     const wallMs = performance.now() - at
     const servicePeakMb = stop()
-    const childPeaksMb = pool.records().slice(-1).map(record => record.peakRssMb ?? 0)
-    console.log(JSON.stringify({ s60: { wallMs: Math.round(wallMs), cpuMs: cpuOf(result), servicePeakMb, childPeaksMb, childCeilingMb: CHILD_RSS_LIMIT_MB, words: wordsOf(result), stoppedBy: stoppedOf(result) } }))
+    const childPeaksMb = pool.records().slice(-1).map(record => record.peakMemoryMb ?? 0)
+    console.log(JSON.stringify({ s60: { wallMs: Math.round(wallMs), cpuMs: cpuOf(result), servicePeakMb, childPeaksMb, childCeilingMb: CHILD_MEMORY_LIMIT_MB, words: wordsOf(result), stoppedBy: stoppedOf(result) } }))
     expect(wallMs).toBeLessThanOrEqual(20_000)
     expect(result.optionSet.options.map(option => [option.status.word, option.sizeCaution])).toEqual([['validated feasible', true]])
     // Recorded, not asserted: measured on macOS (15 Nov) the child's peak at its answer is 144-164 MB, above
@@ -143,9 +143,9 @@ describe.skipIf(!enabled)('solver floors at the certified size (opt-in)', () => 
     const result = await run(twin.inputs, { variants: [{ label: 'S33v3', methods: [...twin.variant.methods], buy: [...twin.variant.purchases] }] })
     const wallMs = performance.now() - at
     const servicePeakMb = stop()
-    const childPeaksMb = pool.records().slice(-4).map(record => record.peakRssMb ?? 0)
+    const childPeaksMb = pool.records().slice(-4).map(record => record.peakMemoryMb ?? 0)
     console.log(JSON.stringify({ s33v3: { source: (await frozen.exists()) ? 'frozen file' : 'rebuilt', wallMs: Math.round(wallMs), cpuMs: cpuOf(result), servicePeakMb, childPeaksMb, words: wordsOf(result), stoppedBy: stoppedOf(result) } }))
     expect(wallMs).toBeLessThanOrEqual(20_000)
-    for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_RSS_LIMIT_MB)
+    for (const peak of childPeaksMb) expect(peak).toBeLessThanOrEqual(CHILD_MEMORY_LIMIT_MB)
   }, 60_000)
 })

@@ -43,8 +43,8 @@ const run = async (pool: ReturnType<typeof createSolverPool>, request: (typeof r
 describe('solves on one pool are independent', () => {
   test('flagship, V1, V2, twin v3, flagship on one pool equal each run alone', async () => {
     const alone = []
-    for (const request of requests) alone.push(summary(await run(createSolverPool({ rssLimitMb: 4_000 }), request)))
-    const shared = createSolverPool({ rssLimitMb: 4_000 })
+    for (const request of requests) alone.push(summary(await run(createSolverPool({ memoryLimitMb: 4_000 }), request)))
+    const shared = createSolverPool({ memoryLimitMb: 4_000 })
     const together = []
     for (const request of requests) together.push(summary(await run(shared, request)))
     // A search that stopped on its time could differ for that reason alone: said so plainly, before the comparison.
@@ -79,7 +79,7 @@ describe('a sub-solve runs whole in a solver child', () => {
         return { option, goals: status.word === 'validated feasible' ? status.goals : [], evals: 'run' in status ? status.run.evals : 0, rounded: outcome.rounded, dropped: outcome.dropped }
       }
       expect(plan(there)).toEqual(plan(here))
-      expect(pool.records().at(-1)!.peakRssMb).toBeGreaterThan(0)
+      expect(pool.records().at(-1)!.peakMemoryMb).toBeGreaterThan(0)
       const solver = createRealSolver(pool)
       const request = { inputs: flagship, inputsRevision: 1, variants: undefined, seconds: 2, stored: null, at: new Date().toISOString(), by: { kind: 'service' as const, name: 'test' }, signal: new AbortController().signal }
       const first = solver.generate(request)

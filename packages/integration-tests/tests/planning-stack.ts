@@ -118,9 +118,8 @@ export const createPlanningStack = async (options: { readonly realAgents?: boole
   const store = createPlanStore(planningHome)
   const definitions = createPlanDefinitions()
   // Planning reads World through Host as index.ts does; Host's address is known once it listens.
-  // This one process holds World, Host, Agents and Planning, so its RSS is far above Planning's own; the
-  // pool's 220 MB guard (meant for the Planning unit alone) would stop every solve at once.
-  const pool = createSolverPool({ rssLimitMb: 4_000 })
+  // This test is about the stack, not a solver's memory: the pool's memory guard is set out of the way.
+  const pool = createSolverPool({ memoryLimitMb: 4_000 })
   cleanup.push(() => pool.shutdown())
   const operations = createPlanningOperations({
     store, definitions, solver: createRealSolver(pool),

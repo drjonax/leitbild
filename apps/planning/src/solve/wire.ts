@@ -8,22 +8,22 @@ import type { SubSolveOutcome } from './generate.ts'
 import type { EngineBudget, EngineResult, NormalizedProblem, Schedule } from './problem.ts'
 
 export type ChildRequest =
-  | { readonly type: 'solve'; readonly id: string; readonly problem: unknown; readonly budget: EngineBudget; readonly seed: number; readonly initial?: unknown; readonly rssLimitMb: number; readonly sampleMs: number }
+  | { readonly type: 'solve'; readonly id: string; readonly problem: unknown; readonly budget: EngineBudget; readonly seed: number; readonly initial?: unknown; readonly memoryLimitMb: number; readonly sampleMs: number }
   /** A whole sub-solve (generate.ts subSolve): compile, bounds, search and lane K's check, in the child. */
-  | { readonly type: 'subsolve'; readonly id: string; readonly task: unknown; readonly rssLimitMb: number; readonly sampleMs: number }
+  | { readonly type: 'subsolve'; readonly id: string; readonly task: unknown; readonly memoryLimitMb: number; readonly sampleMs: number }
   /** A preview (preview.ts previewOption): repair, lane K's check and a lock against the saved plan, in the child. */
-  | { readonly type: 'preview'; readonly id: string; readonly task: unknown; readonly rssLimitMb: number; readonly sampleMs: number }
+  | { readonly type: 'preview'; readonly id: string; readonly task: unknown; readonly memoryLimitMb: number; readonly sampleMs: number }
   /** The hours one more unit of a limiting resource would gain (limiting.ts), in the child. */
-  | { readonly type: 'limiting'; readonly id: string; readonly task: unknown; readonly rssLimitMb: number; readonly sampleMs: number }
+  | { readonly type: 'limiting'; readonly id: string; readonly task: unknown; readonly memoryLimitMb: number; readonly sampleMs: number }
   | { readonly type: 'cancel'; readonly id: string; readonly who?: 'person' | 'host' }
   /** Lower the CPU budget so that from now on the solve uses at most `rate` cores. */
   | { readonly type: 'rebudget'; readonly id: string; readonly rate: number }
 export type ChildResponse =
-  /** `peakRssMb`: the child's own peak RSS, sampled while it solved. */
-  | { readonly type: 'result'; readonly id: string; readonly result: unknown; readonly peakRssMb: number }
-  | { readonly type: 'outcome'; readonly id: string; readonly outcome: unknown; readonly peakRssMb: number }
-  | { readonly type: 'preview'; readonly id: string; readonly preview: unknown; readonly peakRssMb: number }
-  | { readonly type: 'limiting'; readonly id: string; readonly limiting: unknown; readonly peakRssMb: number }
+  /** `peakMemoryMb`: the child's own peak memory in use (own-memory.ts), sampled while it solved. */
+  | { readonly type: 'result'; readonly id: string; readonly result: unknown; readonly peakMemoryMb: number }
+  | { readonly type: 'outcome'; readonly id: string; readonly outcome: unknown; readonly peakMemoryMb: number }
+  | { readonly type: 'preview'; readonly id: string; readonly preview: unknown; readonly peakMemoryMb: number }
+  | { readonly type: 'limiting'; readonly id: string; readonly limiting: unknown; readonly peakMemoryMb: number }
   /** A planning refusal raised in the child (code, HTTP status, details), passed on as it is. */
   | { readonly type: 'refusal'; readonly id: string; readonly status: number; readonly code: string; readonly message: string; readonly details?: Record<string, unknown> }
   | { readonly type: 'error'; readonly id: string; readonly message: string }

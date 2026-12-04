@@ -22,9 +22,8 @@ const run = (pool: ReturnType<typeof createSolverPool>, request: { revision: num
 }
 
 describe('cancel', () => {
-  // The test runner's own memory (other test files in the same process) counts in the process RSS, so
-  // the memory guard, which has its own test below, is set out of the way here.
-  const pool = createSolverPool({ rssLimitMb: 4_000 })
+  // The memory guard has its own test below; here it is set out of the way, so only the cancel is tested.
+  const pool = createSolverPool({ memoryLimitMb: 4_000 })
 
   test('a cancel is answered within one second, with the best plan found so far', async () => {
     const { result, answeredAfterAbortMs } = await run(pool, { revision: 1, previous: null, seconds: 20, abortAfterMs: 1_500 })
@@ -64,7 +63,7 @@ describe('cancel', () => {
     const running = busyPool.solve(compiled.problem, { budget, seed: 1, signal })
     await expect(busyPool.solve(compiled.problem, { budget, seed: 2, signal })).rejects.toMatchObject({ status: 409, code: 'solver_busy', message: SOLVER_BUSY_WORDS })
     await running
-    const tight = createSolverPool({ rssLimitMb: 1 })
+    const tight = createSolverPool({ memoryLimitMb: 1 })
     expect((await tight.solve(compiled.problem, { budget, seed: 1, signal })).stoppedBy).toBe('memory')
     await expect(busyPool.solve(compiled.problem, { budget: { ...budget, memoryMb: 0.01 }, seed: 1, signal })).rejects.toMatchObject({ code: 'above_certified_size' })
   }, 30_000)
@@ -73,7 +72,7 @@ describe('cancel', () => {
     const compiled = compile(inputs, { methods: [{ choice: 'SWA-method', option: 'swap' }], buy: 'allowed' })
     if (!compiled.ok) throw new Error('compiles')
     // The pool can still run two at once when asked to (the service runs one); the cap holds across both.
-    const capped = createSolverPool({ rssLimitMb: 4_000, maxSolves: 2 })
+    const capped = createSolverPool({ memoryLimitMb: 4_000, maxSolves: 2 })
     const signal = new AbortController().signal
     // Each asks for a full core over 3 s; alone it gets the cap, 0.4 x 3 s = 1.2 CPU-s.
     const wallMs = 3_000
@@ -161,7 +160,7 @@ describe('cancel', () => {
   test('shutdown cancels running solves within a second and refuses new ones', async () => {
     const compiled = compile(inputs, { methods: [{ choice: 'SWA-method', option: 'swap' }], buy: 'allowed' })
     if (!compiled.ok) throw new Error('compiles')
-    const closing = createSolverPool({ rssLimitMb: 4_000 })
+    const closing = createSolverPool({ memoryLimitMb: 4_000 })
     const signal = new AbortController().signal
     const budget = { evals: Number.MAX_SAFE_INTEGER, cpuMs: 8_000, wallMs: 20_000, memoryMb: 80 }
     const solving = closing.solve(compiled.problem, { budget, seed: 1, signal })

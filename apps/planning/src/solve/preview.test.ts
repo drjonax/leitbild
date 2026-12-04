@@ -18,7 +18,7 @@ import { trainAInputs } from './fixtures/train-a-case.ts'
 // engine on a fixed evaluation budget (reproducible); lane K's checker judges every preview. The flagship is
 // the Train A case; S60, S100 and S130 are or's frozen size-curve subsets of twin v3, rebuilt and hash-checked.
 describe('preview re-timing repairs the option, never re-solves it', () => {
-  const pool = createSolverPool({ rssLimitMb: 4_000 })
+  const pool = createSolverPool({ memoryLimitMb: 4_000 })
   const solver = createRealSolver(pool)
   afterAll(() => pool.shutdown())
   const generated = async (inputs: PlanInputs, variants?: GenerateInput['variants'], seed = 1, evals = 1_500) => {

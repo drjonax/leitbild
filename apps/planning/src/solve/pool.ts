@@ -2,7 +2,7 @@
 // seam: a solve's memory goes back to the OS when its process ends, so the service does not grow solve by
 // solve (walk 3, R3-3). Budgets are CPU (within SOLVER_CPU_CAP_CORES together, across the children), wall
 // and evaluations. Before a solve its memory is estimated and a plan over `budget.memoryMb` is refused;
-// during it the child watches its own RSS and stops with 'memory' above CHILD_RSS_LIMIT_MB. A cancel is
+// during it the child watches its own memory in use (own-memory.ts) and stops with 'memory' above CHILD_MEMORY_LIMIT_MB. A cancel is
 // answered within a second, with the best plan found so far, or with no plan if the child does not answer
 // in time (it is then killed). A child that ends without an answer is reported as 'ended', never hidden.
 // Messages are JSON (wire.ts); a result is validated before it is used.
@@ -36,13 +36,16 @@ export const estimateMemoryMb = (problem: NormalizedProblem): number => {
 export const SOLVER_CPU_CAP_CORES = 0.8 * 0.5
 
 /**
- * A solver child's own RSS ceiling (MB). Measured on macOS, one child at a time, with every solve, re-check
- * and preview in the child: the service levels off near 102 MB (10 Generates and 20 previews), and a child
- * peaks at 124-139 MB on the flagship and S33v3 (it collects above three quarters of this ceiling). So service
- * plus child stays near 240 MB, and 140 MB keeps the worst case under the unit's 256 MB. The Linux proof is
- * the Release A ops gate.
+ * A solver child's own memory ceiling (MB), held against its memory in use (own-memory.ts), not its RSS.
+ * First set from RSS on macOS, one child at a time, with every solve, re-check and preview in the child: the
+ * service levels off near 102 MB (10 Generates and 20 previews), and a child peaked at 124-139 MB of RSS on the
+ * flagship and S33v3, so service plus child stayed near 240 MB and 140 MB kept the worst case under the
+ * unit's 256 MB. That RSS counted pages the allocator had given back: on 4 Dec 2026 a flagship sub-solve read
+ * 128-147 MB of RSS at 84-95 MB in use, and the RSS guard stopped searches at random (the deploy's
+ * validation, three times). The ceiling stays; it now holds against the memory a child really uses. The Linux
+ * proof is the Release A ops gate.
  */
-export const CHILD_RSS_LIMIT_MB = 140
+export const CHILD_MEMORY_LIMIT_MB = 140
 
 /**
  * The JavaScriptCore options a solver child runs with. Lane K's checker (check/check.ts checkPlan, bytecode
@@ -71,8 +74,8 @@ export const SOLVER_BUSY_WORDS = 'Planning is generating another plan; try again
 
 export interface PoolOptions {
   readonly maxSolves?: number
-  /** A solver child's own RSS at which its solve is stopped (MB). */
-  readonly rssLimitMb?: number
+  /** A solver child's own memory in use (own-memory.ts) at which its solve is stopped (MB). */
+  readonly memoryLimitMb?: number
   readonly sampleMs?: number
   readonly cancelGraceMs?: number
   readonly cpuCapCores?: number
@@ -87,8 +90,8 @@ export interface PoolOptions {
 /** One finished solve, kept so ops can prove the CPU cap (CPU-ms measured in the solver child). */
 export interface SolveRecord {
   readonly id: string; readonly grantedCpuMs: number; readonly wallMs: number; readonly cpuMs: number; readonly evals: number; readonly stoppedBy: EngineResult['stoppedBy']
-  /** The solver child's own peak RSS (MB), when it answered; and the time from spawn to its answer. */
-  readonly peakRssMb?: number
+  /** The solver child's own peak memory in use (MB), when it answered; and the time from spawn to its answer. */
+  readonly peakMemoryMb?: number
   readonly spawnToAnswerMs: number
 }
 
@@ -113,7 +116,7 @@ interface Running { readonly rate: number; readonly wallMs: number; readonly sta
 
 export const createSolverPool = (options: PoolOptions = {}): SolverPool => {
   const maxSolves = options.maxSolves ?? 1
-  const rssLimitMb = options.rssLimitMb ?? CHILD_RSS_LIMIT_MB
+  const memoryLimitMb = options.memoryLimitMb ?? CHILD_MEMORY_LIMIT_MB
   const sampleMs = options.sampleMs ?? 100
   const graceMs = options.cancelGraceMs ?? 1_000
   const cap = options.cpuCapCores ?? SOLVER_CPU_CAP_CORES
@@ -221,11 +224,11 @@ export const createSolverPool = (options: PoolOptions = {}): SolverPool => {
     const budget = { ...solveOptions.budget, cpuMs: Math.floor(rate * solveOptions.budget.wallMs) }
     const recordOf = (result: EngineResult) => ({ wallMs: result.wallMs, cpuMs: result.cpuMs, evals: result.evals, stoppedBy: result.stoppedBy })
     return job<EngineResult>({
-      request: id => ({ type: 'solve', id, problem: encodeProblem(problem), budget, seed: solveOptions.seed, rssLimitMb, sampleMs, ...(solveOptions.initial === undefined ? {} : { initial: encodeSchedule(solveOptions.initial) }) }),
+      request: id => ({ type: 'solve', id, problem: encodeProblem(problem), budget, seed: solveOptions.seed, memoryLimitMb, sampleMs, ...(solveOptions.initial === undefined ? {} : { initial: encodeSchedule(solveOptions.initial) }) }),
       rate, wallMs: budget.wallMs, grantedCpuMs: budget.cpuMs, signal: solveOptions.signal, deadlineMs: budget.wallMs + marginMs,
       answer: message => {
         const result = message.type === 'result' ? resultFromWire(message.result) : { problem: 'a search answered with a sub-solve outcome' }
-        return 'problem' in result ? result : { value: result, record: { ...recordOf(result), peakRssMb: message.peakRssMb } }
+        return 'problem' in result ? result : { value: result, record: { ...recordOf(result), peakMemoryMb: message.peakMemoryMb } }
       },
       unanswered: (stoppedBy, wallMs) => { const result: EngineResult = { candidates: [], stoppedBy, evals: 0, cpuMs: 0, wallMs, bounds: [] }; return { value: result, record: recordOf(result) } },
     })
@@ -245,13 +248,13 @@ export const createSolverPool = (options: PoolOptions = {}): SolverPool => {
     const killMs = Math.max(0, Math.min(budget.wallMs + marginMs, (task.deadlineAt ?? Infinity) - Date.now()))
     const killAt = Date.now() + killMs
     return job<SubSolveOutcome>({
-      request: id => ({ type: 'subsolve', id, task: encode({ ...task, budget, killAt }), rssLimitMb, sampleMs }),
+      request: id => ({ type: 'subsolve', id, task: encode({ ...task, budget, killAt }), memoryLimitMb, sampleMs }),
       rate, wallMs: budget.wallMs, grantedCpuMs: budget.cpuMs, signal, deadlineMs: killMs, ...(stoppedByWho === undefined ? {} : { stoppedByWho }),
       answer: message => {
         const outcome = message.type === 'outcome' ? outcomeFromWire(message.outcome) : { problem: 'a sub-solve answered with a bare search result' }
         if ('problem' in outcome) return outcome
         const run = runOf(outcome)
-        return { value: outcome, record: { wallMs: 0, cpuMs: run?.cpuMs ?? 0, evals: run?.evals ?? 0, stoppedBy: run?.stoppedBy ?? 'done', peakRssMb: message.peakRssMb } }
+        return { value: outcome, record: { wallMs: 0, cpuMs: run?.cpuMs ?? 0, evals: run?.evals ?? 0, stoppedBy: run?.stoppedBy ?? 'done', peakMemoryMb: message.peakMemoryMb } }
       },
       // No answer: the sub-solve's option says so in its own words (unresolved, the process ended or was cancelled).
       unanswered: (stoppedBy, wallMs) => {
@@ -272,7 +275,7 @@ export const createSolverPool = (options: PoolOptions = {}): SolverPool => {
   const preview = async (inputs: PlanInputs, option: Option, signal: AbortSignal = new AbortController().signal): Promise<PreviewResult> => {
     admit()
     return job<PreviewResult>({
-      request: id => ({ type: 'preview', id, task: encode({ inputs, option }), rssLimitMb, sampleMs }),
+      request: id => ({ type: 'preview', id, task: encode({ inputs, option }), memoryLimitMb, sampleMs }),
       rate: 0, wallMs: 0, grantedCpuMs: 0, signal, deadlineMs: previewDeadlineMs,
       answer: message => {
         const result = message.type === 'preview' ? previewFromWire(message.preview) : { problem: 'a preview answered with a solve result' }
@@ -286,7 +289,7 @@ export const createSolverPool = (options: PoolOptions = {}): SolverPool => {
   const limiting = async (inputs: PlanInputs, option: Option, candidates: readonly string[]): Promise<Limiting | null> => {
     admit()
     return job<Limiting | null>({
-      request: id => ({ type: 'limiting', id, task: encode({ inputs, option, resources: candidates }), rssLimitMb, sampleMs }),
+      request: id => ({ type: 'limiting', id, task: encode({ inputs, option, resources: candidates }), memoryLimitMb, sampleMs }),
       rate: 0, wallMs: 0, grantedCpuMs: 0, signal: new AbortController().signal, deadlineMs: previewDeadlineMs,
       answer: message => {
         const result = message.type === 'limiting' ? limitingFromWire(message.limiting) : { problem: 'a limiting question answered with another kind of result' }
