@@ -48,7 +48,7 @@ export const describePhysicalLayoutPage = (object: OperationalObject, objects: R
     overviewGeometricErrorMetres: Math.hypot(...data.bounds.max.map((value, axis) => value - data.bounds.min[axis]!)),
     ...(overview.inspectionFeatureMetres === undefined ? {} : { inspectionFeatureMetres: overview.inspectionFeatureMetres }),
     anchor: data.placement.anchor, bearing: data.placement.bearing, bounds: data.bounds,
-    levels: overview.levels,
+    levels: overview.levels.map(level => ({ ...level, cutHeight: level.elevation + level.cutHeight })),
     subjectIds: data.coverage.representedSubjectIds, modelDigest: data.owner.modelDigest,
     viewDefaults: overview.viewDefaults,
     scopes: data.presentation.scopes, layers: data.presentation.layers,
@@ -74,10 +74,20 @@ export const loadPhysicalLayoutScene = async (object: OperationalObject): Promis
     ...(data.group !== undefined ? { group: data.group } : {}) }
 }
 
-/** Load the scene of a described page form from the retained object, which must be the very layout the page describes. */
+/** The retained pins and placement exactly as the Run stores them. Nothing here is computed, so two engines read the same values. */
+const storedIdentity = (data: PhysicalLayoutPageData | RetainedPhysicalLayoutData) => ({
+  design: data.design, compiler: data.compiler, sourceDigest: data.sourceDigest, bindingDigest: data.bindingDigest, coverageDigest: data.coverageDigest,
+  physicalApplicability: data.physicalApplicability, presentationDigest: data.presentationDigest, owner: data.owner, placement: data.placement, group: data.group,
+})
+
+/**
+ * Load the scene of a described page form from the retained object, which must be the very layout the page describes:
+ * the same object with the same stored pins and placement. The page form's source-derived values are never recomputed
+ * here to compare them: they come from the server's engine, and a browser's trigonometry may differ in the last digit.
+ */
 export const loadPhysicalLayoutPage = async (object: OperationalObject, retained: () => Promise<OperationalObject>): Promise<PackPhysicalScene> => {
   const held = pageDataFor(object), read = await retained()
   if (read.id !== object.id || read.packId !== physicalLayoutPackId) throw new Error(`The retained object read for layout ${object.id} is another object`)
-  if (canonicalPhysicalJson(physicalLayoutPageObject(read).packData) !== canonicalPhysicalJson(held)) throw new Error(`Layout ${object.id} changed since this page described it; read the Run again`)
+  if (canonicalPhysicalJson(storedIdentity(dataFor(read))) !== canonicalPhysicalJson(storedIdentity(held))) throw new Error(`Layout ${object.id} changed since this page described it; read the Run again`)
   return await loadPhysicalLayoutScene(read)
 }

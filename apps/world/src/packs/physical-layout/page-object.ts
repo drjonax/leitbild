@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { OperationalObject } from '../../core/model/index.ts'
-import { physicalOverviewFootprintSchema, physicalSceneLevelSchema, physicalSceneViewDefaultsSchema } from '../../core/packs/scene.ts'
+import { physicalOverviewFootprintSchema, physicalSceneViewDefaultsSchema } from '../../core/packs/scene.ts'
 import { physicalSourceSchema } from './native/drafting/source.ts'
 import { explorerBuildingFootprints } from './explorer-footprints.ts'
 import { physicalInspectionFeatureMetres } from './inspection-feature.ts'
@@ -19,8 +19,8 @@ export const physicalLayoutPageDataSchema = physicalLayoutDataShape.omit({ sourc
   coverage: physicalLayoutDataShape.shape.coverage.pick({ representedSubjectIds: true }),
   overview: z.object({
     sourceId: physicalSourceSchema.shape.id,
-    /** The source's levels with absolute cut heights, as the descriptor states them. */
-    levels: z.array(physicalSceneLevelSchema),
+    /** The source's levels as authored; the description makes their cut heights absolute where it is read. */
+    levels: physicalSourceSchema.shape.levels,
     /** Building outlines in scene-local metres, north axis already applied. */
     footprints: z.array(physicalOverviewFootprintSchema),
     inspectionFeatureMetres: z.number().finite().positive().optional(),
@@ -48,7 +48,7 @@ export const physicalLayoutPageObject = (object: OperationalObject): Operational
   const inspectionFeatureMetres = physicalInspectionFeatureMetres(source)
   const packData = physicalLayoutPageDataSchema.parse({ ...retained, coverage: { representedSubjectIds: coverage.representedSubjectIds }, overview: {
     sourceId: source.id,
-    levels: source.levels.map(level => ({ ...level, cutHeight: level.elevation + level.cutHeight })),
+    levels: source.levels,
     footprints,
     ...(inspectionFeatureMetres === undefined ? {} : { inspectionFeatureMetres }),
     viewDefaults: physicalLayoutViewDefaults(source, retained.presentation.layers),
