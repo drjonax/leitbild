@@ -3,6 +3,8 @@
   import { sameFilter, type AlertCensus, type AlertFilter } from '../../../features/displays/alerts/census.ts'
   import { counterCounts, priorityWords, UNACK_WORD } from './alerts.ts'
   import './openbridge.ts'
+  // The OpenBridge it draws (policy §5): an alerts section's counts (W2.1).
+  import '@oicl/openbridge-webcomponents/dist/components/alert-counter-item/alert-counter-item.js'
 
   // An alert list's counts (plan v5 W2.1): its news by priority, each in
   // OpenBridge's obc-alert-counter-item, then the unacknowledged, then apart

@@ -1,4 +1,9 @@
 <script lang="ts">
+  // The OpenBridge it draws (policy §5): a values section's rows in OpenBridge's readout list, which aligns their
+  // values and units (W4.2), and a row's declared span bar where it has no record (W4.2, W9.3).
+  import '@oicl/openbridge-webcomponents/dist/navigation-instruments/readout-list/readout-list.js'
+  import '@oicl/openbridge-webcomponents/dist/navigation-instruments/readout-list-item/readout-list-item.js'
+  import '@oicl/openbridge-webcomponents/dist/building-blocks/bar-horizontal/bar-horizontal.js'
   import { wholeWords } from './fit-words.ts'
   import type { AlertTone } from './readout.ts'
   import type { ValueRow } from './value-rows.ts'

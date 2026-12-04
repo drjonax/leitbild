@@ -3,8 +3,8 @@
   import type { RunExecutionState } from './types.ts'
   import UpdateNotice from './release/UpdateNotice.svelte'
   import { commandFeedbackStatus, type CommandFeedbackLine } from './command-feedback.ts'
-  import { runOnMount } from './svelte-lifecycle.svelte.ts'
-  import { worldClockView } from './world-clock.ts'
+  import { createSampleGrid } from './sample-grid.ts'
+  import { createWorldClockSampler, wakeWorldClockAtChange, WORLD_CLOCK_SAMPLE_MS, worldClockView } from './world-clock.ts'
 
   interface Props {
     readonly clock: SimulationClockState | undefined
@@ -21,13 +21,18 @@
 
   const { clock, execution, feedback, placementHint, connectionProblem, mapFocusLabel = null, planningDemoHref = null, paused = false }: Props = $props()
 
-  let wallNow = $state(Date.now())
-  const clockView = $derived(worldClockView({ clock, execution }, wallNow))
+  // The clock is read on a 250 ms grid laid at mount, and the line wakes only at the sample at which the time it shows changes.
+  const sampler = createWorldClockSampler(createSampleGrid(Date.now(), WORLD_CLOCK_SAMPLE_MS))
+  let wakes = $state(0)
+  const clockView = $derived.by(() => {
+    void wakes
+    return worldClockView({ clock, execution }, sampler.readingAt(Date.now()))
+  })
   const feedbackStatus = $derived(feedback === null ? null : commandFeedbackStatus(feedback.tone))
 
-  runOnMount(() => {
-    const ticker = window.setInterval(() => { if (!paused) wallNow = Date.now() }, 250)
-    return () => { window.clearInterval(ticker) }
+  $effect(() => {
+    void wakes
+    return wakeWorldClockAtChange(sampler, clock, paused, () => { wakes += 1 })
   })
 </script>
 

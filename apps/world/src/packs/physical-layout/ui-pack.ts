@@ -1,7 +1,8 @@
 import type { WorldPackView } from '../../core/packs/protocol.ts'
 import { createWorldPackDescriptor } from '../../core/packs/protocol.ts'
 import { physicalLayoutPackId } from './model.ts'
-import { describePhysicalLayoutScene, loadPhysicalLayoutScene } from './scene.ts'
+import { physicalLayoutPageObject } from './page-object.ts'
+import { describePhysicalLayoutPage, loadPhysicalLayoutPage } from './scene.ts'
 
 export const physicalLayoutPackView = {
   descriptor: createWorldPackDescriptor({
@@ -16,5 +17,5 @@ export const physicalLayoutPackView = {
       summary: `${object.label} · illustrative physical layout`, fields: [], mapIconVisible: false,
     }),
   },
-  physicalScenes: { describe: describePhysicalLayoutScene, load: loadPhysicalLayoutScene },
+  physicalScenes: { pageObject: physicalLayoutPageObject, describe: describePhysicalLayoutPage, load: loadPhysicalLayoutPage },
 } satisfies WorldPackView

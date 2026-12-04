@@ -214,7 +214,7 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
     if (current) return current.realtime
     const realtime = createSimulationRunRealtimeManager<ServerWebSocket<WSData>>({
       registry: workspaceRuntime.simulationRuns,
-      send: (socket, message) => socket.send(JSON.stringify(message)),
+      send: (socket, text) => socket.send(text),
       sendReady: (socket, message, runtime) => {
         if (socket.data.runtime !== runtime) {
           socket.data.runtime = runtime

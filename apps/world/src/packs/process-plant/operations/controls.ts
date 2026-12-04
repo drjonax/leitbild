@@ -15,11 +15,11 @@ import { energyEnds } from '../graph/index.ts'
 import type { CompiledProcessPlant } from '../plant-compiler.ts'
 import type { ProcessPlantIcCondition, ProcessPlantIcRule } from '../runtime/index.ts'
 import { resolveProcessPlantSignalBinding } from '../signals.ts'
-import { displayValue, formatConfigurationQuantity, formatQuantity, unitLabel } from '../quantity-text.ts'
-import { assertProcessPlantVariableValueValid } from '../runtime/variable-validation.ts'
+import { displayValue, formatConfigurationQuantity, unitLabel } from '../quantity-text.ts'
 import { actionOf, icRuleKind } from '../ic/thresholds.ts'
 import { equipmentItemId, equipmentItemLabel, notEquipmentReason, type EquipmentItem } from '../equipment/items.ts'
 import { instructorOnlyRefusal } from './command-guard.ts'
+import { demandSetting, setpointSetting } from './control-settings.ts'
 import { demandStepOf, modulatingDemandSpan } from './demand-span.ts'
 import { operatorControllerBindings, valvePositionController } from '../graph/valve-controller.ts'
 
@@ -245,20 +245,6 @@ export const automaticReason = (graph: CompiledPlantGraph, controller: { readonl
   return { kind: 'automatic', measured: controller.measured, setpoint: controller.setpoint, text: `AUTO · ${measured.tagId ?? measured.label} ${controller.operator === undefined ? 'held to' : 'target'} ${setpoint}`, manual: controller.operator === undefined ? manualText : 'Select MAN to operate the valve position; protection and isolation remain in force' }
 }
 
-/** A finite target in the native physical domain; not a claim that the measured
- * process has already reached that target. */
-export const setpointSetting = (control: OfferedControl, value: ProcessVariableValue): { readonly ok: true; readonly word: string } | { readonly ok: false; readonly reason: string } => {
-  const target = control.setpoint
-  if (target === undefined) throw new Error(`${control.path} is no controller target`)
-  try {
-    assertProcessPlantVariableValueValid({ path: control.path, descriptor: { quantity: target.quantity, unit: target.unit,
-      ...(target.limits === undefined ? {} : { limits: { hardRange: target.limits } }),
-    } }, value)
-  } catch (error) { return { ok: false, reason: error instanceof Error ? error.message : String(error) } }
-  if (typeof value !== 'number') return { ok: false, reason: `${control.target} takes a numeric target` }
-  return { ok: true, word: `SET ${formatConfigurationQuantity(value, target.unit)}` }
-}
-
 /**
  * The demand a person sets a position command to: a modulating valve's,
  * where the model solves where it stands (so a person sees it follow) and no
@@ -269,25 +255,6 @@ const analogDemandOf = (aspect: CompiledStateAspect, equipmentFunction: Equipmen
   const span = modulatingDemandSpan(aspect, equipmentFunction, binding)
   if (span === null) return null
   return { min: span.min, max: span.max, step: demandStepOf(span), unit: binding.unit, shownUnit: unitLabel(binding.unit), words: { open: valveWords.on.word, throttle: 'THROTTLE' } }
-}
-
-/**
- * The word a demand control's setting reads with from where the equipment
- * stands (`position`, in the command's unit): "OPEN to 40 %" at or above
- * it, "THROTTLE to 40 %" below it, OPEN and SHUT at the ends; or why the
- * value is no setting of it: outside its span, or between its steps.
- */
-export const demandSetting = (control: OfferedControl, value: ProcessVariableValue, position: number): { readonly ok: true; readonly word: string } | { readonly ok: false; readonly reason: string } => {
-  const demand = control.demand
-  if (demand === undefined) throw new Error(`${control.path} is no demand control`)
-  const shown = (setting: number): string => formatQuantity(setting, demand.unit, demand.step)
-  const span = `${control.target} is set from ${shown(demand.min)} to ${shown(demand.max)} in steps of ${shown(demand.step)}`
-  if (typeof value !== 'number' || value < demand.min || value > demand.max) return { ok: false, reason: span }
-  const steps = (value - demand.min) / demand.step
-  if (Math.abs(steps - Math.round(steps)) > 1e-6) return { ok: false, reason: span }
-  const end = control.options.find(option => option.value === value)
-  if (end !== undefined) return { ok: true, word: end.word }
-  return { ok: true, word: `${value < position ? demand.words.throttle : demand.words.open} to ${shown(value)}` }
 }
 
 const localPath = (component: CompiledComponent, path: VariablePath): string => String(path).slice(String(component.id).length + 1)
@@ -313,13 +280,6 @@ export const compareIcValues = (left: ProcessVariableValue, operator: Extract<Pr
   if (typeof left !== 'number' || typeof right !== 'number') throw new Error(`operator ${operator} requires numeric values`)
   return operator === '<' ? left < right : operator === '<=' ? left <= right : operator === '>' ? left > right : left >= right
 }
-
-/**
- * How long after a command its equipment may still be travelling before it
- * reads as not followed: its travel time and a quarter of it more, at least
- * 2 s more (plan-final I-2). The display's not-followed rule uses the same.
- */
-export const followAllowanceMs = (travelMs: number): number => travelMs + Math.max(travelMs / 4, 2_000)
 
 /** What an option moves: each variable it sets, with the value it reads after, or 'unknown' where the model's state settles to no declared value (a speed). */
 export type OptionEffect = ReadonlyMap<VariablePath, ProcessVariableValue | 'unknown'>

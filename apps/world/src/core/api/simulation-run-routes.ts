@@ -6,10 +6,11 @@ import { actorIdSchema,clientIdSchema,interactionEndpointSchema,interactionSigna
 import type { Actor } from '../simulation-runs/actors.ts'
 import { actorForPerspective, assertControllerRole, assertHoldsRole, isRoleGateRefusal, parseRoleSetParameter, resolveRunPerspective, roleSetParameter, roleViewNotSupportedRefusal, seesOfPerspective, type RunPerspective } from '../simulation-runs/role-gates.ts'
 import { sideViewOfCompiledScenario, sideViewOfSnapshot } from '../simulation-runs/side-view.ts'
+import { pageObjectsOf } from '../packs/page-objects.ts'
 import { CommandIdempotencyConflictError } from '../simulation-runs/command-idempotency.ts'
 import type { SimulationRunRegistry } from '../simulation-runs/registry.ts'
 import type { SimulationRunRuntime } from '../simulation-runs/runtime.ts'
-import { apiError,json,readJson,zodReason } from './responses.ts'
+import { apiError,json,readJson,revalidatedJson,zodReason } from './responses.ts'
 import { runCopyInputSchema } from '../simulation-runs/execution.ts'
 import { recordingSeriesQuerySchema } from '../model/recording.ts'
 import { displayRunOf, handleDashboard, handleDisplayRoute, handleLayoutDisplay } from './display-capabilities.ts'
@@ -169,6 +170,8 @@ const declarationsOnly = (url: URL): boolean => scenarioReadSchema.parse(url.sea
  * The Run read. A side view's is built key by key from the allow-list: its
  * objects by audience, the sequence and clock, redacted scenario state, and
  * the Compiled Scenario without initial objects, timeline or restrictions.
+ * The snapshot's objects are in their page form (pageObjectsOf): a physical
+ * layout without its scene source, which its scene reads when it loads.
  */
 const simulationRunResponse = async (
   registry: SimulationRunRegistry,
@@ -186,10 +189,11 @@ const simulationRunResponse = async (
   // against the retained manifest before construction; reuse that exact live
   // artifact rather than rereading and hashing the same file for each response.
   const scenario = registry.loadedCompiledScenario(runtime.id)
+  const view = isSideView(sees) ? sideViewOfSnapshot(snapshot, sees) : snapshot
   const summary = await registry.summary(runtime.id)
   return {
     id: runtime.id,
-    snapshot: isSideView(sees) ? sideViewOfSnapshot(snapshot, sees) : snapshot,
+    snapshot: { ...view, objects: pageObjectsOf(runtime.packs(), view.objects) },
     ...(summary.scenarioRevisionId === null ? {} : { scenarioRevisionId: summary.scenarioRevisionId }),
     scenario: isSideView(sees) ? sideViewOfCompiledScenario(scenario, sees) : declarations ? { ...scenario, initialObjects: [] } : scenario,
   }
@@ -467,7 +471,9 @@ const handleSimulationRunApiInner = async (
       ...(sourceRevisionParam === null ? {} : { sourceRevision: sourceRevisionSchema.parse(sourceRevisionParam) }),
       ...(sourcePathParam === null ? {} : { sourcePath: sourceDocumentPathSchema.parse(sourcePathParam) }),
     })
-    return json({ procedure })
+    // A document at a revision is fixed, but what World compiles from it can change with a release: the tag names the
+    // compiled document, apart from when this request fetched it, so every page of a browser reuses one copy until then.
+    return revalidatedJson(req, { procedure }, { ...procedure, source: { ...procedure.source, fetchedAt: undefined } })
   }
 
   const procedureRunsMatch = pathname.match(/^\/simulation-runs\/([^/]+)\/procedure-runs$/)

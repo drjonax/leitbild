@@ -16,6 +16,8 @@
   import { FACEPLATE_MARGIN } from '../vignette/popover.ts'
   import { provideOpening } from '../vignette/opening.svelte.ts'
   import '../vignette/openbridge.ts'
+  // The OpenBridge it draws itself (policy §5).
+  import '@oicl/openbridge-webcomponents/dist/components/button/button.js'
 
   let { envelope }: { envelope: EmbeddedViewEnvelope } = $props()
   let parsed = $state.raw<{ readonly state: LayoutInspectionState; readonly expected: LayoutLiveExpected } | null>(null)

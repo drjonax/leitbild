@@ -58,9 +58,9 @@ describe('the Run page as an external screen', () => {
     expect(markup.match(/paused=\{screenPaused\}/g)?.length).toBeGreaterThanOrEqual(3)
     expect(source('ui/OperationalMap.svelte').match(/active: \(\) => !document\.hidden && !paused,/g)).toHaveLength(2)
     expect(source('packs/process-plant/ui/displays/WindowTools.svelte')).toContain('const timer = setInterval(() => { if (!paused) void read() }, PROPOSALS_EVERY_MS)')
-    expect(source('ui/procedures/ProcedureSystemModal.svelte')).toContain("const checkInterval = window.setInterval(() => { if (!paused) void refreshVisibleCheck?.() }, 250)")
+    expect(source('ui/procedures/ProcedureSystemModal.svelte')).toMatch(/\$effect\(\(\) => \{\s*if \(!checkRequest \|\| paused\) return\s*return sampleEvery\(checkSamples, \(\) => \{ void refreshVisibleCheck\?\.\(\) \}\)\s*\}\)/)
     expect(markup).toContain('<WorldStatusLine {clock} paused={screenPaused}')
-    expect(source('ui/WorldStatusLine.svelte')).toContain('const ticker = window.setInterval(() => { if (!paused) wallNow = Date.now() }, 250)')
+    expect(source('ui/WorldStatusLine.svelte')).toContain('return wakeWorldClockAtChange(sampler, clock, paused, () => { wakes += 1 })')
   })
 
   test('out of sight the page draws nothing and its Run\'s channel rests; its displays\' animations stand', () => {
@@ -69,7 +69,9 @@ describe('the Run page as an external screen', () => {
     const host = source('ui/embed/view-host.ts')
     expect(host).toContain('const animations = createAnimationRest(document)')
     expect(host).toMatch(/setVisible: visible => \{\s*if \(visible\) animations\.wake\(\)\s*else animations\.rest\(\)\s*config\.setVisible\(visible\)/)
-    expect(source('ui/embed/vignette/Vignette.svelte')).toContain('const tick = setInterval(() => { if (seen) wallNow = Date.now() }, 250)')
+    // Unseen, a vignette's footer clock wakes for nothing (stale-watch.ts).
+    expect(source('ui/embed/vignette/Vignette.svelte')).toMatch(/const setVisible = \(visible: boolean\): void => \{\s*stale\.setSeen\(visible\)\s*session\.setVisible\(visible\)/)
+    expect(source('ui/embed/vignette/stale-watch.ts')).toContain('if (!seen || shown === null) return')
   })
 
   test('a display or procedures surface loads its window code while the page joins the Run', () => {

@@ -32,8 +32,9 @@ const operatorActor: Actor = {
 
 const captureRealtimeMessage = (
   targetClient: CapturedRealtimeClient,
-  message: RealtimeOutboundMessage,
+  text: string,
 ): void => {
+  const message = JSON.parse(text) as RealtimeOutboundMessage
   if (message.type !== 'events') return
   targetClient.eventMessages.push(message)
   targetClient.events.push(...message.events)
@@ -338,6 +339,7 @@ describe('server health', () => {
       },
       // A Run without roles: one batch for every connection.
       roles: () => null,
+      packs: () => [],
       subscribe: (handler: Parameters<NonNullable<ReturnType<SimulationRunRegistry['get']>>['subscribe']>[0]) => {
         handlers.add(handler)
         return () => handlers.delete(handler)
@@ -351,8 +353,8 @@ describe('server health', () => {
     const realtime = createSimulationRunRealtimeManager<{ readonly id: string }>({
       registry,
       perspectiveOf: () => null,
-      send: (_client, message) => {
-        messages.push(message)
+      send: (_client, text) => {
+        messages.push(JSON.parse(text) as RealtimeOutboundMessage)
       },
       sendReady: () => {},
     })

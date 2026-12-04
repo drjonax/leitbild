@@ -141,7 +141,7 @@ describe('the run frame: W2\'s counts and tiles, sampled live, within 30 % of th
   test('on a dashboard a vignette is hosted by its page: it neither hosts the frame nor asks the window for its height', () => {
     const vignette = read('ui/embed/vignette/Vignette.svelte')
     expect(vignette).toContain('const unhost = board !== undefined ? board.visible(setVisible) : hostDisplayFrame({')
-    expect(vignette).toMatch(/const setVisible = \(visible: boolean\): void => \{\s*seen = visible\s*if \(visible\) wallNow = Date\.now\(\)\s*session\.setVisible\(visible\)/)
+    expect(vignette).toMatch(/const setVisible = \(visible: boolean\): void => \{\s*stale\.setSeen\(visible\)\s*session\.setVisible\(visible\)/)
     expect(vignette).toContain("if (board === undefined && next.view !== undefined) embeddedDisplayFrame().reportFill('alerts', fillsWindow(next.view))")
     expect(read('ui/embed/dashboard/Dashboard.svelte')).toContain("kind: 'generated',")
   })

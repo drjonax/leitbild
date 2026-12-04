@@ -77,7 +77,7 @@ describe('World clock across a fixed-duration fast-forward', () => {
     const realtime = createSimulationRunRealtimeManager<WorldView>({
       registry,
       perspectiveOf: () => null,
-      send: (view, message) => view.receive(message),
+      send: (view, text) => view.receive(JSON.parse(text)),
       sendReady: (view, message) => view.receive(message),
     })
     try {
@@ -134,7 +134,7 @@ describe('World clock across a fixed-duration fast-forward', () => {
     const realtime = createSimulationRunRealtimeManager<WorldView>({
       registry,
       perspectiveOf: () => null,
-      send: (view, message) => view.receive(message),
+      send: (view, text) => view.receive(JSON.parse(text)),
       sendReady: (view, message) => view.receive(message),
     })
     try {

@@ -4,7 +4,7 @@ import{resolvePhysicalDesign,pwrShutdownCoolingUnitPhysicalDesignRef,pwrShutdown
 import{physicalSourceFacts,parameters}from'../src/packs/physical-layout/native/drafting/source.ts'
 import{canonicalPhysicalJson,physicalLayoutDataSchema}from'../src/packs/physical-layout/model.ts'
 import{physicalSourceDependencyFailure}from'../src/packs/physical-layout/source-dependencies.ts'
-import{physicalLayoutDependencyFailure}from'../src/packs/physical-layout/dependencies.ts'
+import{physicalLayoutDependencyFacts,physicalLayoutDependencyFailure}from'../src/packs/physical-layout/dependencies.ts'
 import scenario from'../src/scenarios/halden-normal-operation.scenario.json'
 import{scenarioDefinitionSchema}from'../src/core/scenarios/definition.ts'
 import{compileScenarioDefinition}from'../src/core/scenarios/compiler.ts'
@@ -29,11 +29,11 @@ test('unit-only physical edits cannot silently repin campus geometry derived fro
 },30_000)
 test('runtime refuses a stale source witness even when a caller repins the campus physical dependency to match a new unit',async()=>{
  const result=await compileScenarioDefinition(scenarioDefinitionSchema.parse(scenario),[processPlantPack,electricGridPack,weatherPack,physicalLayoutPack],{routing:createDirectRoutingAdapter()}),layouts=result.initialObjects.filter(object=>object.packId==='physical-layout').map(object=>({object,data:physicalLayoutDataSchema.parse(structuredClone(object.packData))})),campus=layouts.find(layout=>layout.data.design.id==='pwr-campus')!,member=campus.data.relatedMembers[0]!,unit=layouts.find(layout=>layout.data.owner.objectId===member.objectId)!
- expect(physicalLayoutDependencyFailure(campus.data,layouts)).toBeNull()
+ expect(physicalLayoutDependencyFailure(physicalLayoutDependencyFacts(campus.data),layouts.map(layout=>({object:layout.object,data:physicalLayoutDependencyFacts(layout.data)})))).toBeNull()
  unit.data.physicalApplicability.sourceDigest='f'.repeat(64);unit.data.physicalApplicability.digest='e'.repeat(64);member.physicalLayout!.physical.digest=unit.data.physicalApplicability.digest
- expect(physicalLayoutDependencyFailure(campus.data,layouts)).toContain('Derived physical source dependency mismatch')
+ expect(physicalLayoutDependencyFailure(physicalLayoutDependencyFacts(campus.data),layouts.map(layout=>({object:layout.object,data:physicalLayoutDependencyFacts(layout.data)})))).toContain('Derived physical source dependency mismatch')
  unit.data.physicalApplicability.sourceDigest=campus.data.source.sourceDependencies![0]!.physicalSourceDigest;unit.data.physicalApplicability.geometryDigest='d'.repeat(64)
- expect(physicalLayoutDependencyFailure(campus.data,layouts)).toContain('compiled shape')
+ expect(physicalLayoutDependencyFailure(physicalLayoutDependencyFacts(campus.data),layouts.map(layout=>({object:layout.object,data:physicalLayoutDependencyFacts(layout.data)})))).toContain('compiled shape')
  campus.data.source.sourceDependencies![0]!.sourceId='another-source'
  expect(physicalLayoutDataSchema.safeParse(campus.data).success).toBe(false)
 },30_000)

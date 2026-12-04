@@ -2,6 +2,8 @@
   import { runOnMount } from '../../svelte-lifecycle.svelte.ts'
   import { faceplatePlacement, type Box } from './popover.ts'
   import './openbridge.ts'
+  // The OpenBridge it draws (policy §5).
+  import '@oicl/openbridge-webcomponents/dist/components/card/card.js'
 
   // What a press on a continuation opens where it names several targets
   // (far ends in a flow or a network drawing): a

@@ -1,4 +1,6 @@
 <script lang="ts">
+  // The OpenBridge it draws (policy §5).
+  import '@oicl/openbridge-webcomponents/dist/components/status-indicator/status-indicator.js'
   import { wholeWords } from './fit-words.ts'
   import type { AlertTone, ReadingLook } from './readout.ts'
 

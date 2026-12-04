@@ -1,4 +1,12 @@
 <script lang="ts">
+  // The OpenBridge it draws (policy §5): the faceplate card (W3.2, W3.3), its pin, handle and corner, and its buttons.
+  import '@oicl/openbridge-webcomponents/dist/components/card/card.js'
+  import '@oicl/openbridge-webcomponents/dist/components/button/button.js'
+  import '@oicl/openbridge-webcomponents/dist/components/icon-button/icon-button.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-pin-google.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-pin-selected-google.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-drag-horizontal.js'
+  import '@oicl/openbridge-webcomponents/dist/icons/icon-resize-corner.js'
   import type { Component } from 'svelte'
   import { objectIdSchema, type SimulationRunId } from '../../../core/model/index.ts'
   import type { PackElementActionsProps } from '../../../core/packs/protocol.ts'

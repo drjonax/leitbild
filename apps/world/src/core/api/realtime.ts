@@ -2,6 +2,7 @@ import type { SimulationRunRegistry } from '../simulation-runs/registry.ts'
 import type { SimulationRunEventNotification } from '../simulation-runs/runtime.ts'
 import type { SimulationRunStateSnapshot } from '../simulation-runs/state-store.ts'
 import { eventVisibleTo } from '../simulation-runs/event-audience.ts'
+import { pageEventsOf, pageObjectsOf } from '../packs/page-objects.ts'
 import { sideViewOfCompiledScenario, sideViewOfSnapshot } from '../simulation-runs/side-view.ts'
 import { isSideView, seesForRoleSet, type CompiledScenario, type ObjectAudience, type ObjectId, type RoleSees, type RunRoles, type SimulationRunId, type SimulationClockState } from '../model/index.ts'
 import type { PackRuntimeRealtimeMessage } from '../../simulation/protocol.ts'
@@ -155,9 +156,27 @@ export const createRestFold = () => {
 
 type RestFold = ReturnType<typeof createRestFold>
 
+/**
+ * One batch's wire text, encoded once for each epoch it is sent in: every connection that receives this batch in the
+ * same epoch (or without one) gets the same string. Text only differs where the epoch stamped on it does.
+ */
+const createBatchText = (message: RealtimeOutboundMessage): ((epoch: number | null) => string) => {
+  const texts = new Map<number | null, string>()
+  return epoch => {
+    const known = texts.get(epoch)
+    if (known !== undefined) return known
+    const text = JSON.stringify(epoch === null ? message : { ...message, epoch })
+    texts.set(epoch, text)
+    return text
+  }
+}
+
+type BatchText = ReturnType<typeof createBatchText>
+
 export const createSimulationRunRealtimeManager = <Client>(config: {
   readonly registry: SimulationRunRegistry
-  readonly send: (client: Client, message: RealtimeOutboundMessage) => void
+  /** Sends a connection a batch's wire text; connections that receive the same batch in the same epoch share one string. */
+  readonly send: (client: Client, text: string) => void
   readonly sendReady: (client: Client, message: RealtimeReadyMessage, runtime: RealtimeSubscription['runtime']) => void
   readonly perspectiveOf: (client: Client) => ClientPerspective | null
 }): SimulationRunRealtimeManager<Client> => {
@@ -197,10 +216,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
     }
   }
 
-  const inEpochOf = <Message extends RealtimeOutboundMessage>(client: Client, message: Message): Message => {
-    const perspective = config.perspectiveOf(client)
-    return perspective === null ? message : { ...message, epoch: perspective.epoch }
-  }
+  const epochOf = (client: Client): number | null => config.perspectiveOf(client)?.epoch ?? null
 
   /** What a connection missed at rest, sent when it wakes: the folded events, then the folded runtime messages. */
   const sendFold = (simulationRunId: SimulationRunId, client: Client, fold: RestFold): void => {
@@ -208,15 +224,15 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
     if (runtime === undefined) return
     const context = messageContextForRuntime(simulationRunId, runtime)
     const events = fold.events(), messages = fold.messages()
-    if (events.length > 0) config.send(client, inEpochOf(client, { type: 'events', ...context, events }))
-    if (messages.length > 0) config.send(client, inEpochOf(client, { type: 'runtime.realtime', ...context, messages }))
+    if (events.length > 0) config.send(client, createBatchText({ type: 'events', ...context, events })(epochOf(client)))
+    if (messages.length > 0) config.send(client, createBatchText({ type: 'runtime.realtime', ...context, messages })(epochOf(client)))
   }
 
-  /** A message to one connection: sent, or folded while it rests. */
-  const deliver = (client: Client, message: RealtimeOutboundMessage): void => {
+  /** A message to one connection: its batch's text sent, or the message folded while it rests. */
+  const deliver = (client: Client, message: RealtimeOutboundMessage, text: BatchText): void => {
     const resting = restingClients.get(client)
     if (resting === undefined) {
-      config.send(client, inEpochOf(client, message))
+      config.send(client, text(epochOf(client)))
       return
     }
     if (message.type === 'events') resting.fold.addEvents(message.events)
@@ -252,8 +268,9 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
 
   /**
    * A sided Run sends each distinct view its own batch, filtered once per
-   * view: truth views everything, side views the events their sides see and
-   * no runtime realtime messages. An empty batch is not sent.
+   * view and encoded once per epoch within it: truth views everything, side
+   * views the events their sides see and no runtime realtime messages. An
+   * empty batch is not sent.
    */
   const broadcastBySide = (
     declaration: RunRoles,
@@ -275,23 +292,27 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       const events = sees === 'all' ? notification.events : notification.events.filter(event => eventVisibleTo(event, sees, audienceOf))
       if (events.length > 0) {
         const message: RealtimeEventBatchMessage = { type: 'events', ...messageContext, events }
-        for (const client of members) deliver(client, message)
+        const text = createBatchText(message)
+        for (const client of members) deliver(client, message, text)
       }
       if (isSideView(sees) || !notification.realtimeMessages || notification.realtimeMessages.length === 0) continue
       const message: RealtimeRuntimeMessageBatch = { type: 'runtime.realtime', ...messageContext, messages: notification.realtimeMessages }
-      for (const client of members) deliver(client, message)
+      const text = createBatchText(message)
+      for (const client of members) deliver(client, message, text)
     }
   }
 
   const broadcastToSimulationRun = (
     simulationRunId: SimulationRunId,
     runtime: NonNullable<ReturnType<SimulationRunRegistry['get']>>,
-    notification: SimulationRunEventNotification,
+    runNotification: SimulationRunEventNotification,
   ): void => {
     const subscription = subscriptionsBySimulationRun.get(simulationRunId)
     if (subscription?.runtime !== runtime) return
     const clients = clientsBySimulationRun.get(simulationRunId)
     if (!clients) return
+    // Pages receive each upserted object in its page form, as their Run read carries it.
+    const notification = { ...runNotification, events: pageEventsOf(runtime.packs(), runNotification.events) }
     const messageContext = notification.events.length > 0
       ? messageContextForRuntime(simulationRunId, runtime)
       : subscription.context
@@ -307,7 +328,8 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
         ...messageContext,
         events: notification.events,
       }
-      for (const client of clients) deliver(client, message)
+      const text = createBatchText(message)
+      for (const client of clients) deliver(client, message, text)
     }
     if (notification.realtimeMessages && notification.realtimeMessages.length > 0) {
       const message: RealtimeRuntimeMessageBatch = {
@@ -315,9 +337,13 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
         ...messageContext,
         messages: notification.realtimeMessages,
       }
-      for (const client of clients) deliver(client, message)
+      const text = createBatchText(message)
+      for (const client of clients) deliver(client, message, text)
     }
   }
+
+  const pageSnapshot = (runtime: NonNullable<ReturnType<SimulationRunRegistry['get']>>, view: SimulationRunStateSnapshot): SimulationRunStateSnapshot =>
+    ({ ...view, objects: pageObjectsOf(runtime.packs(), view.objects) })
 
   const readyMessageForRuntime = (
     simulationRunId: SimulationRunId,
@@ -337,7 +363,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       ...(perspective === null || compiledScenario === null ? {} : {
         epoch: perspective.epoch,
         roleIds: perspective.roleIds,
-        snapshot: isSideView(sees) ? sideViewOfSnapshot(snapshot, sees) : snapshot,
+        snapshot: pageSnapshot(runtime, isSideView(sees) ? sideViewOfSnapshot(snapshot, sees) : snapshot),
         compiledScenario: isSideView(sees) ? sideViewOfCompiledScenario(compiledScenario, sees) : compiledScenario,
       }),
     }

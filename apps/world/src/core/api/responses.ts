@@ -9,6 +9,16 @@ export const json = (body: unknown, init?: ResponseInit): Response =>
     },
   })
 
+/**
+ * A read a browser keeps and revalidates on every use (`private, no-cache`): the ETag is the SHA-256 of `content`, what
+ * the answer says, so an unchanged answer is a 304 without a body, and every request still passes the route's checks.
+ */
+export const revalidatedJson = (req: Request, body: unknown, content: unknown): Response => {
+  const etag = `"${new Bun.CryptoHasher('sha256').update(JSON.stringify(content)).digest('hex')}"`
+  const headers = { ETag: etag, 'Cache-Control': 'private, no-cache' }
+  return req.headers.get('if-none-match') === etag ? new Response(null, { status: 304, headers }) : json(body, { headers })
+}
+
 export interface ApiErrorBody {
   readonly error: {
     readonly code: string

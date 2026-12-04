@@ -47,7 +47,7 @@ const validateCoverage = (data: CoverageInput, context: z.core.$RefinementCtx, a
 export const physicalApplicabilitySchema = z.object({ sourceDigest: digest, geometryDigest: digest, digest }).strict()
 export const physicalPresentationSchema = z.object({ scopes: z.array(physicalSceneScopeSchema), layers: z.array(z.object({ id, label: z.string().min(1).max(300), defaultVisible: z.boolean() }).strict()) }).strict()
 export const physicalPlacementGroupSchema = z.object({ id, label: z.string().min(1).max(300) }).strict()
-const layoutDataShape = z.object({ ...layoutShape,
+export const physicalLayoutDataShape = z.object({ ...layoutShape,
   compiler: z.object({ id: z.literal(draftingPhysicalCompilerRef.id), digest: z.literal(draftingPhysicalCompilerRef.digest) }).strict(),
   source: physicalSourceSchema,
   coverageDigest: digest, coverageEvidence: physicalCoverageEvidenceSchema,
@@ -56,7 +56,7 @@ const layoutDataShape = z.object({ ...layoutShape,
   presentation: physicalPresentationSchema, presentationDigest: digest,
   group: physicalPlacementGroupSchema.optional(),
 }).strict()
-export const physicalLayoutDataSchema = layoutDataShape.superRefine((data, context) => {
+export const physicalLayoutDataSchema = physicalLayoutDataShape.superRefine((data, context) => {
   const additionalPhysicalIds = data.source.routing?.connections.map(connection => connection.id) ?? []
   validateCoverage(data, context, additionalPhysicalIds)
   const issue = (message: string): void => context.addIssue({ code: 'custom', message })
