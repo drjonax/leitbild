@@ -141,6 +141,31 @@ describe('the vignette\'s staleness', () => {
     expect(staleAt({ ...answered(mount), phase: 'missing' }, mount)).toBeNull()
   })
 
+  test('turns stale at its step even when its timer fires early, as no later timer would catch it', () => {
+    for (const earlyMs of [0, 1, 40]) {
+      let now = 1_000, wallNow = now
+      const timers: Array<{ readonly at: number; readonly run: () => void; live: boolean }> = []
+      const watch = createStaleWatch({
+        now: () => now,
+        schedule: (run, delayMs) => { const timer = { at: now + delayMs, run, live: true }; timers.push(timer); return () => { timer.live = false } },
+        wall: at => { wallNow = at },
+      })
+      // 5 s after the last sample falls 1 ms before a step of the grid laid at the mount.
+      const shown = answered(1_249)
+      now = 1_300
+      watch.shows(shown)
+      const step = staleAt(shown, 1_000)!
+      let frozenAt: number | null = null
+      for (let t = 1_301; t <= 61_000 && frozenAt === null; t += 1) {
+        now = t
+        for (const timer of timers) if (timer.live && timer.at - earlyMs <= t) { timer.live = false; timer.run() }
+        if (sampleStale(shown, wallNow)) frozenAt = t
+      }
+      expect(frozenAt).toBe(step - earlyMs)
+      watch.stop()
+    }
+  })
+
   test('the vignette keeps no quarter-second interval', () => {
     const source = readFileSync(join(import.meta.dir, '../src/ui/embed/vignette/Vignette.svelte'), 'utf8')
     expect(source).not.toContain('setInterval(')
