@@ -75,7 +75,7 @@ describe('built World UI', () => {
 
   // The bundler's view of process-plant-ui-boundary.test.ts: whatever a source imports, no page's chunk holds the plant simulator.
   test('keeps the plant models, solver and runtime out of every chunk the World page and the embed page load', async () => {
-    const offenders = (await Promise.all(['index.html', 'embed.html'].map(chunksOf))).flat().flatMap(chunk => chunk.moduleIds
+    const offenders = (await Promise.all(['index.html', 'embed.html'].map(page => chunksOf(page)))).flat().flatMap(chunk => chunk.moduleIds
       .map(id => relative(join(root, 'src'), id)).filter(isPlantRuntimeModule).map(path => `${chunk.fileName}: ${path}`))
     expect(offenders).toEqual([])
   }, 120_000)

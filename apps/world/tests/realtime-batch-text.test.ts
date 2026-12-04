@@ -36,6 +36,7 @@ const run = (roles: RunRoles | null) => {
     subscribe: (next: typeof handler) => { handler = next; return () => { handler = null } },
     snapshot: () => ({ seq: 4, scenario: { scenarioId: 'scenario-batch-text' }, objects: [] }),
     roles: () => roles,
+    packs: () => [],
   }
   const registry = {
     workspaceId: 'workspace-batch-text',
