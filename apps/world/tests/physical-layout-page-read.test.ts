@@ -96,6 +96,22 @@ describe('A physical layout as a Run page reads it', () => {
     await expect(loadPhysicalLayoutPage(page, async () => moved)).rejects.toThrow('changed since this page described it')
   }, 60_000)
 
+  test('loads when the page form\'s source-derived values differ in the last digit from what this engine would compute', async () => {
+    // Chromium's Math.sin differs from Bun's in the last digit for some angles, so a round building's outline in the
+    // page form (computed on the server) need not equal one computed in the browser. Identity never rests on it.
+    const { initialObjects } = await compiled()
+    const object = initialObjects.find(candidate => candidate.id === 'layout:halden-1')!, page = wire(physicalLayoutPageObject(object))
+    const footprints = (page.packData as { overview: { footprints: Array<{ ring: Array<[number, number]> }> } }).overview.footprints
+    const nextUp = (value: number): number => { const bits = new DataView(new ArrayBuffer(8)); bits.setFloat64(0, value); bits.setBigUint64(0, bits.getBigUint64(0) + (value >= 0 ? 1n : -1n)); return bits.getFloat64(0) }
+    const point = footprints.find(footprint => footprint.ring.length > 5)!.ring[3]!
+    point[0] = nextUp(point[0]); point[1] = nextUp(point[1])
+    expect(physicalLayoutPageDataSchema.safeParse(page.packData).success).toBe(true)
+    const scene = await loadPhysicalLayoutPage(page, async () => object)
+    expect({ id: scene.id, revision: scene.revision }).toEqual({ id: object.id, revision: physicalLayoutDataSchema.parse(object.packData).design.digest })
+    const repinned = { ...object, packData: { ...physicalLayoutDataSchema.parse(object.packData), presentationDigest: 'f'.repeat(64) } }
+    await expect(loadPhysicalLayoutPage(page, async () => repinned)).rejects.toThrow('changed since this page described it')
+  }, 60_000)
+
   test('the live channel carries an upserted layout in its page form and leaves every other event as it is', async () => {
     const { initialObjects } = await compiled()
     const layout = initialObjects.find(candidate => candidate.id === 'layout:halden-1')!, plant = initialObjects.find(candidate => candidate.packId === 'process-plant')!
