@@ -1,6 +1,7 @@
 import { Map, setWorkerUrl } from 'maplibre-gl'
 import { createPhysicalSceneController } from '../../../src/ui/map/physical-scene/controller.ts'
-import { createPhysicalCanvasController } from '../../../src/ui/map/physical-scene/canvas-controller.ts'
+import { createCanvasPhysicalViewport } from '../../../src/ui/map/physical-scene/canvas-viewport.ts'
+import { createPhysicalSceneControllerForViewport } from '../../../src/ui/map/physical-scene/scene-controller.ts'
 import type { PackPhysicalScene, PackPhysicalSceneDescriptor } from '../../../src/core/packs/scene.ts'
 import type { PhysicalScenePalette } from '../../../src/ui/map/physical-scene/types.ts'
 import { createPhysicalAnnotationScheduler } from '../../../src/ui/physical-layout/annotation-scheduler.ts'
@@ -52,7 +53,7 @@ const phase = async (controller: Controller, name: string, moving: boolean, stat
 declare global { interface Window { cacheResidencyProbe: { run: () => Promise<unknown> } } }
 window.cacheResidencyProbe = { async run() {
   await loaded; mapElement.hidden = true; canvas.hidden = false
-  const controller = createPhysicalCanvasController({ canvas, palette, onChange() {}, reportError: error => errors.push(error.message) })
+  const controller = createPhysicalSceneControllerForViewport(createCanvasPhysicalViewport(canvas), { palette, onChange() {}, reportError: error => errors.push(error.message) })
   const phases: any[] = []
   const record = (name: string, value: Controller) => { const result = { name, inventory: inventory(value), metrics: nowMetrics(value) }; phases.push(result); return result }
   const forceGc = async () => { await tick(); if (typeof (globalThis as any).gc !== 'function') throw Error('Forced GC is unavailable'); (globalThis as any).gc(); await tick() }

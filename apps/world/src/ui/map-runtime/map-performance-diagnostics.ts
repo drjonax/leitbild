@@ -19,12 +19,13 @@ export interface MapPerformanceDiagnosticsSnapshot {
   readonly recentSamples: ReadonlyArray<MapPerformanceSample>
   readonly recentSlowSamples: ReadonlyArray<MapPerformanceSample>
   readonly worstSample: MapPerformanceSample | null
+  /** Null while no frame-lag monitor runs (it runs only under the map's debug switch). */
   readonly frameLag: {
     readonly sampleCount: number
     readonly overBudgetCount: number
     readonly worst: MapFrameLagSample | null
     readonly recent: ReadonlyArray<MapFrameLagSample>
-  }
+  } | null
   readonly summaryDetails: ReadonlyArray<{ readonly label: string; readonly value: string }>
 }
 
@@ -48,6 +49,7 @@ export interface MapPerformanceDiagnostics {
     details?: Readonly<Record<string, string | number | boolean>>,
   ) => void
   readonly recordFrameLag: (sample: MapFrameLagSample) => void
+  readonly setFrameLagMonitored: (monitored: boolean) => void
   readonly snapshot: () => MapPerformanceDiagnosticsSnapshot
   readonly clear: () => void
 }
@@ -89,25 +91,29 @@ const frameLagSummary = (
 
 const createSummaryDetails = (
   samples: ReadonlyArray<MapPerformanceSample>,
-  frameSamples: ReadonlyArray<MapFrameLagSample>,
+  frameSamples: ReadonlyArray<MapFrameLagSample> | null,
 ): ReadonlyArray<{ readonly label: string; readonly value: string }> => {
   const slowSamples = samples.filter(sample => sample.durationMs >= slowThresholdMs)
   const worstSample = samples.reduce<MapPerformanceSample | null>(
     (worst, sample) => !worst || sample.durationMs > worst.durationMs ? sample : worst,
     null,
   )
+  const latest = samples[samples.length - 1] ?? null
+  const operations = [
+    { label: 'Perf samples', value: String(samples.length) },
+    { label: 'Slow operations', value: String(slowSamples.length) },
+    { label: 'Worst operation', value: sampleSummary(worstSample) },
+    { label: 'Latest operation', value: sampleSummary(latest) },
+  ]
+  if (frameSamples === null) return operations
   const overBudgetFrames = frameSamples.filter(sample => sample.lagMs >= slowThresholdMs)
   const worstFrame = frameSamples.reduce<MapFrameLagSample | null>(
     (worst, sample) => !worst || sample.lagMs > worst.lagMs ? sample : worst,
     null,
   )
-  const latest = samples[samples.length - 1] ?? null
   const latestFrame = frameSamples[frameSamples.length - 1] ?? null
   return [
-    { label: 'Perf samples', value: String(samples.length) },
-    { label: 'Slow operations', value: String(slowSamples.length) },
-    { label: 'Worst operation', value: sampleSummary(worstSample) },
-    { label: 'Latest operation', value: sampleSummary(latest) },
+    ...operations,
     { label: 'Frame lag events', value: String(overBudgetFrames.length) },
     { label: 'Worst frame lag', value: frameLagSummary(worstFrame) },
     { label: 'Latest frame lag', value: frameLagSummary(latestFrame) },
@@ -119,6 +125,7 @@ export const createMapPerformanceDiagnostics = (
 ): MapPerformanceDiagnostics => {
   const samples: MapPerformanceSample[] = []
   const frameSamples: MapFrameLagSample[] = []
+  let frameLagMonitored = false
 
   const record = (
     phase: string,
@@ -153,13 +160,15 @@ export const createMapPerformanceDiagnostics = (
       recentSamples: samples.slice(-24),
       recentSlowSamples: slowSamples.slice(-16),
       worstSample,
-      frameLag: {
-        sampleCount: frameSamples.length,
-        overBudgetCount: overBudgetFrames.length,
-        worst: worstFrame,
-        recent: frameSamples.slice(-16),
-      },
-      summaryDetails: createSummaryDetails(samples, frameSamples),
+      frameLag: frameLagMonitored
+        ? {
+          sampleCount: frameSamples.length,
+          overBudgetCount: overBudgetFrames.length,
+          worst: worstFrame,
+          recent: frameSamples.slice(-16),
+        }
+        : null,
+      summaryDetails: createSummaryDetails(samples, frameLagMonitored ? frameSamples : null),
     }
   }
 
@@ -183,6 +192,9 @@ export const createMapPerformanceDiagnostics = (
     record,
     recordFrameLag: sample => {
       upsertRing(frameSamples, sample, maxFrameSamples)
+    },
+    setFrameLagMonitored: monitored => {
+      frameLagMonitored = monitored
     },
     snapshot,
     clear: () => {
@@ -241,8 +253,10 @@ export const startFrameLagMonitor = (
     frame = requestFrame(step)
   }
 
+  diagnostics.setFrameLagMonitored(true)
   frame = requestFrame(step)
   return () => {
+    diagnostics.setFrameLagMonitored(false)
     stopped = true
     if (frame !== null) cancelFrame(frame)
     frame = null

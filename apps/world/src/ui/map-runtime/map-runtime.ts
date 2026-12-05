@@ -20,6 +20,7 @@ import {
   waitForBaseMapReadiness,
 } from './base-map-readiness.ts'
 import { installContainerResize } from './container-resize.ts'
+import { createDeckFrameDemand, deckQuietMs, type DeckFrameDemand, type DeckFrameLoop } from './deck-frame-demand.ts'
 import { createMapDiagnostics } from './map-diagnostics.ts'
 import { createMapErrorRouter } from './map-error-router.ts'
 import { mapPerformanceDiagnostics } from './map-performance-diagnostics.ts'
@@ -93,6 +94,15 @@ const waitForBase = async (
     }
     throw err
   }
+}
+
+/**
+ * Deck keeps its instance and its animation loop out of its public API: MapboxOverlay holds the Deck in `_deck`, the
+ * Deck its loop in `animationLoop` (deck.gl 9.3, luma.gl 9.3). deck-frame-demand.ts starts and stops that loop.
+ */
+interface DeckInternals {
+  readonly animationLoop: DeckFrameLoop | null
+  readonly needsRedraw: (options: { readonly clearRedrawFlags: boolean }) => false | string
 }
 
 const diagnosticErrorFor = (
@@ -171,10 +181,32 @@ export const createMapRuntime = async (
   assertCameraInteractionContract(current, config.cameraInteraction)
 
   let overlay: MapboxOverlay | null = null
+  let deckLayers: MapRuntimeLayers['deckLayers'] = []
+  let deckFrames: DeckFrameDemand | null = null
+  const wakeDeckFrames = (): void => deckFrames?.wake()
+  const setOverlayProps = (props: ConstructorParameters<typeof MapboxOverlay>[0]): void => {
+    overlay?.setProps(props)
+    wakeDeckFrames()
+  }
   // Deck's MapLibre event adapter does not forward held-button flags to its
   // hover picker. A consumed navigation drag therefore needs an explicit lease.
   // Keep this documented experimental Deck property inside its map adapter.
-  const pickingDemand = createMapPickingDemand(true, enabled => overlay?.setProps({ _pickable: enabled }))
+  const pickingDemand = createMapPickingDemand(true, enabled => setOverlayProps({ _pickable: enabled }))
+  /** Deck has loaded its device: from now on its loop runs only on demand. */
+  const demandDeckFrames = (): void => {
+    if (destroyed || overlay === null) return
+    const deck = (overlay as unknown as { readonly _deck?: DeckInternals })._deck
+    const loop = deck?.animationLoop ?? null
+    if (!deck || loop === null) {
+      reportError({ phase: 'operational-dynamic', message: 'The Deck overlay exposes no animation loop to run on demand', recoverable: false })
+      return
+    }
+    deckFrames = createDeckFrameDemand({
+      loop,
+      busy: () => deck.needsRedraw({ clearRedrawFlags: false }) !== false || deckLayers.some(layer => !layer.isLoaded),
+      quietMs: deckQuietMs,
+    })
+  }
   const installDeckOverlay = (): void => {
     diagnostics.start('operational-dynamic', 'Installing deck overlay')
     const nextOverlay = mapPerformanceDiagnostics.measure(
@@ -190,6 +222,7 @@ export const createMapRuntime = async (
         // object click from a ground click; 'auto' would turn async on a WebGPU device.
         pickAsync: 'sync',
         _pickable: pickingDemand.enabled(),
+        onLoad: () => demandDeckFrames(),
       }),
     )
     overlay = nextOverlay
@@ -212,6 +245,8 @@ export const createMapRuntime = async (
     if (resourcesDestroyed) return
     resourcesDestroyed = true
     destroyed = true
+    deckFrames?.destroy()
+    deckFrames = null
     pickingDemand.dispose()
     overlay?.setProps({ layers: [] })
     current.remove()
@@ -285,6 +320,8 @@ export const createMapRuntime = async (
   })
   current.on('movestart', config.onMoveStart)
   current.on('moveend', config.onMoveEnd)
+  // What Deck's loop is needed for after the map draws, resizes or the pointer moves (deck-frame-demand.ts).
+  for (const name of ['render', 'resize', 'mousemove', 'mouseout'] as const) current.on(name, wakeDeckFrames)
 
   diagnostics.details('base', baseMapReadinessDetails(inspectBaseMapReadiness(current)))
   emitDiagnostics()
@@ -306,10 +343,11 @@ export const createMapRuntime = async (
       if (activeOverlay === null) {
         throw new Error('Deck overlay is not installed')
       }
+      deckLayers = layers.deckLayers
       mapPerformanceDiagnostics.measure(
         'operational-dynamic',
         'deckOverlay.setProps',
-        () => activeOverlay.setProps({ layers: [...layers.deckLayers] }),
+        () => setOverlayProps({ layers: [...layers.deckLayers] }),
         { deckLayers: layers.deckLayers.length },
       )
       if (operationalDiagnosticsReported) return
@@ -349,7 +387,7 @@ export const createMapRuntime = async (
       if (!Number.isFinite(radiusPx) || radiusPx < 0) throw new Error(`Picking radius must be a non-negative number of px: ${radiusPx}`)
       const activeOverlay = overlay
       if (activeOverlay === null) throw new Error('Deck overlay is not installed')
-      activeOverlay.setProps({ pickingRadius: radiusPx })
+      setOverlayProps({ pickingRadius: radiusPx })
     },
     suspendPickingForNavigation: pickingDemand.suspend,
     diagnostics: snapshot,

@@ -1,6 +1,7 @@
 import { Map, setWorkerUrl } from 'maplibre-gl'
 import { createPhysicalSceneController } from '../../../src/ui/map/physical-scene/controller.ts'
-import { createPhysicalCanvasController } from '../../../src/ui/map/physical-scene/canvas-controller.ts'
+import { createCanvasPhysicalViewport } from '../../../src/ui/map/physical-scene/canvas-viewport.ts'
+import { createPhysicalSceneControllerForViewport } from '../../../src/ui/map/physical-scene/scene-controller.ts'
 import type { PackPhysicalScene, PackPhysicalSceneDescriptor } from '../../../src/core/packs/scene.ts'
 import type { PhysicalScenePalette } from '../../../src/ui/map/physical-scene/types.ts'
 import { createPhysicalAnnotationScheduler } from '../../../src/ui/physical-layout/annotation-scheduler.ts'
@@ -57,7 +58,7 @@ window.retainedProbe = { async run() {
   const phases = [await phase(mapController, 'map-idle', false, false), await phase(mapController, 'map-moving-paused', true, false), await phase(mapController, 'map-moving-status', true, true)]
   const beforePalette = nowMetrics(mapController); mapController.setPalette({ ...palette, lineOpacity: .24 }); await tick(); const afterPalette = nowMetrics(mapController)
   mapController.setActive(false); if (typeof (globalThis as any).gc !== 'function') throw Error('Probe GC control unavailable'); (globalThis as any).gc(); const sharedCompileBeforeCanvas = [...workerJobs]; const suspended = nowMetrics(mapController); mapElement.hidden = true; canvas.hidden = false
-  const canvasController = createPhysicalCanvasController({ canvas, palette, onChange() {}, reportError: error => errors.push(error.message) })
+  const canvasController = createPhysicalSceneControllerForViewport(createCanvasPhysicalViewport(canvas), { palette, onChange() {}, reportError: error => errors.push(error.message) })
   const canvasStart = performance.now(); canvasController.setSources(sources); initialView(canvasController); await ready(canvasController); const canvasCold = { workload:inventory(canvasController),intent:'Explicit full-site3D collection',workerJobsAfter: [...workerJobs], ms: performance.now() - canvasStart, diagnostics: nowMetrics(canvasController), glCalls: glCalls.filter(call => call.start >= canvasStart), longTasks: taskEntries.filter(entry => entry.start >= canvasStart).map(entry => entry.duration) }
   phases.push(await phase(canvasController, 'canvas-idle', false, false), await phase(canvasController, 'canvas-moving-paused', true, false), await phase(canvasController, 'canvas-moving-status', true, true))
   const viewCycles = []

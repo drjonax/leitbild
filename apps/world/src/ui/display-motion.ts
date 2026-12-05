@@ -95,6 +95,8 @@ export const reconcileDisplayMotionState = (config: ReconcileDisplayMotionConfig
       || !shouldAnimateObject(nextObject)
       || previousRouteKey !== nextRouteKey
       || distanceMeters(previousPoint, nextPoint) > maxAnimatedJumpMeters
+      // An object that did not move and is not still gliding stands: no glide from a point to itself, which would ask for frames.
+      || (distanceMeters(previousPoint, nextPoint) === 0 && !(previousTrack && isActiveTrack(previousTrack, config.nowMs)))
 
     if (shouldSnap) {
       tracks.set(nextObject.id, {

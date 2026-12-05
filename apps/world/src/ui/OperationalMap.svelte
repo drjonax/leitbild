@@ -724,7 +724,8 @@
     let cancelled = false
     mapPerformanceDiagnostics.clear()
     const cleanupMapPerformanceGlobal = installMapPerformanceDiagnosticsGlobal()
-    const stopFrameLagMonitor = startFrameLagMonitor(mapPerformanceDiagnostics)
+    // The lag monitor asks for every animation frame, so it runs only under the map's debug switch (?debugMapInput=1).
+    const stopFrameLagMonitor = debugMapInput ? startFrameLagMonitor(mapPerformanceDiagnostics) : () => undefined
     let cleanupMapGestures = () => undefined
 
     const initializeMap = async (): Promise<void> => {

@@ -1,7 +1,8 @@
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl'
 import type { PackPhysicalScene, PackPhysicalSceneDescriptor } from '../../../src/core/packs/scene.ts'
 import { createPhysicalSceneController, type PhysicalSceneController } from '../../../src/ui/map/physical-scene/controller.ts'
-import { createPhysicalCanvasController } from '../../../src/ui/map/physical-scene/canvas-controller.ts'
+import { createCanvasPhysicalViewport } from '../../../src/ui/map/physical-scene/canvas-viewport.ts'
+import { createPhysicalSceneControllerForViewport } from '../../../src/ui/map/physical-scene/scene-controller.ts'
 import type { Color, PhysicalScenePalette } from '../../../src/ui/map/physical-scene/types.ts'
 import { fullGlState, stateDifferences } from './gl-probes.ts'
 
@@ -46,7 +47,7 @@ window.planParkingProbe = {
     let controller = controllers.get(host)
     if (!controller) {
       const options = { palette: palette(), onChange() {}, reportError: (error: Error) => errors.push(error.message), fitPadding: () => ({ top: 40, right: 40, bottom: 40, left: 40 }) }
-      controller = host === 'map' ? createPhysicalSceneController({ ...options, map, beforeId: () => undefined }) : createPhysicalCanvasController({ ...options, canvas })
+      controller = host === 'map' ? createPhysicalSceneController({ ...options, map, beforeId: () => undefined }) : createPhysicalSceneControllerForViewport(createCanvasPhysicalViewport(canvas), options)
       controllers.set(host, controller); controller.setSources(sources)
     }
     active = controller; controller.setActive(true); if (host === 'map') map.resize(); controller.setPalette(palette())
