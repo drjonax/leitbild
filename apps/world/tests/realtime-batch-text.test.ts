@@ -43,6 +43,7 @@ const run = (roles: RunRoles | null) => {
     get: (id: SimulationRunId) => (id === runId ? runtime : undefined),
     acquireLease: () => () => {},
     screenJoined: async () => {},
+    watching: () => {},
     loadedCompiledScenario: () => null,
   } as unknown as SimulationRunRegistry
   const sent = new Map<string, string[]>()

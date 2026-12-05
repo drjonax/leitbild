@@ -94,7 +94,8 @@ export const worldClockView = (input: WorldClockInput, wallTimeMs: number): Worl
   const time = `${at.slice(11, 19)} UTC`
   return {
     time,
-    paused: input.clock.paused && !(input.execution?.playback === 'playing' && input.execution.pace === 'maximum'),
+    // Held for want of a watcher is not a pause anyone made: a screen showing it is in sight, so the Run plays on now.
+    paused: input.clock.paused && input.clock.unwatched !== true && !(input.execution?.playback === 'playing' && input.execution.pace === 'maximum'),
     dateTime: `${at.slice(0, 10)} ${time}`,
   }
 }

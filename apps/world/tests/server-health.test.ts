@@ -348,6 +348,7 @@ describe('server health', () => {
     const registry = {
       get: (id: SimulationRunId) => id === simulationRunId ? runtime : null,
       acquireLease: () => () => {},
+      watching: () => {},
     } as unknown as SimulationRunRegistry
     const messages: RealtimeOutboundMessage[] = []
     const realtime = createSimulationRunRealtimeManager<{ readonly id: string }>({

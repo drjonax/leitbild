@@ -18,6 +18,8 @@ export interface SharedScreensPolicy {
   /** An external Run whose snapshot is older than this is deleted by the sweep. A new Run that does not fit the
    *  storage budget deletes unwatched ones before then, least recently written first (registry `withRoomFor`). */
   readonly unwatchedLifetimeMs: number
+  /** How long a loaded external Run plays with none of its screens in sight before its clock holds (registry `watching`). */
+  readonly unwatchedHoldDelayMs: number
   /** How often the sweep runs. */
   readonly sweepEveryMs: number
 }
@@ -40,6 +42,9 @@ export const SHARED_SCREENS: SharedScreensPolicy = Object.freeze({
   creationWindowMs: 60 * 60_000,
   // A playing Run's history grows by about 0.1-0.2 GB an hour; a Workspace holds 2 GB (LEITBILD_WORKSPACE_MAX_BYTES).
   unwatchedLifetimeMs: 6 * 60 * 60_000,
+  // Each playing demo Run's step holds World's one thread 72-127 ms a second, so a Run nobody looks at holds its clock.
+  // The few seconds let a reloading screen or a page that briefly rests keep the Run playing without a hold between.
+  unwatchedHoldDelayMs: 5_000,
   sweepEveryMs: 15 * 60_000,
 })
 

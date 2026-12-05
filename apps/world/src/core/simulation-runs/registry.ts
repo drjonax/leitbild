@@ -14,6 +14,7 @@ import { createRuntimeHub } from '../../simulation/runtime-hub.ts'
 import type { CompiledScenario,IsoTimestamp,RunRoles,SimulationClockState,SimulationRunEvent,SimulationRunId } from '../model/index.ts'
 import {
   newSimulationRunId,
+  pausedClock,
   runRolesOf,
 } from '../model/index.ts'
 import { createSimulationClock,nowIso } from '../model/time.ts'
@@ -172,6 +173,12 @@ export interface SimulationRunRegistry {
    * join retries; after a World restart the Run waits for the Host's Play.
    */
   readonly screenJoined: (id: SimulationRunId) => Promise<void>
+  /**
+   * Shared screens: whether any screen of external Run `id` is in sight now (realtime `rest`). With none in sight for
+   * `unwatchedHoldDelayMs` a playing clock holds, marked `unwatched`; with one in sight again a clock held so plays
+   * on at once. A clock a person paused stays paused. Any other Run, a Leitbild operator's own, is never held.
+   */
+  readonly watching: (id: SimulationRunId, watched: boolean) => void
   readonly advanceExecution: (id: SimulationRunId, input: { readonly minutes: number; readonly onComplete?: AdvanceCompletion }) => Promise<RunExecutionState>
   readonly load: (id: SimulationRunId) => Promise<SimulationRunRuntime>
   readonly reset: (id: SimulationRunId) => Promise<SimulationRunRuntime>
@@ -259,6 +266,8 @@ export const createSimulationRunRegistry = (config: {
   const executionOperations = createKeyedOperations<SimulationRunId>()
   const familyOperations = createKeyedOperations<SimulationRunId>()
   const idleRuntimeCloseDisarms = new Map<SimulationRunId, () => void>()
+  // Shared screens: the external Runs out of sight, each with its pending hold (`watching`).
+  const unwatchedHolds = new Map<SimulationRunId, () => void>()
   // Shared screens (config.sharedScreens): when each Run was last watched, as a tick, and the
   // external Runs admitted but not yet registered as loading, so admission counts them at once.
   const lastWatched = new Map<SimulationRunId, number>()
@@ -1054,7 +1063,9 @@ export const createSimulationRunRegistry = (config: {
       playback: input.playback ?? current.playback,
       pace: input.pace ?? current.pace,
     }
-    if (destination.playback === current.playback && destination.pace === current.pace) {
+    // A person's pause of a clock held for want of a watcher is theirs from now on: no screen in sight plays it on.
+    const pausesHeld = input.playback === 'paused' && simulationRuns.get(id)?.snapshot().clock?.unwatched === true
+    if (destination.playback === current.playback && destination.pace === current.pace && !pausesHeld) {
       if (!active || executionStates.get(id)?.acceleration?.status === 'running') return current
       await active.done
       return await executionStatus(id)
@@ -1101,6 +1112,30 @@ export const createSimulationRunRegistry = (config: {
       await applyExecution(id, { playback: 'playing' })
       awaitingFirstScreen.delete(id)
     })
+  }
+
+  /** The clock of loaded Run `id` held for want of a watcher, or played on; a Run closing or failed is left alone. */
+  const holdUnwatched = async (id: SimulationRunId, hold: boolean): Promise<void> => {
+    const runtime = simulationRuns.get(id)
+    if (runtime === undefined) return
+    try {
+      await executionOperations.run(id, async () => { if (simulationRuns.get(id) === runtime && runtime.failure() === null) await runtime.holdUnwatched(hold) })
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'simulation_run_busy') return
+      console.error(`External Run ${id} could not be ${hold ? 'held' : 'played on'} for its screens`, error)
+    }
+  }
+
+  const watching = (id: SimulationRunId, watched: boolean): void => {
+    const policy = config.sharedScreens
+    if (policy === undefined || !isExternalRunId(id)) return
+    unwatchedHolds.get(id)?.()
+    unwatchedHolds.delete(id)
+    if (watched) { void holdUnwatched(id, false); return }
+    unwatchedHolds.set(id, armIdleRuntimeClose(async () => {
+      unwatchedHolds.delete(id)
+      await holdUnwatched(id, true)
+    }, policy.unwatchedHoldDelayMs))
   }
 
   const advanceExecution = async (id: SimulationRunId, rawInput: { readonly minutes: number; readonly onComplete?: AdvanceCompletion }): Promise<RunExecutionState> => {
@@ -1151,7 +1186,7 @@ export const createSimulationRunRegistry = (config: {
         await createSimulationRunSnapshotStore({ simulationRunId: id, path: join(simulationRunRoot, id, 'snapshot.json') }).save({
           ...checkpoint.snapshot,
           seq: 0,
-          ...(checkpoint.snapshot.clock ? { clock: { ...checkpoint.snapshot.clock, paused: true } } : {}),
+          ...(checkpoint.snapshot.clock ? { clock: pausedClock(checkpoint.snapshot.clock) } : {}),
         })
         for (const [runtimeId, runtimeState] of Object.entries(checkpoint.runtimeStates)) {
           await createJsonRuntimeStateStore({ runtimeId, path: join(simulationRunRoot, id, 'runtimes', `${runtimeId}.json`) }).save(runtimeState)
@@ -1205,6 +1240,8 @@ export const createSimulationRunRegistry = (config: {
     backgroundReleases.get(id)?.()
     backgroundReleases.delete(id)
     clearIdleRuntimeCloseTimer(id)
+    unwatchedHolds.get(id)?.()
+    unwatchedHolds.delete(id)
     leasesBySimulationRun.delete(id)
     await runtime.close()
     presentation.clear(runSubject(id))
@@ -1530,7 +1567,7 @@ export const createSimulationRunRegistry = (config: {
       await manifestStoreFor(id).create(manifest)
       await createCompiledScenarioStore(join(simulationRunRoot, id, 'compiled-scenario.json')).create(seed.compiledScenario)
       await createSimulationRunSnapshotStore({ simulationRunId: id, path: join(simulationRunRoot, id, 'snapshot.json') }).save({
-        ...seed.checkpoint.snapshot, seq: 0, ...(seed.checkpoint.snapshot.clock ? { clock: { ...seed.checkpoint.snapshot.clock, paused: true } } : {}),
+        ...seed.checkpoint.snapshot, seq: 0, ...(seed.checkpoint.snapshot.clock ? { clock: pausedClock(seed.checkpoint.snapshot.clock) } : {}),
       })
       for (const [runtimeId, state] of Object.entries(seed.checkpoint.runtimeStates)) await createJsonRuntimeStateStore({ runtimeId, path: join(simulationRunRoot, id, 'runtimes', `${runtimeId}.json`) }).save(state)
       await createPlanningSourceEpoch(join(simulationRunRoot, id, 'planning-source-epoch.json'))
@@ -1558,6 +1595,7 @@ export const createSimulationRunRegistry = (config: {
     executionOverview,
     setExecution,
     screenJoined,
+    watching,
     advanceExecution,
     load,
     reset,

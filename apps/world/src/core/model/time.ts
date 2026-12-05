@@ -12,6 +12,11 @@ export interface SimulationClockState {
   /** Wall-clock observation time of this clock reading, never a solver time. */
   readonly updatedAt: IsoTimestamp
   readonly paused: boolean
+  /**
+   * Paused because no screen of this shared-screens Run is in sight (registry `watching`), not by a person: the
+   * first screen in sight plays it on. A person's play or pause clears it.
+   */
+  readonly unwatched?: true
 }
 
 export interface SimulationClockUpdate {
@@ -22,11 +27,15 @@ export const simulationClockStateSchema = z.object({
   currentTime: isoTimestampSchema,
   updatedAt: isoTimestampSchema,
   paused: z.boolean(),
+  unwatched: z.literal(true).optional(),
 })
 
 export const simulationClockUpdateSchema = z.object({
   paused: z.boolean().optional(),
 }).strict()
+
+/** The clock paused by a person or by the Run: not held for want of a watcher, so nothing plays it on by itself. */
+export const pausedClock = ({ unwatched: _held, ...clock }: SimulationClockState): SimulationClockState => ({ ...clock, paused: true })
 
 /** One clock calculation for UI interpolation and incoming wire readings. */
 export const simulationTimeAt = (clock: SimulationClockState, wallTimeMs = Date.now()): IsoTimestamp =>

@@ -185,6 +185,29 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
   const releasesByClient = new Map<Client, { readonly simulationRunId: SimulationRunId; readonly release: () => void }>()
   // The connections at rest, with what each missed so far.
   const restingClients = new Map<Client, { readonly simulationRunId: SimulationRunId; fold: RestFold }>()
+  // What each Run's registry was last told of its screens (`watching`), with the loaded Run it was told for.
+  const watchTold = new Map<SimulationRunId, { readonly runtime: RealtimeSubscription['runtime'] | null; readonly watched: boolean }>()
+
+  /**
+   * The registry hears whether a Run is in sight: while any connection to it is awake. A connection rests when every
+   * page it carries is out of sight (shared-run-socket.ts), so a Run nobody looks at holds its clock (registry
+   * `watching`, shared-screens Runs only). It is told again for each Run it loads, as a Run not loaded is not held.
+   */
+  const noteWatch = (simulationRunId: SimulationRunId): void => {
+    const clients = clientsBySimulationRun.get(simulationRunId)
+    const watched = clients !== undefined && [...clients].some(client => !restingClients.has(client))
+    const runtime = subscriptionsBySimulationRun.get(simulationRunId)?.runtime ?? null
+    const told = watchTold.get(simulationRunId)
+    if (clients === undefined) {
+      // Its last connection left: out of sight, unless it was so already.
+      watchTold.delete(simulationRunId)
+      if (told?.watched !== false) config.registry.watching(simulationRunId, false)
+      return
+    }
+    if (told !== undefined && told.watched === watched && told.runtime === runtime) return
+    watchTold.set(simulationRunId, { runtime, watched })
+    config.registry.watching(simulationRunId, watched)
+  }
 
   const releaseClientLease = (client: Client): void => {
     const lease = releasesByClient.get(client)
@@ -441,6 +464,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       clientsBySimulationRun.set(simulationRunId, clients)
       const { runtime } = reconcileSimulationRunSubscription(simulationRunId)
       if (runtime) sendReadyToClient(simulationRunId, runtime, client)
+      noteWatch(simulationRunId)
     },
     sendReady: (simulationRunId, client): void => {
       if (!clientsBySimulationRun.get(simulationRunId)?.has(client)) throw new Error(`realtime client is not attached to ${simulationRunId}`)
@@ -448,17 +472,18 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       if (!runtime) throw new Error(`Simulation Run is not loaded: ${simulationRunId}`)
       if (changed) sendReadyToSimulationRun(simulationRunId, runtime)
       else sendReadyToClient(simulationRunId, runtime, client)
+      noteWatch(simulationRunId)
     },
     rest: (simulationRunId, client, resting): void => {
       if (!clientsBySimulationRun.get(simulationRunId)?.has(client)) return
       const held = restingClients.get(client)
       if (resting) {
         if (held === undefined) restingClients.set(client, { simulationRunId, fold: createRestFold() })
-        return
+      } else if (held !== undefined) {
+        restingClients.delete(client)
+        sendFold(simulationRunId, client, held.fold)
       }
-      if (held === undefined) return
-      restingClients.delete(client)
-      sendFold(simulationRunId, client, held.fold)
+      noteWatch(simulationRunId)
     },
     roleHolders: (simulationRunId) => {
       const holders: Record<string, number> = {}
@@ -475,11 +500,13 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       releaseClientLease(client)
       if (clients.size === 0) clientsBySimulationRun.delete(simulationRunId)
       reconcileSimulationRunSubscription(simulationRunId)
+      noteWatch(simulationRunId)
     },
     reconcile: (): void => {
       for (const simulationRunId of clientsBySimulationRun.keys()) {
         const { runtime, changed } = reconcileSimulationRunSubscription(simulationRunId)
         if (runtime && changed) sendReadyToSimulationRun(simulationRunId, runtime)
+        noteWatch(simulationRunId)
       }
     },
     status: () => realtimeStatusFromClients(clientsBySimulationRun, subscriptionsBySimulationRun.size),
@@ -489,6 +516,7 @@ export const createSimulationRunRealtimeManager = <Client>(config: {
       subscriptionsBySimulationRun.clear()
       clientsBySimulationRun.clear()
       restingClients.clear()
+      watchTold.clear()
     },
   }
 }

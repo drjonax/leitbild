@@ -19,6 +19,8 @@ const packChanged = (revision: number): PackRuntimeRealtimeMessage => ({ type: '
 
 const run = () => {
   let handler: ((notification: SimulationRunEventNotification) => void) | null = null
+  let loaded = true
+  const watches: Array<readonly [SimulationRunId, boolean]> = []
   let seq = 1
   const runtime = {
     subscribe: (next: typeof handler) => { handler = next; return () => { handler = null } },
@@ -28,9 +30,10 @@ const run = () => {
   }
   const registry = {
     workspaceId: 'workspace-rest',
-    get: (id: SimulationRunId) => (id === runId ? runtime : undefined),
+    get: (id: SimulationRunId) => (id === runId && loaded ? runtime : undefined),
     acquireLease: () => () => {},
     screenJoined: async () => {},
+    watching: (id: SimulationRunId, watched: boolean) => { watches.push([id, watched]) },
     loadedCompiledScenario: () => null,
   } as unknown as SimulationRunRegistry
   const sent = new Map<string, RealtimeOutboundMessage[]>()
@@ -44,7 +47,7 @@ const run = () => {
     seq += 1
     handler!({ type: 'event.notification', events, ...(realtimeMessages === undefined ? {} : { realtimeMessages }) })
   }
-  return { realtime, emit, sent: (client: string) => sent.get(client) ?? [], seq: () => seq }
+  return { realtime, emit, sent: (client: string) => sent.get(client) ?? [], seq: () => seq, watches, setLoaded: (next: boolean) => { loaded = next } }
 }
 
 describe('a resting connection hears what it missed, folded, when it wakes', () => {
@@ -101,6 +104,34 @@ describe('a resting connection hears what it missed, folded, when it wakes', () 
     realtime.addClient(runId, 'screen')
     realtime.rest(runId, 'screen', false)
     expect(sent('screen')).toEqual([])
+  })
+})
+
+describe('the Run hears whether any screen of it is in sight', () => {
+  test('in sight while any connection is awake; told on each change only, and again for each Run it loads', () => {
+    const { realtime, watches, setLoaded } = run()
+    realtime.addClient(runId, 'a')
+    realtime.addClient(runId, 'b')
+    realtime.rest(runId, 'a', true)
+    expect(watches).toEqual([[runId, true]])
+    realtime.rest(runId, 'b', true)
+    realtime.rest(runId, 'b', true)
+    expect(watches).toEqual([[runId, true], [runId, false]])
+    realtime.rest(runId, 'a', false)
+    expect(watches.at(-1)).toEqual([runId, true])
+    // The last awake connection leaves: none in sight.
+    realtime.removeClient(runId, 'a')
+    expect(watches.at(-1)).toEqual([runId, false])
+    realtime.removeClient(runId, 'b')
+    expect(watches).toHaveLength(4)
+    // A Run closed and loaded again under its connections is told afresh.
+    realtime.addClient(runId, 'c')
+    expect(watches.at(-1)).toEqual([runId, true])
+    setLoaded(false)
+    realtime.reconcile()
+    setLoaded(true)
+    realtime.reconcile()
+    expect(watches.slice(-2)).toEqual([[runId, true], [runId, true]])
   })
 })
 

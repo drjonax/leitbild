@@ -48,6 +48,7 @@
     ensureExternalRun,
   } from '../simulation-run-client.ts'
   import { readExternalScreen } from '../external-screen/screen-address.ts'
+  import { EXTERNAL_RUN_ID_PATTERN } from '../../core/external-screens.ts'
   import { createScreenGreeting, onUnusedEscape, screenParentOrigin, type ScreenGreeting } from '../external-screen/greeting.ts'
   import { createPageRest } from '../page-rest.ts'
   import { startRefusal, viewRefusal } from '../external-screen/refusal-text.ts'
@@ -2379,6 +2380,18 @@
       screenGreeting = greeting
       greeting.start()
       stopLeaving = onUnusedEscape(window, () => greeting.leave())
+    } else if (externalScreen !== null || (route.mode === 'simulation-run' && EXTERNAL_RUN_ID_PATTERN.test(route.simulationRunId))) {
+      // No site tells this page a rate: a screen no listed site frames, or a shared-screens Run shown in Leitbild's own
+      // page, where a screen opened on its own lands. It is out of sight while its tab is hidden; then it asks the Run
+      // nothing, and a shared-screens Run whose every page is so holds its clock (registry `watching`). A visible one
+      // counts as watched however long nobody touches it: a wall screen shows the demo to a room with no input.
+      const followTab = (): void => {
+        if (externalScreen !== null) screenPaused = document.hidden
+        realtimeConnection.rest(document.hidden)
+      }
+      followTab()
+      document.addEventListener('visibilitychange', followTab)
+      stopLeaving = () => document.removeEventListener('visibilitychange', followTab)
     }
     completeStep('route')
     completeStep('interface')
