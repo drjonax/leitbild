@@ -4,7 +4,7 @@ import { createScreenGreeting, GREETING_PROTOCOL, onUnusedEscape, parseSiteMessa
 import { readExternalScreen } from '../src/ui/external-screen/screen-address.ts'
 import { startRefusal, viewRefusal } from '../src/ui/external-screen/refusal-text.ts'
 import { SHARED_SCREENS_SENTENCES } from '../src/core/external-screens.ts'
-import { sharedScreensFull, sharedScreensRateLimited, sharedScreensRealtimeOnly } from '../src/core/simulation-runs/shared-screens.ts'
+import { sharedScreensOtherScenario, sharedScreensRealtimeOnly } from '../src/core/simulation-runs/shared-screens.ts'
 import { endDragsOnLeave } from '../src/ui/map/end-drags.ts'
 import { parseDisplayFrameMessage } from '../src/ui/embed/display-frame-protocol.ts'
 import { createViewHost, type ReceivedMessage } from '../src/ui/embed/view-host.ts'
@@ -48,8 +48,8 @@ describe('the greeting with the site that frames an external screen', () => {
     expect(uses).toEqual([false, true, false, false])
     greeting.leave()
     expect(posted.at(-1)).toEqual({ message: { protocol: GREETING_PROTOCOL, type: 'leave' }, origin: site })
-    greeting.status('refused', 'All shared screens are in use. Try again in a minute.')
-    expect(posted.at(-1)?.message).toEqual({ protocol: GREETING_PROTOCOL, type: 'status', state: 'refused', run, view: 'dashboard', text: 'All shared screens are in use. Try again in a minute.' })
+    greeting.status('refused', SHARED_SCREENS_SENTENCES.realtimeOnly)
+    expect(posted.at(-1)?.message).toEqual({ protocol: GREETING_PROTOCOL, type: 'status', state: 'refused', run, view: 'dashboard', text: SHARED_SCREENS_SENTENCES.realtimeOnly })
     const told = posted.length
     greeting.status('refused', 'A later failure of the same start')
     expect(posted).toHaveLength(told)
@@ -71,7 +71,8 @@ describe('the greeting with the site that frames an external screen', () => {
     send({ protocol: 'live-surfaces/2', type: 'rate', fps: 0 })
     send({ protocol: GREETING_PROTOCOL, type: 'rate', fps: -1 })
     send({ protocol: GREETING_PROTOCOL, type: 'use', active: 'yes' })
-    send({ protocol: GREETING_PROTOCOL, type: 'hello', width: 1280 })
+    send({ protocol: GREETING_PROTOCOL, type: 'hello', fps: -1 })
+    send({ protocol: GREETING_PROTOCOL, type: 'hello', use: 'yes' })
     send('rate 0')
     expect(rates).toEqual([])
     expect(uses).toEqual([])
@@ -81,11 +82,14 @@ describe('the greeting with the site that frames an external screen', () => {
     expect(posted).toEqual([{ message: { protocol: GREETING_PROTOCOL, type: 'status', state: 'starting', run }, origin: site }])
   })
 
-  test('the site messages are read exactly', () => {
-    expect(parseSiteMessage({ protocol: GREETING_PROTOCOL, type: 'hello', width: 1280, height: 720, fps: 30, use: false })).toEqual({ type: 'hello', width: 1280, height: 720, fps: 30, use: false })
+  test('the site messages are read exactly; a hello that leaves out its rate or use is in sight at 30 and not operated', () => {
+    expect(parseSiteMessage({ protocol: GREETING_PROTOCOL, type: 'hello', width: 1280, height: 720, fps: 0, use: true })).toEqual({ type: 'hello', fps: 0, use: true })
+    expect(parseSiteMessage({ protocol: GREETING_PROTOCOL, type: 'hello' })).toEqual({ type: 'hello', fps: 30, use: false })
+    expect(parseSiteMessage({ protocol: GREETING_PROTOCOL, type: 'hello', width: 1280, use: true })).toEqual({ type: 'hello', fps: 30, use: true })
+    expect(parseSiteMessage({ protocol: GREETING_PROTOCOL, type: 'hello', fps: 10 })).toEqual({ type: 'hello', fps: 10, use: false })
     expect(parseSiteMessage({ protocol: GREETING_PROTOCOL, type: 'rate', fps: 0 })).toEqual({ type: 'rate', fps: 0 })
     expect(parseSiteMessage({ protocol: GREETING_PROTOCOL, type: 'use', active: true })).toEqual({ type: 'use', active: true })
-    for (const data of [null, [], { protocol: GREETING_PROTOCOL }, { protocol: GREETING_PROTOCOL, type: 'ready' }, { protocol: GREETING_PROTOCOL, type: 'rate', fps: Number.NaN }, { protocol: GREETING_PROTOCOL, type: 'rate', fps: Infinity }]) {
+    for (const data of [null, [], { protocol: GREETING_PROTOCOL }, { protocol: GREETING_PROTOCOL, type: 'ready' }, { protocol: GREETING_PROTOCOL, type: 'rate', fps: Number.NaN }, { protocol: GREETING_PROTOCOL, type: 'rate', fps: Infinity }, { type: 'hello', fps: 30, use: false }, { protocol: GREETING_PROTOCOL, type: 'hello', fps: '30' }, { protocol: GREETING_PROTOCOL, type: 'hello', use: null }]) {
       expect(parseSiteMessage(data)).toBeNull()
     }
   })
@@ -224,16 +228,15 @@ describe('operating an external screen', () => {
 })
 
 describe('what an external screen tells the site when it cannot show its view', () => {
-  test('a plain sentence for people, never a raw error; World\'s limit sentences pass on as they are', () => {
+  test('a plain sentence for people, never a raw error; World\'s refusal sentences pass on as they are', () => {
     expect(startRefusal('map', 'AJAXError: Service Unavailable (503): /map/tiles/current/9/272/150.mvt')).toBe('The map could not load its tiles.')
     expect(startRefusal('simulation-run', 'simulation run join failed: 500')).toBe('Leitbild could not open the simulation for this screen.')
-    expect(startRefusal('simulation-run', SHARED_SCREENS_SENTENCES.full)).toBe('All shared screens are in use. Try again in a minute.')
-    expect(startRefusal('simulation-run', SHARED_SCREENS_SENTENCES.rateLimited)).toBe(SHARED_SCREENS_SENTENCES.rateLimited)
+    for (const sentence of Object.values(SHARED_SCREENS_SENTENCES)) expect(startRefusal('simulation-run', sentence)).toBe(sentence)
     expect(startRefusal('snapshot', undefined)).toBe('Leitbild could not load the simulation for this screen.')
     expect(viewRefusal('display')).toBe('This display could not be shown.')
     expect(viewRefusal('surface')).toBe('This view is not available in this simulation.')
     // The server refuses with exactly these sentences.
-    expect([sharedScreensFull().message, sharedScreensRateLimited().message, sharedScreensRealtimeOnly().message]).toEqual(Object.values(SHARED_SCREENS_SENTENCES))
+    expect([sharedScreensOtherScenario().message, sharedScreensRealtimeOnly().message]).toEqual(Object.values(SHARED_SCREENS_SENTENCES))
     for (const step of ['route', 'interface', 'simulation-run', 'snapshot', 'map', 'objects', 'realtime', 'ready'] as const) {
       const sentence = startRefusal(step, 'TypeError: x is undefined at /assets/world/index.js')
       expect(sentence).toMatch(/^[A-Z][^:/]*\.$/)

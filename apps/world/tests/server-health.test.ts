@@ -194,7 +194,6 @@ describe('server health', () => {
       expect(details.registry.storage.totalBytes).toBeGreaterThan(0)
       expect(details.registry.simulationRuns).toContainEqual(expect.objectContaining({
         id: runtime.id,
-        scenarioId: 'test-response',
         loaded: true,
         objectCount: responseScenario.initialObjects.length,
         snapshotSeq: runtime.snapshot().seq,

@@ -6,7 +6,7 @@ import { themeFromAddress, type ThemeMode } from '../theme.ts'
 // An external screen is the Run page another site frames on one of its
 // screens: /workspaces/<reserved>/world/runs/run-ext-<name>?item=&view=&theme=.
 // Its item and view are the curated list's neutral ids
-// (scenarios/live-surfaces.json), which name the Scenario its Run is made
+// (scenarios/live-surfaces.ts), which name the Scenario its Run is made
 // from and the surface the page shows. Everything an external screen does
 // differently starts from `readExternalScreen`.
 

@@ -1,0 +1,258 @@
+[
+  {
+    "item": "offsite-power",
+    "label": "Halden: loss of offsite power",
+    "scenarioId": "halden-offsite-power-restoration",
+    "views": [
+      {
+        "id": "dashboard",
+        "label": "Dashboard",
+        "surface": "display:dashboard"
+      },
+      {
+        "id": "unit-1",
+        "label": "Unit 1 overview",
+        "surface": "display:plant:halden-1"
+      },
+      {
+        "id": "unit-2",
+        "label": "Unit 2 overview",
+        "surface": "display:plant:halden-2"
+      },
+      {
+        "id": "unit-3",
+        "label": "Unit 3 overview",
+        "surface": "display:plant:halden-3"
+      },
+      {
+        "id": "unit-4",
+        "label": "Unit 4 overview",
+        "surface": "display:plant:halden-4"
+      },
+      {
+        "id": "procedures-1",
+        "label": "Unit 1 procedures",
+        "surface": "procedures:plant:halden-1"
+      },
+      {
+        "id": "procedures-2",
+        "label": "Unit 2 procedures",
+        "surface": "procedures:plant:halden-2"
+      },
+      {
+        "id": "procedures-3",
+        "label": "Unit 3 procedures",
+        "surface": "procedures:plant:halden-3"
+      },
+      {
+        "id": "procedures-4",
+        "label": "Unit 4 procedures",
+        "surface": "procedures:plant:halden-4"
+      },
+      {
+        "id": "grid",
+        "label": "Grid overview",
+        "surface": "display:grid:halden-four-unit"
+      },
+      {
+        "id": "map",
+        "label": "Map",
+        "surface": "map:run"
+      }
+    ]
+  },
+  {
+    "item": "one-line-trip-two-futures",
+    "label": "Northern grid: one line trip, two futures",
+    "scenarioId": "nordland-corridor-security",
+    "views": [
+      {
+        "id": "dashboard",
+        "label": "Dashboard",
+        "surface": "display:dashboard"
+      },
+      {
+        "id": "grid",
+        "label": "Grid overview",
+        "surface": "display:grid:norway"
+      },
+      {
+        "id": "map",
+        "label": "Map",
+        "surface": "map:run"
+      }
+    ]
+  },
+  {
+    "item": "medical-police-fire",
+    "label": "Halden dispatch: medical, police, fire",
+    "scenarioId": "halden-emergency",
+    "views": [
+      {
+        "id": "dashboard",
+        "label": "Dashboard",
+        "surface": "display:dashboard"
+      },
+      {
+        "id": "map",
+        "label": "Map",
+        "surface": "map:run"
+      }
+    ]
+  },
+  {
+    "item": "normal-operation",
+    "label": "Halden: normal operation",
+    "scenarioId": "halden-normal-operation",
+    "views": [
+      {
+        "id": "dashboard",
+        "label": "Dashboard",
+        "surface": "display:dashboard"
+      },
+      {
+        "id": "unit-1",
+        "label": "Unit 1 overview",
+        "surface": "display:plant:halden-1"
+      },
+      {
+        "id": "unit-2",
+        "label": "Unit 2 overview",
+        "surface": "display:plant:halden-2"
+      },
+      {
+        "id": "unit-3",
+        "label": "Unit 3 overview",
+        "surface": "display:plant:halden-3"
+      },
+      {
+        "id": "unit-4",
+        "label": "Unit 4 overview",
+        "surface": "display:plant:halden-4"
+      },
+      {
+        "id": "procedures-1",
+        "label": "Unit 1 procedures",
+        "surface": "procedures:plant:halden-1"
+      },
+      {
+        "id": "procedures-2",
+        "label": "Unit 2 procedures",
+        "surface": "procedures:plant:halden-2"
+      },
+      {
+        "id": "procedures-3",
+        "label": "Unit 3 procedures",
+        "surface": "procedures:plant:halden-3"
+      },
+      {
+        "id": "procedures-4",
+        "label": "Unit 4 procedures",
+        "surface": "procedures:plant:halden-4"
+      },
+      {
+        "id": "grid",
+        "label": "Grid overview",
+        "surface": "display:grid:halden-four-unit"
+      },
+      {
+        "id": "map",
+        "label": "Map",
+        "surface": "map:run"
+      }
+    ]
+  },
+  {
+    "item": "nordic-frequency-event",
+    "label": "Nordic frequency event · Kvilldal trip",
+    "scenarioId": "nordic-frequency-event",
+    "views": [
+      {
+        "id": "dashboard",
+        "label": "Dashboard",
+        "surface": "display:dashboard"
+      },
+      {
+        "id": "grid",
+        "label": "Grid overview",
+        "surface": "display:grid:norway"
+      },
+      {
+        "id": "map",
+        "label": "Map",
+        "surface": "map:run"
+      }
+    ]
+  },
+  {
+    "item": "supply-run",
+    "label": "Supply run",
+    "scenarioId": "supply-run",
+    "views": [
+      {
+        "id": "dashboard",
+        "label": "Dashboard",
+        "surface": "display:dashboard"
+      },
+      {
+        "id": "map",
+        "label": "Map",
+        "surface": "map:run"
+      }
+    ]
+  },
+  {
+    "item": "rhr-cooling-chain",
+    "label": "Halden: RHR cooling chain",
+    "scenarioId": "halden-rhr-cooling-chain",
+    "views": [
+      {
+        "id": "dashboard",
+        "label": "Dashboard",
+        "surface": "display:dashboard"
+      },
+      {
+        "id": "unit-2",
+        "label": "Unit 2 overview",
+        "surface": "display:plant:halden-2"
+      },
+      {
+        "id": "procedures-2",
+        "label": "Unit 2 procedures",
+        "surface": "procedures:plant:halden-2"
+      },
+      {
+        "id": "map",
+        "label": "Map",
+        "surface": "map:run"
+      }
+    ]
+  },
+  {
+    "item": "cold-leg-recirculation",
+    "label": "Halden: cold-leg recirculation",
+    "scenarioId": "halden-cold-leg-recirculation",
+    "views": [
+      {
+        "id": "dashboard",
+        "label": "Dashboard",
+        "surface": "display:dashboard"
+      },
+      {
+        "id": "unit-2",
+        "label": "Unit 2 overview",
+        "surface": "display:plant:halden-2"
+      },
+      {
+        "id": "procedures-2",
+        "label": "Unit 2 procedures",
+        "surface": "procedures:plant:halden-2"
+      },
+      {
+        "id": "map",
+        "label": "Map",
+        "surface": "map:run"
+      }
+    ]
+  }
+]

@@ -1,20 +1,22 @@
 import { RESERVED_WORKSPACE, workspaceSurfaceStringSchema } from '@leitbild/contracts'
 import { z } from 'zod'
-import type { ScenarioDefinition } from '../core/scenarios/definition.ts'
-import source from './live-surfaces.json'
+import generated from './live-surfaces.generated.json'
 
-// The curated list of what other sites may show on their screens
-// (live-surfaces.json), most important first. Each item names a bundled
-// Scenario and the views a screen can take, each one of World's surfaces
-// (ui/surface-route.ts). Other sites see only the neutral item and view ids
-// and labels: GET /api/workspaces/<reserved>/world/live-surfaces serves
-// `servedLiveSurfaceList`, without the Scenario ids and surface strings.
-// The Run page maps an item and view back to a Scenario and a surface here.
+// What other sites may show on their screens: every Scenario of the demo catalogue (featured.json, then listed.json)
+// that World starts on its own, one item each, in catalogue order (made by live-surfaces-catalogue.ts on the server;
+// the screen's page imports only this file and the generated list). Each item has the views its Scenario has, each one
+// of World's surfaces (ui/surface-route.ts): the dashboard, each plant unit's display and procedures, each grid's
+// display, and the map. Other sites see only the neutral item and view ids and labels:
+// GET /api/workspaces/<reserved>/world/live-surfaces serves `servedLiveSurfaceList`, without the Scenario ids and
+// surface strings. The Run page maps an item and view back to a Scenario and a surface here.
 
 export const LIVE_SURFACES_FORMAT = 'live-surfaces/1'
 
 /** Where a screen of an item shows one view: `{run}` is the name the other site derived, `{item}` and `{view}` the neutral ids. */
 export const LIVE_SURFACE_PAGE = `/workspaces/${RESERVED_WORKSPACE.id}/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark`
+
+/** The Runs of every item a screen may join now (core/api/external-screens-api.ts). */
+export const LIVE_SURFACE_RUNS = `/api/workspaces/${RESERVED_WORKSPACE.id}/world/live-surfaces/runs`
 
 const oneLine = (most: number) => z.string().min(1).max(most).regex(/^[^\u0000-\u001f\u007f-\u009f]+$/, 'One line of text')
 const itemIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
@@ -51,20 +53,20 @@ export const liveSurfaceListSchema = z.array(liveSurfaceItemSchema).min(1).max(6
 export type LiveSurfaceItem = z.infer<typeof liveSurfaceItemSchema>
 export type LiveSurfaceView = z.infer<typeof liveSurfaceViewSchema>
 
-/** The bundled list, validated when first imported. */
-export const liveSurfaceItems: ReadonlyArray<LiveSurfaceItem> = liveSurfaceListSchema.parse(source)
+/** The list (live-surfaces.generated.json, written by scripts/live-surfaces.ts from the catalogue), validated when first imported. */
+export const liveSurfaceItems: ReadonlyArray<LiveSurfaceItem> = liveSurfaceListSchema.parse(generated)
 
 export interface ServedLiveSurfaceList {
   readonly format: typeof LIVE_SURFACES_FORMAT
   readonly label: string
-  readonly items: ReadonlyArray<{ readonly id: string; readonly label: string; readonly page: string; readonly views: ReadonlyArray<{ readonly id: string; readonly label: string }> }>
+  readonly items: ReadonlyArray<{ readonly id: string; readonly label: string; readonly page: string; readonly runs: string; readonly views: ReadonlyArray<{ readonly id: string; readonly label: string }> }>
 }
 
-/** What other sites read: neutral ids, labels and the page template; no Scenario id, surface or role. */
+/** What other sites read: neutral ids, labels, the page template and where the Runs to join are; no Scenario id, surface or role. */
 export const servedLiveSurfaceList = (items: ReadonlyArray<LiveSurfaceItem>): ServedLiveSurfaceList => ({
   format: LIVE_SURFACES_FORMAT,
   label: 'Leitbild',
-  items: items.map(item => ({ id: item.item, label: item.label, page: LIVE_SURFACE_PAGE, views: item.views.map(view => ({ id: view.id, label: view.label })) })),
+  items: items.map(item => ({ id: item.item, label: item.label, page: LIVE_SURFACE_PAGE, runs: LIVE_SURFACE_RUNS, views: item.views.map(view => ({ id: view.id, label: view.label })) })),
 })
 
 export const liveSurfaceItem = (items: ReadonlyArray<LiveSurfaceItem>, id: string): LiveSurfaceItem | null =>
@@ -83,27 +85,3 @@ export const lookUpLiveSurface = (items: ReadonlyArray<LiveSurfaceItem>, itemId:
   return { kind: 'view', item, view }
 }
 
-/**
- * Every item names a bundled Scenario, and every view a surface that
- * Scenario has: its map, the dashboard, or a display or procedures of one of
- * its items. Throws with what is wrong.
- */
-export const assertLiveSurfacesBundled = (items: ReadonlyArray<LiveSurfaceItem>, scenarios: ReadonlyArray<ScenarioDefinition>): void => {
-  for (const item of items) {
-    const scenario = scenarios.find(candidate => candidate.id === item.scenarioId)
-    if (scenario === undefined) throw new Error(`Live surface item ${item.item} names a Scenario that is not bundled: ${item.scenarioId}`)
-    const objectIds = new Set(scenario.packs.flatMap(pack => pack.items.map(entry => String(entry.id))))
-    for (const view of item.views) {
-      if (view.surface === 'map:run') {
-        if (scenario.view.map === undefined) throw new Error(`Live surface ${item.item}/${view.id}: the Scenario has no map`)
-        continue
-      }
-      if (view.surface === 'display:dashboard') continue
-      const colon = view.surface.indexOf(':')
-      const kind = view.surface.slice(0, colon)
-      const objectId = view.surface.slice(colon + 1)
-      if (kind !== 'display' && kind !== 'procedures') throw new Error(`Live surface ${item.item}/${view.id}: ${view.surface} is no World surface`)
-      if (!objectIds.has(objectId)) throw new Error(`Live surface ${item.item}/${view.id}: the Scenario has no item ${objectId}`)
-    }
-  }
-}

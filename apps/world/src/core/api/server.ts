@@ -48,7 +48,7 @@ interface ServerConfig {
   readonly uiDistPath?: string
   readonly mapArtifacts?: MapArtifactConfig
   readonly workspaceHostUrl?: string
-  /** What other sites' screens may show (scenarios/live-surfaces.json); absent, World offers no external screens. */
+  /** What other sites' screens may show (scenarios/live-surfaces.ts); absent, World offers no external screens. */
   readonly externalScreens?: ExternalScreens
 }
 
@@ -377,7 +377,7 @@ export const createServer = (config: ServerConfig): { readonly stop: () => Promi
       if (featuredResponse) return secure(featuredResponse)
       if (externalScreensApi !== null) {
         try {
-          const externalScreensResponse = await externalScreensApi(req, url, serverApi.requestIP(req)?.address ?? null)
+          const externalScreensResponse = await externalScreensApi(req, url)
           if (externalScreensResponse) return secure(externalScreensResponse)
         } catch (err) {
           const sharedScreensRefusal = sharedScreensStatus(err)

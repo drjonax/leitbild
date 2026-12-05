@@ -5,7 +5,7 @@
  * the alert slot, object state and recorded series.
  */
 import { refObjectId } from '../../../core/model/alerts.ts'
-import type { ObjectId, OperationalObject } from '../../../core/model/index.ts'
+import { pausedAsShown, type ObjectId, type OperationalObject } from '../../../core/model/index.ts'
 import { routeDistanceMeters } from '../../../core/model/route.ts'
 import type { ElementTable } from '../../../core/observation/capabilities.ts'
 import type { Observation } from '../../../core/observation/model.ts'
@@ -375,7 +375,7 @@ export const sampleVignette = async (run: ViewRun, state: VignetteState, history
       }
     }
   })
-  const at = run.clock === undefined ? { at: new Date().toISOString(), clock: 'wall' as const, paused: false } : { at: run.clock.currentTime, clock: 'simulation' as const, paused: run.clock.paused && run.clock.unwatched !== true }
+  const at = run.clock === undefined ? { at: new Date().toISOString(), clock: 'wall' as const, paused: false } : { at: run.clock.currentTime, clock: 'simulation' as const, paused: pausedAsShown(run.clock) }
   const series = history === undefined ? undefined : await (async () => {
     // Each trend pen's record and each values row's now (its sparkline, W4.2), each reading a drawing traces (W6.6),
     // or only those asked for: a row that appeared when its lead changed (W8.5).

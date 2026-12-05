@@ -36,12 +36,11 @@ export const isScreenParentOrigin = (origin: string): boolean => {
 }
 
 /**
- * The sentences World's limits refuse an external screen with (simulation-runs/shared-screens.ts). They are written
+ * The sentences World refuses an external screen's request with (simulation-runs/shared-screens.ts). They are written
  * for the person at the screen, so the page passes them on to the site as they are; every other failure is said in a
  * plain sentence of its own (ui/external-screen/refusal-text.ts), never as a raw error.
  */
 export const SHARED_SCREENS_SENTENCES = Object.freeze({
-  full: 'All shared screens are in use. Try again in a minute.',
-  rateLimited: 'Too many new shared screens from this address. Try again later.',
+  otherScenario: 'Another simulation already runs under this name. Join it as it is, or start a new one.',
   realtimeOnly: 'Shared screens play in real time only: background execution and maximum pace are not available in this Workspace.',
 })

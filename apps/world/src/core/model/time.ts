@@ -34,6 +34,12 @@ export const simulationClockUpdateSchema = z.object({
   paused: z.boolean().optional(),
 }).strict()
 
+/**
+ * Whether a clock is paused as every read says it: by a person or by the Run. A clock held for want of a watcher
+ * (`unwatched`) is not paused: it stands only while none of its screens is in sight, and a read comes from one.
+ */
+export const pausedAsShown = (clock: SimulationClockState): boolean => clock.paused && clock.unwatched !== true
+
 /** The clock paused by a person or by the Run: not held for want of a watcher, so nothing plays it on by itself. */
 export const pausedClock = ({ unwatched: _held, ...clock }: SimulationClockState): SimulationClockState => ({ ...clock, paused: true })
 

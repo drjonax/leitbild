@@ -1,14 +1,10 @@
 import { isScreenParentOrigin } from '../../core/external-screens.ts'
 
-// The greeting between an external screen's page and the site that frames it
-// (`live-surfaces/1`). Every message carries the protocol name.
+// The greeting between an external screen's page and the site that frames it (`live-surfaces/1`). The protocol is
+// written once, in Synergon's repository: wiki/50-implementation/screen-protocol.md.
 //
-//   page -> site   ready  {v: 1, pixels: false, operable: true}   once the page script has started
-//   site -> page   hello  {width, height, fps, use}                answer to each ready, and on every frame load
-//   page -> site   status {state, run, view, text?}                starting, live, waiting, ended, refused; again on each hello
-//   site -> page   rate   {fps}                                    0 while the screen is out of sight
-//   site -> page   use    {active}                                 a person operates the screen, or stops
-//   page -> site   leave  {}                                       an Esc nothing in the page used
+// The page reads of a hello only `fps` (its rate; 30 when left out) and `use` (false when left out); it draws at the
+// frame's own size. A hello whose `fps` or `use` is there but malformed is refused.
 //
 // The page greets only a parent whose origin is on the list the server's
 // frame-ancestors names (core/external-screens.ts), posts only to that exact
@@ -20,19 +16,23 @@ export const STATUS_TEXT_MAX = 140
 export type ScreenState = 'starting' | 'live' | 'waiting' | 'ended' | 'refused'
 
 export type SiteMessage =
-  | { readonly type: 'hello'; readonly width: number; readonly height: number; readonly fps: number; readonly use: boolean }
+  | { readonly type: 'hello'; readonly fps: number; readonly use: boolean }
   | { readonly type: 'rate'; readonly fps: number }
   | { readonly type: 'use'; readonly active: boolean }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
 
+/** What a hello that leaves a field out says: the screen in sight at the protocol's usual rate, nobody operating it. */
+const HELLO_DEFAULTS = { fps: 30, use: false } as const
+
 /** A message from the framing site, or null for anything else (another protocol, a malformed one). */
 export const parseSiteMessage = (data: unknown): SiteMessage | null => {
   if (!isRecord(data) || data.protocol !== GREETING_PROTOCOL) return null
   if (data.type === 'hello') {
-    return count(data.width) && count(data.height) && count(data.fps) && typeof data.use === 'boolean'
-      ? { type: 'hello', width: data.width, height: data.height, fps: data.fps, use: data.use } : null
+    const fps = data.fps === undefined ? HELLO_DEFAULTS.fps : data.fps
+    const use = data.use === undefined ? HELLO_DEFAULTS.use : data.use
+    return count(fps) && typeof use === 'boolean' ? { type: 'hello', fps, use } : null
   }
   if (data.type === 'rate') return count(data.fps) ? { type: 'rate', fps: data.fps } : null
   if (data.type === 'use') return typeof data.active === 'boolean' ? { type: 'use', active: data.active } : null

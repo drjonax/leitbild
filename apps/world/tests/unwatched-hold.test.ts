@@ -80,7 +80,8 @@ describe('a shared-screens Run nobody watches', () => {
       await sleep(80)
       expect(clockOf(registry, id).currentTime).toBe(held.currentTime)
       expect(registry.isAdvancing(id)).toBe(false)
-      expect((await registry.executionStatus(id)).playback).toBe('paused')
+      // Held is not paused: the execution read says playing, as the status line and the displays do.
+      expect((await registry.executionStatus(id)).playback).toBe('playing')
       registry.watching(id, true)
       const resumed = await until(registry, id, clock => !clock.paused)
       expect(resumed.unwatched).toBeUndefined()
