@@ -9,12 +9,10 @@ import { simulationTimeAt } from '../src/ui/simulation-clock.ts'
 import { CHECK_SAMPLE_MS } from '../src/ui/procedures/check-samples.ts'
 import { createTestTimers } from './sample-timers.ts'
 
-// The procedure window (ProcedureSystemModal.svelte) once ran a 250 ms
-// interval for its whole life. Each sample calls the visible check's refresh,
-// which exists only while a check is on screen, and does nothing while the
-// window is out of sight. The samples now run only then, every 250 ms from when
-// the check showed. These tests hold the two to the same check text, each
-// change within a sample of the other, and count the wakes.
+// The procedure window (ProcedureSystemModal.svelte) samples the visible check
+// every 250 ms, only while a check is on screen and the window in sight, from
+// when the check showed. These tests follow the check text it shows through a
+// minute and count the wakes.
 
 interface WindowProps {
   /** The check request: a new object whenever the check on screen changes; null while none is. */
@@ -66,14 +64,7 @@ const checkWindow = (clock: Timers, props: WindowProps, startSamples: (refresh: 
   }
 }
 
-/** Before: a 250 ms interval from mount; each sample refreshes the check on screen while the window is in sight. */
-const intervalSamples = (clock: Timers) => (refresh: () => void) => {
-  let current: WindowProps | undefined
-  clock.every(250, () => { if (current && !current.paused && current.request) refresh() })
-  return (props: WindowProps) => { current = props }
-}
-
-/** Now: the component's effect, an interval only while a check is on screen and the window in sight. */
+/** The component's effect: an interval only while a check is on screen and the window in sight. */
 const whileShownSamples = (clock: Timers) => (refresh: () => void) => {
   let stop: (() => void) | undefined
   return (props: WindowProps) => {
@@ -89,41 +80,28 @@ const reading = (sampledAt: number): ProcedureCriterionReading =>
 const start = Date.parse('2026-12-03T10:00:00.137Z')
 const simStart = Date.parse('2026-09-03T08:00:00.420Z')
 
-/** Drives the window before and now through one minute of events and compares what they show at every millisecond. */
+/** Drives the window through one minute of events and notes what it shows at every millisecond. */
 const runMinute = (initial: WindowProps, events: ReadonlyMap<number, (props: WindowProps) => void>) => {
-  const [before, after] = [createTestTimers(start), createTestTimers(start)]
-  const props = [{ ...initial }, { ...initial }] as const
-  const windows = [checkWindow(before, props[0], intervalSamples(before)), checkWindow(after, props[1], whileShownSamples(after))] as const
-  const changes: [Array<readonly [number, string]>, Array<readonly [number, string]>] = [[], []]
+  const timers = createTestTimers(start)
+  const props = { ...initial }
+  const view = checkWindow(timers, props, whileShownSamples(timers))
+  const changes: Array<readonly [number, string]> = []
   for (let at = start; at <= start + 60_000; at++) {
-    before.advanceTo(at)
-    after.advanceTo(at)
+    timers.advanceTo(at)
     const event = events.get(at - start)
-    if (event) for (const index of [0, 1] as const) {
-      const was = { ...props[index] }
-      event(props[index])
-      windows[index].changed(props[index], was)
+    if (event) {
+      const was = { ...props }
+      event(props)
+      view.changed(props, was)
     }
-    for (const index of [0, 1] as const) {
-      const shown = windows[index].shown()
-      if (changes[index].at(-1)?.[1] !== shown) changes[index].push([at - start, shown])
-    }
+    const shown = view.shown()
+    if (changes.at(-1)?.[1] !== shown) changes.push([at - start, shown])
   }
-  return {
-    changes: changes[0], changesNow: changes[1],
-    refreshes: windows.map(window => window.refreshes.map(at => at - start)),
-    wakesBefore: before.fired(), wakesAfter: after.fired(),
-  }
-}
-
-/** The window now shows the same texts as before, each change less than a sample (250 ms) from the same change before. */
-const withinASample = (result: ReturnType<typeof runMinute>): void => {
-  expect(result.changesNow.map(([, shown]) => shown)).toEqual(result.changes.map(([, shown]) => shown))
-  for (const [index, [at]] of result.changesNow.entries()) expect(Math.abs(at - result.changes[index]![0])).toBeLessThan(250)
+  return { changes, refreshes: view.refreshes.map(at => at - start), wakes: timers.fired() }
 }
 
 describe('procedure window check samples', () => {
-  test('at pace 1 show the same check text as before, each change within a sample, while it counts down and expires', () => {
+  test('at pace 1 show the check text at the first sample after each change, while it counts down and expires', () => {
     const playing: SimulationClockState = { currentTime: iso(simStart), updatedAt: iso(start), paused: false }
     const sim = (wallOffset: number): number => simStart + wallOffset
     const events = new Map<number, (props: WindowProps) => void>([
@@ -142,25 +120,24 @@ describe('procedure window check samples', () => {
     ])
     const result = runMinute({ request: null, paused: false, clock: playing, sample: undefined }, events)
 
-    withinASample(result)
+    // Samples run every 250 ms from each change of the window's props (8.137 s, 19.25 s, 24.444 s, 40.013 s, 45.5 s,
+    // 50.777 s): the reading turns stale and the check expires at the first sample past its instant.
     expect(result.changes).toEqual([
       [0, 'no check'],
       [8_137, 'supported · 7.67 MPa'],
-      [10_250, 'supported · 7.67 MPa (stale)'],
+      [10_137, 'supported · 7.67 MPa (stale)'],
       [19_500, 'unknown · 7.67 MPa (stale)'],
       [24_444, 'supported · 7.67 MPa'],
-      [26_500, 'supported · 7.67 MPa (stale)'],
-      [34_500, 'unknown · 7.67 MPa (stale)'],
+      [26_444, 'supported · 7.67 MPa (stale)'],
+      [34_444, 'unknown · 7.67 MPa (stale)'],
       [50_777, 'supported · 7.67 MPa'],
-      [52_750, 'supported · 7.67 MPa (stale)'],
+      [52_777, 'supported · 7.67 MPa (stale)'],
     ])
-    expect(result.wakesBefore).toBe(240)
     // Every refresh but the three the check read makes when a check comes on screen is a sample's wake.
-    expect(result.wakesAfter).toBe(result.refreshes[1]!.length - 3)
-    expect(result.wakesAfter).toBeLessThan(result.wakesBefore)
+    expect(result.wakes).toBe(result.refreshes.length - 3)
   })
 
-  test('at maximum pace show the same check text as before, each change within a sample, while it expires', () => {
+  test('at maximum pace show the check text of each execution read, while it expires', () => {
     // The clock is a paused reading that moves 7.3 s of Run time with each execution read, every second at 0.061 s, 1.061 s, ….
     const events = new Map<number, (props: WindowProps) => void>()
     for (let index = 0, at = 61; at < 60_000; index++, at += 1_000) {
@@ -174,7 +151,6 @@ describe('procedure window check samples', () => {
     events.set(50_000, props => { props.request = null })
     const result = runMinute({ request: null, paused: false, clock: undefined, sample: undefined }, events)
 
-    withinASample(result)
     expect(result.changes).toEqual([
       [0, 'no check'],
       [2_000, 'supported · 7.67 MPa'],
@@ -182,26 +158,21 @@ describe('procedure window check samples', () => {
       [2_061, 'supported · 7.67 MPa (stale)'],
       [3_061, 'unknown · 7.67 MPa (stale)'],
     ])
-    expect(result.wakesAfter).toBeLessThan(result.wakesBefore)
   })
 
-  test('a still procedures page wakes not once while no check is on screen or the window is out of sight, and as often as before while one is', () => {
+  test('a still procedures page wakes not once while no check is on screen or the window is out of sight, and every 250 ms while one is', () => {
     const playing: SimulationClockState = { currentTime: iso(simStart), updatedAt: iso(start), paused: false }
     const sample = { reading: reading(simStart), indicationAt: iso(simStart) }
-    const still = (props: WindowProps) => {
-      const result = runMinute(props, new Map())
-      withinASample(result)
-      return [result.wakesBefore, result.wakesAfter]
-    }
-    // A check on screen from the start: the check read's own first refresh, the same in both, is left out.
+    const still = (props: WindowProps): number => runMinute(props, new Map()).wakes
+    // A check on screen from the start: the check read's own first refresh is left out.
     expect({
       'no check on screen': still({ request: null, paused: false, clock: playing, sample: undefined }),
       'a check on screen': still({ request: { step: 1 }, paused: false, clock: playing, sample }),
       'a check on screen, out of sight': still({ request: { step: 1 }, paused: true, clock: playing, sample }),
     }).toEqual({
-      'no check on screen': [240, 0],
-      'a check on screen': [240, 240],
-      'a check on screen, out of sight': [240, 0],
+      'no check on screen': 0,
+      'a check on screen': 240,
+      'a check on screen, out of sight': 0,
     })
   })
 

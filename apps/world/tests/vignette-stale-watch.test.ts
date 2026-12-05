@@ -4,29 +4,24 @@ import { join } from 'node:path'
 import { createStaleWatch, STALE_STEP_MS, staleAt } from '../src/ui/embed/vignette/stale-watch.ts'
 import { sampleStale, STALE_AFTER_MS, type VignetteSnapshot } from '../src/ui/embed/vignette/vignette-client.ts'
 
-// A vignette's footer says FROZEN when its samples stop (W8.1). It used to step
-// its wall time every quarter second (setInterval 250 ms while seen) to notice;
-// it now wakes once, at the step where the shown sample turns stale. On fake
-// time, over a minute of samples, gaps, failures and visibility changes, the
-// footer is stale at exactly the same milliseconds as with the quarter-second tick, except after a wake: seen
-// again after a time unseen, it judges from the first sample after the wake, not from the one it showed before.
+// A vignette's footer says FROZEN when its samples stop (W8.1). It wakes once, at the quarter-second step from the
+// mount where the shown sample turns stale. Seen again after a time unseen, it judges from the first sample after the
+// wake, not from the one it showed before.
 
 /** Fake time: timers run in order of their time, then of their setting. */
 const fakeClock = (start: number) => {
   let now = start, next = 0
-  const timers = new Map<number, { at: number; run: () => void; every?: number }>()
+  const timers = new Map<number, { at: number; run: () => void }>()
   return {
     now: () => now,
     timeout: (run: () => void, delayMs: number): (() => void) => { const id = next++; timers.set(id, { at: now + delayMs, run }); return () => { timers.delete(id) } },
-    interval: (run: () => void, everyMs: number): (() => void) => { const id = next++; timers.set(id, { at: now + everyMs, run, every: everyMs }); return () => { timers.delete(id) } },
     /** Moves to `to`, running every timer due on the way at its own time. */
     advance: (to: number): void => {
       for (;;) {
         const timer = [...timers].map(([id, one]) => ({ id, ...one })).filter(one => one.at <= to).sort((a, b) => a.at - b.at || a.id - b.id)[0]
         if (timer === undefined) break
         now = timer.at
-        if (timer.every === undefined) timers.delete(timer.id)
-        else timers.set(timer.id, { at: timer.at + timer.every, run: timer.run, every: timer.every })
+        timers.delete(timer.id)
         timer.run()
       }
       now = to
@@ -35,20 +30,7 @@ const fakeClock = (start: number) => {
   }
 }
 
-/** The vignette's footer staleness before: wall time stepped every quarter second while seen (Vignette.svelte until this change). */
-const ticking = (clock: ReturnType<typeof fakeClock>) => {
-  let wallNow = clock.now(), seen = true, wakes = 0
-  const stop = clock.interval(() => { wakes += 1; if (seen) wallNow = clock.now() }, 250)
-  return {
-    stale: (snapshot: VignetteSnapshot): boolean => sampleStale(snapshot, wallNow),
-    setVisible: (visible: boolean): void => { seen = visible; if (visible) wallNow = clock.now() },
-    shows: (_snapshot: VignetteSnapshot): void => {},
-    wakes: (): number => wakes,
-    stop,
-  }
-}
-
-/** Now: the stale watch. */
+/** The vignette's footer: the stale watch. */
 const watching = (clock: ReturnType<typeof fakeClock>) => {
   let wallNow = clock.now(), wakes = 0
   const watch = createStaleWatch({ now: clock.now, schedule: (run, delayMs) => clock.timeout(() => { wakes += 1; run() }, delayMs), wall: at => { wallNow = at } })
@@ -69,19 +51,19 @@ type Event = { readonly at: number } & ({ readonly sample: (mount: number) => Vi
 const MINUTE: ReadonlyArray<Event> = [
   // Samples once a second, at no particular phase of the quarter-second steps.
   ...[1_137, 2_141, 3_150, 4_133, 5_140].map(at => ({ at, sample: (mount: number) => answered(mount + at) })),
-  // A gap of 5.1 s: stale once 5 s have passed, at the next step, until the next sample.
+  // A gap of 5.1 s: it would be stale at the next step past 5 s (10,250), but the next sample comes first.
   { at: 10_240, sample: mount => answered(mount + 10_240) },
   // Exactly on a step: stale only past 5 s, so one step later.
   { at: 11_000, sample: mount => answered(mount + 11_000) },
   // A record arriving re-shows the same sample: its deadline holds.
   { at: 13_500, sample: mount => answered(mount + 11_000) },
-  // Unseen through the moment it would turn stale, seen again later: the tick called it stale from that moment;
-  // the watch waits for the first sample after the wake, which comes 200 ms later.
+  // Unseen through the moment it would turn stale, seen again later: the watch waits for the first sample after the
+  // wake, which comes 200 ms later.
   { at: 14_000, seen: false },
   { at: 19_100, seen: true },
   { at: 19_300, sample: mount => answered(mount + 19_300) },
-  // Unseen and seen again before its deadline: the tick kept the deadline; the watch judges from the wake, so no
-  // sample for 5 s after it would turn it stale at 26,250.
+  // Unseen and seen again before its deadline: the watch judges from the wake, so no sample for 5 s after it would
+  // turn it stale at 26,250.
   { at: 20_000, seen: false },
   { at: 21_000, seen: true },
   // A failed sample is stale at once; the next answer clears it.
@@ -95,10 +77,10 @@ const MINUTE: ReadonlyArray<Event> = [
 ]
 
 /** The footer's staleness at every millisecond of the minute, and how often the footer's clock woke. */
-const timeline = (mount: number, make: (clock: ReturnType<typeof fakeClock>) => ReturnType<typeof ticking>): { readonly stale: ReadonlyArray<boolean>; readonly wakes: number } => {
+const timeline = (mount: number): { readonly stale: ReadonlyArray<boolean>; readonly wakes: number } => {
   const clock = fakeClock(mount)
   let snapshot = connecting
-  const vignette = make(clock)
+  const vignette = watching(clock)
   const stale: boolean[] = []
   for (let ms = 0; ms <= 60_000; ms += 1) {
     clock.advance(mount + ms)
@@ -117,21 +99,14 @@ const timeline = (mount: number, make: (clock: ReturnType<typeof fakeClock>) => 
 const changes = (stale: ReadonlyArray<boolean>): ReadonlyArray<string> => stale.flatMap((now, ms) => (ms > 0 && now !== stale[ms - 1] ? [`${ms} ${now ? 'FROZEN' : 'LIVE'}`] : []))
 
 describe('the vignette\'s staleness', () => {
-  test('turns stale and clears at the same milliseconds as with the quarter-second tick except after a wake, waking a few times a minute instead of 240', () => {
+  test('turns stale at the step past 5 s without a sample and clears with the next, waking twice in a minute', () => {
     for (const mount of [1_764_000_000_000, 1_764_000_000_093]) {
-      const before = timeline(mount, ticking), after = timeline(mount, watching)
-      // Before the first time unseen and after the first sample past the second wake, the very same milliseconds.
-      expect(after.stale.slice(0, 14_000)).toEqual(before.stale.slice(0, 14_000))
-      expect(after.stale.slice(27_010)).toEqual(before.stale.slice(27_010))
-      // Seen again at 19,100 it is not stale: the sample of 19,300 follows. Seen again at 21,000, the failed sample
-      // at 26,000 is the first that turns it stale.
-      expect(changes(after.stale)).toEqual(['26000 FROZEN', '27010 LIVE', '32250 FROZEN', '52400 LIVE', '59250 FROZEN'])
-      // The 5.1 s gap at 5,140 to 10,240 never shows: its step (10,250) comes after the next sample. Seen again at
-      // 19,100 it is stale at once; at 24,500 the sample of 19,300 turns stale, before the failed one; the Run unloaded
-      // at 53,000 is not stale by time.
-      expect(changes(before.stale)).toEqual(['19100 FROZEN', '19300 LIVE', '24500 FROZEN', '27010 LIVE', '32250 FROZEN', '52400 LIVE', '59250 FROZEN'])
-      expect(before.wakes).toBe(240)
-      expect(after.wakes).toBe(2)
+      const { stale, wakes } = timeline(mount)
+      // The 5.1 s gap never shows. Seen again at 19,100 it is not stale: the sample of 19,300 follows. Seen again at
+      // 21,000, the failed sample at 26,000 is the first that turns it stale; the Run unloaded at 53,000 is not stale
+      // by time.
+      expect(changes(stale)).toEqual(['26000 FROZEN', '27010 LIVE', '32250 FROZEN', '52400 LIVE', '59250 FROZEN'])
+      expect(wakes).toBe(2)
     }
   })
 
