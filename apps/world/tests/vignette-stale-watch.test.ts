@@ -8,7 +8,8 @@ import { sampleStale, STALE_AFTER_MS, type VignetteSnapshot } from '../src/ui/em
 // its wall time every quarter second (setInterval 250 ms while seen) to notice;
 // it now wakes once, at the step where the shown sample turns stale. On fake
 // time, over a minute of samples, gaps, failures and visibility changes, the
-// footer is stale at exactly the same milliseconds as with the quarter-second tick.
+// footer is stale at exactly the same milliseconds as with the quarter-second tick, except after a wake: seen
+// again after a time unseen, it judges from the first sample after the wake, not from the one it showed before.
 
 /** Fake time: timers run in order of their time, then of their setting. */
 const fakeClock = (start: number) => {
@@ -74,11 +75,13 @@ const MINUTE: ReadonlyArray<Event> = [
   { at: 11_000, sample: mount => answered(mount + 11_000) },
   // A record arriving re-shows the same sample: its deadline holds.
   { at: 13_500, sample: mount => answered(mount + 11_000) },
-  // Unseen through the moment it would turn stale, seen again later: stale from that moment.
+  // Unseen through the moment it would turn stale, seen again later: the tick called it stale from that moment;
+  // the watch waits for the first sample after the wake, which comes 200 ms later.
   { at: 14_000, seen: false },
   { at: 19_100, seen: true },
   { at: 19_300, sample: mount => answered(mount + 19_300) },
-  // Unseen and seen again before its deadline: the deadline is unchanged.
+  // Unseen and seen again before its deadline: the tick kept the deadline; the watch judges from the wake, so no
+  // sample for 5 s after it would turn it stale at 26,250.
   { at: 20_000, seen: false },
   { at: 21_000, seen: true },
   // A failed sample is stale at once; the next answer clears it.
@@ -114,17 +117,21 @@ const timeline = (mount: number, make: (clock: ReturnType<typeof fakeClock>) => 
 const changes = (stale: ReadonlyArray<boolean>): ReadonlyArray<string> => stale.flatMap((now, ms) => (ms > 0 && now !== stale[ms - 1] ? [`${ms} ${now ? 'FROZEN' : 'LIVE'}`] : []))
 
 describe('the vignette\'s staleness', () => {
-  test('turns stale and clears at exactly the same milliseconds as with the quarter-second tick, waking a few times a minute instead of 240', () => {
+  test('turns stale and clears at the same milliseconds as with the quarter-second tick except after a wake, waking a few times a minute instead of 240', () => {
     for (const mount of [1_764_000_000_000, 1_764_000_000_093]) {
       const before = timeline(mount, ticking), after = timeline(mount, watching)
-      expect(changes(after.stale)).toEqual(changes(before.stale))
-      expect(after.stale).toEqual(before.stale)
+      // Before the first time unseen and after the first sample past the second wake, the very same milliseconds.
+      expect(after.stale.slice(0, 14_000)).toEqual(before.stale.slice(0, 14_000))
+      expect(after.stale.slice(27_010)).toEqual(before.stale.slice(27_010))
+      // Seen again at 19,100 it is not stale: the sample of 19,300 follows. Seen again at 21,000, the failed sample
+      // at 26,000 is the first that turns it stale.
+      expect(changes(after.stale)).toEqual(['26000 FROZEN', '27010 LIVE', '32250 FROZEN', '52400 LIVE', '59250 FROZEN'])
       // The 5.1 s gap at 5,140 to 10,240 never shows: its step (10,250) comes after the next sample. Seen again at
       // 19,100 it is stale at once; at 24,500 the sample of 19,300 turns stale, before the failed one; the Run unloaded
       // at 53,000 is not stale by time.
       expect(changes(before.stale)).toEqual(['19100 FROZEN', '19300 LIVE', '24500 FROZEN', '27010 LIVE', '32250 FROZEN', '52400 LIVE', '59250 FROZEN'])
       expect(before.wakes).toBe(240)
-      expect(after.wakes).toBe(3)
+      expect(after.wakes).toBe(2)
     }
   })
 
@@ -162,6 +169,37 @@ describe('the vignette\'s staleness', () => {
         if (sampleStale(shown, wallNow)) frozenAt = t
       }
       expect(frozenAt).toBe(step - earlyMs)
+      watch.stop()
+    }
+  })
+
+  test('seen again after a long rest, it shows FROZEN only when no sample follows within 5 s of the wake', () => {
+    for (const fresh of [true, false]) {
+      let now = 1_000, wallNow = now
+      const timers: Array<{ readonly at: number; readonly run: () => void; live: boolean }> = []
+      const watch = createStaleWatch({
+        now: () => now,
+        schedule: (run, delayMs) => { const timer = { at: now + delayMs, run, live: true }; timers.push(timer); return () => { timer.live = false } },
+        wall: at => { wallNow = at },
+      })
+      let shown = answered(1_500)
+      watch.shows(shown)
+      now = 3_000
+      watch.setSeen(false)
+      // Ten minutes at rest: the Run held, the page drew nothing and asked for nothing.
+      now = 603_000
+      watch.setSeen(true)
+      const states: Array<{ readonly at: number; readonly frozen: boolean }> = []
+      for (let t = 603_000; t <= 620_000; t += 1) {
+        now = t
+        for (const timer of timers) if (timer.live && timer.at <= t) { timer.live = false; timer.run() }
+        // The first sample after the wake answers 180 ms later and one a second after it, or none ever does.
+        if (fresh && t >= 603_180 && (t - 603_180) % 1_000 === 0) { shown = answered(t); watch.shows(shown) }
+        const frozen = sampleStale(shown, wallNow)
+        if (states.at(-1)?.frozen !== frozen) states.push({ at: t, frozen })
+      }
+      // Never FROZEN while samples come; without one, FROZEN at the first step more than 5 s after the wake.
+      expect(states).toEqual(fresh ? [{ at: 603_000, frozen: false }] : [{ at: 603_000, frozen: false }, { at: staleAt(answered(603_000), 1_000)!, frozen: true }])
       watch.stop()
     }
   })
