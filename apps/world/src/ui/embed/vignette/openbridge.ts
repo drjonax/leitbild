@@ -10,3 +10,7 @@ import '@oicl/openbridge-webcomponents/dist/openbridge.css'
 // Its font, the subset whose widths the composer reserves text by.
 import './noto-sans.ts'
 import '@oicl/openbridge-webcomponents/dist/icons/icon-ai.js'
+import { beatOpenBridgeFlashing } from './flash-beat.ts'
+
+// Alerts flash by one beat of the document, not an animation each (flash-beat.ts).
+beatOpenBridgeFlashing()

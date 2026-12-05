@@ -1,19 +1,37 @@
 // A page nobody sees draws nothing. Holding back requests is not enough: a framing site's screen told `rate 0` kept
-// its renderer busy with work for the eye alone. OpenBridge's alert icons flash through animated custom properties, so
-// every one of them recalculated its document's style on every frame; the map's Deck overlay and its frame-lag
-// monitor asked for an animation frame on every frame. At rest the document's animations stand where they are and
-// the page asks the browser for no animation frames; on waking every animation is where it would have been had it
-// run on (flashing icons keep their common beat) and the frames asked for meanwhile run once.
+// its renderer busy with work for the eye alone. OpenBridge's alert icons flashed through animated custom properties,
+// so every one of them recalculated its document's style on every frame (they now flash by the document's beat,
+// embed/vignette/flash-beat.ts); the map's Deck overlay and its frame-lag monitor asked for an animation frame on every
+// frame. At rest the document's animations and its beat stand where they are and the page asks the browser for no
+// animation frames; on waking every animation is where it would have been had it run on, the beat shows the flash of
+// the moment, and the frames asked for meanwhile run once.
 
 /** What a document's animations need for a rest: the running ones, paused and later resumed. */
 export interface RestingAnimations {
   readonly getAnimations: () => ReadonlyArray<Animation>
 }
 
+/** A beat the document keeps besides its animations (OpenBridge's flashing, embed/vignette/flash-beat.ts). */
+export interface DocumentBeat {
+  readonly start: () => void
+  readonly stop: () => void
+}
+
+// One document, one module instance: the beat and whether the document's animations rest.
+let documentBeat: DocumentBeat | null = null
+let documentResting = false
+
+/** Keeps `beat` going while the document's animations run: from now, or from the wake if they rest. */
+export const beatWithTheDocument = (beat: DocumentBeat): void => {
+  documentBeat?.stop()
+  documentBeat = beat
+  if (!documentResting) beat.start()
+}
+
 /**
- * Pauses the document's running animations at `rest`; `wake` resumes each one that is still paused at the start time
- * it had, so it stands where it would have been. An animation that started, ended or was cancelled meanwhile is left
- * as it is.
+ * Pauses the document's running animations and its beat at `rest`; `wake` resumes each animation that is still paused
+ * at the start time it had, so it stands where it would have been, and the beat where it is now. An animation that
+ * started, ended or was cancelled meanwhile is left as it is.
  */
 export const createAnimationRest = (document: RestingAnimations) => {
   let held: Array<{ readonly animation: Animation; readonly startTime: CSSNumberish | null }> | null = null
@@ -21,6 +39,8 @@ export const createAnimationRest = (document: RestingAnimations) => {
     rest: (): void => {
       if (held !== null) return
       held = []
+      documentResting = true
+      documentBeat?.stop()
       for (const animation of document.getAnimations()) {
         if (animation.playState !== 'running') continue
         held.push({ animation, startTime: animation.startTime })
@@ -36,6 +56,8 @@ export const createAnimationRest = (document: RestingAnimations) => {
         if (startTime === null) animation.play()
         else animation.startTime = startTime
       }
+      documentResting = false
+      documentBeat?.start()
     },
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createAnimationFrameGate, createAnimationRest, createPageRest } from '../src/ui/page-rest.ts'
+import { beatWithTheDocument, createAnimationFrameGate, createAnimationRest, createPageRest } from '../src/ui/page-rest.ts'
 
 // A framing site's screen told `rate 0` kept its renderer busy for the eye alone: flashing alert icons recalculated
 // style on every frame and the map's overlay asked for a frame on every frame. At rest the page draws nothing.
@@ -73,6 +73,19 @@ describe('a resting page\'s animations stand where they are', () => {
     const startOf = (animation: FakeAnimation): number | null => animation.startTime
     expect([startOf(flashing), startOf(spinning)]).toEqual([0, 1234])
     expect(pending.playState).toBe('running')
+  })
+
+  test('the document\'s beat stops at rest and starts on waking; one kept from a rest starts at the wake', () => {
+    const calls: string[] = []
+    const rest = createAnimationRest({ getAnimations: () => [] })
+    rest.rest()
+    beatWithTheDocument({ start: () => { calls.push('start') }, stop: () => { calls.push('stop') } })
+    expect(calls).toEqual([])
+    rest.wake()
+    rest.rest()
+    rest.rest()
+    rest.wake()
+    expect(calls).toEqual(['start', 'stop', 'start'])
   })
 
   test('an animation that ended or was cancelled at rest is left as it is', () => {

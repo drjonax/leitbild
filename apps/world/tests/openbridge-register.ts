@@ -246,4 +246,9 @@ export const internals: ReadonlyArray<Internal> = [
     'dist/openbridge.css', 'Noto Sans, the subset the embed ships (vignette/noto-sans.ts), then system faces for what it does not carry: OpenBridge declares it without a fallback.'),
   property('--global-typography-font-family', 'every element', { file: 'ui/embed/embed.css', mark: '--global-typography-font-family:' },
     'dist/components/status-indicator/status-indicator.css.js', 'Components read the family in their shadow roots through this token; re-derived per element so they take the same system faces.'),
+  // Alerts flash by one beat on <html> instead of OpenBridge's animation on each element (its FlashingController's
+  // hostConnected and hostUpdated emptied): the same tempos and phases at a few style passes a second, not one a frame.
+  ...['fast', 'slow', 'very-slow'].flatMap(tempo => (['on', 'off'] as const).map(phase =>
+    property(`--flash-${tempo}-${phase}`, 'every element', { file: 'ui/embed/vignette/flash-beat.ts', mark: `flashVariable(tempo, '${phase}')` },
+      'dist/components/alert-frame/alert-frame.css.js', 'Set on <html> at each instant a tempo turns on or off, for every alert frame, icon and alert button to inherit.'))),
 ]
