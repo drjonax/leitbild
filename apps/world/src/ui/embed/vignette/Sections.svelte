@@ -10,7 +10,7 @@
   import { NO_SCROLL_ENDS, scrollEnds, type ScrollEnds } from './scroll-ends.ts'
   import { drawnScale, flowColumnWidth, frameLayout, standsBeside, VIGNETTE_ROW_PX } from './grid.ts'
   import { nameAtLeast, nameFloor, wholeParts } from './fit-words.ts'
-  import { marginLines, valueRows } from './value-rows.ts'
+  import { keptRows, marginLines, valueRows, type ValueRow } from './value-rows.ts'
   import { vignetteOpening } from './opening.svelte.ts'
   import type { ReadingLook } from './readout.ts'
   import type { VignetteSnapshot } from './vignette-client.ts'
@@ -51,9 +51,20 @@
     frame: boolean
   } = $props()
 
+  // Each part of the sample on its own, so a part the sample kept (vignette-client.ts keptSample) draws nothing again.
   const latest = $derived(snapshot.latest)
   const observations = $derived(latest?.observations ?? [])
+  const alerts = $derived(latest?.alerts ?? [])
+  const categories = $derived(latest?.categories)
+  const series = $derived(snapshot.series)
   const now = $derived(latest === undefined ? Number.NaN : Date.parse(latest.at.at))
+  /** Each values section's rows as last drawn, by its place: a row that reads the same keeps its object (keptRows). */
+  const drawnRows = new Map<number, ReadonlyArray<ValueRow>>()
+  const rowsOf = (index: number, rows: ReadonlyArray<ValueRow>): ReadonlyArray<ValueRow> => {
+    const shown = keptRows(drawnRows.get(index) ?? [], rows)
+    drawnRows.set(index, shown)
+    return shown
+  }
   /** The drawing a window frame stands beside its column; -1 without one. */
   const drawing = $derived(view.sections.findIndex(section => section.kind === 'topology'))
   /** Whether it scales itself to the width it is given: a network drawing does (network.ts widthFit). */
@@ -93,9 +104,9 @@
     <div class="section" class:complete-flow={layout?.kind === 'beside' && !toRoom && section.kind === 'topology' && section.family === 'flow' && opening?.where === 'window'} class:frozen={frozen && (section.kind === 'alerts' || section.kind === 'entity')} style:height={rows === null || fills || section.kind === 'values' && section.blocks?.some(block => block.kind === 'owner') || section.kind === 'topology' && (section.heading !== undefined || section.family === 'flow' && opening?.where === 'window') ? undefined : `${rows * VIGNETTE_ROW_PX}px`} style:min-height={rows !== null && fills ? `${rows * VIGNETTE_ROW_PX}px` : undefined}>
       {#if section.kind === 'values' && section.blocks !== undefined}
         <!-- An answer's values of several elements, grouped by element (W7.4), in the column's rows. -->
-        <div class="values"><ElementBlocks blocks={section.blocks} {view} {observations} series={snapshot.series} {now} {frozen} /></div>
+        <div class="values"><ElementBlocks blocks={section.blocks} {view} {observations} {series} {now} {frozen} /></div>
       {:else if section.kind === 'values'}
-        {@const rows = valueRows({ values: section.values, observations, series: snapshot.series, now, title: view.title, ...(view.subject === undefined ? {} : { subject: view.subject }), frozen })}
+        {@const rows = rowsOf(index, valueRows({ values: section.values, observations, series, now, title: view.title, ...(view.subject === undefined ? {} : { subject: view.subject }), frozen }))}
         {#if section.zones === true}
           <!-- A window's column, top down (W4.2): its lead rows under their heading, which names the rate's and the sparklines' units once. -->
           <div class="values" style:height={`${(section.rows - zoneRows(section) - (section.table?.rows ?? 0) + 1) * VIGNETTE_ROW_PX}px`}><ValueRows {rows} {now} heading="Lead values" /></div>
@@ -118,9 +129,9 @@
         <GroupedValues {section} {observations} {frozen} />
       {:else if section.kind === 'trend'}
         <!-- A pen's name drops the one object every part is on (W7.3). -->
-        <TrendStrip {section} title={view.subject?.object ?? view.title} series={snapshot.series} {observations} {now} setPoints={view.by !== 'assistant'} {frozen} pending={snapshot.recordsDue === true} />
+        <TrendStrip {section} title={view.subject?.object ?? view.title} {series} {observations} {now} setPoints={view.by !== 'assistant'} {frozen} pending={snapshot.recordsDue === true} />
       {:else if section.kind === 'alerts'}
-        <AlertsSection rows={latest?.alerts ?? []} categories={latest?.categories} {section} room={rows ?? section.rows} {frame} />
+        <AlertsSection rows={alerts} {categories} {section} room={rows ?? section.rows} {frame} />
       {:else if section.kind === 'entity'}
         <EntityTable {section} rows={latest?.entities[index]?.rows ?? []} more={latest?.entities[index]?.more ?? 0} />
       {:else if section.kind === 'slots'}
@@ -138,10 +149,10 @@
         {#if section.heading !== undefined}<h2 class="owner-heading" title={section.heading} aria-label={section.heading}>{section.heading}</h2>{/if}
         {#if section.family === 'flow'}
           {@const FlowTopology = flowDrawing(drawings)}
-          <FlowTopology section={drawingSection} {observations} alerts={latest?.alerts ?? []} series={snapshot.series} {now} {palette} {frozen} {runId} {from} {fit} complete={layout?.kind === 'beside' && !toRoom && opening?.where === 'window'} />
+          <FlowTopology section={drawingSection} {observations} {alerts} {series} {now} {palette} {frozen} {runId} {from} {fit} complete={layout?.kind === 'beside' && !toRoom && opening?.where === 'window'} />
         {:else}
           {@const NetworkTopology = networkDrawing(drawings)}
-          {#key JSON.stringify([runId, section.objectId, section.packId])}<NetworkTopology section={drawingSection} {observations} alerts={latest?.alerts ?? []} {runId} {from} {palette} {frozen} {fit} />{/key}
+          {#key JSON.stringify([runId, section.objectId, section.packId])}<NetworkTopology section={drawingSection} {observations} {alerts} {runId} {from} {palette} {frozen} {fit} />{/key}
         {/if}
       {/if}
     </div>

@@ -102,10 +102,13 @@
 
   const view = $derived(snapshot.view)
   const latest = $derived(snapshot.latest)
-  const worst = $derived(latest === undefined ? null : worstChip(latest.observations, latest.alerts))
+  // The sample's parts on their own: a part it kept (vignette-client.ts keptSample) draws nothing again.
+  const observations = $derived(latest?.observations)
+  const alerts = $derived(latest?.alerts ?? [])
+  const worst = $derived(observations === undefined ? null : worstChip(observations, alerts))
   /** The worst chip opens the full alerts view of what the vignette's alerts list (W2.6), where one can be opened from here. */
   const alertsOpen = $derived.by(() => {
-    const target = view === undefined ? null : alertsTarget(view, latest?.alerts ?? [])
+    const target = view === undefined ? null : alertsTarget(view, alerts)
     return target === null || opening.where === null ? undefined : () => { opening.alerts(target.objectIds, target.title) }
   })
   const footer = $derived.by((): { readonly word: 'LIVE' | 'PAUSED' | 'FROZEN'; readonly why?: string } => {
@@ -155,7 +158,7 @@
           <span role="listitem" class={['chip neutral', { doubtful: frozen }]}>{severityStyle(null, worst.severity)!.word}</span>
         {/if}
         {#each chips as chip (chip.ref)}
-          <StateChip look={stateChipLook(chip, latest?.observations.find(observation => observation.ref === chip.ref), view?.title ?? envelope.title, frozen)} open={opener(chip)} />
+          <StateChip look={stateChipLook(chip, observations?.find(observation => observation.ref === chip.ref), view?.title ?? envelope.title, frozen)} open={opener(chip)} />
         {/each}
       </div>
     {/if}
@@ -163,7 +166,7 @@
   <!-- An answer's vignette: what makes it stale, when it was composed and why, in its reserved row (W8.2). -->
   {#if view?.answer !== undefined}<AnswerNotice answer={view.answer} at={latest?.at} />{/if}
   {#if unopened !== null}<p class="status" role="alert">Nothing opened: {unopened}</p>{/if}
-  {#if view !== undefined}<TripLine {view} rows={latest?.alerts ?? []} reserve={view.tripLine === true} />{/if}
+  {#if view !== undefined}<TripLine {view} rows={alerts} reserve={view.tripLine === true} />{/if}
 
   {#if view === undefined}
     <p class="status">

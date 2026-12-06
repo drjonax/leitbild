@@ -27,6 +27,7 @@
   import { drawnScale, VIGNETTE_ROW_PX } from './grid.ts'
   import { onElementMarks, onElementRequest } from './selection.ts'
   import { createVignetteSession, vignetteRoutes, type VignetteSession } from './vignette-client.ts'
+  import { kept } from './kept.ts'
   import Vessel from './Vessel.svelte'
   import Sparkline from './Sparkline.svelte'
   import { SPARK_WINDOW_MS } from '../../sparkline.ts'
@@ -175,12 +176,12 @@
   // Each item's button and text block as drawn: focus returns there and a faceplate stands beside them.
   const buttons = new Map<string, HTMLElement>()
   const textBlocks = new Map<string, HTMLElement>()
-  const kept = (store: Map<string, HTMLElement>) => (node: HTMLElement, id: string) => {
+  const keptIn = (store: Map<string, HTMLElement>) => (node: HTMLElement, id: string) => {
     store.set(id, node)
     return { destroy: () => { if (store.get(id) === node) store.delete(id) } }
   }
-  const button = kept(buttons)
-  const textBlock = kept(textBlocks)
+  const button = keptIn(buttons)
+  const textBlock = keptIn(textBlocks)
   /** An item's symbol and text as the page shows them, in page px; null where it is not drawn. */
   const itemBox = (id: string): Box | null => {
     const rects = [buttons.get(id), textBlocks.get(id)].flatMap(element => element === undefined ? [] : [element.getBoundingClientRect()])
@@ -391,7 +392,8 @@
     try {
       markReader ??= (await (await loadEmbedPack(section.packId))?.elementMarks?.())?.read as typeof markReader ?? null
       if (markReader === null || markReader === undefined) return
-      marks = await markReader(runId, section.objectId as never)
+      // The same marks as before keep their object: nothing drawn from them is drawn again.
+      marks = kept(marks, await markReader(runId, section.objectId as never))
       marksFailure = null
       review()
     } catch (error) {

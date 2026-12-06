@@ -52,9 +52,15 @@ export const keptAfter = (kept: ReadonlyMap<string, DrawnSeries>, shown: Readonl
     if (recorded === undefined) continue
     const observation = sample.observations.find(reading => reading.ref === entry.ref)
     const value = observation?.quality === 'bad' || observation?.quality === 'not-applicable' ? undefined : observation?.value
+    // A record kept that already ends in this reading at this time (the Run's time stood still) stays as it was.
+    const last = recorded.points.at(-1)
+    const same = recorded === kept.get(entry.ref) && (typeof value === 'number' || typeof value === 'boolean'
+      ? recorded.silentFrom === undefined && last?.t === at && last.v === Number(value)
+      : recorded.silentFrom !== undefined)
     // A state's band reads on as 1, off as 0, as its record does (display-capabilities.ts).
-    next.set(entry.ref, typeof value === 'number' || typeof value === 'boolean' ? { holdMs: recorded.holdMs, points: appendPoint(recorded.points, { t: at, v: Number(value) }, at - entry.horizonMs) }
+    next.set(entry.ref, same ? recorded : typeof value === 'number' || typeof value === 'boolean' ? { holdMs: recorded.holdMs, points: appendPoint(recorded.points, { t: at, v: Number(value) }, at - entry.horizonMs) }
       : { ...recorded, silentFrom: recorded.silentFrom ?? at })
   }
-  return next
+  // Where every record stayed as it was, so does the whole.
+  return next.size === kept.size && [...next].every(([ref, series]) => kept.get(ref) === series) ? kept : next
 }

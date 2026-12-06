@@ -16,6 +16,7 @@ import { withActiveRoleSet } from '../../roles/role-session.ts'
 import { workspaceApiPath } from '../../workspace-context.ts'
 import { zoneRows, type VignetteSample, type VignetteValue, type VignetteView } from '../../../features/displays/compose/model.ts'
 import { decodeSample, type WireSample } from '../../../features/displays/compose/wire.ts'
+import { kept } from './kept.ts'
 import { keptAfter, shownSeries, unkept, widestWindow } from './kept-series.ts'
 import type { DrawnSeries } from './trend.ts'
 import { lookForRelease } from '../../release/page-release.ts'
@@ -104,6 +105,23 @@ export const viewWithLeads = (view: VignetteView, sample: VignetteSample): Vigne
   return changed ? { ...view, sections } : view
 }
 
+/**
+ * The sample, each part equal to the last one's kept as that one's object (kept.ts), and the last one itself where
+ * nothing changed: a value that did not change is not drawn again. A reading read again the same differs from the
+ * last by its stamp alone, which nothing draws (the sample's own time says when it was read): it is kept too.
+ */
+export const keptSample = (before: VignetteSample | undefined, next: VignetteSample): VignetteSample => {
+  if (before === undefined) return next
+  const observations = next.observations.map((reading, index) => {
+    const was = before.observations[index]
+    if (was === undefined || was.ref !== reading.ref) return reading
+    const { at: _at, clock: _clock, ...read } = reading
+    const { at: _wasAt, clock: _wasClock, ...wasRead } = was
+    return kept(wasRead, read) === wasRead ? was : reading
+  })
+  return kept(before, { ...next, observations })
+}
+
 /** The lead values a view draws, by ref: the vignette holds their declarations. */
 export const heldLeads = (view: VignetteView): ReadonlyMap<string, VignetteValue> =>
   new Map(view.sections.flatMap(section => section.kind === 'values' && section.lead !== undefined ? section.values.map(value => [value.ref, value] as const) : []))
@@ -162,13 +180,13 @@ export const createVignetteSession = (config: {
 
   const absorb = (view: VignetteView, sample: VignetteSample, fresh: boolean): void => {
     const drawn = viewWithLeads(view, sample)
-    const series = config.readHistory === false ? new Map<string, DrawnSeries>() : keptAfter(snapshot.series, shownSeries(drawn), sample, fresh)
+    const series = config.readHistory === false ? snapshot.series : keptAfter(snapshot.series, shownSeries(drawn), sample, fresh)
     const { recordsDue: _drawn, ...rest } = snapshot
-    replace({ ...rest, phase: 'live', view: drawn, latest: sample, series, sampleError: null, lastSampleWallMs: wallNow() })
+    replace({ ...rest, phase: 'live', view: drawn, latest: keptSample(snapshot.latest, sample), series, sampleError: null, lastSampleWallMs: wallNow() })
   }
   /** Values first: its records stand as they were (none on open; after a gap, not drawn on across it) until they are read. */
   const absorbValues = (view: VignetteView, sample: VignetteSample): void => {
-    update({ phase: 'live', view: viewWithLeads(view, sample), latest: sample, sampleError: null, lastSampleWallMs: wallNow(), recordsDue: true })
+    update({ phase: 'live', view: viewWithLeads(view, sample), latest: keptSample(snapshot.latest, sample), sampleError: null, lastSampleWallMs: wallNow(), recordsDue: true })
   }
 
   const sampleOnce = async (view: VignetteView, known: RunPresence | undefined): Promise<void> => {

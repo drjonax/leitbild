@@ -40,11 +40,18 @@
   /** The chip column, as wide as the longest chip of any row, while one has one. */
   const chipChars = $derived(Math.max(0, ...rows.map(row => (row.look.kind === 'number' ? row.look.chip?.word.length ?? 0 : 0))))
 
-  /** The list aligns its rows' columns again once a sample's rows are drawn. */
-  const aligned = (node: HTMLElement & { align?: () => void }, _rows: ReadonlyArray<ValueRow>) => {
+  /** The list aligns its rows' columns again once a sample's rows are drawn, where a row's look changed (value-rows.ts keptRows keeps one that did not). */
+  const aligned = (node: HTMLElement & { align?: () => void }, rows: ReadonlyArray<ValueRow>) => {
+    let looks = rows.map(row => row.look)
     const align = (): void => queueMicrotask(() => node.align?.())
     align()
-    return { update: align }
+    return {
+      update: (next: ReadonlyArray<ValueRow>) => {
+        if (next.length === looks.length && next.every((row, index) => row.look === looks[index])) return
+        looks = next.map(row => row.look)
+        align()
+      },
+    }
   }
 
   /** What a row's sparkline shows, in words: it has no axis. */
@@ -69,6 +76,9 @@
       <div class="row whole"><StateWord look={row.look} label={row.label} /></div>
     {:else}
       {@const look = row.look}
+      <!-- One object each per look: the readout draws again only for a look that changed. -->
+      {@const valueOptions = { weight: look.emphasis || look.tone !== null ? 'semibold' : 'regular' }}
+      {@const alert = look.tone === null ? false : { status: ALERT_TYPE[look.tone], type: 'regular', thickness: 'small', mode: 'acked-active', showIcon: false, showAlertCategoryIcon: false }}
       <div class="row" title={look.title}>
         <span class="name"><span class="label" aria-hidden="true" use:wholeWords={row.label}></span>{#if look.sim}<span class="sim" title="Computed by the simulator only: no instrument reads it">SIM</span>{/if}</span>
         <span class="full">{row.full}</span>
@@ -81,9 +91,9 @@
           unit={look.unit}
           size="small"
           stacking="trailing-unit"
-          valueOptions={{ weight: look.emphasis || look.tone !== null ? 'semibold' : 'regular' }}
+          {valueOptions}
           dataQuality={look.doubtful ? 'low-integrity' : undefined}
-          alert={look.tone === null ? false : { status: ALERT_TYPE[look.tone], type: 'regular', thickness: 'small', mode: 'acked-active', showIcon: false, showAlertCategoryIcon: false }}
+          {alert}
         ></obc-readout-list-item>
         <span class="chip-cell">{#if look.chip !== null}<span class={`chip ${look.chip.tone ?? 'neutral'}`} title={look.chip.text}>{look.chip.word}</span>{/if}</span>
         {#if look.reason !== null}

@@ -10,8 +10,8 @@ import { keptAfter, shownSeries, unkept } from '../src/ui/embed/vignette/kept-se
 import { marginOf, slopePerMinute, tendencyOf } from '../src/ui/embed/vignette/margin.ts'
 import { rateNow, rateText } from '../src/ui/embed/vignette/trend.ts'
 import { SPARK_WINDOW_MS, sparkline } from '../src/ui/sparkline.ts'
-import { marginLines, ownLabel, spanBar, valueRows } from '../src/ui/embed/vignette/value-rows.ts'
-import { createVignetteSession, type VignetteSnapshot } from '../src/ui/embed/vignette/vignette-client.ts'
+import { keptRows, marginLines, ownLabel, spanBar, valueRows } from '../src/ui/embed/vignette/value-rows.ts'
+import { createVignetteSession, keptSample, type VignetteSnapshot } from '../src/ui/embed/vignette/vignette-client.ts'
 import { encodeSample } from '../src/features/displays/compose/wire.ts'
 import { valueLook } from '../src/ui/embed/vignette/readout.ts'
 import { recordingSeriesIdFor, type ObjectId } from '../src/core/model/index.ts'
@@ -206,6 +206,30 @@ describe('kept series (W8.5)', () => {
     expect([...next.keys()]).toEqual(['u#a'])
     expect(next.get('u#a')!.points.at(-1)).toEqual({ t: now + 1_000, v: 1.5 })
     expect(unkept(shownSeries(section(['u#a', 'u#c'])), next)).toEqual(['u#c'])
+  })
+
+  test('what a sample did not change keeps its object: the sample\'s parts, each record, each row and its look', () => {
+    const view = section(['u#a', 'u#b'])
+    const values = (view.sections[0] as Extract<VignetteView['sections'][number], { kind: 'values' }>).values
+    const first = sampleAt(now, { 'u#a': 1, 'u#b': 2 })
+    // The Run's time standing still: the same sample keeps the last one whole, and every record with it.
+    expect(keptSample(first, sampleAt(now, { 'u#a': 1, 'u#b': 2 }))).toBe(first)
+    const records = keptAfter(new Map(), shownSeries(view), sampleAt(now, { 'u#a': 1, 'u#b': 2 }, { 'u.a': { holdMs: HOLD, points: [] }, 'u.b': { holdMs: HOLD, points: [] } }), true)
+    expect(keptAfter(records, shownSeries(view), sampleAt(now, { 'u#a': 1, 'u#b': 2 }), false)).toBe(records)
+    // A second on: the time moves on, a reading read again the same keeps its object, stamp and all; one that changed does not.
+    const second = keptSample(first, sampleAt(now + 1_000, { 'u#a': 1, 'u#b': 2.5 }))
+    expect(second.at.at).toBe(new Date(now + 1_000).toISOString())
+    expect(second.observations[0]).toBe(first.observations[0]!)
+    expect(second.observations[1]).toMatchObject({ value: 2.5 })
+    expect(second.alerts).toBe(first.alerts)
+    // Rows: one that reads the same is the row drawn before, the list too where every row is.
+    const rowsAt = (sample: VignetteSample) => valueRows({ values, observations: sample.observations, series: new Map(), now, title: 'Unit 1', frozen: false })
+    const drawn = rowsAt(first)
+    expect(keptRows(drawn, rowsAt(first))).toBe(drawn)
+    const next = keptRows(drawn, rowsAt(second))
+    expect(next[0]).toBe(drawn[0]!)
+    expect(next[1]).not.toBe(drawn[1]!)
+    expect(next[1]!.written).toBe(drawn[1]!.written)
   })
 
   test('a lead row that appears after a mode change has its record read once, with the next sample, and only its', async () => {

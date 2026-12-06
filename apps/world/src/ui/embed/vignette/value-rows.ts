@@ -7,6 +7,7 @@
 import { numberStep, type Observation } from '../../../core/observation/model.ts'
 import type { VignetteValue, VignetteView } from '../../../features/displays/compose/model.ts'
 import { underTitle } from './format.ts'
+import { kept } from './kept.ts'
 import { marginOf, tendencyOf, type Margin, type Written } from './margin.ts'
 import { valueLook, type ReadingLook } from './readout.ts'
 import { rateText, type DrawnSeries } from './trend.ts'
@@ -104,6 +105,24 @@ export const valueRows = (input: {
     bar: look.kind === 'number' && typeof observation?.value === 'number' && (observation.quality === 'good' || observation.quality === 'uncertain' || observation.quality === 'stale') ? spanBar(value, observation.value, recorded) : null,
   }
 })
+
+/**
+ * `rows`, each kept as the row drawn before with its ref where it reads the same (its look, rate, margin and bar kept
+ * as their objects where those are; its record compared by object, which kept-series.ts keeps where it did not change),
+ * and the list kept where every row is: a row that did not change is not drawn again.
+ */
+export const keptRows = (before: ReadonlyArray<ValueRow>, rows: ReadonlyArray<ValueRow>): ReadonlyArray<ValueRow> => {
+  const drawn = new Map(before.map(row => [row.ref, row] as const))
+  const next = rows.map(row => {
+    const last = drawn.get(row.ref)
+    if (last === undefined) return row
+    const { series, ...reads } = row
+    const { series: lastSeries, ...lastReads } = last
+    const parts = kept(lastReads, reads)
+    return parts === lastReads && series === lastSeries ? last : { ...parts, series }
+  })
+  return next.length === before.length && next.every((row, index) => row === before[index]) ? before : next
+}
 
 /** The margins a section's margin lines show, most urgent first (past before near, then by the scale left): at most `room`. */
 export const marginLines = (rows: ReadonlyArray<ValueRow>, room: number): ReadonlyArray<ValueRow & { readonly margin: Margin }> =>
