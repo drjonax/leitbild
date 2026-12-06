@@ -71,8 +71,17 @@ describe('ring-back', () => {
 
 describe('when a page reads the annunciated sample', () => {
   test('while anything may sound or ring back, and not for acknowledged or quiet alerts alone', () => {
-    expect(mayBeAudible(rowsOf(alert('a', 'caution')))).toBe(true)
-    expect(mayBeAudible(rowsOf(alert('a', 'caution', { returned: true })))).toBe(true)
-    expect(mayBeAudible(rowsOf(alert('a', 'alarm', { acknowledged: true }), alert('n', 'notice'), alert('v', 'warning', { advisory: true })))).toBe(false)
+    expect(mayBeAudible(rowsOf(alert('a', 'caution')), new Map())).toBe(true)
+    expect(mayBeAudible(rowsOf(alert('a', 'caution', { returned: true })), new Map())).toBe(true)
+    expect(mayBeAudible(rowsOf(alert('a', 'alarm', { acknowledged: true }), alert('n', 'notice'), alert('v', 'warning', { advisory: true })), new Map())).toBe(false)
+  })
+
+  test('until it has called each such occurrence news: one it calls expected is read again until its window runs out', () => {
+    const rows = rowsOf(alert('a', 'caution'), alert('b', 'warning', { returned: true }))
+    expect(mayBeAudible(rows, facts(rows))).toBe(false)
+    expect(mayBeAudible(rows, facts(rows, ['a']))).toBe(true)
+    expect(mayBeAudible(rows, facts(rows.slice(0, 1)))).toBe(true)
+    // Its word on an earlier occurrence of an alert says nothing about this one.
+    expect(mayBeAudible(rows, new Map([...facts(rows), [rows[0]!.key, { raisedAt: at(-30), expected: false }]]))).toBe(true)
   })
 })

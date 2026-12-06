@@ -187,11 +187,15 @@ describe('a Run page from its alert rows', () => {
     expect(page.due.at(-1)).toEqual({ tone: null, ringBack: false })
     page.answer(new Map([['plant:1|a', { raisedAt: at(0), expected: false }]]))
     expect(page.due.at(-1)?.tone).toBe('alarm')
+    // Its word that the alarm is news stands while the alarm does: the page reads the sample no more for it.
+    expect(page.wanted()).toBe(false)
 
     const expected = harness()
     expected.page.update(rowsOf(alert('b')))
     expected.answer(new Map([['plant:1|b', { raisedAt: at(0), expected: true }]]))
     expect(expected.due.at(-1)?.tone).toBeNull()
+    // An expected alarm is news again once its window runs out: the page reads on.
+    expect(expected.wanted()).toBe(true)
 
     const unanswered = harness()
     unanswered.page.update(rowsOf(alert('c')))

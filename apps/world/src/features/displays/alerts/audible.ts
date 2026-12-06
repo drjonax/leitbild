@@ -99,6 +99,10 @@ export const ringingBack = (rows: ReadonlyArray<AlertRow>, before: ReadonlySet<s
 export const returnedOccurrences = (rows: ReadonlyArray<AlertRow>): ReadonlySet<string> =>
   new Set(rows.flatMap(row => row.state === 'returned-unack' ? [occurrenceKey(row)] : []))
 
-/** Whether a row could ask for a sound or a ring-back at all: what makes a page read the annunciated sample. */
-export const mayBeAudible = (rows: ReadonlyArray<AlertRow>): boolean =>
-  rows.some(row => row.state !== 'active-ack' && audibleRow(row))
+/**
+ * Whether the annunciated sample could still change what a row sounds: a row that could ask for a sound or a ring-back
+ * whose occurrence it has not answered for, or calls expected (its window runs out). What makes a page read it: its
+ * word that an occurrence is news stands while the occurrence does.
+ */
+export const mayBeAudible = (rows: ReadonlyArray<AlertRow>, annunciated: ReadonlyMap<string, AnnunciatedFact>): boolean =>
+  rows.some(row => row.state !== 'active-ack' && audibleRow(row) && factOf(row, annunciated)?.expected !== false)

@@ -1,7 +1,7 @@
 // A Run page's alarm sound in the browser: the sound (alarm-sound.ts) and its feed (run-alarm-sound.ts) over the
 // browser's own parts: a BroadcastChannel and a lock shared by every page of this browser that shows the Run, the
 // mute kept in localStorage like the theme, the Web Audio output, and one read a second of the annunciated sample
-// shared by those pages while anything may sound.
+// shared by those pages while its word on anything that may sound is still open.
 
 import type { AlertRow } from '../../features/displays/alerts/rows.ts'
 import type { WireSample } from '../../features/displays/compose/wire.ts'

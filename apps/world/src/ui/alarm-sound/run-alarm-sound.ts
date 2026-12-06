@@ -1,7 +1,8 @@
 // A Run page's alarm sound from its alerts (features/displays/alerts/audible.ts): the page passes the alert rows of
 // the Packs that annunciate audibly each time its objects change; this keeps when it first read each occurrence,
-// reads the annunciated sample (which alarms are expected after a first-out) while anything may sound, looks again
-// when an alarm's wait for that word runs out, and passes what is due to the page's sound (alarm-sound.ts).
+// reads the annunciated sample (which alarms are expected after a first-out) while its word on anything that may
+// sound is still open, looks again when an alarm's wait for that word runs out, and passes what is due to the page's
+// sound (alarm-sound.ts).
 
 import { ANNUNCIATION_WAIT_MS, audible, mayBeAudible, occurrenceKey, returnedOccurrences, ringingBack, type AnnunciatedFact } from '../../features/displays/alerts/audible.ts'
 import type { AlertRow } from '../../features/displays/alerts/rows.ts'
@@ -52,7 +53,7 @@ export const createRunAlarmSound = (ports: RunAlarmSoundPorts): RunAlarmSound =>
   }
 
   const poll = ports.poll({
-    wanted: () => !stopped && !resting && mayBeAudible(rows),
+    wanted: () => !stopped && !resting && mayBeAudible(rows, annunciated),
     apply: facts => { annunciated = facts; evaluate() },
   })
 
