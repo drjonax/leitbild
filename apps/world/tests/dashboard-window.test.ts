@@ -131,7 +131,8 @@ describe('the run frame: W2\'s counts and tiles, sampled live, within 30 % of th
     // In the frame the tiles stand while they leave the list a line ("+N more"); they give way, never cut, where they do not.
     expect(alerts).toContain('Math.min(listLines(own, open).length, frame ? 1 : LINES_BESIDE_TILES) * VIGNETTE_ROW_PX)')
     // The worst chip on its title row is the Run-wide worst priority: the Vignette's own, over the whole Run's alerts.
-    expect(vignette).toContain('worstChip(latest.observations, latest.alerts)')
+    expect(vignette).toContain('const alerts = $derived(latest?.alerts ?? [])')
+    expect(vignette).toContain('worstChip(observations, alerts)')
     // No second drawing of counts, tiles or the census in the dashboard.
     for (const file of ['ui/embed/dashboard/Dashboard.svelte', 'ui/embed/dashboard/board.ts', 'ui/embed/dashboard/dashboard.ts']) {
       expect(read(file)).not.toMatch(/obc-alert|alertCensus|alertTiles|AlertCounts|AlertTiles/)
