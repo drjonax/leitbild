@@ -61,7 +61,7 @@ export function body(lib: Library, ref: string | Comp): Body {
           else if (j.type !== 'ball' && !(nums(3)(j.axis) && Math.hypot(...j.axis) > 0)) fault('bad-joint', `${at}a ${j.type} joint needs axis = [x, y, z]`)
           if (j.use !== undefined && !['adjustment', 'control'].includes(j.use)) fault('bad-joint', `${at}joint use is adjustment or control`)
           if (j.locked !== undefined && typeof j.locked !== 'boolean') fault('bad-joint', `${at}joint locked is true or false`)
-          if (j.type === 'ball' ? !(Array.isArray(j.position) && new Set(j.position).size === 3 && j.position.every(str)) : !str(j.position))
+          if (j.type === 'ball' ? !(Array.isArray(j.position) && j.position.length === 3 && new Set(j.position).size === 3 && j.position.every(str)) : !str(j.position))
             fault('bad-joint', `${at}joint position names the property that holds its position: position = "<property>"; a ball joint names three different ones, roll, pitch and yaw`)
           else if (JOINTS.includes(j.type)) f.joint = j as Joint
         }

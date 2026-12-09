@@ -95,8 +95,8 @@ document's own page lists its uses. A second file of a component holds only what
    a fault until someone states it: never write a placeholder such as `"?"` or 0 to quiet the check. A value outside
    `allowed` is reported. A type below may make limits tighter, never wider, and every value's unit must be of the
    property's sort.
-4. **Every answer has a trail** (who said what, nearest first) and flags, for example "less well known than a value it overrides"
-   when the value in force has a weaker class than one it replaces or inherits over.
+4. **Every answer has a trail** (who said what, nearest first) and flags, for example "less well known than a value it
+   overrides" when the value in force has a weaker class than one it replaces or inherits over.
 
 ## Frames, ports, shape and carried
 
@@ -110,7 +110,8 @@ power-load = { value = "350 W", class = "assumed", evidence = "The devices behin
 parent = "origin"                  # rot a unit quaternion [x, y, z, w], label; Z up
 pos = [-0.35, 0, 0.30]
 joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", locked = true, position = "seat-height" }
-[ports.power-in]                   # kind is a word such as "power.c14"; dir is in, out or both; count places (default 1)
+[ports.power-in]                   # kind is a word such as "power.c14"; dir is in, out or both;
+                                   # count places (default 1)
 kind = "power.c14"
 dir = "in"
 frame = "seat-joint"               # optional: the frame it sits at
@@ -153,9 +154,10 @@ bun cli.ts resolve exercise-a/ambulance-here mobilize-time --lib core --lib exer
 value outside its own limits is a warning, since the measurement may be right and the limits wrong; everything else
 that cannot be used is an error. `evidence`
 is a text that says where values come from; it may not be empty. A property name begins with a letter or
-digit, then letters, digits, dots, hyphens or underscores; a name with a dot is quoted in TOML (`"desk.height" = "0.77 m"`).
-Names of components, types, frames, ports and shapes take no dots.
+digit, then letters, digits, dots, hyphens or underscores; a name with a dot is quoted in TOML
+(`"desk.height" = "0.77 m"`). Names of components, types, frames, ports and shapes take no dots.
 
 The page lists each value, its unit, how it is known and the file that states it, with its limits (an angle also in
-degrees) and notes (values not in force, flags) on the lines below; then a line counting the weak spots among the values in force, one counting the values
-that cannot be used, and a line for the frames, each port, each shape and what is carried. `check` also counts what is carried.
+degrees) and notes (values not in force, flags) on the lines below; then a line counting the weak spots among the values
+in force, one counting the values that cannot be used, and a line for the frames, each port, each shape and what is
+carried. `check` also counts what is carried.

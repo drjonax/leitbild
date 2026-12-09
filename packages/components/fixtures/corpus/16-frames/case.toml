@@ -20,7 +20,7 @@ unit = "m"
 class = "document"
 [[check]]
 ref = "bad-frames"
-codes = ["no-frame", "frame-cycle", "frame-cycle", "bad-shape", "bad-joint", "bad-joint", "bad-joint", "undeclared", "wrong-unit", "bad-name", "unknown-key"]
+codes = ["no-frame", "frame-cycle", "frame-cycle", "bad-shape", "bad-joint", "bad-joint", "bad-joint", "bad-joint", "undeclared", "wrong-unit", "bad-name", "unknown-key"]
 [[check]]
 ref = "on-arm"
 codes = ["not-inherited", "no-frame"]

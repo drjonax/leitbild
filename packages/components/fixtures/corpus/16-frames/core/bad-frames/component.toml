@@ -27,3 +27,5 @@ colour = "red"
 joint = { type = "ball", position = "tilt" }
 [frames.knuckle]
 joint = { type = "ball", position = ["tilt", "tilt", "tilt"] }
+[frames.wrist]
+joint = { type = "ball", position = ["a.roll", "a.roll", "a.pitch", "a.yaw"] }
