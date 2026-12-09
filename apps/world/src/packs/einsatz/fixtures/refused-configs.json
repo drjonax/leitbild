@@ -401,5 +401,17 @@
       "config": { "authority": [] },
       "issues": [{ "code": "unrecognized_keys", "path": [] }]
     }
+  ],
+  "published": [
+    {
+      "name": "a unit type that names no library type there is",
+      "config": { "unitTypes": [{ "id": "mover", "is": "no-such-type" }] },
+      "issues": [{ "code": "library_type_refused", "path": ["unitTypes", 0] }]
+    },
+    {
+      "name": "a use's own value written with a unit, instead of a plain number in the Pack's unit",
+      "config": { "unitTypes": [{ "id": "mover", "is": "dispatch-unit", "components": { "mobility": { "mobilizeS": "2 min" } } }] },
+      "issues": [{ "code": "library_type_refused", "path": ["unitTypes", 0] }]
+    }
   ]
 }

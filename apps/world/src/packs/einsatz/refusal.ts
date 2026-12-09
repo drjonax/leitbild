@@ -7,7 +7,11 @@ import { z } from 'zod'
  * this convention for `CommandResult.reason`.
  */
 
-/** Refusals of a configuration that parses but cannot be run as written. */
+/**
+ * Refusals of a configuration that parses but cannot be run as written. A
+ * unit type that names a library type is refused when its Definition is
+ * published (`library_type_refused`, `library.ts`).
+ */
 export const configurationRefusalCodes = [
   'duplicate_id',
   'duplicate_code',
@@ -32,6 +36,7 @@ export const configurationRefusalCodes = [
   'order_requires_component',
   'component_requires_order',
   'self_hostility',
+  'library_type_refused',
 ] as const
 
 export type ConfigurationRefusalCode = typeof configurationRefusalCodes[number]
@@ -118,13 +123,9 @@ export type AuthorityRefusalCode = typeof authorityRefusalCodes[number]
 export const runtimeRefusalCodes = ['runtime_unavailable', 'command_not_accepted', 'invalid_input', 'records_changed', 'einsatz_saved_state_invalid'] as const
 export type RuntimeRefusalCode = typeof runtimeRefusalCodes[number]
 
-/** Refusals of a unit type that names a library type, when its Definition is published (`library.ts`). */
-export const publishRefusalCodes = ['library_type_refused'] as const
-export type PublishRefusalCode = typeof publishRefusalCodes[number]
+export type EinsatzRefusalCode = ConfigurationRefusalCode | ScenarioConfigRefusalCode | EngineRefusalCode | AuthorityRefusalCode | RuntimeRefusalCode
 
-export type EinsatzRefusalCode = ConfigurationRefusalCode | ScenarioConfigRefusalCode | EngineRefusalCode | AuthorityRefusalCode | RuntimeRefusalCode | PublishRefusalCode
-
-export const einsatzRefusalCodes = [...configurationRefusalCodes, ...scenarioConfigRefusalCodes, ...engineRefusalCodes, ...authorityRefusalCodes, ...runtimeRefusalCodes, ...publishRefusalCodes] as const
+export const einsatzRefusalCodes = [...configurationRefusalCodes, ...scenarioConfigRefusalCodes, ...engineRefusalCodes, ...authorityRefusalCodes, ...runtimeRefusalCodes] as const
 /** Every Einsatz refusal code, for wire answers that name one. */
 export const einsatzRefusalCodeSchema = z.enum(einsatzRefusalCodes)
 

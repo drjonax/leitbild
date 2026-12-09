@@ -8,12 +8,15 @@ import combinations from './fixtures/combinations.config.json'
 import refused from './fixtures/refused-configs.json'
 import supplyRun from './fixtures/supply-run.config.json'
 import { neutralLexicon, wordFor } from './lexicon.ts'
+import { publishEinsatzConfig } from './library.ts'
 import { configurationRefusalCodes, refusal, refusalCode } from './refusal.ts'
 
 interface ExpectedIssue { readonly code: string; readonly path: ReadonlyArray<string | number> }
 interface RefusedCase { readonly name: string; readonly config: unknown; readonly issues: ReadonlyArray<ExpectedIssue> }
 const semanticCases: ReadonlyArray<RefusedCase> = refused.semantic
 const structuralCases: ReadonlyArray<RefusedCase> = refused.structural
+// Refused when the Definition is published, before the configuration is parsed: a unit type that names a library type.
+const publishedCases: ReadonlyArray<RefusedCase> = refused.published
 
 /** Einsatz refusals are read back through the convention; structural issues keep Zod's own code. */
 const issuesOf = (raw: unknown): ExpectedIssue[] => {
@@ -70,8 +73,19 @@ describe('Einsatz configuration', () => {
     test(`refuses the structure of ${entry.name}`, () => expect(sorted(issuesOf(entry.config))).toEqual(sorted(entry.issues)))
   }
 
+  for (const entry of publishedCases) {
+    test(`refuses on publishing ${entry.name}`, () => {
+      let issues: ExpectedIssue[] = []
+      try { publishEinsatzConfig(entry.config) } catch (error) {
+        if (!(error instanceof z.ZodError)) throw error
+        issues = error.issues.map(issue => ({ code: refusalCode(issue.message), path: issue.path.map(key => typeof key === 'symbol' ? String(key) : key) }))
+      }
+      expect(sorted(issues)).toEqual(sorted(entry.issues))
+    })
+  }
+
   test('every configuration refusal code has a refused fixture', () => {
-    const covered = new Set(semanticCases.flatMap(entry => entry.issues.map(issue => issue.code)))
+    const covered = new Set([...semanticCases, ...publishedCases].flatMap(entry => entry.issues.map(issue => issue.code)))
     expect(configurationRefusalCodes.filter(code => !covered.has(code))).toEqual([])
   })
 

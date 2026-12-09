@@ -26,7 +26,7 @@ halted-factor         = { unit = "1", label = "Share of that while halted" }
 conceal-after         = { unit = "s", label = "Time standing still before it counts as halted" }
 fired-factor          = { unit = "1", label = "Multiple of that after firing" }
 weapon-range          = { unit = "m", label = "Weapon range" }
-fire-rate             = { unit = "1", label = "Fire it delivers, per second engaged" }
+fire-rate             = { unit = "1", label = "Fire it adds to its target, as a multiple of one fire-second per second engaged" }
 targets               = { label = "Tags it may fire on" }
 step-fire-time        = { unit = "s", label = "Fire it takes before it is damaged" }
 deliver-rule          = { label = "Where it takes its loads" }
