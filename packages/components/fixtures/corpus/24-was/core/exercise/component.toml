@@ -1,0 +1,14 @@
+label = "Exercise"
+[origin]
+made = "person"
+class = "decided"
+evidence = "Set for this exercise."
+[types.here]
+is = "car"
+[types.here.properties]
+mobilize-time = "0.5 min"
+[types.both]
+is = "road-unit"
+[types.both.properties]
+mobilize-time = "1 min"
+mobilisation-time = "2 min"

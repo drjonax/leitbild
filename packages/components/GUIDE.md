@@ -5,7 +5,7 @@ the more general type it says it `is`. A *document* (an exercise, a room) uses l
 entries that say only what differs here.
 
 A **component** is a folder of TOML files under a library root. The folder name is its name: small letters, digits and
-hyphens. All the folder's `.toml` files are read as one. A root may hold a `library.toml` that lists its roles and any
+hyphens. All the folder's `.toml` files are read as one. A root may hold a `library.toml` that lists its roles, any retired names and any
 extra units.
 
 ```toml
@@ -39,7 +39,7 @@ seat-height    = { value = "0.47 m", range = 0.01, allowed = [0.42, 0.54] }
 ```
 
 A property in table form may have `value`, `unit`, `class`, `evidence`, `made`, `range` (plus or minus, zero or more),
-`allowed` ([low, high]), `required`, `replaces` and `label` (a plain name for people). Anything else is a fault. `class`,
+`allowed` ([low, high]), `required`, `replaces`, `label` (a plain name for people) and `was` (its earlier names, see Renames). Anything else is a fault. `class`,
 `evidence` and `made` written on a property override `[origin]` for that property alone. A value is a word, a number,
 `true` or `false`, or a list of those; nothing else (a date, for example) is accepted.
 
@@ -159,6 +159,27 @@ bases' parts. A part is stated once, like a frame.
 A second root may add parts to a component of the first, in a file of its own: inner parts a person names (a pump's
 motor, flywheel and seals) beside a generated kind. A type with a base may not state parts yet, and the digest locks
 each part's type.
+
+## Renames and retired names
+
+A name is an id: rename only with `was`, which lists the earlier names.
+
+```toml
+# road-unit/component.toml
+label = "Road unit"
+was = ["car"]                                   # this type was called "car"
+[properties]
+mobilisation-time = { value = "60 s", was = ["mobilize-time"] }
+[frames.worktop]
+pos = [0, 0, 0.72]
+was = ["top"]                                   # frames and ports may say it too
+```
+
+When roots are read, a use of an old name is read as the new one, once, with a warning that says what to write: an
+`is = "car"`, a part's `is = "car"`, and a local type's statement of `mobilize-time`. A name that is no longer used at all
+is listed in the root's `library.toml`, `retired = ["old-name"]`. `check` reports an earlier name that is still in use, one
+that two types or members both claim (it then has no successor, whatever the order of the files), and a retired name used
+again.
 
 ## Checking
 

@@ -1,11 +1,13 @@
 // The reader: folders of TOML become the model. The only file that touches the disk.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { component, has, isObj, merge, type Comp, type Finding, type Library, type Words } from './model.ts'
+import { component, earlier, has, isObj, merge, type Comp, type Finding, type Library, type Words } from './model.ts'
+import { renamed } from './names.ts'
 
 const toml = (file: string): any => Bun.TOML.parse(readFileSync(file, 'utf8'))
 
-/** Roots read as one library. A root holds an optional library.toml ([units], [roles]) and one folder per component. */
+/** Roots read as one library. A root holds an optional library.toml ([units], [roles], retired) and one folder per component.
+ *  Every reference is then read through the renames (src/names.ts). */
 export function read(roots: string[]): Library {
   const findings: Finding[] = [], comps = new Map<string, Comp>(), names = new Set<string>()
   const words: Words = { units: Object.assign(Object.create(null), toml(join(import.meta.dir, 'units.toml'))), roles: Object.create(null) }
@@ -19,7 +21,8 @@ export function read(roots: string[]): Library {
     if (existsSync(lf)) {
       let w: any = {}
       try { w = toml(lf) } catch (e) { fault('not-toml', at, 'not readable TOML: ' + String(e).slice(0, 120)) }
-      for (const k of Object.keys(w)) if (k !== 'units' && k !== 'roles') fault('unknown-key', at, `"${k}" is not a word here; the words are units, roles`)
+      for (const k of Object.keys(w)) if (!['units', 'roles', 'retired'].includes(k)) fault('unknown-key', at, `"${k}" is not a word here; the words are units, roles, retired`)
+      if (w.retired !== undefined) earlier(w.retired) ? (words.retired ??= []).push(...w.retired) : fault('bad-retired', at, 'retired lists names never used again: retired = ["old-name"]')
       for (const [kind, list] of [['units', words.units], ['roles', words.roles]] as const) {
         for (const [k, d] of Object.entries(isObj(w[kind]) ? w[kind] : {})) {
           const ok = kind === 'roles' ? isObj(d) : isObj(d) && typeof d.of === 'string' && (d.factor === undefined || (Number.isFinite(d.factor) && d.factor > 0)) && k !== '?' && Object.keys(d).every(x => x === 'of' || x === 'factor')
@@ -42,5 +45,5 @@ export function read(roots: string[]): Library {
       }
     }
   }
-  return { comps, words, findings }
+  return renamed({ comps, words, findings })
 }

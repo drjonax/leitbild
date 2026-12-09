@@ -5,3 +5,4 @@ export { assembly, check, PART, typeOf, type Assembly, type Connection, type End
 export { read } from './reader.ts'
 export { digest, digestInput, canonical } from './digest.ts'
 export { show } from './show.ts'
+export { KINDS, names, renamed, type Kind, type Names } from './names.ts'
