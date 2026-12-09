@@ -12,8 +12,8 @@ These rules apply across the repository. Module-local `AGENTS.md` files may add 
 - Packs belong to exactly one Module. Do not create a universal Pack runtime.
 - Pack descriptors declare provenance and contribution identities; exact callable operations belong to the owning Module's Capability Registry. Do not derive vague Pack capabilities from contribution kinds.
 - The Host launches Module Definitions only through their published Capabilities. Do not add a separate Host-owned demo catalog or hidden cross-Module launch logic.
-- Definitions, Resources, and Capabilities are the common orchestration model. Modules own Definition schemas and compilation, Resource state, Capability handlers, and ongoing automation.
-- Reusable composition fragments belong to one Module. Do not add a universal fragment runtime, arbitrary inheritance, merge-patch language, or cross-Module fragment.
+- Definitions, Resources, and Capabilities are the common orchestration model. Modules own Definition schemas and compilation, Resource state, Capability handlers, and ongoing automation. A Module may hand the expansion of library types in its Definitions to the shared component library package (`packages/components`); the Module still owns its schema, its compilation and the expanded result.
+- Reusable composition fragments belong to one Module. Do not add a universal fragment runtime, arbitrary inheritance, merge-patch language, or cross-Module fragment. The one exception is the shared component library in `packages/components`: one base per type, a use states only its differences, and the owning Module expands it when a Revision is published, so stored Revisions stay self-contained. The package is a pure model and reader with no Module state, runtime or app types. A change to it also lands in Synergon's checked copy.
 - Workspace identity is carried in canonical URL paths. Cookies must not select or override a Workspace.
 - Expensive Module runtimes remain lazy even though all core Modules are provisioned for every Workspace.
 - Use Bun 1.4.0 and TypeScript. Prefer functional modules, factory functions, explicit ports, and validated boundaries.

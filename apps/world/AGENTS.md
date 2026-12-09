@@ -35,7 +35,7 @@
 - New Simulation Runs must start from a validated Scenario Definition Revision resolved through the Scenario Library. Do not add pack seed factories, hidden runtime defaults, pack-owned scenario files, or parallel startup formats.
 - Scenario Definitions group each Pack's authored items, runtime choice, and Pack-owned configuration beneath one Pack Selection. Do not reintroduce parallel Pack-id arrays or maps.
 - Scenario Definitions may own a small Starting View, but browser layout, rails, footers, and Pack panels are derived UI. Do not persist the current screen composition as scenario truth.
-- Built-in scenarios should be authored as compact declarative JSON Scenario Definitions, then expanded through pack-owned scenario codecs into exact Compiled Scenarios. Do not put reusable object-construction logic inside individual scenario files.
+- Built-in scenarios should be authored as compact declarative JSON Scenario Definitions, then expanded through pack-owned scenario codecs into exact Compiled Scenarios. Do not put reusable object-construction logic inside individual scenario files. A Scenario Definition may name a library type from `packages/components`.
 - Scenario Definition compilation must stay deterministic and ordered. Do not parallelize Item/action expansion when later specs may reference earlier created objects.
 - Scenario scripts must stay declarative and must emit ordered Simulation Run events through the Simulation Run runtime. Do not add browser-only scenario/tutorial state, runtime-private scenario timers, or arbitrary scenario code execution.
 - Restored Simulation Runs must start from persisted snapshots/history, not by replaying or reapplying Scenario Definitions.
@@ -65,6 +65,14 @@
 - Treat AI outputs as untrusted input: AI agents may issue commands or emit interaction signals, but only validated handlers and committed Simulation Run events can change canonical state.
 - Treat the self-hosted vector map artifact as contextual data, not operational truth. Pack runtimes and UI surfaces must discover map-context capabilities through `/map/capabilities.json` instead of hard-coding tile assumptions.
 - Do not reintroduce raster OSM base maps or raster fallback paths. Leitbild's base map is vector-only.
+
+## Component Library Freeze
+
+From 2026-12-09, the owner's clean-house programme for one component library shared with Synergon freezes these forms. Each rule is deleted by the step that removes its form. Fixes to what is live go on, and a fix that must touch a frozen form says so in its commit.
+
+- Do not add dispatch unit types written inline in scenario files; a new one waits for library types (programme step 1).
+- Do not add new plant numbers as literal defaults in solver code, such as `optionalParameterNumber(component, key, default)`. State the number in the plant graph or the operating point instead (removed in programme step 8).
+- Where numbers of a kind already state their source, a new number of that kind states one too.
 
 ## Svelte UI Rules
 
