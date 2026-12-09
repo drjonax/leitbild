@@ -98,6 +98,35 @@ document's own page lists its uses. A second file of a component holds only what
 4. **Every answer has a trail** (who said what, nearest first) and flags, for example when the value in force is less well
    known than one below it.
 
+## Frames, ports, shape and carried
+
+A component may also say where things are on it, where it connects, what its outline is, and keep facts for an app:
+
+```toml
+[properties]
+seat-height = { value = "0 m", allowed = [-0.04, 0.04] }   # a joint's position is a property; allowed are its limits
+[frames.seat-joint]                # a named position: parent (another frame, or "origin"), pos [x, y, z] in metres,
+parent = "origin"                  # rot a unit quaternion [x, y, z, w], label; Z up
+pos = [-0.35, 0, 0.30]
+joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", locked = true, position = "seat-height" }
+[ports.power-in]                   # kind is a word such as "power.c14"; dir is in, out or both; count places (default 1)
+kind = "power.c14"
+dir = "in"
+frame = "seat-joint"               # optional: the frame it sits at
+[ports.power-in.properties]        # a port's own values, written and checked like any other
+load = { value = "350 W", class = "assumed", evidence = "The devices behind it." }
+[shape.model]                      # purpose: envelope, plan, display, collision, source, symbol
+purpose = "display"                # how: stated, generated, derived (then also tool and deviation), received
+how = "generated"                  # then one of: box = [l, w, h] (numbers or property names), profile = [[x, y], ...],
+file = "model.glb"                 # or file with its checksum
+checksum = "sha256:<64 hex digits>"
+[carried.my-app]                   # an app's own facts, here or on a port: kept in order and counted, never read
+tier = { seat-height = "layout" }
+```
+
+A joint's position is a length for `prismatic` and an angle for `revolute` and `ball`. Each of these sections is
+stated once, in one file of the component. A type with a base may not state them yet: they are not inherited.
+
 ## Checking
 
 Run these in a terminal; `--lib` names a library root, and may be given more than once.
@@ -113,7 +142,8 @@ bun cli.ts resolve exercise-a/ambulance-here mobilize-time --lib core --lib exer
 value outside its own limits is a warning, since the measurement may be right and the limits wrong; everything else
 that cannot be used is an error. `evidence`
 is a text that says where values come from; it may not be empty. A property name begins with a letter or
-digit, then letters, digits, hyphens or underscores.
+digit, then letters, digits, dots, hyphens or underscores; a name with a dot is quoted in TOML (`"desk.height" = "0.77 m"`).
 
 The page lists each value, its unit, how it is known, who stated it and notes (values not in force, flags), then a line
-counting the weak spots among the values in force and the values that cannot be used.
+counting the weak spots among the values in force and the values that cannot be used, then a line each for frames,
+ports, shape and what is carried. `check` also counts what is carried.
