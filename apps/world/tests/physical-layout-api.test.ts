@@ -113,7 +113,7 @@ describe('Real PWR layout display boundary', () => {
       const response = await route(registry, run.id)
       expect(response.status).toBe(200)
       const parsed = layoutLiveResponseSchema.parse(response.body)
-      expect(parsed.scope).toMatchObject({ runId: run.id, layoutObjectId: 'layout:proof', revision: pwrShutdownCoolingUnitPhysicalDesignRef.digest, objectId: 'plant:proof', packId: 'process-plant', modelDigest: 'b7d6924f768f44bf2b7c965b85aae723386c7e47dff6908b95bb1ae581425cb5', sequence: run.snapshot().seq })
+      expect(parsed.scope).toMatchObject({ runId: run.id, layoutObjectId: 'layout:proof', revision: pwrShutdownCoolingUnitPhysicalDesignRef.digest, objectId: 'plant:proof', packId: 'process-plant', modelDigest: '78b384fb60d0d14270cdf29db0036696481d3a5dc49866a6fb3ad633484c9859', sequence: run.snapshot().seq })
       expect(parsed.subjects.length).toBeGreaterThan(7)
       expect(parsed.sample.observations.length).toBeGreaterThan(0)
       expect(parsed.sample.at).toMatchObject({ at: run.snapshot().clock!.currentTime, clock: 'simulation', paused: true })

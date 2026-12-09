@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { compileProcessPlant, createProcessPlantRuntime, createPwrReferencePlantDefinition } from '../src/packs/process-plant/index.ts'
-import { processPlantModelDigest, processPlantSourceDigest } from '../src/packs/process-plant/model-identity.ts'
+import { canonicalModelJson, processPlantModelDigest, processPlantSourceDigest } from '../src/packs/process-plant/model-identity.ts'
+import { processPlantAutomationDigest } from '../src/packs/process-plant/evidence-frame.ts'
 import type { CompiledPlantGraph } from '../src/packs/process-plant/graph/index.ts'
 
 const plant = compileProcessPlant(createPwrReferencePlantDefinition({ id: 'plant:identity', loopCount: 4 }))
@@ -38,6 +39,20 @@ describe('resolved Process Plant model identity', () => {
     expect(digest({ ...plant.graph, components: plant.graph.components.map(component => ({ ...component, label: 'Operator wording' })) })).toBe(plant.modelDigest)
     const physical = { ...plant.sourceGraph, timestep: { ...plant.sourceGraph.timestep, fixedStepMs: plant.sourceGraph.timestep.fixedStepMs + 1 } }
     expect(processPlantSourceDigest(physical)).not.toBe(source)
+  })
+
+  test('is the same whichever order an object\'s keys were written in, and differs with any value (step 8)', () => {
+    // Every object rebuilt with its keys in reverse order, lists kept as they are.
+    const reversed = <T>(value: T): T => (Array.isArray(value) ? value.map(reversed)
+      : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).reverse().map(([key, inner]) => [key, reversed(inner)])) : value) as T
+    expect(JSON.stringify(reversed(plant.sourceGraph))).not.toBe(JSON.stringify(plant.sourceGraph))
+    expect(processPlantSourceDigest(reversed(plant.sourceGraph))).toBe(source)
+    expect(digest(reversed(plant.graph))).toBe(plant.modelDigest)
+    expect(processPlantAutomationDigest(reversed(plant.automation))).toBe(processPlantAutomationDigest(plant.automation))
+    const pressurizer = plant.sourceGraph.components.findIndex(component => component.id === 'pressurizer')
+    const changed = { ...plant.sourceGraph, components: plant.sourceGraph.components.map((component, index) => index === pressurizer ? { ...component, parameters: { ...(component.parameters as object), reliefSetpointMPa: 16.3 } } : component) }
+    expect(processPlantSourceDigest(changed)).not.toBe(source)
+    expect(canonicalModelJson({ b: 1, a: { d: [2, { f: 3, e: undefined }], c: null } })).toBe('{"a":{"c":null,"d":[2,{"f":3}]},"b":1}')
   })
 
   test('refuses a checkpoint with a changed library identity before assigning its slots', () => {

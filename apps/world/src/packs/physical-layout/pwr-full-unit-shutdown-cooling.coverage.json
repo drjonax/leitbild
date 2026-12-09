@@ -1,7 +1,7 @@
 {
   "modelRequirement": {
     "modelRef": "process-plant.pwr.reference",
-    "modelDigest": "b7d6924f768f44bf2b7c965b85aae723386c7e47dff6908b95bb1ae581425cb5"
+    "modelDigest": "78b384fb60d0d14270cdf29db0036696481d3a5dc49866a6fb3ad633484c9859"
   },
   "scope": "owner",
   "dispositions": [

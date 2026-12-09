@@ -290,8 +290,8 @@
           "label": "Halden Unit 1 full plant",
           "design": {
             "id": "pwr-full-unit",
-            "revision": "pwr-full-unit-20261030-r10",
-            "digest": "6c19cdb839f0c03856e9530558eb7b9fca9d63a5c8fa64b6be90ef8951cc4ade"
+            "revision": "pwr-full-unit-20261210-r11",
+            "digest": "c5c8e95a69167cdcc5cf8eefec56b2e05b88475d15533455d5a3ea9f212be6be"
           },
           "members": {
             "unit": "plant:halden-1"
@@ -308,8 +308,8 @@
           "label": "Halden Unit 2 full plant",
           "design": {
             "id": "pwr-full-unit",
-            "revision": "pwr-full-unit-20261030-r10",
-            "digest": "6c19cdb839f0c03856e9530558eb7b9fca9d63a5c8fa64b6be90ef8951cc4ade"
+            "revision": "pwr-full-unit-20261210-r11",
+            "digest": "c5c8e95a69167cdcc5cf8eefec56b2e05b88475d15533455d5a3ea9f212be6be"
           },
           "members": {
             "unit": "plant:halden-2"
@@ -326,8 +326,8 @@
           "label": "Halden Unit 3 full plant",
           "design": {
             "id": "pwr-full-unit",
-            "revision": "pwr-full-unit-20261030-r10",
-            "digest": "6c19cdb839f0c03856e9530558eb7b9fca9d63a5c8fa64b6be90ef8951cc4ade"
+            "revision": "pwr-full-unit-20261210-r11",
+            "digest": "c5c8e95a69167cdcc5cf8eefec56b2e05b88475d15533455d5a3ea9f212be6be"
           },
           "members": {
             "unit": "plant:halden-3"
@@ -344,8 +344,8 @@
           "label": "Halden Unit 4 full plant",
           "design": {
             "id": "pwr-full-unit",
-            "revision": "pwr-full-unit-20261030-r10",
-            "digest": "6c19cdb839f0c03856e9530558eb7b9fca9d63a5c8fa64b6be90ef8951cc4ade"
+            "revision": "pwr-full-unit-20261210-r11",
+            "digest": "c5c8e95a69167cdcc5cf8eefec56b2e05b88475d15533455d5a3ea9f212be6be"
           },
           "members": {
             "unit": "plant:halden-4"
@@ -362,8 +362,8 @@
           "label": "Halden shared campus and switchyard",
           "design": {
             "id": "pwr-campus",
-            "revision": "pwr-campus-20261030-r12",
-            "digest": "1ed56594c261cff3f0e9f3dbcb810388b3b51ed5a32f67bd634b6ce1279f7340"
+            "revision": "pwr-campus-20261210-r13",
+            "digest": "b2c2a6ee5fd4da4a36dbd1b68f28a51113083e11927712f6191a11d7d03b862a"
           },
           "members": {
             "grid": "grid:halden-four-unit",
