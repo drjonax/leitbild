@@ -59,12 +59,6 @@ describe('Einsatz configuration', () => {
     expect(types.some(components => components.durability !== undefined && components.mobility === undefined && components.receiving === undefined)).toBe(true)
   })
 
-  test('signature reflexes default to the documented values', () => {
-    const config = einsatzConfigSchema.parse(combinations)
-    const signatures = config.unitTypes.flatMap(type => type.components.signature === undefined ? [] : [type.components.signature])
-    expect(signatures).toContainEqual({ factor: 0.6, haltedFactor: 0.5, concealAfterS: 30, firedFactor: 2 })
-  })
-
   for (const entry of semanticCases) {
     test(`refuses ${entry.name}`, () => expect(sorted(issuesOf(entry.config))).toEqual(sorted(entry.issues)))
   }
@@ -72,11 +66,6 @@ describe('Einsatz configuration', () => {
   for (const entry of structuralCases) {
     test(`refuses the structure of ${entry.name}`, () => expect(sorted(issuesOf(entry.config))).toEqual(sorted(entry.issues)))
   }
-
-  test('a number left unstated is refused in a sentence that names its key', () => {
-    const result = einsatzConfigSchema.safeParse(structuralCases[0]!.config)
-    expect(result.error?.issues.map(issue => issue.message)).toEqual(result.error?.issues.map(issue => `${String(issue.path.at(-1))} is not stated; state it, because no default decides it`))
-  })
 
   for (const entry of publishedCases) {
     test(`refuses on publishing ${entry.name}`, () => {

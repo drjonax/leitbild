@@ -39,8 +39,8 @@ const mobilitySchema = z.discriminatedUnion('mode', [
 export const componentsSchema = z.object({
   mobility: mobilitySchema.optional(),
   service: z.object({ provides: idList(16).min(1), onSceneS: seconds }).strict().optional(),
-  carry: z.object({ capacity: z.number().int().min(1).max(100), classes: idList(16).min(1) }).strict().optional(),
-  receiving: z.object({ accepts: idList(16).min(1), slots: z.number().int().min(1).max(100), handoverS: seconds, accepting: z.boolean() }).strict().optional(),
+  carry: z.object({ capacity: finite.int().min(1).max(100), classes: idList(16).min(1) }).strict().optional(),
+  receiving: z.object({ accepts: idList(16).min(1), slots: finite.int().min(1).max(100), handoverS: seconds, accepting: z.boolean() }).strict().optional(),
   sensor: z.object({ detectM: metres, identifyM: finite.min(0).max(100_000) }).strict().optional(),
   signature: z.object({
     factor: finite.positive().max(10),
