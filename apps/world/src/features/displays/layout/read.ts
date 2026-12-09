@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { SimulationRunId } from '../../../core/model/index.ts'
+import { physicalTargetsDigest } from '../../../core/packs/physical-targets.ts'
 import type { PackPhysicalSceneDescriptor } from '../../../core/packs/scene.ts'
 import { pageObjectsOf } from '../../../core/packs/page-objects.ts'
 import { declarationOf, declaredRefs, valueOf, visibleObject } from '../compose/declared.ts'
@@ -29,7 +30,7 @@ export interface LayoutReading {
     readonly revision: string
     readonly objectId: string
     readonly packId: string
-    readonly modelDigest: string
+    readonly targetsDigest: string
     readonly epoch: string
     readonly sequence: number
   }
@@ -53,14 +54,14 @@ export const layoutDescriptorOf = async (run: ViewRun, input: z.infer<typeof lay
   const owner = visibleObject(run, descriptor.targetObjectId)
   if (owner === undefined) return refuse('layout_owner_unavailable', 'The layout owner is not available in the current Run view')
   const targets = await run.packs.find(candidate => candidate.descriptor.id === owner.packId)?.physicalTargets?.(owner)
-  if (targets === undefined || targets.objectId !== owner.id || targets.modelDigest !== descriptor.modelDigest) return refuse('layout_model_mismatch', 'The retained layout does not match the current owner model')
+  if (targets === undefined || targets.objectId !== owner.id || physicalTargetsDigest(targets) !== descriptor.targetsDigest) return refuse('layout_model_mismatch', 'The retained layout does not match what it reads of the current owner model')
   const related = descriptor.relatedTargets ?? []
   if (related.length > 64 || new Set(related.map(target => target.objectId)).size !== related.length) return refuse('layout_member_mismatch', 'The layout has an invalid related owner set')
   await Promise.all(related.map(async target => {
     const member = visibleObject(run, target.objectId)
     if (member === undefined || member.packId !== target.packId) return refuse('layout_member_unavailable', 'A related layout member is unavailable in the current Run view')
     const description = await run.packs.find(pack => pack.descriptor.id === member.packId)?.physicalTargets?.(member)
-    if (description === undefined || description.objectId !== member.id || description.modelDigest !== target.modelDigest) return refuse('layout_member_mismatch', 'A related layout member no longer satisfies the retained model requirement')
+    if (description === undefined || description.objectId !== member.id || physicalTargetsDigest(description) !== target.targetsDigest) return refuse('layout_member_mismatch', 'A related layout member no longer satisfies the retained model requirement')
   }))
   const requiredConnections = descriptor.requiredConnections ?? []
   if (requiredConnections.length > 64 || requiredConnections.some(required => run.connections.filter(connection => connection.system.objectId === required.system.objectId && connection.system.portId === required.system.portId

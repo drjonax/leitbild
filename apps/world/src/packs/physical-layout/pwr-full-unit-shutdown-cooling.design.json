@@ -1,14 +1,14 @@
 {
   "design": {
     "id": "pwr-full-unit",
-    "revision": "pwr-full-unit-20261210-r11",
-    "digest": "c5c8e95a69167cdcc5cf8eefec56b2e05b88475d15533455d5a3ea9f212be6be"
+    "revision": "pwr-full-unit-20261210-r12",
+    "digest": "a518a184f29d312de4247d486a44c8ca2d13a0a0b905536897caafdd468b1ace"
   },
   "sourceDigest": "ea5342503802596a622e3a93fe6c99ad867fc84e2ed10c5ed2289bccd190931e",
   "bindingDigest": "06a38e6a294c67de0394f1122c7193f4a762070aca6d889099b0dfa9a78cc8ea",
   "modelRequirement": {
     "modelRef": "process-plant.pwr.reference",
-    "modelDigest": "78b384fb60d0d14270cdf29db0036696481d3a5dc49866a6fb3ad633484c9859"
+    "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8"
   },
   "bounds": {
     "min": [
@@ -25,9 +25,9 @@
   "profile": "drafting",
   "compiler": {
     "id": "physical-layout-native-drafting",
-    "digest": "738f7a053a2567552490e2c9147d2960a139dd8a8c06a5bfa4b5505d160d51f0"
+    "digest": "100b03566f63a5ae9d26a4e3404177471ac30636a41a3ad5a7a495c506e54337"
   },
-  "coverageDigest": "9cd96e206c89d370c9badaa28c9fbcd14df4e0fd021b3d8f6e75ae417108b935",
+  "coverageDigest": "0f8a4c01809bf85c2cbdf70b9a1043454bba26e95b55defc649b5d00c6157bf3",
   "requirements": {
     "ownerRole": "unit",
     "ownerPackId": "process-plant",
@@ -38,7 +38,7 @@
   "physicalApplicability": {
     "sourceDigest": "69beb095f69ba5576e25bd1ccaee8d0f379d4d612a6a43f69a291a2f0883359e",
     "geometryDigest": "9666d7aaedfe6ca7bc2b2d0f86efb93696a9d777635aac4f61e523dd6f995cb8",
-    "digest": "3046c7ee41c5fa4e60fc43017be8d28e6a970e200559643625adf3a7d5671ecf"
+    "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
   },
   "presentation": {
     "scopes": [

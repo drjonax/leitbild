@@ -1,3 +1,5 @@
+import { processPlantPhysicalTargets } from '../src/packs/process-plant/physical-targets.ts'
+import { physicalTargetsDigest } from '../src/core/packs/physical-targets.ts'
 import { accessContextSchema, newRequestId, newWorkspaceId } from '@leitbild/contracts'
 import { expect, spyOn, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -40,7 +42,7 @@ test('current R10 live map retains fresh owner source-transfer machines, routes 
     const run = await registry.create({ scenarioId: definition.id }); await run.setClock({ paused: true })
     const plant = compileProcessPlant(createPwrReferencePlantDefinition({ id: plantId, loopCount: 4 })), design = await resolvePhysicalDesign(pwrShutdownCoolingUnitPhysicalDesignRef)
     if (design.profile !== 'drafting') throw Error('Expected current RHR drafting admission')
-    expect(design.modelRequirement).toEqual({ modelRef: plant.modelRef, modelDigest: plant.modelDigest })
+    expect(design.modelRequirement).toEqual({ modelRef: plant.modelRef, targetsDigest: physicalTargetsDigest(processPlantPhysicalTargets(plant)) })
     const observations = run.observations.bind(run)
     let ownerReads = 0
     const counted = spyOn(run, 'observations').mockImplementation(caller => {
@@ -59,7 +61,7 @@ test('current R10 live map retains fresh owner source-transfer machines, routes 
       if (response.status !== 200) throw Error(`RHR layout API ${response.status}: ${JSON.stringify(body)}`)
       const result = layoutLiveResponseSchema.parse(body)
       expect(ownerReads - before).toBe(1)
-      expect(result.scope).toMatchObject({ runId: run.id, layoutObjectId: layoutId, revision: design.design.digest, objectId: plantId, packId: 'process-plant', modelDigest: plant.modelDigest, sequence: run.snapshot().seq })
+      expect(result.scope).toMatchObject({ runId: run.id, layoutObjectId: layoutId, revision: design.design.digest, objectId: plantId, packId: 'process-plant', targetsDigest: physicalTargetsDigest(processPlantPhysicalTargets(plant)), sequence: run.snapshot().seq })
       expect(result.sample.at).toEqual({ at: run.snapshot().clock!.currentTime, clock: 'simulation', paused: true })
       const direct = await observations(actor).read({ refs: result.sample.observations.map(value => value.ref) })
       expect(direct.refused).toEqual([]); expect(direct.unknown).toEqual([])

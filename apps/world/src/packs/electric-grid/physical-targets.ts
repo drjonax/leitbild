@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { OperationalObject } from '../../core/model/index.ts'
 import type { PackPhysicalTargetDescription } from '../../core/packs/protocol.ts'
 import { electricGridPackDataSchema, electricGridPackId } from './model.ts'
@@ -21,7 +20,7 @@ export const describeElectricGridPhysicalTargets = async (object: OperationalObj
     ].map(subject => Object.freeze({ id: subject.id, label: 'label' in subject ? subject.label : subject.id,
       ...('location' in subject ? { location: Object.freeze([...subject.location]) as readonly [number, number] } : {}) }))
     if (new Set(subjects.map(subject => subject.id)).size !== subjects.length) throw new Error(`Grid physical targets have duplicate identities: ${selection.ref}`)
-    description = Object.freeze({ modelRef: model.id, modelDigest: createHash('sha256').update(JSON.stringify(model)).digest('hex'), subjects: Object.freeze(subjects) })
+    description = Object.freeze({ modelRef: model.id, subjects: Object.freeze(subjects) })
     descriptions.set(selection.ref, description)
   }
   return { objectId: object.id, ...description }

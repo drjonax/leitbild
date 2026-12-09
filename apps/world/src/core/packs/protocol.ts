@@ -861,7 +861,7 @@ export interface WorldPackView {
 export interface PackPhysicalTargetDescription {
   readonly objectId: string
   readonly modelRef: string
-  readonly modelDigest: string
+  /** A physical layout is admitted by the digest of what it reads here (physical-targets.ts), not by the model's whole digest. */
   readonly subjects: ReadonlyArray<{ readonly id: string; readonly label: string; readonly location?: readonly [number, number] }>
   /** Exact graph edges, independently selectable by a physical Design. The
    * owning Pack supplies endpoint identities; layouts cannot invent links. */

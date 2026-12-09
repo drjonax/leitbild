@@ -9,7 +9,7 @@ const source = (id: string): PackPhysicalScene => ({
   bounds: { min: [0, 0, 0], max: [1, 1, 1] }, levels: [{ id: 'ground', label: 'Ground', elevation: 0, cutHeight: 2 }],
   objects: [{ id: 'equipment', label: 'Equipment', kind: 'equipment', levelId: 'ground', subjectIds: ['pump'], positions: [0, 0, 0, 1, 0, 0, 0, 1, 1] }],
 })
-const descriptor = (scene: PackPhysicalScene): PackPhysicalSceneDescriptor => ({ ...scene, locationValid: true, subjectIds: ['pump'], modelDigest: 'exact', inspectionFeatureMetres: 1, overviewGeometricErrorMetres: 1 })
+const descriptor = (scene: PackPhysicalScene): PackPhysicalSceneDescriptor => ({ ...scene, locationValid: true, subjectIds: ['pump'], targetsDigest: 'exact', inspectionFeatureMetres: 1, overviewGeometricErrorMetres: 1 })
 /** Lifecycle-only viewport double. Real painting is qualified in the browser. */
 const viewport = (kind: 'map' | 'canvas', visible = true): PhysicalViewport => ({
   surface: { kind, element: new EventTarget() as HTMLElement, getSize: () => ({ width: 1000, height: 700 }), getPadding: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), on: () => () => {} },

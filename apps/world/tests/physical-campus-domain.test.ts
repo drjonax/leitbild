@@ -93,7 +93,8 @@ describe('Full PWR and shared campus admission', () => {
       const targets = await provider(object)
       return { ...targets, subjects: targets.subjects.map(subject => subject.id === 'bus:curated-halden-pwr-switchyard@420' ? { ...subject, location: [12, 60] as const } : subject) }
     } }
-    await expect(compileScenarioDefinition(source(), [processPlantPack, badGraph, weatherPack, physicalLayoutPack], { routing: createDirectRoutingAdapter() })).rejects.toThrow('site geography differs')
+    // The layout reads the switchyard's location: moved, the Grid fails the digest of what the layout reads (step 8).
+    await expect(compileScenarioDefinition(source(), [processPlantPack, badGraph, weatherPack, physicalLayoutPack], { routing: createDirectRoutingAdapter() })).rejects.toThrow('owner model mismatch')
   })
 
   test('physical unit feeders require the actual role-qualified Scenario endpoint pairs', async () => {
@@ -234,7 +235,8 @@ describe('Real full-plant and shared-yard acquisition', () => {
 
   test('a changed related owner model is refused before the shared Grid owner is observed', async () => withRun(async (registry, run) => {
     const realPacks = run.packs(), provider = processPlantPack.physicalTargets!
-    const packSpy = spyOn(run, 'packs').mockImplementation(() => realPacks.map(pack => pack.descriptor.id !== 'process-plant' ? pack : { ...pack, physicalTargets: async (object: OperationalObject) => ({ ...await provider(object), modelDigest: '0'.repeat(64) }) }))
+    // A connection rejoined to another port: a change to what the layout reads of the member (step 8).
+    const packSpy = spyOn(run, 'packs').mockImplementation(() => realPacks.map(pack => pack.descriptor.id !== 'process-plant' ? pack : { ...pack, physicalTargets: async (object: OperationalObject) => { const description = await provider(object); return { ...description, connections: description.connections!.map((connection, index) => index === 0 ? { ...connection, to: { ...connection.to, port: 'elsewhere' } } : connection) } } }))
     const original = run.observations.bind(run)
     let reads = 0
     const observations = spyOn(run, 'observations').mockImplementation(actor => { const port = original(actor); return { ...port, read: async input => { reads++; return port.read(input) } } })

@@ -13,7 +13,7 @@ export const physicalShapeFacts = (objects: ReadonlyArray<{ readonly id: string;
 export const physicalApplicabilityContent = (input: {
   readonly physicalApplicability: { readonly sourceDigest: string; readonly geometryDigest: string }
   readonly bindingDigest: string
-  readonly modelRequirement: { readonly modelRef: string; readonly modelDigest: string }
+  readonly modelRequirement: { readonly modelRef: string; readonly targetsDigest: string }
   readonly coverageDigest: string
   readonly requirements: unknown
 }) => ({ physicalSourceDigest: input.physicalApplicability.sourceDigest, physicalGeometryDigest: input.physicalApplicability.geometryDigest,
