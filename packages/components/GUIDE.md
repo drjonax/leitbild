@@ -95,8 +95,8 @@ document's own page lists its uses. A second file of a component holds only what
    a fault until someone states it: never write a placeholder such as `"?"` or 0 to quiet the check. A value outside
    `allowed` is reported. A type below may make limits tighter, never wider, and every value's unit must be of the
    property's sort.
-4. **Every answer has a trail** (who said what, nearest first) and flags, for example when the value in force is less well
-   known than one below it.
+4. **Every answer has a trail** (who said what, nearest first) and flags, for example "less well known than a value it overrides"
+   when the value in force has a weaker class than one it replaces or inherits over.
 
 ## Frames, ports, shape and carried
 
@@ -125,10 +125,18 @@ tier = { seat-height = "layout" }
 ```
 
 A joint's position is a length for `prismatic` and an angle for `revolute` and `ball`. A ball joint names three
-properties, roll, pitch and yaw, each with its own limits: `position = ["arm.roll", "arm.pitch", "arm.yaw"]`. Frames are
-stored at the joints' neutral positions, the values their position properties state; a joint moved to a value turns or
-slides its frame by the motion of (value − neutral), after the frame's own pos and rot. Each named frame, port and shape
-is stated once, in one file of the component. A type with a base may not state them yet: they are not inherited.
+properties, three different ones, roll, pitch and yaw, each with its own limits:
+`position = ["arm.roll", "arm.pitch", "arm.yaw"]`.
+
+Frames are stored with every joint at its neutral, the value its position property states. A joint moved to a value v
+sets its frame to stored · motion(neutral)⁻¹ · motion(v). For `prismatic` motion(v) slides along `axis` by v, for
+`revolute` it turns about `axis` by v (right hand); for these two that is the same as motion(v − neutral). For `ball`,
+v = [roll, pitch, yaw] in radians and motion(v) is the turn Rz(yaw) · Ry(pitch) · Rx(roll): roll about x first, then
+pitch about y, then yaw about z, all three the fixed axes of the frame the joint is mounted in (stored ·
+motion(neutral)⁻¹). That is not the turn by v − neutral unless the neutral is zero.
+
+Each named frame, port and shape is stated once, in one file of the component; a second statement is an error, even an
+identical one. A type with a base may not state them yet: they are not inherited.
 
 ## Checking
 
@@ -148,6 +156,6 @@ is a text that says where values come from; it may not be empty. A property name
 digit, then letters, digits, dots, hyphens or underscores; a name with a dot is quoted in TOML (`"desk.height" = "0.77 m"`).
 Names of components, types, frames, ports and shapes take no dots.
 
-The page lists each value, its unit, its limits, how it is known and the file that states it, with notes on the lines
-below (values not in force, flags); then a line counting the weak spots among the values in force, one counting the values
+The page lists each value, its unit, how it is known and the file that states it, with its limits (an angle also in
+degrees) and notes (values not in force, flags) on the lines below; then a line counting the weak spots among the values in force, one counting the values
 that cannot be used, and a line for the frames, each port, each shape and what is carried. `check` also counts what is carried.
