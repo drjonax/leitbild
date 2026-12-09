@@ -10,6 +10,8 @@ import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLib
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
 import { helperCalls, packSourceScan, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
 import { createPwrReferencePlantDefinition } from '../src/packs/process-plant/plant-definitions.ts'
+import { componentBehaviorDefinitions, componentInitialReconciliationDefinitions } from '../src/packs/process-plant/runtime/behaviors/index.ts'
+import { componentInitialValueDefinitions } from '../src/packs/process-plant/runtime/component-initial-values.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
 import { compileOperatingGraph } from '../scripts/reference-design-operating-graph'
 import { elec, ic, packet } from '../scripts/reference-design-operating-graph.fixture'
@@ -132,6 +134,7 @@ describe('the plant library', () => {
     expect(renamedHelperUses("export { optionalParameterNumber } from './component-helpers.ts'\nexport * from './component-helpers.ts'\n")).toEqual([1, 2])
     expect(renamedHelperUses("export { clamp, parameterNumber } from './component-helpers.ts'\n")).toEqual([])
     expect(renamedHelperUses("import * as h from './component-helpers.js'\nconst m = await import('../component-helpers.ts')\n")).toEqual([1, 2])
+    expect(renamedHelperUses("const h = require('./component-helpers')\nconst m = await import(name)\nconst ui = () => import('./ui/x.ts')\n")).toEqual([1, 2])
     // typeof in a type is no use of the helper.
     expect(renamedHelperUses("type Reader = typeof optionalParameterNumber\n")).toEqual([])
   })
@@ -192,11 +195,44 @@ describe('the plant library', () => {
     expect(kinds(inside(`update: ({ neighbour: component }) => ${call}`))).toEqual([''])
     expect(kinds(inside(`update: () => ${call}`))).toEqual([''])
     expect(helperCalls(inside(`update: ({ component }) => { const other = { kind: 'battery', read: () => ${call} } }`), new Set(['inverter', 'battery'])).calls.map(found => found.nearest.join(','))).toEqual([''])
+    // An object with a spread or a computed key, or one that names its kind as kind: rather than componentKind:.
+    expect(kinds(`const behavior = { ...base, componentKind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
+    expect(kinds(`const behavior = { [phase]: 1, componentKind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
+    expect(kinds(`const behavior = { kind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
+    // A class field or a static block in a handler.
+    expect(kinds(inside(`update: ({ component }) => { class A { x = ${call} } }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ component }) => { class A { static { ${call} } } }`))).toEqual([''])
+    // The destructuring counts only as the handler's first statement, its parameter never assigned.
+    expect(kinds(inside(`update: (input) => { run()\n const { component } = input\n return ${call} }`))).toEqual([''])
+    expect(kinds(inside(`update: (input) => { const { component } = input\n input = other\n return ${call} }`))).toEqual([''])
+    // A ternary's subject is stable: an identifier, this, or property reads on one, not assigned in its branch.
+    expect(kinds("const e = this.target.kind === 'inverter' ? optionalParameterNumber(this.target, 'efficiencyFraction', .95) : 1")).toEqual(['inverter'])
+    expect(kinds("const e = next().kind === 'inverter' ? optionalParameterNumber(next(), 'efficiencyFraction', .95) : 1")).toEqual([''])
+    expect(kinds("const e = list[0].kind === 'inverter' ? optionalParameterNumber(list[0], 'efficiencyFraction', .95) : 1")).toEqual([''])
+    expect(kinds("const e = target.kind === 'inverter' ? (target = other, optionalParameterNumber(target, 'efficiencyFraction', .95)) : 1")).toEqual([''])
     // A ternary counts only in the call's nearest function, where its whole condition is the kind test.
     expect(kinds("const e = target.kind === 'inverter' ? list.map(x => optionalParameterNumber(target, 'efficiencyFraction', .95)) : 1")).toEqual([''])
     expect(kinds(inside(`update: ({ component }) => component.kind === 'inverter' ? list.map(component => ${call}) : 0`))).toEqual([''])
     expect(kinds("const e = target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95) : 1")).toEqual(['inverter'])
     expect(kinds("const e = a || target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95) : 1")).toEqual([''])
+  })
+
+  test('a handler that definitions of several kinds share is not written inline in a definition', () => {
+    // The scan's definition rule reads a handler written inline in its definition; a handler shared by reference
+    // (reconcile: behavior.update) is not followed. Held by definitions of one kind, as today, it cannot carry a wrong
+    // kind; one shared across kinds must be a named function (the valve and header handlers), which the rule never reads.
+    const holders = new Map<unknown, { kinds: Set<string>; keys: Set<string> }>()
+    for (const definition of [...componentBehaviorDefinitions, ...componentInitialReconciliationDefinitions, ...componentInitialValueDefinitions]) {
+      for (const [key, value] of Object.entries(definition)) if (typeof value === 'function') {
+        const held = holders.get(value) ?? { kinds: new Set<string>(), keys: new Set<string>() }
+        held.kinds.add(String(definition.componentKind))
+        held.keys.add(key)
+        holders.set(value, held)
+      }
+    }
+    const shared = [...holders].filter(([, held]) => held.kinds.size > 1)
+    expect(shared.length).toBeGreaterThan(0)
+    for (const [handler, held] of shared) expect(held.keys.has((handler as { name: string }).name) ? `${[...held.kinds]} share an inline handler` : 'named').toBe('named')
   })
 
   test('the Pack\'s helper calls: 145 get their kind from a kind test, 14 as the only kind with the key, 24 none', () => {

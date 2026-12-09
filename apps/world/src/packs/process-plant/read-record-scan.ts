@@ -72,47 +72,65 @@ const literal = (node: ts.Expression): number | boolean | string | undefined => 
 const bound = (name: ts.BindingName): ReadonlyArray<string> => ts.isIdentifier(name) ? [name.text]
   : name.elements.flatMap(element => ts.isOmittedExpression(element) ? [] : bound(element.name))
 
-/** The kind of a definition object: its componentKind or kind property, written as a known kind. */
-const objectKinds = (object: ts.ObjectLiteralExpression, kinds: ReadonlySet<string>): ReadonlyArray<string> => object.properties.flatMap(property =>
-  ts.isPropertyAssignment(property) && ['componentKind', 'kind'].includes(nameOf(property.name) ?? '') && ts.isStringLiteral(property.initializer) && kinds.has(property.initializer.text) ? [property.initializer.text] : [])
+/** The kind of a definition object: its componentKind property, written as a known kind; none for an object with a
+ *  spread or a computed key, whose properties cannot all be read. */
+const objectKinds = (object: ts.ObjectLiteralExpression, kinds: ReadonlySet<string>): ReadonlyArray<string> =>
+  object.properties.some(property => ts.isSpreadAssignment(property) || (property.name !== undefined && ts.isComputedPropertyName(property.name))) ? []
+    : object.properties.flatMap(property => ts.isPropertyAssignment(property) && nameOf(property.name) === 'componentKind' && ts.isStringLiteral(property.initializer) && kinds.has(property.initializer.text) ? [property.initializer.text] : [])
+/** Whether a node assigns a name: an assignment of any operator, or a for-of or for-in head, whose target mentions it. */
+const assigns = (node: ts.Node, name: string): boolean => (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && mentions(node.left, name))
+  || ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && !ts.isVariableDeclarationList(node.initializer) && mentions(node.initializer, name))
+const assignsAnywhere = (root: ts.Node, name: string): boolean => { let found = false; each(root, node => { found ||= assigns(node, name) }); return found }
 
 /**
  * Whether a handler binds component once and only by itself: as its own parameter (`component`, or `{ component }`
- * from its parameter), or by one `const { component } = <its single parameter>` before the call. Any other declaration,
+ * from its parameter), or by one `const { component } = <its single parameter>` as its first statement, that parameter
+ * never assigned in it. Any other declaration,
  * binding or assignment of component anywhere in it, or none at all (component closed over), and it does not.
  */
 const bindsComponent = (fn: Fn, call: ts.Node): boolean => {
   const sites: ts.Node[] = []
   each(fn, node => {
     if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name) && node.name.text === 'component') sites.push(node)
-    else if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && mentions(node.left, 'component')) sites.push(node)
-    else if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && !ts.isVariableDeclarationList(node.initializer) && mentions(node.initializer, 'component')) sites.push(node)
+    else if (assigns(node, 'component')) sites.push(node)
   })
   const [site] = sites
   if (sites.length !== 1) return false
   if (ts.isParameter(site!)) return site.parent === fn
   if (!ts.isBindingElement(site!) || site.dotDotDotToken !== undefined || (site.propertyName !== undefined && nameOf(site.propertyName) !== 'component') || !ts.isObjectBindingPattern(site.parent)) return false
   const holder = site.parent.parent, single = fn.parameters.length === 1 && ts.isIdentifier(fn.parameters[0]!.name) ? fn.parameters[0]!.name.text : undefined
-  return (ts.isParameter(holder) && holder.parent === fn) || (ts.isVariableDeclaration(holder) && (holder.parent.flags & ts.NodeFlags.Const) !== 0 && enclosingFn(holder) === fn
-    && holder.initializer !== undefined && ts.isIdentifier(holder.initializer) && holder.initializer.text === single && holder.getStart() < call.getStart())
+  // The destructuring of the single parameter: the handler's first statement, the parameter never assigned in it.
+  const first = fn.body !== undefined && ts.isBlock(fn.body) ? fn.body.statements[0] : undefined
+  return (ts.isParameter(holder) && holder.parent === fn) || (ts.isVariableDeclaration(holder) && (holder.parent.flags & ts.NodeFlags.Const) !== 0 && holder.parent.parent === first
+    && holder.initializer !== undefined && ts.isIdentifier(holder.initializer) && holder.initializer.text === single && !assignsAnywhere(fn.body!, single))
 }
 
 /**
  * The kind the nearest kind test around a call on `subject` names; none where no test does, and none when in doubt.
  * Only the call's nearest enclosing function (or the file, outside any) is looked at, walking out from the call:
- * - a ternary in it whose whole condition is subject.kind === 'k', with the call in its first branch, gives k;
+ * - a ternary in it whose whole condition is subject.kind === 'k', with the call in its first branch, gives k, where the
+ *   subject is an identifier, this or a chain of property reads on one, and that branch does not assign its root name;
  * - else, where that function is a definition object's own handler (a property's value, or a method, directly in an
- *   object with componentKind: or kind:), a call on `component` gets the object's kind if the handler binds
- *   component itself (bindsComponent).
- * Nothing else counts: no if, guard, || or &&, and nothing outside the call's nearest function.
+ *   object with componentKind:, and no spread or computed key), a call on `component` gets the object's kind if the
+ *   handler binds component itself (bindsComponent).
+ * Nothing else counts: no if, guard, || or &&, nothing outside the call's nearest function, nothing in a class. A
+ * handler shared by reference with another definition (reconcile: behavior.update) is not followed here; the library
+ * test pins that every handler shared across kinds is not written inline in a definition.
  */
 const testedKinds = (call: ts.CallExpression, subject: string, kinds: ReadonlySet<string>): ReadonlyArray<string> => {
   const fn = enclosingFn(call)
+  // A stable subject: an identifier or this, or a chain of property reads on one; its root name.
+  const root = (node: ts.Expression): string | undefined => ts.isIdentifier(node) ? node.text : node.kind === ts.SyntaxKind.ThisKeyword ? 'this' : ts.isPropertyAccessExpression(node) ? root(node.expression) : undefined
   for (let child: ts.Node = call, at = call.parent; at !== undefined && at !== fn; child = at, at = at.parent) {
+    // A class field, a static block or any class between the call and its function: not looked into.
+    if (ts.isClassLike(at)) return []
     if (!ts.isConditionalExpression(at) || at.whenTrue !== child) continue
     const test = unwrap(at.condition)
     if (ts.isBinaryExpression(test) && test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && ts.isStringLiteral(test.right) && kinds.has(test.right.text)
-      && ts.isPropertyAccessExpression(test.left) && test.left.name.text === 'kind' && test.left.expression.getText().replace(/\?/gu, '') === subject) return [test.right.text]
+      && ts.isPropertyAccessExpression(test.left) && test.left.name.text === 'kind' && test.left.expression.getText().replace(/\?/gu, '') === subject) {
+      const name = root(test.left.expression)
+      return name !== undefined && !assignsAnywhere(at.whenTrue, name) ? [test.right.text] : []
+    }
   }
   const object = fn === undefined ? undefined : ts.isMethodDeclaration(fn) ? fn.parent : ts.isPropertyAssignment(fn.parent) && fn.parent.initializer === (fn as ts.Node) ? fn.parent.parent : undefined
   return object !== undefined && ts.isObjectLiteralExpression(object) && subject === 'component' && bindsComponent(fn!, call) ? objectKinds(object, kinds) : []
@@ -138,8 +156,8 @@ const passesOn = (written: ts.Expression): boolean => {
 
 /** Each helper call of a source text, with its line, its arguments, the kinds its nearest kind test names, and whether
  *  its default is passed on; and the lines where a helper is used any other way, which packSourceScan refuses: imported
- *  under another name, a namespace or dynamic import of the helpers' file, a re-export, a look-up by a string, or a use
- *  not as a call (typeof in a type is no use). */
+ *  under another name, a namespace import, dynamic import or require of the helpers' file, an import() of anything not
+ *  written as a string, a re-export, a look-up by a string, or a use not as a call (typeof in a type is no use). */
 export const helperCalls = (text: string, kinds: ReadonlySet<string>) => {
   const refused: number[] = [], helpersFile = /component-helpers(?:\.[cm]?[jt]s)?$/u
   const calls: Array<{ readonly line: number; readonly args: ReadonlyArray<ts.Expression>; readonly nearest: ReadonlyArray<string>; readonly passesOn: boolean }> = []
@@ -148,7 +166,8 @@ export const helperCalls = (text: string, kinds: ReadonlySet<string>) => {
       || (ts.isNamespaceImport(node) && helpersFile.test((node.parent.parent.moduleSpecifier as ts.StringLiteral).text))
       || (ts.isExportDeclaration(node) && (node.exportClause === undefined || ts.isNamespaceExport(node.exportClause)) && node.moduleSpecifier !== undefined && helpersFile.test((node.moduleSpecifier as ts.StringLiteral).text))
       || (ts.isExportSpecifier(node) && helperNames.has((node.propertyName ?? node.name).getText()))
-      || (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] !== undefined && ts.isStringLiteralLike(node.arguments[0]) && helpersFile.test(node.arguments[0].text))
+      || (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+        && (node.arguments[0] === undefined || !ts.isStringLiteralLike(node.arguments[0]) ? node.expression.kind === ts.SyntaxKind.ImportKeyword : helpersFile.test(node.arguments[0].text)))
       || (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && helperNames.has(node.argumentExpression.text))) refused.push(lineOf(node))
     else if (ts.isIdentifier(node) && helperNames.has(node.text) && !ts.isImportSpecifier(node.parent) && !ts.isExportSpecifier(node.parent) && !ts.isTypeQueryNode(node.parent)) {
       const call = node.parent
