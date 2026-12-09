@@ -112,61 +112,54 @@ const literal = (written: string): number | boolean | string | undefined => {
 }
 
 /**
- * The kind a call on the component `subject` serves, from the nearest test or definition of a kind that encloses it:
- * the kind an enclosing definition object names (componentKind: or kind:, for a call on `component`); the kind a
- * ternary tests just before the call (subject.kind === 'k' ? call); the kind an enclosing `if` tests alone
- * (if (subject.kind === 'k') …); the kind a guard before it in its block requires (if (subject.kind !== 'k')
- * throw / return). The innermost wins; where it names more than one kind, or none encloses the call, it is undefined.
+ * The kind a call on the component `subject` serves, from the nearest enclosing test or definition of one kind: the
+ * definition object of a behaviour or initializer that names its kind (componentKind: or kind:), for a call on
+ * `component` with no rebinding of that name between the object's start and the call; or a ternary whose whole
+ * condition is subject.kind === 'k', for the call that is its first branch. The innermost wins. Nothing else counts:
+ * no if, guard, || or &&. Where no such test encloses the call, packSourceScan gives the call the one kind whose
+ * parameters have the key, if only one has it; else the call is not attributed.
  */
-type Context = { readonly from: number; readonly to: number; readonly kind: string; readonly subject?: string }
+type Context = { readonly from: number; readonly to: number; readonly kind: string; readonly subject: string }
 const kindContexts = (text: string, kinds: ReadonlySet<string>, close: ReadonlyMap<number, number>, code: (index: number) => boolean): ReadonlyArray<Context> => {
-  const openers = [...close].filter(([open]) => text[open] === '{' || text[open] === '(')
-  const enclosing = (index: number, char: string): [number, number] | undefined => {
-    let best: [number, number] | undefined
-    for (const [open, end] of openers) if (text[open] === char && open < index && end > index && (best === undefined || open > best[0])) best = [open, end]
-    return best
-  }
   const contexts: Context[] = []
+  const rebound = [...text.matchAll(/\b(?:const|let|var)\s+component\b|\bcomponent\s*(?:=(?![=>])|=>)|\(\s*component\s*\)\s*=>|\bof\s+component\b/gu)].map(match => match.index)
   for (const match of text.matchAll(/\b(?:componentKind|kind)\s*:\s*'([A-Za-z0-9]+)'/gu)) {
     if (!kinds.has(match[1]!) || !code(match.index)) continue
-    const object = enclosing(match.index, '{')
-    if (object !== undefined) contexts.push({ from: object[0], to: object[1], kind: match[1]!, subject: 'component' })
+    let object: [number, number] | undefined
+    for (const [open, end] of close) if (text[open] === '{' && open < match.index && end > match.index && (object === undefined || open > object[0])) object = [open, end]
+    if (object === undefined) continue
+    // Cut short where the name component is bound anew: a call after that may be on another component.
+    const cut = Math.min(object[1], ...rebound.filter(index => index > object[0] && index < object[1]))
+    contexts.push({ from: object[0], to: cut, kind: match[1]!, subject: 'component' })
   }
-  for (const match of text.matchAll(/([A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*?)\??\.kind\s*(===|!==)\s*'([A-Za-z0-9]+)'/gu)) {
-    if (!kinds.has(match[3]!) || !code(match.index)) continue
-    const subject = match[1]!.replace(/\?/gu, ''), after = match.index + match[0].length
-    const ternary = /^\s*\?\s*/u.exec(text.slice(after))
-    if (match[2] === '===' && ternary !== null) {
-      const start = after + ternary[0].length
-      const call = /^[\w$.]+\(/u.exec(text.slice(start))
-      if (call !== null) contexts.push({ from: start, to: close.get(start + call[0].length - 1) ?? start, kind: match[3]!, subject })
-      continue
-    }
-    const condition = enclosing(match.index, '(')
-    if (condition === undefined || !/\bif\s*$/u.test(text.slice(0, condition[0]))) continue
-    const inside = text.slice(condition[0] + 1, condition[1])
-    if (/\|\||&&|\?/u.test(inside) || [...inside.matchAll(/\.kind\b/gu)].length !== 1) continue
-    const rest = text.slice(condition[1] + 1), lead = /^\s*/u.exec(rest)![0].length, next = condition[1] + 1 + lead
-    if (match[2] === '===') {
-      const to = text[next] === '{' ? close.get(next) ?? next : text.indexOf('\n', next)
-      contexts.push({ from: next, to, kind: match[3]!, subject })
-    } else if (/^(throw|return)\b/u.test(rest.slice(lead))) {
-      const block = enclosing(match.index, '{')
-      if (block !== undefined) contexts.push({ from: next, to: block[1], kind: match[3]!, subject })
-    }
+  for (const match of text.matchAll(/([A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*?)\??\.kind\s*===\s*'([A-Za-z0-9]+)'\s*\?(?![?.])\s*/gu)) {
+    if (!kinds.has(match[2]!) || !code(match.index)) continue
+    // The whole condition: nothing joins it to what comes before (no ||, &&, !, comparison or call).
+    const before = text.slice(0, match.index).replace(/\s+$/u, '')
+    if (!/(?:[(,=?:{;]|=>|\breturn)$/u.test(before) || /(?:[=!<>]=|&&|\|\|)$/u.test(before)) continue
+    const start = match.index + match[0].length, call = /^[\w$.]+\(/u.exec(text.slice(start))
+    if (call !== null) contexts.push({ from: start, to: close.get(start + call[0].length - 1) ?? start, kind: match[2]!, subject: match[1]!.replace(/\?/gu, '') })
   }
   return contexts
 }
 
 /** The lines where a source text uses a parameter helper other than by calling it by its own name: imported under
- *  another name, or named without being called (passed on, assigned, destructured). Such a use is a default no scan finds. */
+ *  another name, named without being called (passed on, assigned, destructured), or looked up by a string
+ *  (helpers['optionalParameterNumber']). Such a use is a default no scan finds. */
 export const renamedHelperUses = (text: string): ReadonlyArray<number> => {
   const { code } = brackets(text)
   const imports = [...text.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'[^']+'/gmu)].map(match => [match.index, match.index + match[0].length] as const)
   return [...text.matchAll(/\boptionalParameter(?:Number|Boolean|String)\b(\s+as\b|(?!\s*\())/gu)]
     .filter(match => code(match.index) && (!imports.some(([from, to]) => match.index >= from && match.index < to) || match[1] !== ''))
     .map(match => lineAt(text, match.index))
+    .concat([...text.matchAll(/\[\s*['"`]optionalParameter(?:Number|Boolean|String)['"`]\s*\]/gu)].filter(match => code(match.index)).map(match => lineAt(text, match.index)))
+    .sort((a, b) => a - b)
 }
+
+/** Whether a helper's default as written is a bare name the file never binds with const, let or var: a function's
+ *  parameter or an import, so a wrapper that passes its caller's default on, which the scan cannot see. */
+export const passesDefaultOn = (text: string, written: string): boolean =>
+  /^[A-Za-z_$][\w$]*$/u.test(written) && literal(written) === undefined && !new RegExp(`\\b(?:const|let|var)\\s+${written.replace(/\$/gu, '\\$')}\\b`, 'u').test(text)
 
 let scanned: PackSourceScan | undefined
 export const packSourceScan = (): PackSourceScan => {
@@ -190,13 +183,16 @@ export const packSourceScan = (): PackSourceScan => {
       const key = /^'([A-Za-z0-9_]+)'$/u.exec(args[1] ?? '')?.[1]
       if (key === undefined) throw new Error(`${file}:${lineAt(text, match.index)}: a parameter helper is called with a key that is not written out; the read record cannot name it`)
       const subject = args[0]!.replace(/\?/gu, '')
-      const around = contexts.filter(context => context.from <= match.index && context.to >= match.index && (context.subject === undefined || context.subject === subject))
+      const around = contexts.filter(context => context.from <= match.index && context.to >= match.index && context.subject === subject)
       const innermost = Math.max(-1, ...around.map(context => context.from))
       const nearest = new Set(around.filter(context => context.from === innermost).map(context => context.kind))
       const withKey = kinds.filter(kind => parameterKeys.get(kind)!.has(key))
       const served = nearest.size === 1 ? [...nearest] : nearest.size === 0 && withKey.length === 1 ? withKey : []
       const candidates = served.length > 0 ? served : kinds.filter(kind => withKey.includes(kind) || named.has(kind) || nearest.has(kind))
       const value = literal(args[2]!)
+      if (passesDefaultOn(text, args[2]!)) {
+        throw new Error(`${file}:${lineAt(text, match.index)}: a parameter helper's default is ${args[2]!}, a name the file does not bind with const, let or var (a parameter or an import); a wrapper that passes a default on hides it from the read record's scan, so call the helper with the default itself`)
+      }
       helpers.push({ file, line: lineAt(text, match.index), key, written: args[2]!, ...(value === undefined ? {} : { value }), kinds: served, candidates })
     }
     for (const match of text.matchAll(/\b([A-Za-z0-9_]+): z\.[^\n]*?\.default\(/gu)) {
@@ -221,7 +217,7 @@ export const packSourceScan = (): PackSourceScan => {
       if (match[1] !== undefined) ids.push({ file, line, pattern: new RegExp(`^${match[1]}$`, 'u'), family: match[1], template: false, keys })
       else {
         const parts = match[2]!.split(/\$\{[^}]*\}/u)
-        ids.push({ file, line, pattern: new RegExp(`^${parts.map(part => part.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('.+')}$`, 'u'), family: parts.join('*'), template: true, keys })
+        ids.push({ file, line, pattern: new RegExp(`^${parts.map(part => part.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('(.+)')}$`, 'u'), family: parts.join('*'), template: true, keys })
       }
     }
   }
@@ -234,11 +230,23 @@ export const packSourceScan = (): PackSourceScan => {
   return scanned = { helpers, schemaDefaults, kindFiles: files, ids }
 }
 
-/** Where an I&C entry is defined: a plain id where one is written, else every template it fits; of these, the ones
- *  whose object states every top-level key the entry has, where any does. */
+/**
+ * Where an I&C entry is defined: a plain id where one is written, else every template it fits. A template's caller
+ * counts for it where the caller gives the template its id: where a part the template fills in (${…}) is itself a plain
+ * id in another file, that site is named instead (deadbandController({ id: 'pzr-pressure', … }) for
+ * pzr-pressure-low-demand). Of several sites, those whose top-level keys differ least from the entry's, counted both
+ * ways, are named.
+ */
 export const idSites = (id: string, entryKeys: ReadonlyArray<string>): ReadonlyArray<IdSite> => {
-  const fits = packSourceScan().ids.filter(site => site.pattern.test(id))
-  const plain = fits.filter(site => !site.template), chosen = plain.length > 0 ? plain : fits
-  const whole = chosen.filter(site => entryKeys.every(key => site.keys.has(key)))
-  return whole.length > 0 ? whole : chosen
+  const all = packSourceScan().ids, fits = all.filter(site => site.pattern.test(id))
+  const plain = fits.filter(site => !site.template)
+  const chosen = plain.length > 0 ? plain : fits.flatMap(site => {
+    const filled = (site.pattern.exec(id) ?? []).slice(1)
+    const callers = all.filter(other => !other.template && other.file !== site.file && filled.some(part => other.pattern.test(part)))
+    return callers.length > 0 ? callers : [site]
+  })
+  const unique = [...new Set(chosen)], keys = new Set(entryKeys)
+  const apart = (site: IdSite): number => [...keys].filter(key => !site.keys.has(key)).length + [...site.keys].filter(key => !keys.has(key)).length
+  const least = Math.min(...unique.map(apart))
+  return unique.filter(site => apart(site) === least)
 }

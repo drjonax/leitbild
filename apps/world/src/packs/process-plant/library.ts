@@ -116,12 +116,16 @@ const plantComposite = (record: ReadRecord, definition: ProcessPlantDefinition, 
   }
 }
 
-/** The distinct Plant definitions of the bundled Scenarios, each once. */
+/** An operating point as given, less its empty override tables: an empty table is none. */
+const withoutEmptyOverrides = (point: unknown): unknown => !isTable(point) ? point
+  : Object.fromEntries(Object.entries(point).filter(([name, value]) => !(name.endsWith('Overrides') && isTable(value) && Object.keys(value).length === 0)))
+
+/** The distinct Plant definitions of the bundled Scenarios, each once; an empty table of overrides is none. */
 export const builtinPlantDefinitions = (scenarios: ReadonlyArray<ScenarioDefinition>): ReadonlyArray<ProcessPlantDefinition> => {
   const found = new Map<string, ProcessPlantDefinition>()
   for (const scenario of scenarios) for (const pack of scenario.packs) if (pack.id === 'process-plant') for (const item of pack.items) {
     if (item.type !== 'plant') continue
-    const definition = processPlantDefinitionSchema.parse({ id: 'plant', model: item.model, operatingPoint: item.operatingPoint, automation: item.automation })
+    const definition = processPlantDefinitionSchema.parse({ id: 'plant', model: item.model, operatingPoint: withoutEmptyOverrides(item.operatingPoint), automation: item.automation })
     found.set(JSON.stringify([definition.model, definition.operatingPoint, definition.automation]), definition)
   }
   return [...found.values()]

@@ -8,7 +8,7 @@ import { processPlantComponentDefinitions } from '../src/packs/process-plant/gra
 import { ld01UnitArtifactEnv } from '../src/packs/process-plant/engine/artifact.ts'
 import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLibraryFiles, processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
-import { packSourceScan, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
+import { packSourceScan, passesDefaultOn, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
 import { createPwrReferencePlantDefinition } from '../src/packs/process-plant/plant-definitions.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
 import { compileOperatingGraph } from '../scripts/reference-design-operating-graph'
@@ -127,12 +127,24 @@ describe('the plant library', () => {
     expect(renamedHelperUses("import { optionalParameterNumber as opn } from '../component-helpers.ts'\nopn(component, 'hydraulicEfficiencyFraction', 0.5)\n")).toEqual([1])
     expect(renamedHelperUses("import {\n  optionalParameterBoolean,\n  optionalParameterNumber as opn,\n} from './component-helpers.ts'\n")).toEqual([3])
     expect(renamedHelperUses("const f = optionalParameterNumber\nlist.map(optionalParameterString)\n")).toEqual([1, 2])
+    expect(renamedHelperUses("const v = helpers['optionalParameterNumber'](component, 'a', 1)\n")).toEqual([1])
+    // A wrapper that passes its caller's default on; a default computed from a bound name is not one.
+    expect(passesDefaultOn("const efficiency = (c, fallback) => optionalParameterNumber(c, 'efficiencyFraction', fallback)", 'fallback')).toBe(true)
+    expect(passesDefaultOn("const initialPosition = 1\noptionalParameterNumber(c, 'failPositionFraction', initialPosition)", 'initialPosition')).toBe(false)
+    expect(passesDefaultOn('', 'Infinity')).toBe(false)
   })
 
   test('the I&C numbers and the variable limits declared in code are rows', () => {
     const rows = processPlantReadRecord(reference(4)).rows
     expect(rows.some(row => row.owner === 'rules' && row.value === '16.18' && row.source === 'entry defined in' && row.sites.some(site => site.file === 'specs/reference-ic-pressurizer.ts'))).toBe(true)
-    for (const row of rows) if (row.source === 'entry defined in') expect(row.sites.every(site => /^specs\/reference-ic-[^/]+\.ts$/u.test(site.file))).toBe(true)
+    for (const row of rows) if (row.source === 'entry defined in') {
+      expect(row.sites.every(site => /^specs\/reference-ic-[^/]+\.ts$/u.test(site.file))).toBe(true)
+      expect(new Set(row.sites.map(site => site.file)).size).toBe(1)
+    }
+    // An entry a template makes is named where its caller gives the id: the pressurizer's band, not the template's file.
+    const band = rows.filter(row => row.owner === 'rules' && row.id.startsWith('pzr-pressure-') && /-(?:low|high)-demand$|-normal-band$/u.test(row.id))
+    expect(band.length).toBe(16)
+    for (const row of band) expect(row.sites.map(site => site.file)).toEqual(['specs/reference-ic-pressurizer.ts'])
     // A limit the kind makes from the component's parameters is labelled so, not as written in code.
     const setpoint = rows.filter(row => row.id.startsWith('feedwaterControlValve') && row.key.startsWith('variables.controllerSetpoint.limits.'))
     expect(setpoint.length).toBeGreaterThan(0)
@@ -149,6 +161,19 @@ describe('the plant library', () => {
     // An empty table of overrides is none.
     const empty = reference(2, { parameterOverrides: {}, valueOverrides: {} })
     expect(plantFolder(processPlantReadRecord(empty), empty)).toBe('process-plant-pwr-reference-2-loop')
+  }, 120_000)
+
+  test('a bundled Scenario whose operating point has empty override tables gives the same, single Plant', () => {
+    const withEmpty = builtinScenarioDefinitions.map(scenario => ({
+      ...scenario,
+      packs: scenario.packs.map(pack => pack.id !== 'process-plant' ? pack : {
+        ...pack,
+        items: pack.items.map(item => item.type !== 'plant' ? item : { ...item, operatingPoint: { ...(item.operatingPoint ?? {}), parameterOverrides: {}, valueOverrides: {} } }),
+      }),
+    })) as typeof builtinScenarioDefinitions
+    expect(builtinPlantDefinitions([...builtinScenarioDefinitions, ...withEmpty])).toEqual(builtinPlantDefinitions(builtinScenarioDefinitions))
+    expect(builtinPlantDefinitions(builtinScenarioDefinitions).length).toBe(1)
+    expect([...plantLibraryFiles([...builtinScenarioDefinitions, ...withEmpty]).keys()]).toEqual([...plantLibraryFiles(builtinScenarioDefinitions).keys()])
   }, 120_000)
 
   test('the same generator describes another loop count, with no other code', () => {
