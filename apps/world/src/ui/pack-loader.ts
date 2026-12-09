@@ -11,6 +11,7 @@ const packLoaders = {
   'process-plant': async () => (await import('../packs/process-plant/ui-pack.ts')).processPlantPackView,
   'physical-layout': async () => (await import('../packs/physical-layout/ui-pack.ts')).physicalLayoutPackView,
   'electric-grid': async () => (await import('../packs/electric-grid/ui-pack.ts')).electricGridPackView,
+  petroleum: async () => (await import('../packs/petroleum/pack.ts')).petroleumPack,
 } satisfies Record<string, PackLoader>
 
 type KnownUiPackId = keyof typeof packLoaders

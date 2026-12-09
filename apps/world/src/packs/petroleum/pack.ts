@@ -29,6 +29,11 @@ export const petroleumPack: WorldPack = {
   }),
   scenarioConfigSchema,
   authoring: {
+    configuration: {
+      beforeStart: 'Place the RF-1 platforms and list any owner waivers of assembly-rule refusals (rule, code, decision) before start. Stage S1 is the only stage built.',
+      liveChanges: 'world.petroleum.set-loop-set-point writes a separator pressure set point within its loop range; it applies at the next control-node scan. Platforms cannot be added or removed during a Run.',
+      requiresNewRevision: 'Changing platforms, their configuration, the stage or the waivers requires a new Scenario Revision and Run.',
+    },
     itemTypes: [
       {
         id: 'platform',

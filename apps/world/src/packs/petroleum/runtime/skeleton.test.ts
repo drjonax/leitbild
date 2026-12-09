@@ -4,12 +4,11 @@
 // into a fresh connection. Persistence is in memory; nothing else is a double.
 import { accessContextSchema, newRequestId, newWorkspaceId } from '@leitbild/contracts'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createWorldApplicationAssembly, worldPacks } from '../../../app-assembly.ts'
+import { createWorldApplicationAssembly } from '../../../app-assembly.ts'
 import { buildSimulationRunActorForAccess } from '../../../core/api/simulation-run-routes.ts'
 import type { CommandResult, IsoTimestamp, ObjectId, SimulationRunEvent, SimulationRunId } from '../../../core/model/index.ts'
 import { nowIso } from '../../../core/model/index.ts'
 import { createSimulationClock } from '../../../core/model/time.ts'
-import { validateWorldAssembly } from '../../../core/packs/assembly.ts'
 import { compileScenarioDefinition } from '../../../core/scenarios/compiler.ts'
 import type { EventLog } from '../../../core/simulation-runs/event-log.ts'
 import { createSimulationRunRuntime, type SimulationRunRuntime } from '../../../core/simulation-runs/runtime.ts'
@@ -21,8 +20,6 @@ import type { PackRuntimeConnection, PackRuntimeConnectionConfig } from '../../.
 import { unrestrictedQueryReadPolicy } from '../../../simulation/query-read-policy.ts'
 import { op01Icss } from '../blocks/op01-icss.ts'
 import rf1Case from '../kernel/case/rf1-case.json'
-import { petroleumPack } from '../pack.ts'
-import { createPetroleumPackRuntimeAdapter } from './adapter.ts'
 import { petroleumRuntimeId, platformStateQueryId, setLoopSetPointCommandId } from './ids.ts'
 import type { PlatformState } from './projection.ts'
 
@@ -31,13 +28,9 @@ const startsAt = '2026-12-09T00:00:00.000Z'
 const at = (seconds: number) => new Date(Date.parse(startsAt) + seconds * 1000).toISOString() as IsoTimestamp
 const scanPeriod_s = op01Icss.get('controlNodeScanPeriod_s')
 
-// D-03 registration is blocked by tests/fixtures/all-pack-authoring.ts (see the unit summary), so the skeleton is
-// assembled here: every registered Pack and its runtime, plus petroleum, through World's own assembly validation.
+// The registered World application assembly (D-03, owner Q3): petroleum is one of its Packs and runtimes.
 const routing = createDirectRoutingAdapter()
-const assembly = validateWorldAssembly({
-  packs: [...worldPacks, petroleumPack],
-  runtimeAdapters: [...createWorldApplicationAssembly({ routing }).runtimeAdapters, createPetroleumPackRuntimeAdapter()],
-})
+const assembly = createWorldApplicationAssembly({ routing })
 const adapter = assembly.runtimeAdapters.find(candidate => candidate.id === petroleumRuntimeId)!
 
 const definition = {
@@ -184,7 +177,7 @@ describe('OP-01 skeleton through a World Run', () => {
     const runtimeState = copy.runtimeStates[petroleumRuntimeId]
     expect(runtimeState).toMatchObject({ kind: 'petroleum.field-checkpoint' })
     const restoredObjects = copy.snapshot.objects.filter(object => object.packId === 'petroleum')
-    const connect = (load: unknown): Promise<PackRuntimeConnection> => createPetroleumPackRuntimeAdapter().connect({
+    const connect = (load: unknown): Promise<PackRuntimeConnection> => adapter.connect({
       simulationRunId: 'run-petroleum-restored' as SimulationRunId,
       runClock: createSimulationClock(copy.snapshot.clock!),
       scenario: compiledObjects,

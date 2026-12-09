@@ -3,6 +3,7 @@ import supply from '../../src/scenarios/supply-run.scenario.json'
 import { scenarioDefinitionSchema } from '../../src/core/scenarios/definition.ts'
 import { publishedDefinition } from '../../src/packs/einsatz/fixtures/published.ts'
 import { areaDefault } from '../../src/packs/weather/pack.ts'
+import rf1Case from '../../src/packs/petroleum/kernel/case/rf1-case.json'
 
 /** Authored test example, not an alternate production startup or default catalog. */
 export const allPackAuthoringExample = () => scenarioDefinitionSchema.parse({
@@ -16,5 +17,6 @@ export const allPackAuthoringExample = () => scenarioDefinitionSchema.parse({
       { type: 'weather_probe', id: 'example:probe', label: 'Example weather probe', point: [11.4, 59.1] },
     ] },
     { id: 'situation-monitor', config: { sources: [{ id: 'example-disabled', name: 'Explicitly disabled source', adapter: 'rss', url: 'https://example.com/feed', enabled: false, intervalSeconds: 600, retentionHours: 12 }] }, items: [] },
+    { id: 'petroleum', config: structuredClone(rf1Case.config), items: structuredClone(rf1Case.items).map(({ pack: _pack, ...item }) => item) },
   ],
 })
