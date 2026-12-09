@@ -1,5 +1,5 @@
 import { geoPointFromLonLat, type GeoJsonPoint, type ScenarioRole } from '../../../core/model/index.ts'
-import { scenarioDefinitionSchema, type ScenarioDefinition } from '../../../core/scenarios/definition.ts'
+import type { ScenarioDefinition } from '../../../core/scenarios/definition.ts'
 import { createDirectRoutingAdapter } from '../../../routing/direct-adapter.ts'
 import { einsatzCommandIds, isEinsatzCommand } from '../capabilities.ts'
 import { prepareCommand } from '../commands.ts'
@@ -12,6 +12,7 @@ import { einsatzScenarioRoles } from '../groups.ts'
 import { einsatzPackId, groupRoleId } from '../ids.ts'
 import { taskItemSchema, unitItemSchema } from '../scenario.ts'
 import { openViewer, type EinsatzViewer } from '../viewer.ts'
+import { publishedDefinition } from './published.ts'
 import scripted from '../../../scenarios/halden-border.scenario.json'
 import humanRed from '../../../scenarios/halden-border-human-red.scenario.json'
 
@@ -26,8 +27,8 @@ import humanRed from '../../../scenarios/halden-border-human-red.scenario.json'
  */
 
 export const borderDefinitions = {
-  scripted: scenarioDefinitionSchema.parse(scripted),
-  humanRed: scenarioDefinitionSchema.parse(humanRed),
+  scripted: publishedDefinition(scripted),
+  humanRed: publishedDefinition(humanRed),
 } as const
 
 export const ports: EnginePorts = { routing: createDirectRoutingAdapter() }

@@ -3,7 +3,7 @@ import { isMapSymbol } from '../../core/map-symbols/catalog.ts'
 import { geoPointFromLonLat } from '../../core/model/index.ts'
 import atlas from '../../core/map-symbols/common.json'
 import { compileScenarioDefinition } from '../../core/scenarios/compiler.ts'
-import { scenarioDefinitionSchema, type ScenarioDefinition } from '../../core/scenarios/definition.ts'
+import type { ScenarioDefinition } from '../../core/scenarios/definition.ts'
 import { createDirectRoutingAdapter } from '../../routing/direct-adapter.ts'
 import emergencyJson from '../../scenarios/halden-emergency.scenario.json'
 import supplyJson from '../../scenarios/supply-run.scenario.json'
@@ -11,6 +11,7 @@ import { startingZoomFor } from '../../ui/map/map-camera.ts'
 import { weatherPack } from '../weather/pack.ts'
 import { einsatzCommandIds as ids, einsatzQueryIds } from './capabilities.ts'
 import { openCardScreen, type CardScreen } from './fixtures/card-harness.ts'
+import { publishedDefinition } from './fixtures/published.ts'
 import { afterNearestBusy, bothToOne, configOf, lonLatOf, metresBetween, playDemo, slowedRouting, type Beat, type CallLog, type PlayLog, type Policy } from './fixtures/demo-play.ts'
 import { openRun, type OpenRun } from './fixtures/run-harness.ts'
 import { einsatzPack } from './pack.ts'
@@ -39,7 +40,7 @@ import { planExpectation } from './ui/selection.ts'
  */
 
 type Definition = ScenarioDefinition & { readonly timeline: NonNullable<ScenarioDefinition['timeline']> }
-const parse = (raw: unknown): Definition => scenarioDefinitionSchema.parse(raw) as Definition
+const parse = (raw: unknown): Definition => publishedDefinition(raw) as Definition
 const emergency = parse(emergencyJson)
 const supply = parse(supplyJson)
 

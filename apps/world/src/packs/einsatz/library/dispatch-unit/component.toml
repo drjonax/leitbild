@@ -1,0 +1,35 @@
+# The base of every dispatch library type: each library property's name and unit, once.
+# The Pack's map (../library.ts) says which unit-type key holds each one.
+label = "Dispatch unit"
+roles = ["dispatch-unit"]
+
+[properties]
+icon                  = { label = "Map icon" }
+tags                  = { label = "Tags" }
+public                = { label = "Seen by every side" }
+mobility-mode         = { label = "How it moves: road or direct" }
+speed-factor          = { unit = "1", label = "Speed on roads, as a share of the road's own speed" }
+speed                 = { unit = "m/s", label = "Speed in a straight line" }
+mobilize-time         = { unit = "s", label = "Time from alert to moving" }
+provides              = { label = "Services it brings" }
+on-scene-time         = { unit = "s", label = "Time spent at a task" }
+carry-capacity        = { unit = "count", label = "Loads it carries at once" }
+carry-classes         = { label = "Load classes it carries" }
+accepts               = { label = "Load classes it receives" }
+slots                 = { unit = "count", label = "Loads it receives at once" }
+handover-time         = { unit = "s", label = "Time to hand over one load" }
+accepting             = { label = "Receives loads from the start" }
+detect-range          = { unit = "m", label = "Detection range" }
+identify-range        = { unit = "m", label = "Identification range" }
+signature-factor      = { unit = "1", label = "How far it is seen, as a share of a sensor's range" }
+halted-factor         = { unit = "1", label = "Share of that while halted" }
+conceal-after         = { unit = "s", label = "Time standing still before it counts as halted" }
+fired-factor          = { unit = "1", label = "Multiple of that after firing" }
+weapon-range          = { unit = "m", label = "Weapon range" }
+fire-rate             = { unit = "1", label = "Fire it delivers, per second engaged" }
+targets               = { label = "Tags it may fire on" }
+step-fire-time        = { unit = "s", label = "Fire it takes before it is damaged" }
+deliver-rule          = { label = "Where it takes its loads" }
+return-after-idle     = { unit = "s", label = "Idle time before it returns to base" }
+rules-of-engagement   = { label = "Rules of engagement" }
+withdraw-when-damaged = { label = "Withdraws when damaged" }

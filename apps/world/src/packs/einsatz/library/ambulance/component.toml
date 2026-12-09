@@ -1,0 +1,17 @@
+label = "Ambulance"
+is = "dispatch-unit"
+
+[origin]
+made = "generated"
+class = "unsourced"
+evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red, halden-emergency), which name no source; a value they left to the dispatch schema's default is written out."
+
+[properties]
+icon = "ambulance"
+tags = ["medical"]
+public = false
+mobility-mode = "road"
+speed-factor = 1
+carry-capacity = "1 count"
+deliver-rule = "nearest-accepting"
+return-after-idle = "60 s"

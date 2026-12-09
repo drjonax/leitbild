@@ -27,58 +27,43 @@
         "unitTypes": [
           {
             "id": "ambulance",
-            "label": "Ambulance",
-            "icon": "ambulance",
-            "tags": ["medical"],
+            "is": "ambulance",
             "components": {
-              "mobility": {"mode": "road", "mobilizeS": 3},
+              "mobility": {"mobilizeS": 3},
               "service": {"provides": ["patient-care"], "onSceneS": 180},
-              "carry": {"capacity": 1, "classes": ["acute", "urgent", "routine"]}
-            },
-            "standingOrders": {"deliver": "nearest-accepting", "return": {"afterIdleS": 60}}
+              "carry": {"classes": ["acute", "urgent", "routine"]}
+            }
           },
           {
             "id": "air-ambulance",
-            "label": "Air ambulance",
-            "icon": "helicopter",
-            "tags": ["medical"],
-            "components": {
-              "mobility": {"mode": "direct", "speedMps": 60, "mobilizeS": 3},
-              "service": {"provides": ["patient-care"], "onSceneS": 180},
-              "carry": {"capacity": 2, "classes": ["acute", "urgent", "routine"]}
-            },
-            "standingOrders": {"deliver": "nearest-accepting", "return": {"afterIdleS": 60}}
+            "is": "air-ambulance"
           },
           {
             "id": "patrol-car",
-            "label": "Patrol car",
-            "icon": "car",
-            "tags": ["police"],
-            "components": {"mobility": {"mode": "road", "mobilizeS": 3}, "service": {"provides": ["policing"], "onSceneS": 300}},
+            "is": "patrol-car",
+            "components": {
+              "mobility": {"speedFactor": 1, "mobilizeS": 3},
+              "service": {"provides": ["policing"], "onSceneS": 300}
+            },
             "standingOrders": {"return": {"afterIdleS": 60}}
           },
           {
             "id": "fire-engine",
-            "label": "Fire engine",
-            "icon": "fire-extinguisher",
-            "tags": ["fire"],
-            "components": {"mobility": {"mode": "road", "speedFactor": 0.8, "mobilizeS": 3}, "service": {"provides": ["fire-suppression"], "onSceneS": 480}},
-            "properties": [{"id": "waterL", "label": "Water", "kind": "number", "unit": "l", "min": 0, "max": 10000, "default": 3000, "show": true}],
-            "standingOrders": {"return": {"afterIdleS": 60}}
+            "is": "fire-engine",
+            "components": {
+              "mobility": {"speedFactor": 0.8, "mobilizeS": 3},
+              "service": {"provides": ["fire-suppression"], "onSceneS": 480}
+            },
+            "standingOrders": {"return": {"afterIdleS": 60}},
+            "properties": [{"id": "waterL", "label": "Water", "kind": "number", "unit": "l", "min": 0, "max": 10000, "default": 3000, "show": true}]
           },
           {
             "id": "clinic",
-            "label": "Emergency clinic",
-            "icon": "hospital",
-            "public": true,
-            "components": {"receiving": {"accepts": ["acute", "urgent", "routine"], "slots": 2, "handoverS": 180, "accepting": true}}
+            "is": "clinic"
           },
           {
             "id": "triage-post",
-            "label": "Triage post",
-            "icon": "house-plus",
-            "public": true,
-            "components": {"receiving": {"accepts": ["urgent", "routine"], "slots": 2, "handoverS": 120, "accepting": true}}
+            "is": "triage-post"
           }
         ],
         "taskTemplates": [

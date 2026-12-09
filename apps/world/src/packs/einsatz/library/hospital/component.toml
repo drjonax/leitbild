@@ -1,0 +1,16 @@
+label = "Hospital"
+is = "dispatch-unit"
+
+[origin]
+made = "generated"
+class = "unsourced"
+evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red), which name no source; a value they left to the dispatch schema's default is written out."
+
+[properties]
+icon = "hospital"
+tags = ["hospital"]
+public = true
+accepts = ["P1", "P2", "P3"]
+slots = "4 count"
+handover-time = "60 s"
+accepting = true

@@ -80,6 +80,8 @@ export const unitTypeSchema = z.object({
   properties: z.array(propertySchema).max(24).default([]),
   lexicon: unitLexiconSchema.optional(),
   standingOrders: standingOrdersSchema.optional(),
+  /** The library type a published unit type was expanded from (`library.ts`); a note only, read by nothing. */
+  'expanded-from': configIdSchema.optional(),
 }).strict()
 
 /** A closed comparison on a declared property: `atLeast`/`atMost` for numbers, `equals` for booleans and enums. */

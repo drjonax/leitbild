@@ -18,7 +18,7 @@ import { withoutScenarioGuide } from '../../../../tests/fixtures/scenario-domain
  * alone, whichever commit carries it.
  */
 
-const config = scripted.packs[0]!.config
+const config = borderDefinitions.scripted.packs[0]!.config as Readonly<Record<string, unknown>> & { readonly unitTypes: ReadonlyArray<unknown> }
 const kmEast = (lonLat: readonly [number, number], km: number): [number, number] => [lonLat[0] + km / 57.12, lonLat[1]]
 const origin: [number, number] = [11.45649, 59.12924]
 const roles = borderRoles(borderDefinitions.scripted)

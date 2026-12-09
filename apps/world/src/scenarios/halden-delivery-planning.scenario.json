@@ -12,8 +12,14 @@
         "lexicon": { "calls": "Delivery stops", "units": "Vehicles", "noCalls": "No deliveries waiting", "close": "Close delivery", "send": "Send", "on-task": "Unloading" },
         "priorities": [{ "id": "P2", "label": "Routine", "code": "P2" }],
         "unitTypes": [
-          { "id": "depot", "label": "Depot", "icon": "warehouse", "tags": ["logistics"], "public": true, "components": {} },
-          { "id": "delivery-truck", "label": "Delivery truck", "icon": "truck", "tags": ["logistics"], "components": { "mobility": { "mode": "road" }, "service": { "provides": ["delivery"], "onSceneS": 600 } } }
+          {
+            "id": "depot",
+            "is": "depot"
+          },
+          {
+            "id": "delivery-truck",
+            "is": "delivery-truck"
+          }
         ],
         "taskTemplates": [
           { "id": "delivery", "label": "Delivery stop", "icon": "package", "priority": "P2", "requires": [{ "provides": "delivery", "count": 1, "label": { "one": "delivery truck", "other": "delivery trucks" } }] }

@@ -118,9 +118,13 @@ export type AuthorityRefusalCode = typeof authorityRefusalCodes[number]
 export const runtimeRefusalCodes = ['runtime_unavailable', 'command_not_accepted', 'invalid_input', 'records_changed', 'einsatz_saved_state_invalid'] as const
 export type RuntimeRefusalCode = typeof runtimeRefusalCodes[number]
 
-export type EinsatzRefusalCode = ConfigurationRefusalCode | ScenarioConfigRefusalCode | EngineRefusalCode | AuthorityRefusalCode | RuntimeRefusalCode
+/** Refusals of a unit type that names a library type, when its Definition is published (`library.ts`). */
+export const publishRefusalCodes = ['library_type_refused'] as const
+export type PublishRefusalCode = typeof publishRefusalCodes[number]
 
-export const einsatzRefusalCodes = [...configurationRefusalCodes, ...scenarioConfigRefusalCodes, ...engineRefusalCodes, ...authorityRefusalCodes, ...runtimeRefusalCodes] as const
+export type EinsatzRefusalCode = ConfigurationRefusalCode | ScenarioConfigRefusalCode | EngineRefusalCode | AuthorityRefusalCode | RuntimeRefusalCode | PublishRefusalCode
+
+export const einsatzRefusalCodes = [...configurationRefusalCodes, ...scenarioConfigRefusalCodes, ...engineRefusalCodes, ...authorityRefusalCodes, ...runtimeRefusalCodes, ...publishRefusalCodes] as const
 /** Every Einsatz refusal code, for wire answers that name one. */
 export const einsatzRefusalCodeSchema = z.enum(einsatzRefusalCodes)
 

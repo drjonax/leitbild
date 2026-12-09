@@ -1,0 +1,21 @@
+label = "Air ambulance"
+is = "dispatch-unit"
+
+[origin]
+made = "generated"
+class = "unsourced"
+evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red), which name no source; a value they left to the dispatch schema's default is written out."
+
+[properties]
+icon = "helicopter"
+tags = ["medical", "air"]
+public = false
+mobility-mode = "direct"
+speed = "60 m/s"
+mobilize-time = "120 s"
+provides = ["medical"]
+on-scene-time = "180 s"
+carry-capacity = "2 count"
+carry-classes = ["P1", "P2", "P3"]
+deliver-rule = "nearest-accepting"
+return-after-idle = "120 s"

@@ -22,7 +22,7 @@ test('all bundled guides compile with exact owner targets and perspective-compat
   const startsRunning = new Set(['halden-delivery-planning', 'norway-situation-monitor'])
   let stateTasks = 0, promptTasks = 0
   for (const source of builtinScenarioDefinitions) {
-    const compiled = await compileScenarioDefinition(source, worldPacks, { routing: createDirectRoutingAdapter() })
+    const compiled = await compileScenarioDefinition(createScenarioRuntimeResolver({ packs: worldPacks }).publish(source), worldPacks, { routing: createDirectRoutingAdapter() })
     const guide = compiled.guide!
     expect(guide, source.id).toBeDefined()
     expect(guide.steps.at(-1)?.id, source.id).toBe('explore')

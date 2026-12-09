@@ -15,15 +15,14 @@
           {"id": "P2", "label": "Routine", "code": "P2"}
         ],
         "unitTypes": [
-          {"id": "depot", "label": "Depot", "icon": "warehouse", "tags": ["logistics"], "public": true, "components": {}},
+          {
+            "id": "depot",
+            "is": "depot"
+          },
           {
             "id": "supply-truck",
-            "label": "Supply truck",
-            "icon": "truck",
-            "tags": ["logistics"],
-            "components": {"mobility": {"mode": "road"}, "service": {"provides": ["supply"], "onSceneS": 180}},
-            "properties": [{"id": "payloadKg", "label": "Payload", "kind": "number", "unit": "kg", "min": 0, "max": 20000, "default": 1000, "show": true}],
-            "standingOrders": {"return": {"afterIdleS": 60}}
+            "is": "supply-truck",
+            "properties": [{"id": "payloadKg", "label": "Payload", "kind": "number", "unit": "kg", "min": 0, "max": 20000, "default": 1000, "show": true}]
           }
         ],
         "taskTemplates": [

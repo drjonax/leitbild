@@ -1,0 +1,12 @@
+label = "Depot"
+is = "dispatch-unit"
+
+[origin]
+made = "generated"
+class = "unsourced"
+evidence = "Carried over from the shipped exercise files (halden-delivery-planning, supply-run), which name no source; a value they left to the dispatch schema's default is written out."
+
+[properties]
+icon = "warehouse"
+tags = ["logistics"]
+public = true

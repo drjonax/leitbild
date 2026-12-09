@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { einsatzQueryIds } from '../src/packs/einsatz/capabilities.ts'
+import { publishedDefinition } from '../src/packs/einsatz/fixtures/published.ts'
 import { renameDefinition } from '../src/packs/einsatz/fixtures/renaming.ts'
 import { openRun } from '../src/packs/einsatz/fixtures/run-harness.ts'
 import type { Situation } from '../src/packs/einsatz/situation/schema.ts'
-import emergency from '../src/scenarios/halden-emergency.scenario.json'
+import emergencyFile from '../src/scenarios/halden-emergency.scenario.json'
 
 // No asset type is built into Einsatz: its code, tests included, never names a
 // demo asset, role, place or casualty concept of a shipped Definition
@@ -16,10 +17,11 @@ import emergency from '../src/scenarios/halden-emergency.scenario.json'
 const worldRoot = join(import.meta.dir, '..')
 const scopeRoots: ReadonlyArray<string> = ['src/packs/einsatz']
 /**
- * JSON (scenario data and the icon catalogue), the walkthrough observations
- * written against a Definition in its own words, and built UI output.
+ * JSON and TOML (scenario data, the library types and the icon catalogue),
+ * the walkthrough observations written against a Definition in its own words,
+ * and built UI output.
  */
-const exempt = (path: string): boolean => path.endsWith('.json')
+const exempt = (path: string): boolean => path.endsWith('.json') || path.endsWith('.toml')
   || (path.startsWith('src/packs/einsatz/fixtures/') && path.endsWith('.md'))
   || path.startsWith('src/ui/dist/')
 
@@ -73,7 +75,7 @@ describe('Einsatz vocabulary', () => {
     const files = await filesInScope()
     expect(files.some(path => path.endsWith('.test.ts'))).toBe(true)
     expect(files.some(path => path.endsWith('.ts') && !path.endsWith('.test.ts'))).toBe(true)
-    expect(files.filter(path => path.endsWith('.json') || path.endsWith('.md'))).toEqual([])
+    expect(files.filter(path => path.endsWith('.json') || path.endsWith('.toml') || path.endsWith('.md'))).toEqual([])
   })
 
   test('no file in scope names a demo asset', async () => {
@@ -96,6 +98,8 @@ const shownWords = (situation: Situation) => ({
   columns: situation.features.propertyColumns.map(column => column.label),
 })
 
+const emergency = publishedDefinition(emergencyFile)
+
 describe('Einsatz generality', () => {
   test('a renamed copy of the dispatch demo shows exactly the renamed words in its situation, so every word comes from configuration', async () => {
     const renaming = renameDefinition(emergency)
@@ -106,7 +110,7 @@ describe('Einsatz generality', () => {
     const [original, renamed] = [await read(emergency), await read(renaming.definition)]
     const { words, ...rest } = shownWords(original)
     // The configured words are renamed; a word the configuration leaves out stays the neutral one in both.
-    const configured = emergency.packs[0]!.config.lexicon as Readonly<Record<string, string>>
+    const configured = (emergency.packs[0]!.config as { readonly lexicon: Readonly<Record<string, string>> }).lexicon
     const translated = {
       words: Object.fromEntries(Object.entries(words).map(([key, value]) => [key, key in configured ? renaming.text(value) : value])),
       ...JSON.parse(JSON.stringify(rest, (_key, value) => typeof value === 'string' ? renaming.text(value) : value)),

@@ -1,0 +1,16 @@
+label = "Triage post"
+is = "dispatch-unit"
+
+[origin]
+made = "generated"
+class = "unsourced"
+evidence = "Carried over from the shipped exercise files (halden-emergency), which name no source; a value they left to the dispatch schema's default is written out."
+
+[properties]
+icon = "house-plus"
+tags = []
+public = true
+accepts = ["urgent", "routine"]
+slots = "2 count"
+handover-time = "120 s"
+accepting = true

@@ -1,0 +1,25 @@
+label = "Recce"
+is = "dispatch-unit"
+
+[origin]
+made = "generated"
+class = "unsourced"
+evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red), which name no source; a value they left to the dispatch schema's default is written out."
+
+[properties]
+icon = "binoculars"
+tags = ["recce", "military"]
+public = false
+mobility-mode = "road"
+speed-factor = 0.8
+mobilize-time = "30 s"
+provides = ["scout"]
+on-scene-time = "60 s"
+detect-range = "3000 m"
+identify-range = "2000 m"
+signature-factor = 0.6
+halted-factor = 0.5
+conceal-after = "30 s"
+fired-factor = 2
+step-fire-time = "20 s"
+withdraw-when-damaged = true

@@ -1,0 +1,14 @@
+label = "Observation post"
+is = "dispatch-unit"
+
+[origin]
+made = "generated"
+class = "unsourced"
+evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red), which name no source; a value they left to the dispatch schema's default is written out."
+
+[properties]
+icon = "tower-control"
+tags = ["post"]
+public = false
+detect-range = "4000 m"
+identify-range = "800 m"

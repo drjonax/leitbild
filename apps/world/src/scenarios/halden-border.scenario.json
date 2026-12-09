@@ -34,127 +34,79 @@
         "unitTypes": [
           {
             "id": "ambulance",
-            "label": "Ambulance",
-            "icon": "ambulance",
-            "tags": ["medical"],
-            "components": {"mobility": {"mode": "road", "speedFactor": 1, "mobilizeS": 45}, "service": {"provides": ["medical"], "onSceneS": 90}, "carry": {"capacity": 1, "classes": ["P1", "P2", "P3"]}},
-            "lexicon": {"on-task": "On scene", "at-site": "At hospital"},
-            "standingOrders": {"deliver": "nearest-accepting", "return": {"afterIdleS": 60}}
+            "is": "ambulance",
+            "components": {
+              "mobility": {"mobilizeS": 45},
+              "service": {"provides": ["medical"], "onSceneS": 90},
+              "carry": {"classes": ["P1", "P2", "P3"]}
+            },
+            "lexicon": {"on-task": "On scene", "at-site": "At hospital"}
           },
           {
             "id": "helicopter",
-            "label": "Air ambulance",
-            "icon": "helicopter",
-            "tags": ["medical", "air"],
-            "components": {"mobility": {"mode": "direct", "speedMps": 60, "mobilizeS": 120}, "service": {"provides": ["medical"], "onSceneS": 180}, "carry": {"capacity": 2, "classes": ["P1", "P2", "P3"]}},
-            "lexicon": {"on-task": "On scene", "at-site": "At hospital"},
-            "standingOrders": {"deliver": "nearest-accepting", "return": {"afterIdleS": 120}}
+            "is": "helicopter",
+            "lexicon": {"on-task": "On scene", "at-site": "At hospital"}
           },
           {
             "id": "hospital",
-            "label": "Hospital",
-            "icon": "hospital",
-            "tags": ["hospital"],
-            "public": true,
-            "components": {"receiving": {"accepts": ["P1", "P2", "P3"], "slots": 4, "handoverS": 60, "accepting": true}}
+            "is": "hospital"
           },
-          {"id": "objective", "label": "Objective", "icon": "flag", "tags": ["objective"], "public": true, "components": {}},
+          {
+            "id": "objective",
+            "is": "objective"
+          },
           {
             "id": "patrol-car",
-            "label": "Patrol car",
-            "icon": "car",
-            "tags": ["police"],
+            "is": "patrol-car",
             "components": {
-              "mobility": {"mode": "road", "speedFactor": 1.1, "mobilizeS": 30},
+              "mobility": {"speedFactor": 1.1, "mobilizeS": 30},
               "service": {"provides": ["police"], "onSceneS": 240},
               "sensor": {"detectM": 1000, "identifyM": 0},
-              "signature": {"factor": 1}
+              "signature": {"factor": 1, "haltedFactor": 0.5, "concealAfterS": 30, "firedFactor": 2}
             },
-            "lexicon": {"on-task": "On scene"},
-            "standingOrders": {"return": {"afterIdleS": 120}}
+            "standingOrders": {"return": {"afterIdleS": 120}},
+            "lexicon": {"on-task": "On scene"}
           },
           {
             "id": "fire-engine",
-            "label": "Fire engine",
-            "icon": "fire-extinguisher",
-            "tags": ["fire"],
-            "components": {"mobility": {"mode": "road", "speedFactor": 0.9, "mobilizeS": 90}, "service": {"provides": ["firefighting"], "onSceneS": 300}},
-            "lexicon": {"on-task": "Firefighting"},
-            "standingOrders": {"return": {"afterIdleS": 120}}
+            "is": "fire-engine",
+            "components": {
+              "mobility": {"speedFactor": 0.9, "mobilizeS": 90},
+              "service": {"provides": ["firefighting"], "onSceneS": 300}
+            },
+            "standingOrders": {"return": {"afterIdleS": 120}},
+            "lexicon": {"on-task": "Firefighting"}
           },
           {
             "id": "observation-post",
-            "label": "Observation post",
-            "icon": "tower-control",
-            "tags": ["post"],
-            "components": {"sensor": {"detectM": 4000, "identifyM": 800}},
+            "is": "observation-post",
             "lexicon": {"available": "Watching"}
           },
           {
             "id": "blue-recce",
-            "label": "Recce",
-            "icon": "binoculars",
-            "tags": ["recce", "military"],
-            "components": {
-              "mobility": {"mode": "road", "speedFactor": 0.8, "mobilizeS": 30},
-              "service": {"provides": ["screen"], "onSceneS": 60},
-              "sensor": {"detectM": 3000, "identifyM": 2000},
-              "signature": {"factor": 0.6},
-              "durability": {"stepFireS": 20}
-            },
-            "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 3, "show": true}],
+            "is": "blue-recce",
             "lexicon": {"on-task": "Screening"},
-            "standingOrders": {"withdraw": {"whenDamaged": true}, "onStepLost": {"createTask": "casualty", "perStep": {"P1": 1}}}
+            "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 3, "show": true}],
+            "standingOrders": {"onStepLost": {"createTask": "casualty", "perStep": {"P1": 1}}}
           },
           {
             "id": "blue-tank",
-            "label": "Tank",
-            "icon": "shield",
-            "tags": ["armour", "military"],
-            "components": {
-              "mobility": {"mode": "road", "speedFactor": 0.6, "mobilizeS": 30},
-              "service": {"provides": ["overwatch"], "onSceneS": 60},
-              "sensor": {"detectM": 1500, "identifyM": 1000},
-              "signature": {"factor": 1},
-              "effector": {"rangeM": 2000, "targets": ["armour", "recce"]},
-              "durability": {"stepFireS": 90}
-            },
-            "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 4, "show": true}],
+            "is": "blue-tank",
             "lexicon": {"on-task": "Taking position"},
-            "standingOrders": {"roe": "free", "withdraw": {"whenDamaged": true}, "onStepLost": {"createTask": "casualty", "perStep": {"P1": 1}}}
+            "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 4, "show": true}],
+            "standingOrders": {"onStepLost": {"createTask": "casualty", "perStep": {"P1": 1}}}
           },
           {
             "id": "red-recce",
-            "label": "Recce",
-            "icon": "binoculars",
-            "tags": ["recce", "military"],
-            "components": {
-              "mobility": {"mode": "road", "speedFactor": 0.8, "mobilizeS": 30},
-              "service": {"provides": ["scout"], "onSceneS": 60},
-              "sensor": {"detectM": 3000, "identifyM": 2000},
-              "signature": {"factor": 0.6},
-              "durability": {"stepFireS": 20}
-            },
-            "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 3, "show": true}],
+            "is": "red-recce",
             "lexicon": {"on-task": "Scouting"},
-            "standingOrders": {"withdraw": {"whenDamaged": true}}
+            "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 3, "show": true}]
           },
           {
             "id": "red-tank",
-            "label": "Tank",
-            "icon": "shield",
-            "tags": ["armour", "military"],
-            "components": {
-              "mobility": {"mode": "road", "speedFactor": 0.6, "mobilizeS": 30},
-              "service": {"provides": ["assault", "scout"], "onSceneS": 120},
-              "sensor": {"detectM": 1500, "identifyM": 1000},
-              "signature": {"factor": 1},
-              "effector": {"rangeM": 2000, "targets": ["armour", "recce"]},
-              "durability": {"stepFireS": 90}
-            },
-            "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 4, "show": true}],
+            "is": "red-tank",
             "lexicon": {"on-task": "Assaulting"},
-            "standingOrders": {"roe": "free", "withdraw": {"whenDamaged": true}}
+            "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 4, "show": true}]
           }
         ],
         "taskTemplates": [
