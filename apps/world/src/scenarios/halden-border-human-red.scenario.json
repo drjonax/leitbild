@@ -85,27 +85,31 @@
           },
           {
             "id": "blue-recce",
-            "is": "blue-recce",
+            "is": "recce",
+            "components": {"service": {"provides": ["screen"]}},
             "lexicon": {"on-task": "Screening"},
             "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 3, "show": true}],
             "standingOrders": {"onStepLost": {"createTask": "casualty", "perStep": {"P1": 1}}}
           },
           {
             "id": "blue-tank",
-            "is": "blue-tank",
+            "is": "tank",
+            "components": {"service": {"provides": ["overwatch"], "onSceneS": 60}},
             "lexicon": {"on-task": "Taking position"},
             "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 4, "show": true}],
             "standingOrders": {"onStepLost": {"createTask": "casualty", "perStep": {"P1": 1}}}
           },
           {
             "id": "red-recce",
-            "is": "red-recce",
+            "is": "recce",
+            "components": {"service": {"provides": ["scout"]}},
             "lexicon": {"on-task": "Scouting"},
             "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 3, "show": true}]
           },
           {
             "id": "red-tank",
-            "is": "red-tank",
+            "is": "tank",
+            "components": {"service": {"provides": ["assault", "scout"], "onSceneS": 120}},
             "lexicon": {"on-task": "Assaulting"},
             "properties": [{"id": "crew", "label": "Crew", "kind": "number", "min": 0, "max": 6, "default": 4, "show": true}]
           }

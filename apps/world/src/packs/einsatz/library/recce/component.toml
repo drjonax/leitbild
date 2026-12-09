@@ -4,7 +4,7 @@ is = "dispatch-unit"
 [origin]
 made = "generated"
 class = "unsourced"
-evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red), which name no source; a value they left to the dispatch schema's default is written out."
+evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red), which name no source; a value they left to the dispatch schema's default is written out. What each side does with it (provides) is stated where it is used."
 
 [properties]
 icon = "binoculars"
@@ -13,7 +13,6 @@ public = false
 mobility-mode = "road"
 speed-factor = 0.8
 mobilize-time = "30 s"
-provides = ["screen"]
 on-scene-time = "60 s"
 detect-range = "3000 m"
 identify-range = "2000 m"
