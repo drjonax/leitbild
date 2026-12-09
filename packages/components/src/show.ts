@@ -28,7 +28,7 @@ export function show(lib: Library, ref: string, digest = ''): string {
     const notes = [...a.flags.filter(f => f !== 'contested'), ...under]
     const d = declOf(lib, c, n), lim = d?.allowed, u = d?.unit && d.unit !== '1' ? ` ${d.unit}` : ''
     const deg = lim && d!.unit !== 'deg' && lib.words.units[d!.unit ?? '']?.of === 'angle' ? lim.map(x => convert(lib.words, x, d!.unit!, 'deg')) : []
-    const below = [...(lim ? [`allowed ${fmt(lim[0])} to ${fmt(lim[1])}${u}${deg.every(num) && deg.length ? ` (${fmt(deg[0])}° to ${fmt(deg[1])}°)` : ''}`] : [])]
+    const below = [...(lim ? [`allowed ${fmt(lim[0])} to ${fmt(lim[1])}${u}${deg.every(num) && deg.length ? ` (${+(deg[0] as number).toPrecision(4)}° to ${+(deg[1] as number).toPrecision(4)}°)` : ''}`] : [])]
     if (a.status === 'contested') return [[n, 'contested', '', ''], [...below, a.trail.map(t => t.replace(/^contested at [^:]+: /, '')).join(' vs ')]]
     if (a.status === 'unset') return [[n, 'unset', '', ''], below]
     const known = a.stmt!.class === 'unsourced' ? 'source unknown' : a.stmt!.class ?? 'not said', file = a.stmt!.file.split('/').pop()!

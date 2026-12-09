@@ -48,4 +48,4 @@ value = 0.4
 unit = "rad"
 [show]
 ref = "arm"
-contains = ["wrist.roll   0.4 rad  document         component.toml\n    allowed -0.1 to 0.9 rad (-5.72958° to 51.5662°)", "Frames: 5, 2 of them joints."]
+contains = ["wrist.roll   0.4 rad  document         component.toml\n    allowed -0.1 to 0.9 rad (-5.73° to 51.57°)", "Frames: 5, 2 of them joints."]
