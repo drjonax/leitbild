@@ -54,12 +54,12 @@ const scoutTag = 'scout'
 const combatTypes = [
   {
     id: 'escout-type', label: 'Scout', icon: 'binoculars', tags: [crewTag, scoutTag],
-    components: { mobility: { mode: 'road', mobilizeS: 30 }, sensor: { detectM: 3000, identifyM: 2000 }, signature: { factor: 0.6 }, durability: { stepFireS: 20 } },
+    components: { mobility: { mode: 'road', speedFactor: 1, mobilizeS: 30 }, sensor: { detectM: 3000, identifyM: 2000 }, signature: { factor: 0.6, haltedFactor: 0.5, concealAfterS: 30, firedFactor: 2 }, durability: { stepFireS: 20 } },
     standingOrders: { withdraw: { whenDamaged: true }, onStepLost: { createTask: templates.load, perStep: { [low]: 1 } } },
   },
   {
     id: 'egun-type', label: 'Shooter', icon: 'shield', tags: [crewTag],
-    components: { mobility: { mode: 'road', mobilizeS: 30 }, sensor: { detectM: 1500, identifyM: 1000 }, signature: { factor: 1 }, effector: { rangeM: 2000, targets: [scoutTag] }, durability: { stepFireS: 90 } },
+    components: { mobility: { mode: 'road', speedFactor: 1, mobilizeS: 30 }, sensor: { detectM: 1500, identifyM: 1000 }, signature: { factor: 1, haltedFactor: 0.5, concealAfterS: 30, firedFactor: 2 }, effector: { rangeM: 2000, fireRate: 1, targets: [scoutTag] }, durability: { stepFireS: 90 } },
     standingOrders: { roe: 'free' },
   },
 ] as const

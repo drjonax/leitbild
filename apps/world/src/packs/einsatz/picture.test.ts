@@ -14,9 +14,9 @@ describe('Picture rules for group roles', () => {
     priorities: [{ id: 'p', label: 'Routine', code: 'P' }],
     loadClasses: [{ id: 'c1', label: 'One', code: 'C1', noun: { one: 'item', other: 'items' } }, { id: 'c2', label: 'Two', code: 'C2', noun: { one: 'item', other: 'items' } }],
     unitTypes: [
-      { id: 'mover', label: 'Mover', icon: 'car', components: { mobility: { mode: 'road' }, carry: { capacity: 1, classes: ['c1'] } } },
-      { id: 'fixer', label: 'Fixer', icon: 'wrench', components: { mobility: { mode: 'road' }, service: { provides: ['fix'], onSceneS: 60 } } },
-      { id: 'watcher', label: 'Watcher', icon: 'eye', components: { mobility: { mode: 'road' }, sensor: { detectM: 1_000, identifyM: 500 } } },
+      { id: 'mover', label: 'Mover', icon: 'car', components: { mobility: { mode: 'road', speedFactor: 1, mobilizeS: 0 }, carry: { capacity: 1, classes: ['c1'] } } },
+      { id: 'fixer', label: 'Fixer', icon: 'wrench', components: { mobility: { mode: 'road', speedFactor: 1, mobilizeS: 0 }, service: { provides: ['fix'], onSceneS: 60 } } },
+      { id: 'watcher', label: 'Watcher', icon: 'eye', components: { mobility: { mode: 'road', speedFactor: 1, mobilizeS: 0 }, sensor: { detectM: 1_000, identifyM: 500 } } },
     ],
     taskTemplates: [
       { id: 'job', label: 'Job', icon: 'package' },

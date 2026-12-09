@@ -15,7 +15,8 @@ const labelSchema = z.string().trim().min(1).max(120)
 const pluralSchema = z.object({ one: labelSchema, other: labelSchema }).strict()
 const iconSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(100)
 const idList = (max: number) => z.array(configIdSchema).max(max)
-const finite = z.number().finite()
+/** A number is stated where it is used: a missing one is refused by its key, and no default decides it. */
+const finite = z.number({ error: issue => issue.input === undefined ? `${String(issue.path?.at(-1))} is not stated; state it, because no default decides it` : undefined }).finite()
 const seconds = finite.min(0).max(86_400)
 const metres = finite.positive().max(100_000)
 
@@ -25,8 +26,8 @@ const metres = finite.positive().max(100_000)
  * mobilizing before it departs for a task.
  */
 const mobilitySchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('road'), speedFactor: finite.positive().max(4).default(1), mobilizeS: seconds.default(0) }).strict(),
-  z.object({ mode: z.literal('direct'), speedMps: finite.positive().max(400), mobilizeS: seconds.default(0) }).strict(),
+  z.object({ mode: z.literal('road'), speedFactor: finite.positive().max(4), mobilizeS: seconds }).strict(),
+  z.object({ mode: z.literal('direct'), speedMps: finite.positive().max(400), mobilizeS: seconds }).strict(),
 ])
 
 /**
@@ -43,11 +44,11 @@ export const componentsSchema = z.object({
   sensor: z.object({ detectM: metres, identifyM: finite.min(0).max(100_000) }).strict().optional(),
   signature: z.object({
     factor: finite.positive().max(10),
-    haltedFactor: finite.positive().max(1).default(0.5),
-    concealAfterS: seconds.default(30),
-    firedFactor: finite.min(1).max(10).default(2),
+    haltedFactor: finite.positive().max(1),
+    concealAfterS: seconds,
+    firedFactor: finite.min(1).max(10),
   }).strict().optional(),
-  effector: z.object({ rangeM: metres, fireRate: finite.positive().max(100).default(1), targets: idList(16).min(1) }).strict().optional(),
+  effector: z.object({ rangeM: metres, fireRate: finite.positive().max(100), targets: idList(16).min(1) }).strict().optional(),
   durability: z.object({ stepFireS: finite.positive().max(86_400) }).strict().optional(),
 }).strict()
 

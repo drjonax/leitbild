@@ -60,7 +60,7 @@ describe('Einsatz library types', () => {
       [{ is: libraryType.id, components: { mobility: { speedFactor: '50 %' } } }, 'components.mobility.speedFactor is a plain number, not "50 %"'],
       [{ is: libraryType.id, icon: '5 s' }, 'icon is a word, true or false, or a list of words, not "5 s"'],
       [{ is: libraryType.id, components: { mobility: { mode: mode === 'road' ? 'direct' : 'road' } } }, `it moves "${mode}"; a unit type that moves`],
-      [{ is: 'dispatch-unit', icon: 'circle', components: { effector: { rangeM: 100, targets: ['x'] } } }, 'neither it nor its library type states tags, public, components.effector.fireRate'],
+      [{ is: 'dispatch-unit', icon: 'circle', components: { effector: { rangeM: 100, fireRate: 1, targets: ['x'] } } }, 'neither it nor its library type states tags, public'],
       [{ is: libraryType.id, components: 'none' }, ''],
     ] as const) {
       const issues = refusalOf({ unitTypes: [{ id: 'kept', label: 'Kept', icon: 'circle', components: {} }, { id: 'a', ...type }] })
@@ -68,5 +68,10 @@ describe('Einsatz library types', () => {
       for (const issue of issues) expect(issue.path).toEqual(['unitTypes', 1])
       expect(issues.map(issue => issue.message).join('\n')).toContain(`library_type_refused: Unit type "a" is "${type.is}": ${words}`)
     }
+  })
+
+  test('a use whose number neither it nor its library type states is refused by the schema, by its key', () => {
+    const published = publishEinsatzConfig({ unitTypes: [{ id: 'a', is: 'dispatch-unit', icon: 'circle', tags: ['x'], public: false, components: { effector: { rangeM: 100, targets: ['x'] } } }] })
+    expect(einsatzConfigSchema.safeParse(published).error?.issues.map(issue => [issue.path.join('.'), issue.message])).toEqual([['unitTypes.0.components.effector.fireRate', 'fireRate is not stated; state it, because no default decides it']])
   })
 })

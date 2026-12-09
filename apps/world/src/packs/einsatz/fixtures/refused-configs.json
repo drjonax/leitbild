@@ -12,7 +12,7 @@
           {
             "id": "mover", "label": "Mover", "icon": "circle", "tags": ["x", "x"],
             "components": {
-              "mobility": { "mode": "road" },
+              "mobility": { "mode": "road", "speedFactor": 1, "mobilizeS": 0 },
               "service": { "provides": ["help", "help"], "onSceneS": 60 },
               "carry": { "capacity": 1, "classes": ["L1", "L1"] }
             },
@@ -21,14 +21,14 @@
               { "id": "p", "label": "P again", "kind": "boolean", "default": true }
             ]
           },
-          { "id": "mover", "label": "Mover again", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } } },
+          { "id": "mover", "label": "Mover again", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } } },
           {
             "id": "site", "label": "Site", "icon": "circle",
             "components": { "receiving": { "accepts": ["L1", "L1"], "slots": 1, "handoverS": 0, "accepting": true } }
           },
           {
             "id": "emitter", "label": "Emitter", "icon": "circle", "tags": ["t"],
-            "components": { "effector": { "rangeM": 100, "targets": ["t", "t"] } },
+            "components": { "effector": { "rangeM": 100, "fireRate": 1, "targets": ["t", "t"] } },
             "standingOrders": { "roe": "hold" },
             "properties": [{ "id": "e", "label": "E", "kind": "enum", "values": [{ "id": "a", "label": "A" }, { "id": "a", "label": "A again" }], "default": "a" }]
           }
@@ -78,9 +78,9 @@
           {
             "id": "mover", "label": "Mover", "icon": "circle",
             "components": {
-              "mobility": { "mode": "road" },
+              "mobility": { "mode": "road", "speedFactor": 1, "mobilizeS": 0 },
               "carry": { "capacity": 1, "classes": ["L9"] },
-              "effector": { "rangeM": 100, "targets": ["ghost"] },
+              "effector": { "rangeM": 100, "fireRate": 1, "targets": ["ghost"] },
               "durability": { "stepFireS": 10 }
             },
             "standingOrders": { "roe": "hold", "onStepLost": { "createTask": "nothing", "perStep": { "L8": 1 } } }
@@ -108,7 +108,7 @@
         "unitTypes": [
           {
             "id": "mover", "label": "Mover", "icon": "circle",
-            "components": { "mobility": { "mode": "road" }, "service": { "provides": ["help"], "onSceneS": 60 } },
+            "components": { "mobility": { "mode": "road", "speedFactor": 1, "mobilizeS": 0 }, "service": { "provides": ["help"], "onSceneS": 60 } },
             "properties": [
               { "id": "load", "label": "Load", "kind": "number", "unit": "kg", "min": 0, "max": 1000, "default": 100 },
               { "id": "lift", "label": "Lift", "kind": "boolean", "default": false },
@@ -116,7 +116,7 @@
             ]
           },
           {
-            "id": "bystander", "label": "Bystander", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } },
+            "id": "bystander", "label": "Bystander", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } },
             "properties": [{ "id": "reach", "label": "Reach", "kind": "number", "default": 1 }]
           }
         ],
@@ -160,7 +160,7 @@
       "config": {
         "unitTypes": [
           {
-            "id": "holder", "label": "Holder", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } },
+            "id": "holder", "label": "Holder", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } },
             "properties": [
               { "id": "a", "label": "A", "kind": "number", "min": 10, "max": 0, "default": 5 },
               { "id": "b", "label": "B", "kind": "number", "min": 0, "max": 10, "default": 11 },
@@ -186,14 +186,14 @@
       "config": {
         "unitTypes": [
           {
-            "id": "one", "label": "One", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } },
+            "id": "one", "label": "One", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } },
             "properties": [
               { "id": "size", "label": "Size", "kind": "number", "unit": "kg", "default": 1 },
               { "id": "flag", "label": "Flag", "kind": "boolean", "default": false }
             ]
           },
           {
-            "id": "two", "label": "Two", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } },
+            "id": "two", "label": "Two", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } },
             "properties": [
               { "id": "size", "label": "Size", "kind": "number", "unit": "t", "default": 1 },
               { "id": "flag", "label": "Flag", "kind": "number", "default": 0 }
@@ -213,7 +213,7 @@
         "unitTypes": [
           {
             "id": "moving-site", "label": "Moving site", "icon": "circle",
-            "components": { "mobility": { "mode": "road" }, "receiving": { "accepts": ["L1"], "slots": 1, "handoverS": 0, "accepting": true } }
+            "components": { "mobility": { "mode": "road", "speedFactor": 1, "mobilizeS": 0 }, "receiving": { "accepts": ["L1"], "slots": 1, "handoverS": 0, "accepting": true } }
           },
           {
             "id": "fragile-site", "label": "Fragile site", "icon": "circle",
@@ -222,9 +222,9 @@
           {
             "id": "public-active", "label": "Public active", "icon": "circle", "public": true, "tags": ["t"],
             "components": {
-              "mobility": { "mode": "direct", "speedMps": 10 },
+              "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 },
               "sensor": { "detectM": 100, "identifyM": 50 },
-              "effector": { "rangeM": 100, "targets": ["t"] }
+              "effector": { "rangeM": 100, "fireRate": 1, "targets": ["t"] }
             },
             "standingOrders": { "roe": "hold" }
           },
@@ -275,7 +275,7 @@
       "name": "an effector without rules of engagement",
       "config": {
         "unitTypes": [
-          { "id": "unit", "label": "Unit", "icon": "circle", "tags": ["t"], "components": { "effector": { "rangeM": 100, "targets": ["t"] } } }
+          { "id": "unit", "label": "Unit", "icon": "circle", "tags": ["t"], "components": { "effector": { "rangeM": 100, "fireRate": 1, "targets": ["t"] } } }
         ]
       },
       "issues": [{ "code": "component_requires_order", "path": ["unitTypes", 0, "standingOrders", "roe"] }]
@@ -288,7 +288,7 @@
     {
       "name": "icons outside the map symbol catalogue",
       "config": {
-        "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "no-such-icon", "components": { "mobility": { "mode": "direct", "speedMps": 10 } } }],
+        "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "no-such-icon", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } } }],
         "taskTemplates": [{ "id": "job", "label": "Job", "icon": "nor-this-one" }],
         "priorities": [{ "id": "routine", "label": "Routine", "code": "R" }]
       },
@@ -333,8 +333,24 @@
   ],
   "structural": [
     {
+      "name": "numbers left unstated, which no default decides",
+      "config": { "unitTypes": [
+        { "id": "tank", "label": "Tank", "icon": "circle", "components": { "mobility": { "mode": "road" }, "signature": { "factor": 1 }, "effector": { "rangeM": 100, "targets": ["t"] } } },
+        { "id": "drone", "label": "Drone", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } } }
+      ] },
+      "issues": [
+        { "code": "invalid_type", "path": ["unitTypes", 0, "components", "mobility", "speedFactor"] },
+        { "code": "invalid_type", "path": ["unitTypes", 0, "components", "mobility", "mobilizeS"] },
+        { "code": "invalid_type", "path": ["unitTypes", 0, "components", "signature", "haltedFactor"] },
+        { "code": "invalid_type", "path": ["unitTypes", 0, "components", "signature", "concealAfterS"] },
+        { "code": "invalid_type", "path": ["unitTypes", 0, "components", "signature", "firedFactor"] },
+        { "code": "invalid_type", "path": ["unitTypes", 0, "components", "effector", "fireRate"] },
+        { "code": "invalid_type", "path": ["unitTypes", 1, "components", "mobility", "mobilizeS"] }
+      ]
+    },
+    {
       "name": "a component outside the closed set",
-      "config": { "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 }, "teleport": {} } }] },
+      "config": { "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 }, "teleport": {} } }] },
       "issues": [{ "code": "unrecognized_keys", "path": ["unitTypes", 0, "components"] }]
     },
     {
@@ -344,7 +360,7 @@
     },
     {
       "name": "a standing order outside the closed five",
-      "config": { "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } }, "standingOrders": { "wander": {} } }] },
+      "config": { "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } }, "standingOrders": { "wander": {} } }] },
       "issues": [{ "code": "unrecognized_keys", "path": ["unitTypes", 0, "standingOrders"] }]
     },
     {
@@ -359,7 +375,7 @@
     },
     {
       "name": "bounds on a boolean property",
-      "config": { "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } }, "properties": [{ "id": "p", "label": "P", "kind": "boolean", "min": 0, "default": false }] }] },
+      "config": { "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } }, "properties": [{ "id": "p", "label": "P", "kind": "boolean", "min": 0, "default": false }] }] },
       "issues": [{ "code": "unrecognized_keys", "path": ["unitTypes", 0, "properties", 0] }]
     },
     {
@@ -377,7 +393,7 @@
       "name": "lexicon words outside the closed keys",
       "config": {
         "lexicon": { "greeting": "Hello" },
-        "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } }, "lexicon": { "workList": "Mine" } }]
+        "unitTypes": [{ "id": "unit", "label": "Unit", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10, "mobilizeS": 0 } }, "lexicon": { "workList": "Mine" } }]
       },
       "issues": [
         { "code": "unrecognized_keys", "path": ["lexicon"] },

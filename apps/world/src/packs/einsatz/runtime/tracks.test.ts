@@ -116,7 +116,7 @@ describe('Einsatz track publication in a sided Run', () => {
     // A test-only type that can be seen but sees nothing, so no engagement runs until a sensor arrives.
     const beaconConfig = {
       ...config,
-      unitTypes: [...config.unitTypes, { id: 'beacon', label: 'Beacon', icon: 'radio-tower', components: { mobility: { mode: 'road', speedFactor: 1, mobilizeS: 30 }, signature: { factor: 1 } } }],
+      unitTypes: [...config.unitTypes, { id: 'beacon', label: 'Beacon', icon: 'radio-tower', components: { mobility: { mode: 'road', speedFactor: 1, mobilizeS: 30 }, signature: { factor: 1, haltedFactor: 0.5, concealAfterS: 30, firedFactor: 2 } } }],
     }
     const run = await openRun({ definition: definitionWith([{ type: 'unit', id: 'unit:beacon', label: 'BEACON', unitType: 'beacon', side: blue, group: scoutOf(blue).group, position: origin }], beaconConfig) })
     const emitted = emissionsOf(run)

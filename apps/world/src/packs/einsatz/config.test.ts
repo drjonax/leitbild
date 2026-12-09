@@ -73,6 +73,11 @@ describe('Einsatz configuration', () => {
     test(`refuses the structure of ${entry.name}`, () => expect(sorted(issuesOf(entry.config))).toEqual(sorted(entry.issues)))
   }
 
+  test('a number left unstated is refused in a sentence that names its key', () => {
+    const result = einsatzConfigSchema.safeParse(structuralCases[0]!.config)
+    expect(result.error?.issues.map(issue => issue.message)).toEqual(result.error?.issues.map(issue => `${String(issue.path.at(-1))} is not stated; state it, because no default decides it`))
+  })
+
   for (const entry of publishedCases) {
     test(`refuses on publishing ${entry.name}`, () => {
       let issues: ExpectedIssue[] = []

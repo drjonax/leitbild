@@ -16,7 +16,7 @@
       "label": "Carrier",
       "icon": "car",
       "components": {
-        "mobility": { "mode": "road", "mobilizeS": 2 },
+        "mobility": { "mode": "road", "speedFactor": 1, "mobilizeS": 2 },
         "service": { "provides": ["aid"], "onSceneS": 3 },
         "carry": { "capacity": 1, "classes": ["L1", "L2", "L3"] }
       },
@@ -30,7 +30,7 @@
       "label": "Flyer",
       "icon": "plane",
       "components": {
-        "mobility": { "mode": "direct", "speedMps": 50 },
+        "mobility": { "mode": "direct", "speedMps": 50, "mobilizeS": 0 },
         "service": { "provides": ["aid"], "onSceneS": 3 },
         "carry": { "capacity": 2, "classes": ["L1", "L2", "L3"] }
       }
@@ -40,7 +40,7 @@
       "label": "Runner",
       "icon": "bike",
       "components": {
-        "mobility": { "mode": "direct", "speedMps": 50 },
+        "mobility": { "mode": "direct", "speedMps": 50, "mobilizeS": 0 },
         "service": { "provides": ["aid"], "onSceneS": 3 },
         "carry": { "capacity": 1, "classes": ["L1"] }
       }
@@ -50,7 +50,7 @@
       "label": "Hauler",
       "icon": "forklift",
       "components": {
-        "mobility": { "mode": "road" },
+        "mobility": { "mode": "road", "speedFactor": 1, "mobilizeS": 0 },
         "service": { "provides": ["haul"], "onSceneS": 5 }
       },
       "properties": [
@@ -63,7 +63,7 @@
       "label": "Guard",
       "icon": "shield",
       "components": {
-        "mobility": { "mode": "road" },
+        "mobility": { "mode": "road", "speedFactor": 1, "mobilizeS": 0 },
         "service": { "provides": ["guard"], "onSceneS": 4 }
       },
       "standingOrders": { "return": { "afterIdleS": 30 } }

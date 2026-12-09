@@ -25,7 +25,7 @@
       "icon": "truck",
       "tags": ["logistics"],
       "components": {
-        "mobility": { "mode": "road" },
+        "mobility": { "mode": "road", "speedFactor": 1, "mobilizeS": 0 },
         "service": { "provides": ["supply"], "onSceneS": 300 }
       },
       "properties": [
