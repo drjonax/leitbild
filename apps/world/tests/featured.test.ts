@@ -17,9 +17,9 @@ import { createWorldModuleState } from '../src/core/workspaces/module-state.ts'
 import { createWorldWorkspaceRuntimeRegistry, type WorldWorkspaceRuntimeRegistry } from '../src/core/workspaces/runtime-registry.ts'
 import { scenarioDefinitionSchema } from '../src/core/scenarios/definition.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
-import { builtinFeaturedScenarioDefinitionsFor, featuredScenarioDefinitionsFor, scenarioPreviewPath } from '../src/scenarios/featured.ts'
+import { featuredScenarioDefinitionsFor, scenarioPreviewPath } from '../src/scenarios/featured.ts'
 import { createWorldApplicationAssembly, worldPacks } from '../src/app-assembly.ts'
-import { externalScreensFor } from '../src/core/api/external-screens-api.ts'
+import { builtinWorldStartup } from '../src/builtin-startup.ts'
 import { scenarioAuthoringCatalogFor } from '../src/core/scenarios/authoring.ts'
 import { compileScenarioDefinition } from '../src/core/scenarios/compiler.ts'
 import { createScenarioRuntimeResolver } from '../src/core/scenarios/runtime-resolver.ts'
@@ -31,9 +31,9 @@ afterEach(async () => {
   for (const operation of cleanup.splice(0).reverse()) await operation()
 })
 
-// The bundled Scenarios as every Workspace stores them, as `src/index.ts` publishes them.
-const published = builtinScenarioDefinitions.map(createScenarioRuntimeResolver({ packs: worldPacks }).publish)
-const builtinFeaturedScenarioDefinitions = builtinFeaturedScenarioDefinitionsFor(published)
+// What World starts with, as `src/index.ts` takes it.
+const startup = builtinWorldStartup(worldPacks)
+const builtinFeaturedScenarioDefinitions = startup.featuredDefinitions
 const bundled = builtinScenarioDefinitions.find(scenario => scenario.id === 'halden-offsite-power-restoration')!
 const entry = {
   scenarioId: bundled.id,
@@ -253,7 +253,7 @@ describe('World featured Scenarios', () => {
       scenarioRuntimeResolver: createScenarioRuntimeResolver({ packs: assembly.packs }),
       compileScenarioDefinition: source => compileScenarioDefinition(source, assembly.packs, { routing }),
       scenarioAuthoringCatalog: scenarioAuthoringCatalogFor(assembly.packs),
-      scenarioDefinitions: builtinScenarioDefinitions,
+      scenarioDefinitions: startup.scenarioDefinitions,
       runtimeAdapters: assembly.runtimeAdapters,
     })
     cleanup.push(() => rm(dataDir, { recursive: true, force: true }), () => registry.shutdown())
@@ -274,7 +274,7 @@ describe('World featured Scenarios', () => {
       expect(featured.definition).toEqual(identity)
       expect([String(featured.definition.id), String(featured.revisionId)]).toEqual([String(featured.definition.id), stored.get(String(featured.definition.id))!])
     }
-    const screens = externalScreensFor(liveSurfaceItems, published)
+    const screens = startup.externalScreens
     for (const item of liveSurfaceItems) expect([item.item, String(screens.revisions.get(item.item))]).toEqual([item.item, stored.get(item.scenarioId)!])
   })
 

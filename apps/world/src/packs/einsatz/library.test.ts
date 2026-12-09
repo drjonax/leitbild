@@ -23,6 +23,11 @@ describe('Einsatz library types', () => {
     expect(Object.keys(dispatchLibrary().comps.get('dispatch-unit')!.props).sort()).toEqual(libraryMap.map(row => row.name).sort())
   })
 
+  test('every unit type in a bundled exercise names a library type (the freeze in apps/world/AGENTS.md)', () => {
+    expect(builtins.length).toBeGreaterThan(0)
+    for (const definition of builtins) for (const type of einsatzConfigOf(definition)!.unitTypes!) expect([definition.id, type.id, typeof type.is]).toEqual([definition.id, type.id, 'string'])
+  })
+
   test('a published exercise is self-contained, states every value the schema would default, notes its library types and publishes again unchanged', () => {
     expect(builtins.length).toBeGreaterThan(0)
     for (const definition of builtins) {

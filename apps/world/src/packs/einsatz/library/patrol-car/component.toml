@@ -4,7 +4,7 @@ is = "dispatch-unit"
 [origin]
 made = "generated"
 class = "unsourced"
-evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red, halden-emergency), which name no source; a value they left to the dispatch schema's default is written out."
+evidence = "Carried over from the shipped exercise files (halden-border, halden-border-human-red, halden-emergency), which name no source; a value they left to the dispatch schema's default is written out. The exercises differ on the speed factor and the mobilize time, so neither is stated here: each use must state both itself."
 
 [properties]
 icon = "car"
