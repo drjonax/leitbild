@@ -70,7 +70,7 @@
 
 From 2026-12-09, the owner's clean-house programme for one component library shared with Synergon freezes these forms. Each rule is deleted by the step that removes its form. Fixes to what is live go on, and a fix that must touch a frozen form says so in its commit.
 
-- Do not add dispatch unit types written inline in scenario files; a new one waits for library types (programme step 1).
+- Do not add dispatch unit types written inline in scenario files; a new one names a library type with `is` (`src/packs/einsatz/library/`, programme step 1) and states only what differs.
 - Do not add new plant numbers as literal defaults in solver code, such as `optionalParameterNumber(component, key, default)`. State the number in the plant graph or the operating point instead (removed in programme step 8).
 - Where numbers of a kind already state their source, a new number of that kind states one too.
 
