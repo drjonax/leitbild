@@ -1,0 +1,143 @@
+// Online multiphase Rachford–Rice split as a convex minimisation (NUM).
+// F(β) = −Σ z_i ln t_i, t_i = 1 + Σ_{j≠ref} β_j (K_ij − 1); Newton with a backtracking line search that keeps
+// every t_i > 0 and meets the Armijo condition. A negative β is an absent phase (negative flash).
+import type { KSet } from './k-set.ts'
+
+export interface Split {
+  /** Phase amounts per outlet, in moles of feed; a negative amount is an absent phase. */
+  readonly amounts: Float64Array
+  /** Component moles per outlet (zero for an absent phase). */
+  readonly moles: ReadonlyArray<Float64Array>
+  readonly iterations: number
+}
+
+/** A split that does not converge is a validity event, never a fallback (phase-properties, No fallback). */
+export class SplitNotConvergedError extends Error {
+  constructor(message: string) {
+    super(`validity: ${message}`)
+    this.name = 'SplitNotConvergedError'
+  }
+}
+
+const maxIterations = 4 * 64 // numeric: Newton on a convex function converges quadratically; a bound, not a plant value
+const fractionToBoundary = 0.99 // numeric: interior-point step rule, not a plant value
+const armijo = 1e-4 // numeric: line-search sufficient-decrease constant (Nocedal and Wright, 2nd ed., section 3.1)
+
+const solveLinear = (H: number[][], g: number[]): number[] => {
+  const n = g.length
+  if (n === 1) return [-g[0]! / H[0]![0]!]
+  if (n === 2) {
+    const det = H[0]![0]! * H[1]![1]! - H[0]![1]! * H[1]![0]!
+    return [(-g[0]! * H[1]![1]! + g[1]! * H[0]![1]!) / det, (-g[1]! * H[0]![0]! + g[0]! * H[1]![0]!) / det]
+  }
+  throw new Error(`unsupported: a split with ${n + 1} phases`)
+}
+
+/** Drops phase `drop` from a set; where it was the reference, the next phase becomes the reference. */
+const without = (kset: KSet, drop: number): KSet => {
+  const keep = kset.K.map((_, j) => j).filter(j => j !== drop)
+  const reference = drop === kset.reference ? keep[0]! : kset.reference
+  const base = kset.K[reference]!
+  if (keep.some(j => kset.K[j]!.some((value, i) => value > 0 && !(base[i]! > 0)))) throw new Error('unsupported: the new reference phase holds none of a component another phase holds')
+  const K = keep.map(j => kset.K[j]!.map((value, i) => (base[i]! > 0 ? value / base[i]! : 0)))
+  const carried = new Map([...kset.carried].filter(([, j]) => j !== drop).map(([i, j]) => [i, keep.indexOf(j)]))
+  if ([...kset.carried.values()].includes(drop)) throw new Error('unsupported: an absent phase carries a component held by no other phase')
+  return { outletIds: keep.map(j => kset.outletIds[j]!), reference: keep.indexOf(reference), K, carried }
+}
+
+/** A phase whose K-values against the reference are all at or below 1 over the feed's components cannot be present;
+ * all at or above 1 makes the reference absent. Then the convex problem is unbounded, so the check comes first. */
+const boundAbsent = (feed: Float64Array, kset: KSet): number | undefined => {
+  const active = [...feed.keys()].filter(i => feed[i]! > 0 && !kset.carried.has(i))
+  for (let j = 0; j < kset.K.length; j++) {
+    if (j === kset.reference) continue
+    if (active.every(i => kset.K[j]![i]! <= 1)) return j
+    if (active.every(i => kset.K[j]![i]! >= 1)) return kset.reference
+  }
+  return undefined
+}
+
+/** The split with absent phases removed: a phase that fails the K-bound check, or whose amount comes out negative,
+ * is absent, and the remaining phases are split again so that every mole of feed leaves by a present phase. */
+// spec: model/phase-properties.md#online-phase-split
+export const splitOnline = (feed: Float64Array, kset: KSet): Split => {
+  const bound = boundAbsent(feed, kset)
+  const split = bound === undefined ? splitFixed(feed, kset) : undefined
+  const absent = bound ?? [...split!.amounts.keys()].find(j => split!.amounts[j]! < 0)
+  if (absent === undefined) return split!
+  const iterations = split?.iterations ?? 0
+  if (kset.K.length === 2) {
+    const present = absent === 0 ? 1 : 0
+    const moles = kset.K.map((_, j) => (j === present ? Float64Array.from(feed) : new Float64Array(feed.length)))
+    const amounts = new Float64Array(2)
+    amounts[present] = feed.reduce((sum, value) => sum + value, 0)
+    amounts[absent] = split?.amounts[absent] ?? 0
+    return { amounts, moles, iterations }
+  }
+  const reducedSet = without(kset, absent)
+  const reduced = splitOnline(feed, reducedSet)
+  const amounts = new Float64Array(kset.K.length)
+  const moles = kset.K.map(() => new Float64Array(feed.length))
+  kset.outletIds.forEach((id, j) => {
+    const r = reducedSet.outletIds.indexOf(id)
+    if (r < 0) { amounts[j] = split?.amounts[j] ?? 0; return }
+    amounts[j] = reduced.amounts[r]!
+    moles[j]!.set(reduced.moles[r]!)
+  })
+  return { amounts, moles, iterations: iterations + reduced.iterations }
+}
+
+const splitFixed = (feed: Float64Array, kset: KSet): Split => {
+  const total = feed.reduce((sum, value) => sum + value, 0)
+  const phases = kset.K.length
+  const free = [...Array(phases).keys()].filter(j => j !== kset.reference)
+  const moles = kset.K.map(() => new Float64Array(feed.length))
+  const amounts = new Float64Array(phases)
+  if (total <= 0) return { amounts, moles, iterations: 0 }
+  const active = [...feed.keys()].filter(i => feed[i]! > 0 && !kset.carried.has(i))
+  const activeTotal = active.reduce((sum, i) => sum + feed[i]!, 0)
+  const z = (i: number) => feed[i]! / activeTotal
+  const t = (beta: number[], i: number) => 1 + free.reduce((sum, j, n) => sum + beta[n]! * (kset.K[j]![i]! - 1), 0)
+  const F = (beta: number[]) => active.reduce((sum, i) => {
+    const ti = t(beta, i)
+    return ti <= 0 ? Number.POSITIVE_INFINITY : sum - z(i) * Math.log(ti)
+  }, 0)
+  let beta = free.map(() => 0)
+  let iterations = 0
+  for (; iterations < maxIterations; iterations++) {
+    const g = free.map(() => 0)
+    const H = free.map(() => free.map(() => 0))
+    for (const i of active) {
+      const ti = t(beta, i)
+      free.forEach((j, a) => {
+        g[a]! -= z(i) * (kset.K[j]![i]! - 1) / ti
+        free.forEach((k, b) => { H[a]![b]! += z(i) * (kset.K[j]![i]! - 1) * (kset.K[k]![i]! - 1) / (ti * ti) })
+      })
+    }
+    const step = solveLinear(H, g)
+    const slope = g.reduce((sum, value, a) => sum + value * step[a]!, 0)
+    const f0 = F(beta)
+    // Newton decrement: below rounding of F, the minimum is reached (Boyd and Vandenberghe, 9.5.1).
+    if (-slope <= Number.EPSILON * (1 + Math.abs(f0))) break
+    // Largest step that keeps every t_i > 0, shortened by the fraction-to-boundary rule (Nocedal and Wright, 16.6).
+    let alpha = 1
+    for (const i of active) {
+      const d = free.reduce((sum, j, a) => sum + step[a]! * (kset.K[j]![i]! - 1), 0)
+      if (d < 0) alpha = Math.min(alpha, fractionToBoundary * t(beta, i) / -d)
+    }
+    while (F(beta.map((value, a) => value + alpha * step[a]!)) > f0 + armijo * alpha * slope) {
+      alpha /= 2
+      if (alpha < Number.EPSILON) throw new SplitNotConvergedError('line search found no feasible decrease')
+    }
+    beta = beta.map((value, a) => value + alpha * step[a]!)
+  }
+  if (iterations >= maxIterations) throw new SplitNotConvergedError(`no convergence in ${maxIterations} Newton steps`)
+  const betaOf = (j: number) => (j === kset.reference ? 1 - beta.reduce((sum, value) => sum + value, 0) : beta[free.indexOf(j)]!)
+  for (let j = 0; j < phases; j++) amounts[j] = betaOf(j) * activeTotal
+  for (const i of active) {
+    const xRef = z(i) / t(beta, i)
+    for (let j = 0; j < phases; j++) if (amounts[j]! > 0) moles[j]![i] = betaOf(j) * kset.K[j]![i]! * xRef * activeTotal
+  }
+  for (const [i, j] of kset.carried) if (feed[i]! > 0) { moles[j]![i] = feed[i]!; amounts[j]! += feed[i]! }
+  return { amounts, moles, iterations }
+}

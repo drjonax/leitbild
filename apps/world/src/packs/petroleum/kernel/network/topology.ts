@@ -1,0 +1,100 @@
+// The S1 train as split nodes and their routes (NUM), assembled from the blocks at the pin.
+// L0 (owner decision 4): every vessel and scrubber is a zero-holdup split node whose K-value set is frozen at its
+// hot-reference outlet compositions; headers, coolers, machines and the booster pump pass moles through unchanged.
+import { frozenKSet, type KSet } from '../properties/k-set.ts'
+import type { TrainInputs } from './inputs.ts'
+
+export type Target = { readonly kind: 'node'; readonly id: string } | { readonly kind: 'boundary'; readonly id: string }
+
+export interface Outlet {
+  readonly streamId: string
+  readonly gas: boolean
+  readonly to: Target
+}
+
+export type SystemId = 'separation' | 'gas-compression'
+
+export interface SplitNode {
+  readonly id: string
+  readonly system: SystemId
+  readonly outlets: ReadonlyArray<Outlet>
+  readonly kset: KSet
+}
+
+export interface Train {
+  readonly components: ReadonlyArray<string>
+  readonly fieldLifePoint: string
+  readonly entry: { readonly streamId: string; readonly moleFraction: ReadonlyArray<number>; readonly to: string }
+  readonly nodes: ReadonlyArray<SplitNode>
+}
+
+const isGas = (vapourFraction: number): boolean => vapourFraction === 1
+
+/** Where a gas outlet name (`hp-gas`, `lp-gas`, a header id) leads: the scrubber of the stage that takes it. */
+// spec: systems/gas-compression/train-overview.md#topology-and-interfaces
+export const gasRoute = (inputs: TrainInputs, name: string): Target => {
+  const header = inputs.headers.find(candidate => candidate.headerId === name || candidate.connects.includes(name))
+  const keys = header === undefined ? [name] : [name, header.headerId]
+  const stage = inputs.trainArrangement.find(candidate => candidate.suctionFrom.some(from => keys.includes(from)))
+  if (stage !== undefined) return { kind: 'node', id: stage.suctionScrubberTag }
+  if (header !== undefined && header.headerId === name) return { kind: 'boundary', id: name }
+  throw new Error(`no stage or header takes gas outlet ${name}`)
+}
+
+const liquidRoute = (inputs: TrainInputs, to: string): Target =>
+  inputs.stages.some(stage => stage.vesselTag === to) ? { kind: 'node', id: to } : { kind: 'boundary', id: to }
+
+/** A recycle or minimum-flow valve passes nothing at L0 only when the hot reference has it shut;
+ * an open one needs a valve law, which needs a density no block gives at L0 (wiki issue W-06). */
+// spec: model/hot-reference.md#valve-openings-and-controller-outputs
+export const assertRecyclesShut = (inputs: TrainInputs): void => {
+  const valveTags = new Set(inputs.equipment.filter(item => item.valveOpening_fraction !== undefined).map(item => item.tag))
+  for (const stream of inputs.streams) {
+    if (!valveTags.has(stream.tag)) continue
+    const valve = inputs.equipment.find(item => item.tag === stream.tag)!
+    if (valve.valveOpening_fraction !== 0) throw new Error(`unsupported at L0: valve ${stream.tag} is open (${valve.valveOpening_fraction}) at ${inputs.fieldLifePoint}; its flow needs a phase density`)
+  }
+}
+
+const node = (inputs: TrainInputs, id: string, system: SystemId, route: (gas: boolean, streamId: string) => Target): SplitNode => {
+  const streams = inputs.streams.filter(stream => stream.tag === id && stream.streamId !== inputs.entryStreamId)
+  if (streams.length < 2) throw new Error(`vessel ${id} has ${streams.length} outlet streams at ${inputs.fieldLifePoint}`)
+  const phases = streams.map(stream => ({ outletId: stream.streamId, gas: isGas(stream.vapourFraction_mol_per_mol), moleFraction: stream.moleFraction_mol_per_mol }))
+  return {
+    id, system,
+    outlets: phases.map(phase => ({ streamId: phase.outletId, gas: phase.gas, to: route(phase.gas, phase.outletId) })),
+    kset: frozenKSet(phases),
+  }
+}
+
+/** Separators from the stage table (gasTo, oilTo, waterTo); scrubbers from the scrubber table (liquidTo) and the
+ * train arrangement (gas to the stage's machine, then on to the header it discharges into). */
+// spec: systems/separation/train-overview.md#topology-and-interfaces
+export const assembleTrain = (inputs: TrainInputs): Train => {
+  assertRecyclesShut(inputs)
+  const separators = inputs.stages.map(stage => node(inputs, stage.vesselTag, 'separation', (gas, streamId) => {
+    if (gas) {
+      if (stage.gasTo === undefined) throw new Error(`stage ${stage.stageId} has a gas outlet ${streamId} but no gasTo`)
+      return gasRoute(inputs, stage.gasTo)
+    }
+    const water = inputs.streams.find(stream => stream.streamId === streamId)!
+    const aqueous = water.aqueousMassFlow_kg_per_s > 0 && water.oilMassFlow_kg_per_s === 0
+    const to = aqueous ? stage.waterTo : stage.oilTo
+    if (to === undefined) throw new Error(`stage ${stage.stageId} has no route for ${streamId}`)
+    return liquidRoute(inputs, to)
+  }))
+  const scrubbers = inputs.trainArrangement.map(stage => {
+    const scrubber = inputs.scrubbers.find(item => item.tag === stage.suctionScrubberTag)
+    if (scrubber === undefined) throw new Error(`no scrubber element for ${stage.suctionScrubberTag}`)
+    if (stage.dischargeTo.length !== 1) throw new Error(`unsupported: stage ${stage.stageId} discharges to ${stage.dischargeTo.length} headers`)
+    return node(inputs, scrubber.tag, 'gas-compression', gas => (gas ? gasRoute(inputs, stage.dischargeTo[0]!) : liquidRoute(inputs, scrubber.liquidTo)))
+  })
+  const entryStream = inputs.streams.find(stream => stream.streamId === inputs.entryStreamId)
+  if (entryStream === undefined) throw new Error(`boundary stream ${inputs.entryStreamId} is not in the hot reference at ${inputs.fieldLifePoint}`)
+  return {
+    components: inputs.components,
+    fieldLifePoint: inputs.fieldLifePoint,
+    entry: { streamId: entryStream.streamId, moleFraction: entryStream.moleFraction_mol_per_mol, to: entryStream.tag },
+    nodes: [...separators, ...scrubbers],
+  }
+}
