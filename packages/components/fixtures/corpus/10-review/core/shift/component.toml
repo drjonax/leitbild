@@ -1,0 +1,9 @@
+label = "Shift"
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[types.m]
+is = "mover"
+[types.m.properties]
+temperature = "300 K"

@@ -1,0 +1,12 @@
+label = "Ambulance"
+is = "dispatch-unit"
+roles = ["patient-carrier"]
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "Carried over from the shipped exercise files; none names a source."
+[properties]
+mobility-mode     = "road"
+speed-factor      = 1
+carry-capacity    = "1 count"
+return-after-idle = "1 min"

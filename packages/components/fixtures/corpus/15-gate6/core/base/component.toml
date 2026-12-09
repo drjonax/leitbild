@@ -1,0 +1,3 @@
+label = "Base"
+[properties]
+r1 = { unit = "1", required = true }

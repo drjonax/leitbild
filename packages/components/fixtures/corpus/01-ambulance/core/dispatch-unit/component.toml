@@ -1,0 +1,8 @@
+label = "Dispatch unit"
+roles = ["dispatch-unit"]
+[properties]
+mobility-mode     = { required = true }
+speed-factor      = { unit = "1" }
+mobilize-time     = { unit = "s", required = true }
+carry-capacity    = { unit = "count" }
+return-after-idle = { unit = "s" }

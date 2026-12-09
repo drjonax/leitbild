@@ -1,0 +1,10 @@
+label = "A"
+roles = ["thing", "widget"]
+colour = "red"
+[origin]
+made = "agent"
+class = "guessed"
+evidence = "x"
+[properties]
+mass = { value = "3 kg", size = 4 }
+length = "2 furlong"

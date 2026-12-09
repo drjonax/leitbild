@@ -1,0 +1,13 @@
+label = "Document"
+[origin]
+made = "person"
+class = "decided"
+evidence = "x"
+[types.use-1]
+is = "nowhere"
+[types.use-2]
+is = "a"
+[types.use-2.properties]
+masss = "4 kg"
+[types.use-3.properties]
+mass = "1 kg"

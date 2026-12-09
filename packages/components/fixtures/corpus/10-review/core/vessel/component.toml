@@ -1,0 +1,7 @@
+label = "Vessel"
+[origin]
+made = "agent"
+class = "measured"
+evidence = "x"
+[properties]
+out = { value = 35, unit = "?", allowed = [280, 330], label = "Outlet temperature" }

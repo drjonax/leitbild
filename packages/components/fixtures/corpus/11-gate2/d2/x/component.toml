@@ -1,0 +1,7 @@
+label = "X"
+[origin]
+made = "agent"
+class = "document"
+evidence = "x"
+[properties]
+file = "2 m"

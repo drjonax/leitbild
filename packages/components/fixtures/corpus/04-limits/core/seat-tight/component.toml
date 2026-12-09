@@ -1,0 +1,8 @@
+label = "Task chair, short gas lift"
+is = "seat"
+[origin]
+made = "person"
+class = "decided"
+evidence = "Chosen for the short gas lift."
+[properties]
+seat-height = { value = "450 mm", allowed = [420, 480] }

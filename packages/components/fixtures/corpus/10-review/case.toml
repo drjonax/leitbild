@@ -1,0 +1,75 @@
+roots = ["core", "second", "broken"]
+[[resolve]]
+ref = "lift"
+name = "height"
+status = "contested"
+[[check]]
+ref = "lift"
+codes = ["contested", "replaces-cycle"]
+[[resolve]]
+ref = "desk"
+name = "height"
+status = "contested"
+[[resolve]]
+ref = "timer"
+name = "wait"
+status = "wrong-unit"
+[[resolve]]
+ref = "timer"
+name = "hold"
+status = "wrong-unit"
+[[resolve]]
+ref = "timer"
+name = "pause"
+status = "value"
+value = 60
+unit = "s"
+[[resolve]]
+ref = "timer"
+name = "next"
+status = "value"
+value = 3
+[[check]]
+ref = "timer"
+codes = ["wrong-unit", "wrong-unit", "wrong-unit"]
+[[check]]
+ref = "cover"
+codes = ["stated-twice"]
+[[check]]
+ref = "box"
+codes = ["bad-replaces"]
+[[resolve]]
+ref = "chair-mm"
+name = "seat"
+status = "value"
+value = 0.47
+unit = "m"
+[[check]]
+ref = "chair-mm"
+codes = []
+[[check]]
+ref = "shift"
+codes = ["undeclared"]
+[[check]]
+ref = "cooler"
+codes = ["contested", "wrong-unit"]
+[library]
+codes = ["unit-redefined", "bad-unit", "not-toml"]
+[[digest]]
+ref = "thing"
+roots = ["moved/core"]
+other = ["moved/other"]
+same = true
+[[digest]]
+ref = "user"
+roots = ["base1"]
+other = ["base2"]
+same = false
+[[check]]
+ref = "vessel"
+codes = []
+[[resolve]]
+ref = "vessel"
+name = "out"
+status = "value"
+unit = "?"

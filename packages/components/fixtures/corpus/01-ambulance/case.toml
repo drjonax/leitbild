@@ -1,0 +1,40 @@
+roots = ["core"]
+[[resolve]]
+ref = "exercise-a/ambulance-here"
+name = "mobilize-time"
+status = "value"
+value = 30
+unit = "s"
+class = "decided"
+from = "exercise-a/ambulance-here"
+[[resolve]]
+ref = "exercise-a/ambulance-here"
+name = "speed-factor"
+status = "value"
+value = 1
+class = "unsourced"
+from = "ambulance"
+[[resolve]]
+ref = "ambulance"
+name = "return-after-idle"
+status = "value"
+value = 60
+unit = "s"
+[[resolve]]
+ref = "ambulance"
+name = "mobilize-time"
+status = "unset"
+[[resolve]]
+ref = "ambulance"
+name = "colour"
+status = "undeclared"
+[[check]]
+ref = "ambulance"
+codes = []
+[[check]]
+ref = "exercise-a"
+codes = []
+[[check]]
+ref = "exercise-a"
+complete = true
+codes = ["required-unset"]

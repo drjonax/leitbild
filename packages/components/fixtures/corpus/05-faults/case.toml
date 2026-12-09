@@ -1,0 +1,28 @@
+roots = ["core"]
+[[check]]
+ref = "a"
+codes = ["unknown-key", "bad-class", "unknown-key", "unknown-role", "unknown-unit"]
+[[check]]
+ref = "b"
+codes = ["wrong-unit"]
+[[check]]
+ref = "c"
+codes = ["base-has-base", "unusable"]
+[[check]]
+ref = "loop-a"
+codes = ["cycle"]
+[[check]]
+ref = "doc"
+codes = ["local-needs-is", "no-base", "undeclared"]
+[[check]]
+ref = "nomade"
+codes = ["needs-made"]
+[[check]]
+ref = "odd"
+codes = ["needs-label"]
+warnings = 1
+[[check]]
+ref = "broken"
+codes = ["not-toml"]
+[library]
+codes = ["bad-name", "not-toml"]

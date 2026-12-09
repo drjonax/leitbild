@@ -1,0 +1,7 @@
+label = "Mover"
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[properties]
+temp = { unit = "K" }

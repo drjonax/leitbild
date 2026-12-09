@@ -1,0 +1,4 @@
+label = "Chair in mm"
+is = "chair"
+[properties]
+seat = { unit = "mm", allowed = [420, 480] }

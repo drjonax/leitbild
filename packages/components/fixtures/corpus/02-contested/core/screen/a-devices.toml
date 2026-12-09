@@ -1,0 +1,9 @@
+label = "Touch screen"
+roles = ["display"]
+[origin]
+made = "agent"
+class = "document"
+evidence = "Supplier sheet for the larger model."
+[properties]
+outer-width  = "0.387 m"
+outer-height = "0.2444 m"

@@ -1,0 +1,7 @@
+label = "User"
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[types.t]
+is = "thing"

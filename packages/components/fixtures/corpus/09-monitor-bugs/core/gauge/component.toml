@@ -1,0 +1,3 @@
+label = "Gauge"
+[properties]
+reading = { unit = "Pa" }

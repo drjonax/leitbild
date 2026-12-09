@@ -1,0 +1,18 @@
+roots = ["core"]
+[[resolve]]
+ref = "doc/u"
+name = "r1"
+status = "wrong-unit"
+[[resolve]]
+ref = "seat-mm"
+name = "h"
+status = "value"
+value = 0.7
+unit = "m"
+[[check]]
+ref = "doc"
+complete = true
+codes = ["wrong-unit"]
+[[check]]
+ref = "seat-mm"
+codes = []

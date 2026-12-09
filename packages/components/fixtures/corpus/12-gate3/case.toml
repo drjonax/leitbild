@@ -1,0 +1,38 @@
+roots = ["core"]
+[[resolve]]
+ref = "doc/u"
+name = "constructor"
+status = "value"
+value = 6
+unit = "s"
+[[resolve]]
+ref = "pct-use"
+name = "share"
+status = "wrong-unit"
+[[resolve]]
+ref = "wordy"
+name = "level"
+status = "out-of-limits"
+[[check]]
+ref = "amb"
+codes = ["unusable"]
+[[check]]
+ref = "doc"
+codes = []
+[[check]]
+ref = "wordy"
+codes = ["bad-quantity", "out-of-limits"]
+warnings = 0
+[[check]]
+ref = "empty"
+codes = ["bad-shape", "bad-shape", "needs-origin"]
+[[check]]
+ref = "proto"
+codes = ["bad-shape"]
+[library]
+codes = ["bad-unit", "stray-file", "stray-file", "bad-shape", "bad-shape", "bad-shape"]
+[[digest]]
+ref = "x"
+roots = ["plain"]
+other = ["checked"]
+same = false

@@ -1,0 +1,7 @@
+label = "Ring"
+[origin]
+made = "agent"
+class = "document"
+evidence = "x"
+[properties]
+h = { value = "0.4 m", replaces = "b.toml" }

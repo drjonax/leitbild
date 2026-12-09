@@ -1,0 +1,8 @@
+label = "Seat"
+[origin]
+made = "agent"
+class = "document"
+evidence = "x"
+[properties]
+height = { value = "450 mm", unit = "m", allowed = [0.4, 0.5] }
+span = { value = [0.3, 0.9], unit = "m", allowed = [0.4, 0.5] }

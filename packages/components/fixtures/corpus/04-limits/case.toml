@@ -1,0 +1,28 @@
+roots = ["core"]
+[[resolve]]
+ref = "room/chair-high"
+name = "seat-height"
+status = "out-of-limits"
+value = 0.9
+[[resolve]]
+ref = "room/chair-ok"
+name = "seat-height"
+status = "value"
+value = 0.46
+unit = "m"
+from = "room/chair-ok"
+[[resolve]]
+ref = "seat-tight"
+name = "seat-height"
+status = "value"
+value = 0.45
+[[check]]
+ref = "room"
+codes = ["out-of-limits", "out-of-limits"]
+warnings = 1
+[[check]]
+ref = "seat-wide"
+codes = ["widens-limits"]
+[[check]]
+ref = "seat-tight"
+codes = []

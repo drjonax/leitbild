@@ -1,0 +1,8 @@
+label = "Commas"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[properties]
+a = "0,500 m"
+b = "1,500 m"

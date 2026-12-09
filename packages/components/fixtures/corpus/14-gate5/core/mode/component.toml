@@ -1,0 +1,7 @@
+label = "Mode"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[properties]
+mode = { value = 3, allowed = [0, 5] }

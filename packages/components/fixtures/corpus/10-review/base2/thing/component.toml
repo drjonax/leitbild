@@ -1,0 +1,7 @@
+label = "Thing"
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[properties]
+a = "2 m"

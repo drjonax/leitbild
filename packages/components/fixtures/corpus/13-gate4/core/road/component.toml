@@ -1,0 +1,7 @@
+label = "Road"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[properties]
+lanes = 2

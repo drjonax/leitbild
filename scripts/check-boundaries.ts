@@ -18,6 +18,7 @@ const boundaries: ReadonlyArray<Boundary> = [
   { owner: 'Planning', root: resolve(repositoryRoot, 'apps/planning'), forbidden: [appImport('world|agents|leitbild'), packageImport('world|agents|host')] },
   { owner: 'Leitbild Host', root: resolve(repositoryRoot, 'apps/leitbild'), forbidden: [appImport('world|agents|planning'), packageImport('world|agents|planning')] },
   { owner: 'Contracts', root: resolve(repositoryRoot, 'packages/contracts'), forbidden: [appImport('world|agents|leitbild|planning'), packageImport('world|agents|host|planning')] },
+  { owner: 'Components', root: resolve(repositoryRoot, 'packages/components'), forbidden: [appImport('world|agents|leitbild|planning'), packageImport('world|agents|host|planning|contracts|module-runtime|procmd|knowledge')] },
   { owner: 'Procmd', root: resolve(repositoryRoot, 'packages/procmd'), forbidden: [appImport('world|agents|leitbild|planning'), packageImport('world|agents|host|planning|contracts|module-runtime')] },
 ]
 

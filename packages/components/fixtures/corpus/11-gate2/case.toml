@@ -1,0 +1,62 @@
+roots = ["core", "extra", "afile"]
+[[resolve]]
+ref = "seat"
+name = "height"
+status = "value"
+value = 0.45
+unit = "m"
+[[resolve]]
+ref = "seat"
+name = "span"
+status = "out-of-limits"
+[[resolve]]
+ref = "shape"
+name = "outline"
+status = "value"
+unit = "mm"
+[[resolve]]
+ref = "ring"
+name = "h"
+status = "contested"
+[[check]]
+ref = "ring"
+codes = ["contested", "replaces-cycle"]
+[[check]]
+ref = "timer"
+codes = ["bad-quantity", "bad-quantity"]
+[[check]]
+ref = "dated"
+codes = ["bad-shape", "bad-shape", "bad-shape"]
+[[check]]
+ref = "rack"
+codes = ["unknown-key", "unknown-role", "unknown-unit"]
+[[check]]
+ref = "lengthy"
+codes = ["wrong-unit", "unusable"]
+[[check]]
+ref = "doc"
+codes = ["unusable"]
+[show]
+ref = "doc/s"
+contains = ["by an agent, not checked 0"]
+[library]
+codes = ["role-redefined", "unknown-key", "no-root"]
+[[digest]]
+ref = "x"
+roots = ["d1"]
+other = ["d2"]
+same = false
+[[digest]]
+ref = "nothing-here"
+missing = true
+roots = ["d1"]
+other = ["d2"]
+same = true
+[[resolve]]
+ref = "shape-mm"
+name = "edge"
+status = "value"
+unit = "m"
+[[check]]
+ref = "shape-mm"
+codes = []

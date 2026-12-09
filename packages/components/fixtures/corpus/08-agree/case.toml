@@ -1,0 +1,9 @@
+roots = ["core"]
+[[resolve]]
+ref = "desk"
+name = "height"
+status = "value"
+value = 0.77
+[[check]]
+ref = "desk"
+codes = []

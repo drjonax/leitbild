@@ -1,0 +1,7 @@
+[origin]
+made = "person"
+class = "measured"
+evidence = "Tape."
+[properties]
+width = { value = "498 mm", replaces = "a.toml" }
+height = { value = "1 m", replaces = "nosuch.toml" }

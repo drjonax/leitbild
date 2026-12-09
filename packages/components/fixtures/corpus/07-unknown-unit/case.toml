@@ -1,0 +1,13 @@
+roots = ["core"]
+[[resolve]]
+ref = "old-gauge"
+name = "reading"
+status = "value"
+value = 12
+unit = "?"
+[[check]]
+ref = "old-gauge"
+codes = []
+[show]
+ref = "old-gauge"
+contains = ["unit unknown 1", "source unknown"]

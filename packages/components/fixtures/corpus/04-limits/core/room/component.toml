@@ -1,0 +1,18 @@
+label = "Room"
+roles = ["room"]
+[origin]
+made = "person"
+class = "decided"
+evidence = "Layout review."
+[types.chair-high]
+is = "seat"
+[types.chair-high.properties]
+seat-height = "0.9 m"
+[types.chair-measured]
+is = "seat"
+[types.chair-measured.properties]
+seat-height = { value = "0.56 m", class = "measured", evidence = "Tape, 2026-12-01." }
+[types.chair-ok]
+is = "seat-tight"
+[types.chair-ok.properties]
+seat-height = "46 cm"

@@ -1,0 +1,9 @@
+label = "Rack"
+roles = ["constructor"]
+[origin]
+made = "agent"
+class = "document"
+evidence = "x"
+checkd = 1
+[properties]
+w = "5 __proto__"

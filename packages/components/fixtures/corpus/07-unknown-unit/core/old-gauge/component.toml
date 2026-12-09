@@ -1,0 +1,7 @@
+label = "Old gauge"
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "Carried over."
+[properties]
+reading = { value = 12, unit = "?" }

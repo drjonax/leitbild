@@ -1,0 +1,6 @@
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[properties]
+height = { value = "0.77 m", range = 0.001 }

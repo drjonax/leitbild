@@ -1,0 +1,7 @@
+[origin]
+made = "agent"
+class = "photo"
+evidence = "Triangulated from two photos."
+[properties]
+outer-height = { value = "0.205 m", range = 0.008, replaces = "a-devices.toml" }
+outer-width  = { value = "0.33 m", class = "assumed", evidence = "Scaled by eye." }

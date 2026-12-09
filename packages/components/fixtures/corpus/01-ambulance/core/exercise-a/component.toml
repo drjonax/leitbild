@@ -1,0 +1,11 @@
+label = "Exercise A"
+[origin]
+made = "person"
+class = "decided"
+evidence = "Set for this exercise."
+[types.ambulance-here]
+is = "ambulance"
+[types.ambulance-here.properties]
+mobilize-time = "0.5 min"
+[types.ambulance-bare]
+is = "ambulance"

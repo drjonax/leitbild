@@ -1,0 +1,8 @@
+label = "Base"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[properties]
+x = "20 s"
+constructor = "5 s"

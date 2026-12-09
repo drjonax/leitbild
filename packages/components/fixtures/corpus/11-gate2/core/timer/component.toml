@@ -1,0 +1,9 @@
+label = "Timer"
+[origin]
+made = "agent"
+class = "document"
+evidence = "x"
+[properties]
+wait = "60s"
+lead = ".5 m"
+name = "3D-printed"

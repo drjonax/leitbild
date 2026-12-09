@@ -1,0 +1,32 @@
+roots = ["core"]
+[[check]]
+ref = "selfish"
+codes = ["cycle"]
+[[resolve]]
+ref = "gauge-old"
+name = "reading"
+status = "value"
+value = 12
+unit = "?"
+[[check]]
+ref = "gauge-old"
+codes = []
+[[check]]
+ref = "valve"
+codes = ["bad-shape", "bad-shape", "bad-shape", "bad-made"]
+[[resolve]]
+ref = "twofiles"
+name = "width"
+status = "value"
+value = 498
+unit = "mm"
+class = "measured"
+[[check]]
+ref = "twofiles"
+codes = ["bad-replaces"]
+[[check]]
+ref = "doc"
+codes = ["bad-class"]
+[[check]]
+ref = "halfbroken"
+codes = ["not-toml"]

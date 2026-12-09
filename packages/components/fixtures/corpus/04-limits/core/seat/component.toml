@@ -1,0 +1,8 @@
+label = "Task chair"
+roles = ["seat"]
+[origin]
+made = "person"
+class = "photo"
+evidence = "Photo set A."
+[properties]
+seat-height = { value = "0.47 m", range = 0.01, allowed = [0.42, 0.54] }

@@ -1,0 +1,8 @@
+label = "Shape"
+[origin]
+made = "agent"
+class = "document"
+evidence = "x"
+[properties]
+edge = { unit = "m" }
+outline = { value = [[100, 200], [300, 400]], unit = "mm" }

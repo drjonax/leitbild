@@ -1,0 +1,10 @@
+roots = ["extra"]
+[[resolve]]
+ref = "kiln"
+name = "ramp-rate"
+status = "value"
+value = 150
+unit = "degC-per-h"
+[[check]]
+ref = "kiln"
+codes = []

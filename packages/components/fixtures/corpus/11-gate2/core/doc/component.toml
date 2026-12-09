@@ -1,0 +1,10 @@
+label = "Doc"
+[origin]
+made = "agent"
+class = "decided"
+evidence = "x"
+checked = { by = "A. Reviewer", on = 2026-12-09 }
+[types.s]
+is = "seat"
+[types.s.properties]
+height = "0.45 m"

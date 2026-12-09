@@ -1,0 +1,8 @@
+label = "Road use"
+is = "road"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[properties]
+lanes = "unknown"

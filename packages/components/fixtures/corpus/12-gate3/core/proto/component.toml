@@ -1,0 +1,8 @@
+label = "Proto"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[properties]
+"__proto__" = "1 s"
+constructor = "2 s"

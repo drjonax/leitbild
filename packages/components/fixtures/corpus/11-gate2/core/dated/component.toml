@@ -1,0 +1,8 @@
+label = "Dated"
+[origin]
+made = "agent"
+class = "document"
+evidence = "x"
+[properties]
+installed = 2024-05-01
+bad = { value = 1, allowed = [5, 1], range = -1 }

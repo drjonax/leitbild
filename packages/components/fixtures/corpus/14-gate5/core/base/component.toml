@@ -1,0 +1,7 @@
+label = "Base"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[properties]
+h = { value = "0.5 m", allowed = [0, 1] }

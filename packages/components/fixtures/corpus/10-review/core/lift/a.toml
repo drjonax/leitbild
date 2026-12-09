@@ -1,0 +1,7 @@
+label = "Lift"
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[properties]
+height = { value = "0.4 m", replaces = "b.toml" }

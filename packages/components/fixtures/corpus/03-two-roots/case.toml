@@ -1,0 +1,20 @@
+roots = ["core", "site"]
+[[resolve]]
+ref = "pump"
+name = "coastdown-time"
+status = "value"
+value = 8.4
+class = "measured"
+flags = 0
+[[resolve]]
+ref = "pump"
+name = "nominal-flow"
+status = "contested"
+[[check]]
+ref = "pump"
+codes = ["contested"]
+[[digest]]
+ref = "pump"
+roots = ["core", "site"]
+other = ["core"]
+same = false

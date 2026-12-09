@@ -1,0 +1,7 @@
+label = "X"
+[origin]
+made = "agent"
+class = "document"
+evidence = "sheet"
+[properties]
+w = "1 m"

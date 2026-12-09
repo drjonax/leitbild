@@ -1,0 +1,3 @@
+label = "No maker"
+[properties]
+mass = { value = "1 kg", class = "measured", evidence = "Scale." }

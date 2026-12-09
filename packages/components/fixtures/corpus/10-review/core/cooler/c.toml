@@ -1,0 +1,6 @@
+[origin]
+made = "agent"
+class = "measured"
+evidence = "y"
+[properties]
+out = "35 s"

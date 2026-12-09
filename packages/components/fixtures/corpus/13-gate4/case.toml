@@ -1,0 +1,26 @@
+roots = ["core"]
+[[resolve]]
+ref = "road-use"
+name = "lanes"
+status = "wrong-unit"
+[[resolve]]
+ref = "words"
+name = "screen"
+status = "value"
+value = "4K"
+[[check]]
+ref = "road-use"
+codes = ["wrong-unit"]
+[[check]]
+ref = "meas-use"
+codes = ["unusable"]
+warnings = 1
+[[check]]
+ref = "words"
+codes = ["bad-quantity"]
+[[check]]
+ref = "typo"
+codes = ["stray-file", "no-such-component"]
+warnings = 1
+[library]
+codes = ["stray-file"]

@@ -1,0 +1,24 @@
+roots = ["core", "ex"]
+[[resolve]]
+ref = "mode-use"
+name = "mode"
+status = "wrong-unit"
+[[check]]
+ref = "lt"
+codes = ["unusable"]
+[[check]]
+ref = "doc"
+complete = true
+codes = ["unusable"]
+[[check]]
+ref = "mode-use"
+codes = ["wrong-unit"]
+[[check]]
+ref = "commas"
+codes = ["bad-quantity", "bad-quantity"]
+[[check]]
+ref = "pct-use"
+codes = ["wrong-unit", "wrong-unit"]
+[[check]]
+ref = "doc/missing"
+codes = ["no-such-component"]

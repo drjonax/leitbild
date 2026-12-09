@@ -1,0 +1,7 @@
+label = "Pct"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[properties]
+share = "80 %"

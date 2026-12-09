@@ -1,0 +1,27 @@
+# The unit table. "of" is the sort of quantity; "factor" converts to the first unit of that sort.
+# A root may add units in its own library.toml. The unit "?" means "not known": counted, never converted.
+"1" = { of = "ratio", factor = 1 }
+"%" = { of = "ratio", factor = 0.01 }
+count = { of = "count", factor = 1 }
+s = { of = "time", factor = 1 }
+min = { of = "time", factor = 60 }
+h = { of = "time", factor = 3600 }
+y = { of = "time", factor = 31557600 }
+m = { of = "length", factor = 1 }
+cm = { of = "length", factor = 0.01 }
+mm = { of = "length", factor = 0.001 }
+m3 = { of = "volume", factor = 1 }
+mm3 = { of = "volume", factor = 1e-9 }
+kg = { of = "mass", factor = 1 }
+"kg/s" = { of = "mass flow", factor = 1 }
+Pa = { of = "absolute pressure", factor = 1 }
+MPa = { of = "absolute pressure", factor = 1000000 }
+"Pa(g)" = { of = "gauge pressure", factor = 1 }
+K = { of = "temperature", factor = 1 }
+dK = { of = "temperature difference", factor = 1 }
+rpm = { of = "rotation rate", factor = 1 }
+"1/h" = { of = "rate", factor = 1 }
+"kg.m2" = { of = "inertia", factor = 1 }
+W = { of = "power", factor = 1 }
+rad = { of = "angle", factor = 1 }
+deg = { of = "angle", factor = 0.017453292519943295 }

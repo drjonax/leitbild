@@ -1,0 +1,15 @@
+roots = ["core"]
+[[resolve]]
+ref = "screen"
+name = "outer-height"
+status = "value"
+value = 0.205
+class = "photo"
+flags = 1
+[[resolve]]
+ref = "screen"
+name = "outer-width"
+status = "contested"
+[[check]]
+ref = "screen"
+codes = ["contested"]

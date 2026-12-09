@@ -1,0 +1,12 @@
+label = "Timer"
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[properties]
+delay = { unit = "s" }
+wait = { value = "60s", unit = "s" }
+hold = { value = "5 m", unit = "s" }
+pause = { value = "1 min", unit = "s" }
+next = { value = "+3 s" }
+word = { value = "?", unit = "s" }

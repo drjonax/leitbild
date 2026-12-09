@@ -1,0 +1,7 @@
+[origin]
+made = "person"
+class = "measured"
+evidence = "Coast-down test, 2024."
+[properties]
+coastdown-time = { value = "8.4 s", range = 0.2, replaces = "core/component.toml" }
+nominal-flow = "4300 kg/s"

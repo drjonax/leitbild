@@ -1,0 +1,9 @@
+label = "Doc"
+[origin]
+made = "person"
+class = "measured"
+evidence = "tape"
+[types.u]
+is = "base"
+[types.u.properties]
+constructor = "6 s"

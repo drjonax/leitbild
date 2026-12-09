@@ -1,0 +1,8 @@
+label = "Kiln"
+roles = ["furnace"]
+[origin]
+made = "person"
+class = "document"
+evidence = "Maker's sheet."
+[properties]
+ramp-rate = { value = "150 degC-per-h", range = 10 }

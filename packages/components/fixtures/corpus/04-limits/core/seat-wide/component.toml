@@ -1,0 +1,8 @@
+label = "Task chair, claimed range"
+is = "seat"
+[origin]
+made = "agent"
+class = "assumed"
+evidence = "Guess."
+[properties]
+seat-height = { allowed = [0.30, 0.60] }

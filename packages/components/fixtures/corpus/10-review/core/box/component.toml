@@ -1,0 +1,7 @@
+label = "Box"
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[properties]
+width = { value = "1 m", replaces = "component.toml" }

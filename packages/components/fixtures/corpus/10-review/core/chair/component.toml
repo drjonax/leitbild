@@ -1,0 +1,7 @@
+label = "Chair"
+[origin]
+made = "person"
+class = "document"
+evidence = "x"
+[properties]
+seat = { value = "0.47 m", allowed = [0.40, 0.55] }

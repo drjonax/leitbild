@@ -1,0 +1,8 @@
+label = "Valve"
+[origin]
+made = "agent"
+class = "document"
+evidence = "Sheet."
+[properties]
+stroke = { value = "50 mm", required = "yes", range = "small", replaces = 3 }
+leak = { value = "0.1 kg/s", made = "robot" }

@@ -1,0 +1,8 @@
+label = "B"
+is = "a"
+[origin]
+made = "agent"
+class = "assumed"
+evidence = "x"
+[properties]
+mass = "2 m"
