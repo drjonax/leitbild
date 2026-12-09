@@ -234,7 +234,7 @@ export function resolve(lib: Library, ref: string | Comp, name: string): Answer 
   }
   if (!win) return { status: 'unset', trail: [`nobody states "${name}"`], flags: [] }
   const w: Stmt = win, weaker = below.some(b => rank(b.class) >= 0 && rank(w.class) > rank(b.class))
-  const out: Answer = { status: 'value', value: w.value, from, stmt: w, trail, flags: weaker ? ['weaker than a value below'] : [] }
+  const out: Answer = { status: 'value', value: w.value, from, stmt: w, trail, flags: weaker ? ['less well known than a value it overrides'] : [] }
   if (w.range !== undefined) out.range = w.range
   if (w.unit) out.unit = w.unit
   const v = valueIn(lib.words, w, d.unit)

@@ -21,4 +21,4 @@ class = "document"
 flags = 0
 [show]
 ref = "station"
-contains = ["screen.height  0.205 m ± 0.008  photo            pods.toml", "    weaker than a value below; replaces 0.2444 m ± 0.002 (document, devices.toml)", "screen.width   0.387 m ± 0.002  document         devices.toml"]
+contains = ["screen.height  0.205 m ± 0.008  photo            pods.toml", "    less well known than a value it overrides; replaces 0.2444 m ± 0.002 (document, devices.toml)", "screen.width   0.387 m ± 0.002  document         devices.toml"]

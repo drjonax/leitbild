@@ -25,3 +25,5 @@ pos = [0, 0, 0]
 colour = "red"
 [frames.socket]
 joint = { type = "ball", position = "tilt" }
+[frames.knuckle]
+joint = { type = "ball", position = ["tilt", "tilt", "tilt"] }

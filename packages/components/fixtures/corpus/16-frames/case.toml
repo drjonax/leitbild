@@ -20,12 +20,15 @@ unit = "m"
 class = "document"
 [[check]]
 ref = "bad-frames"
-codes = ["no-frame", "frame-cycle", "frame-cycle", "bad-shape", "bad-joint", "bad-joint", "undeclared", "wrong-unit", "bad-name", "unknown-key"]
+codes = ["no-frame", "frame-cycle", "frame-cycle", "bad-shape", "bad-joint", "bad-joint", "bad-joint", "undeclared", "wrong-unit", "bad-name", "unknown-key"]
 [[check]]
 ref = "on-arm"
 codes = ["not-inherited", "no-frame"]
 [[check]]
 ref = "split"
+codes = ["stated-twice"]
+[[check]]
+ref = "same"
 codes = ["stated-twice"]
 [[digest]]
 ref = "arm"
@@ -45,4 +48,4 @@ value = 0.4
 unit = "rad"
 [show]
 ref = "arm"
-contains = ["wrist.roll   0.4 rad  -0.1 to 0.9    document", "Frames: 5, 2 of them joints."]
+contains = ["wrist.roll   0.4 rad  document         component.toml\n    allowed -0.1 to 0.9 rad (-5.72958° to 51.5662°)", "Frames: 5, 2 of them joints."]
