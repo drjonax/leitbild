@@ -71,16 +71,18 @@ const kindComponent = (definition: ComponentDefinition): Table => {
   }
 }
 
-/** The first 12 hex digits of the sha256 of a definition's overrides, keys sorted; '' when it has none. */
+/** The first 12 hex digits of the sha256 of a definition's overrides, keys sorted; '' when it has none (an empty table is none). */
 const overridesDigest = (definition: ProcessPlantDefinition): string => {
-  const { parameterOverrides, valueOverrides } = definition.operatingPoint
+  const given = (table: object | undefined): object | undefined => table === undefined || Object.keys(table).length === 0 ? undefined : table
+  const parameterOverrides = given(definition.operatingPoint.parameterOverrides), valueOverrides = given(definition.operatingPoint.valueOverrides)
   if (parameterOverrides === undefined && valueOverrides === undefined) return ''
   const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted)
     : isTable(value) ? Object.fromEntries(Object.keys(value).sort().map(name => [name, sorted(value[name])])) : value
   return new Bun.CryptoHasher('sha256').update(JSON.stringify(sorted({ parameterOverrides, valueOverrides }))).digest('hex').slice(0, 12)
 }
 
-/** A Plant's folder name: its graph's id, and the digest of its overrides where it has any, so no two Plants share one. */
+/** A Plant's folder name: its graph's id, and the digest of its overrides where it has any. Two Plants that differ only
+ *  in their operating point or automation would share it; plantLibraryFiles refuses that rather than write one over the other. */
 export const plantFolder = (record: ReadRecord, definition: ProcessPlantDefinition): string =>
   [libraryName(String(record.plant.graph.specId)), overridesDigest(definition)].filter(part => part !== '').join('-')
 

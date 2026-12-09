@@ -20,8 +20,9 @@ import { createProcessPlantRuntime } from './runtime/runtime.ts'
  * or a value the Scenario overrides; "schema default", filled in by the kind's parameter schema; "code default", what a
  * parameter helper returns where the key is absent, found in the Pack's source (read-record-scan.ts), so it is listed
  * whether or not a run takes its branch; "decided in code", a key the dry run saw code ask for and find absent, its
- * value not visible; "code", a number written in the Pack's code: a variable's declared limits or an automation
- * entry's numbers. Classes: "computed" for the operating point's values, "unsourced" for every other number, since no
+ * value not visible; "code", a variable limit written in its kind's definition; "from parameters", a variable limit
+ * the kind makes from the component's parameters; "entry defined in", an automation entry's numbers, by the reference
+ * I&C file that defines the entry (not always where the number is written). Classes: "computed" for the operating point's values, "unsourced" for every other number, since no
  * file names a source for it.
  *
  * The dry run compiles the Plant's graph again through the code registry with every component's parsed parameters
@@ -234,16 +235,18 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
       const local = String(variable.path).slice(id.length + 1)
       for (const [key, value] of numbers((variable.descriptor as { readonly limits?: unknown }).limits, 'limits')) {
         const stated = leafOf(statedVariables.get(id)?.get(local), key) !== undefined
-        const declared = leafOf(kindVariables.get(kind)?.get(local), key) !== undefined
+        // Written in the kind's definition where it declares this limit with this value; else made from the parameters.
+        const declared = same(leafOf(kindVariables.get(kind)?.get(local), key), value)
         rows.push({
           owner: 'component', id, key: `variables.${local}.${key}`, value: text(value), family, class: 'unsourced', read: '-',
-          ...(stated ? { source: 'graph', sites: [] } : { source: 'code', sites: [{ file: scan.kindFiles.get(kind)!, line: 0 }], ...(declared ? {} : { note: 'a variable the kind adds from its parameters' }) }),
+          ...(stated ? { source: 'graph', sites: [] } : declared ? { source: 'code', sites: [{ file: scan.kindFiles.get(kind)!, line: 0 }] }
+            : { source: 'from parameters', sites: [], note: 'the kind makes this limit from its parameters; their rows give the source' }),
         })
       }
     }
   }
 
-  // Code defaults: every helper call the scan finds for a kind of this Plant, one row for each default as written.
+  // Code defaults: every helper call the scan finds for a kind of this Plant.
   if (solved) {
     type Group = { readonly kinds: ReadonlyArray<string>; readonly key: string; readonly written: string; readonly value?: unknown; readonly sites: Site[] }
     const groups = new Map<string, Group>()
@@ -251,15 +254,17 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
       const targets = site.kinds.length > 0 ? site.kinds.filter(kind => presentKinds.has(kind)).map(kind => [kind])
         : site.candidates.some(kind => presentKinds.has(kind)) ? [site.candidates] : []
       for (const kinds of targets) {
-        const name = `${kinds.join(' ')}\t${site.key}\t${site.written}`
+        // One row for each value written as a literal (.95 and 0.95 are one), one for each expression computed in code.
+        const name = `${kinds.join(' ')}\t${site.key}\t${site.value === undefined ? site.written : `= ${text(site.value)}`}`
         const found = groups.get(name)
         if (found !== undefined) found.sites.push(site)
         else groups.set(name, { kinds, key: site.key, written: site.written, ...(site.value === undefined ? {} : { value: site.value }), sites: [site] })
       }
     }
-    // The scan is complete for this Plant: every default a helper returned in the dry run is one it found.
-    for (const entry of defaults) if (![...groups.values()].some(group => group.kinds.includes(entry.kind) && group.key === entry.key)) {
-      throw new Error(`the read record's source scan found no helper call for ${entry.key} of kind ${entry.kind}, yet the dry run returned its default`)
+    // The scan is complete for this Plant: every default a helper returned in the dry run is one it found, for that kind
+    // and key, written as that value or computed in code.
+    for (const entry of defaults) if (![...groups.values()].some(group => group.kinds.includes(entry.kind) && group.key === entry.key && (group.value === undefined || same(group.value, entry.value)))) {
+      throw new Error(`the read record's source scan found no helper call that returns ${text(entry.value)} for ${entry.key} of kind ${entry.kind}, yet the dry run returned it`)
     }
     for (const group of groups.values()) {
       const returned = defaults.filter(entry => group.kinds.includes(entry.kind) && entry.key === group.key)
@@ -269,7 +274,7 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
       rows.push({
         owner: 'kind', id: group.kinds.map(libraryName).join(' or '), key: group.key,
         value: group.value === undefined ? `\`${group.written}\`` : text(group.value), source: 'code default', sites: group.sites,
-        ...(group.kinds.length > 1 ? { note: 'kind not attributed; these kinds have the key or are named in its file' } : {}), class: 'unsourced', read: read ? 'read' : 'not read',
+        ...(group.kinds.length > 1 ? { note: 'kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names' } : {}), class: 'unsourced', read: read ? 'read' : 'not read',
       })
     }
   }
@@ -296,18 +301,20 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
     for (const [key, number] of numbers({ value }, '', true)) rows.push({ owner: 'variable', id: path, key, value: text(number), source: 'scenario override', sites: [], class: 'unsourced', read: '-' })
   }
 
-  // The automation's numbers: each entry with an id, at the place in the Pack's code that gives that id. A natively
-  // solved Plant's automation comes with its unit, so no id of it is looked for in the Pack's code.
+  // The automation's numbers: each entry with an id, by the reference I&C file that defines that entry (specs/
+  // reference-ic-*.ts). The number itself may be written elsewhere, in a helper or a constant that file uses; the record
+  // names the entry's file, not the number's. A natively solved Plant's automation comes with its unit, so no id of it
+  // is looked for in the Pack's code.
   for (const [section, entries] of Object.entries(plant.automation)) {
     if (!Array.isArray(entries)) continue
     for (const entry of entries as ReadonlyArray<{ readonly id?: unknown }>) {
       if (typeof entry.id !== 'string') continue
-      const at = solved ? idSites(entry.id) : [], templates = new Set(at.map(site => site.family))
+      const at = solved ? idSites(entry.id, Object.keys(entry)) : [], templates = new Set(at.map(site => site.family))
       const family = at.length > 0 && at.every(site => site.template) && templates.size === 1 ? member(section, [...templates][0]!, entry.id) : undefined
       for (const [key, value] of numbers(entry, '')) {
         rows.push({
           owner: section, id: entry.id, key, value: text(value), class: 'unsourced', read: '-', ...(family === undefined ? {} : { family }),
-          ...(at.length > 0 ? { source: 'code', sites: at, ...(new Set(at.map(site => site.file)).size > 1 ? { either: true } : {}) }
+          ...(at.length > 0 ? { source: 'entry defined in', sites: at, ...(new Set(at.map(site => site.file)).size > 1 ? { either: true } : {}) }
             : { source: `automation ${definition.automation.ref}`, sites: [], note: solved ? 'no file of this Pack gives its id' : 'given with its native unit' }),
         })
       }
@@ -318,7 +325,7 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
 
 const sourceText = (row: ReadRecordRow, lines: boolean): string => {
   const where = [...new Set(row.sites.map(site => lines && site.line > 0 ? `${site.file}:${site.line}` : site.file))]
-  return `${row.source}${where.length === 0 ? '' : `, ${where.join(row.either === true ? ' or ' : ' and ')}`}${row.note === undefined ? '' : `; ${row.note}`}`
+  return `${row.source}${where.length === 0 ? '' : `${row.source.endsWith(' in') ? ' ' : ', '}${where.join(row.either === true ? ' or ' : ' and ')}`}${row.note === undefined ? '' : `; ${row.note}`}`
 }
 const columns = ['owner', 'id', 'key', 'value', 'source', 'class', 'read'] as const
 type Cells = Record<(typeof columns)[number], string>

@@ -8,7 +8,7 @@ import { processPlantComponentDefinitions } from '../src/packs/process-plant/gra
 import { ld01UnitArtifactEnv } from '../src/packs/process-plant/engine/artifact.ts'
 import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLibraryFiles, processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
-import { packSourceScan } from '../src/packs/process-plant/read-record-scan.ts'
+import { packSourceScan, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
 import { createPwrReferencePlantDefinition } from '../src/packs/process-plant/plant-definitions.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
 import { compileOperatingGraph } from '../scripts/reference-design-operating-graph'
@@ -72,7 +72,7 @@ describe('the plant library', () => {
 
   test('every row of a fresh record has a known source and a class, and the committed record names no line', () => {
     const record = processPlantReadRecord(reference(4))
-    const sources = /^(graph|operating point|operating point \(equal to the graph\)|scenario override|schema default|code default|decided in code|code)$/u
+    const sources = /^(graph|operating point|operating point \(equal to the graph\)|scenario override|schema default|code default|decided in code|code|from parameters|entry defined in)$/u
     for (const row of record.rows) {
       expect(row.source).toMatch(sources)
       expect(['unsourced', 'computed']).toContain(row.class)
@@ -81,7 +81,7 @@ describe('the plant library', () => {
       expect(row.class === 'computed').toBe(row.source.startsWith('operating point'))
       if (['code default', 'decided in code', 'schema default'].includes(row.source)) expect(row.sites.length).toBeGreaterThan(0)
     }
-    for (const source of ['graph', 'operating point', 'code default', 'decided in code', 'code']) expect(record.rows.some(row => row.source === source)).toBe(true)
+    for (const source of ['graph', 'operating point', 'code default', 'decided in code', 'code', 'from parameters', 'entry defined in']) expect(record.rows.some(row => row.source === source)).toBe(true)
     expect(readRecordFullText(record)).toMatch(/\.ts:\d+/u)
     expect(readRecordText(record)).not.toMatch(/\.ts:\d+/u)
     expect(rowsOf(readRecordText(record)).length).toBeLessThan(record.rows.length)
@@ -94,11 +94,49 @@ describe('the plant library', () => {
     expect(defaults.some(row => row.read === 'read')).toBe(true)
     // A default in a branch one step at full power does not take is listed, and marked so.
     expect(defaults.find(row => row.key === 'primaryReleaseRadiationMSvPerH' && row.value === '4')?.read).toBe('not read')
+    // A file that serves several kinds gives each call the kind its nearest kind test names.
+    const of = (id: string, key: string) => defaults.filter(row => row.id === id && row.key === key).map(row => row.value).sort()
+    expect(of('inverter', 'efficiencyFraction')).toEqual(['0.95'])
+    expect(of('electrical-transformer', 'efficiencyFraction')).toEqual(['0.99'])
+    expect(of('containment-volume', 'initialTemperatureC')).toEqual(['30'])
+    expect(of('accumulator', 'initialTemperatureC')).toEqual(['35'])
   }, 120_000)
+
+  test('each code default the scan attributes is the one a run returns for that kind at that call', () => {
+    // The helper calls of runs of two to six loops, each with its line (tests/process-plant-helper-defaults.ts): kept
+    // here, in a run of its own with every frame kept, and not in the record, which needs no line from a run.
+    const run = Bun.spawnSync([process.execPath, join(import.meta.dir, 'process-plant-helper-defaults.ts')], { env: { ...process.env, BUN_JSC_useTailCalls: '0' } })
+    expect(run.exitCode).toBe(0)
+    const returned = (JSON.parse(run.stdout.toString()) as Array<{ file: string; line: number; kind: string; key: string; value: unknown }>)
+      .map(entry => ({ ...entry, value: entry.value !== null && typeof entry.value === 'object' ? Number((entry.value as { number: string }).number) : entry.value }))
+    expect(new Set(returned.map(entry => `${entry.file}:${entry.line}`)).size).toBeGreaterThan(40)
+    const scan = packSourceScan()
+    for (const entry of returned) {
+      const at = `${entry.file}:${entry.line} ${entry.key} for ${entry.kind}`
+      const sites = scan.helpers.filter(site => site.file === entry.file && site.line === entry.line && site.key === entry.key)
+      expect(sites.length > 0 ? at : `${at}: no site`).toBe(at)
+      const site = sites.find(found => found.value === undefined || Object.is(found.value, entry.value))
+      expect(site !== undefined ? at : `${at}: returned ${String(entry.value)}, written ${sites.map(found => found.written).join(', ')}`).toBe(at)
+      if (site!.kinds.length > 0) expect(`${at}: ${site!.kinds.join(', ')}`).toBe(`${at}: ${entry.kind}`)
+      else expect(site!.candidates).toContain(entry.kind)
+    }
+  }, 120_000)
+
+  test('the scan refuses a helper used under another name or passed on', () => {
+    expect(renamedHelperUses("import { optionalParameterNumber, parameterNumber } from '../component-helpers.ts'\nconst x = optionalParameterNumber(component, 'a', 1)\n// optionalParameterNumber\n")).toEqual([])
+    expect(renamedHelperUses("import { optionalParameterNumber as opn } from '../component-helpers.ts'\nopn(component, 'hydraulicEfficiencyFraction', 0.5)\n")).toEqual([1])
+    expect(renamedHelperUses("import {\n  optionalParameterBoolean,\n  optionalParameterNumber as opn,\n} from './component-helpers.ts'\n")).toEqual([3])
+    expect(renamedHelperUses("const f = optionalParameterNumber\nlist.map(optionalParameterString)\n")).toEqual([1, 2])
+  })
 
   test('the I&C numbers and the variable limits declared in code are rows', () => {
     const rows = processPlantReadRecord(reference(4)).rows
-    expect(rows.some(row => row.owner === 'rules' && row.value === '16.18' && row.source === 'code' && row.sites.some(site => site.file === 'specs/reference-ic-pressurizer.ts'))).toBe(true)
+    expect(rows.some(row => row.owner === 'rules' && row.value === '16.18' && row.source === 'entry defined in' && row.sites.some(site => site.file === 'specs/reference-ic-pressurizer.ts'))).toBe(true)
+    for (const row of rows) if (row.source === 'entry defined in') expect(row.sites.every(site => /^specs\/reference-ic-[^/]+\.ts$/u.test(site.file))).toBe(true)
+    // A limit the kind makes from the component's parameters is labelled so, not as written in code.
+    const setpoint = rows.filter(row => row.id.startsWith('feedwaterControlValve') && row.key.startsWith('variables.controllerSetpoint.limits.'))
+    expect(setpoint.length).toBeGreaterThan(0)
+    for (const row of setpoint) expect(row.source).toBe('from parameters')
     expect(rows.some(row => row.owner === 'component' && row.key === 'variables.pressureMPa.limits.normalRange.min' && row.value === '0.097' && row.source === 'code')).toBe(true)
   }, 120_000)
 
@@ -108,6 +146,9 @@ describe('the plant library', () => {
     expect(record.rows.find(row => row.id === 'rcpA' && row.key === 'nominalHeadPa')).toMatchObject({ value: '700000', source: 'scenario override', class: 'unsourced' })
     expect(plantFolder(record, overridden)).not.toBe(plantFolder(processPlantReadRecord(plain), plain))
     expect(plantFolder(record, overridden)).toMatch(/^process-plant-pwr-reference-2-loop-[0-9a-f]{12}$/u)
+    // An empty table of overrides is none.
+    const empty = reference(2, { parameterOverrides: {}, valueOverrides: {} })
+    expect(plantFolder(processPlantReadRecord(empty), empty)).toBe('process-plant-pwr-reference-2-loop')
   }, 120_000)
 
   test('the same generator describes another loop count, with no other code', () => {
