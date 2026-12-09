@@ -123,13 +123,13 @@ component	vessel	collapsedLevelReferenceInventoryFraction	1	graph	unsourced	read
 component	pressurizer	nominalPressureMPa	15.5	graph	unsourced	read
 component	pressurizer	nominalLevelPercent	0.55	graph	unsourced	read
 component	pressurizer	volumeM3	51	graph	unsourced	read
-component	pressurizer	reliefSetpointMPa	16.2	graph	unsourced	read
+component	pressurizer	reliefSetpointMPa	16.2	stated in specs/reference-setpoints.ts	decided	read
 component	pressurizer	reliefCapacityKgPerS	26.5	graph	unsourced	read
 component	pressurizer	reliefRatedPressureMPa	16.2	graph	unsourced	read
 component	pressurizer	flashingTimeConstantS	1	graph	unsourced	read
 component	pressurizer	condensationTimeConstantS	20	graph	unsourced	read
 component	pressurizer	blockValveStrokeTimeS	10	graph	unsourced	read
-component	pressurizer	safetyValveSetpointMPa	17.24	graph	unsourced	read
+component	pressurizer	safetyValveSetpointMPa	17.24	stated in specs/reference-setpoints.ts	decided	read
 component	pressurizer	safetyValvesCapacityKgPerS	158.8	graph	unsourced	read
 component	pressurizer	safetyValveAccumulationFraction	0.03	graph	unsourced	read
 component	pressurizer	safetyValveBlowdownFraction	0.05	graph	unsourced	read
@@ -1115,7 +1115,7 @@ component	rcsInventoryBalance	averagingTimeConstantS	10	graph	unsourced	read
 component	pressurizerReliefHeader	initialTemperatureC	50	graph	unsourced	read
 component	pressurizerReliefHeader	initialPressureMPa	0.1	graph	unsourced	read
 component	pressurizerReliefHeader	headerVolumeM3	1	graph	unsourced	read
-component	safetyInjectionBlockLogic	p11PressureMPa	13.3	graph	unsourced	read
+component	safetyInjectionBlockLogic	p11PressureMPa	13.3	stated in specs/reference-setpoints.ts	decided	read
 component	manualReactorTrip	actedWhen.0.equals	false	graph	unsourced	read
 component	manualReactorTrip	actedWhen.1.equals	false	graph	unsourced	read
 component	manualTurbineTrip	actedWhen.0.equals	false	graph	unsourced	read
@@ -1144,7 +1144,7 @@ component	mainSteamSafetyValveA	strokeOpenTimeS	0.25	graph	unsourced	read
 component	mainSteamSafetyValveA	strokeCloseTimeS	1.5	graph	unsourced	not read
 component	mainSteamSafetyValveA	cvKgPerSPerSqrtMPa	170	graph	unsourced	read
 component	mainSteamSafetyValveA	reverseFlowAllowed	false	graph	unsourced	read
-component	mainSteamSafetyValveA	setpointMPa	8.27	graph	unsourced	read
+component	mainSteamSafetyValveA	setpointMPa	8.27	stated in specs/reference-setpoints.ts	decided	read
 component	mainSteamSafetyValveA	fullLiftMPa	8.62	graph	unsourced	read
 component	mainSteamSafetyValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamSafetyValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
@@ -1155,7 +1155,7 @@ component	mainSteamSafetyValveB	strokeOpenTimeS	0.25	graph	unsourced	read
 component	mainSteamSafetyValveB	strokeCloseTimeS	1.5	graph	unsourced	not read
 component	mainSteamSafetyValveB	cvKgPerSPerSqrtMPa	170	graph	unsourced	read
 component	mainSteamSafetyValveB	reverseFlowAllowed	false	graph	unsourced	read
-component	mainSteamSafetyValveB	setpointMPa	8.27	graph	unsourced	read
+component	mainSteamSafetyValveB	setpointMPa	8.27	stated in specs/reference-setpoints.ts	decided	read
 component	mainSteamSafetyValveB	fullLiftMPa	8.62	graph	unsourced	read
 component	mainSteamSafetyValveB	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamSafetyValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
@@ -1166,7 +1166,7 @@ component	mainSteamSafetyValveC	strokeOpenTimeS	0.25	graph	unsourced	read
 component	mainSteamSafetyValveC	strokeCloseTimeS	1.5	graph	unsourced	not read
 component	mainSteamSafetyValveC	cvKgPerSPerSqrtMPa	170	graph	unsourced	read
 component	mainSteamSafetyValveC	reverseFlowAllowed	false	graph	unsourced	read
-component	mainSteamSafetyValveC	setpointMPa	8.27	graph	unsourced	read
+component	mainSteamSafetyValveC	setpointMPa	8.27	stated in specs/reference-setpoints.ts	decided	read
 component	mainSteamSafetyValveC	fullLiftMPa	8.62	graph	unsourced	read
 component	mainSteamSafetyValveC	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamSafetyValveC	controller	?	decided in code, graph/compiler.ts	unsourced	read
@@ -1177,7 +1177,7 @@ component	mainSteamSafetyValveD	strokeOpenTimeS	0.25	graph	unsourced	read
 component	mainSteamSafetyValveD	strokeCloseTimeS	1.5	graph	unsourced	not read
 component	mainSteamSafetyValveD	cvKgPerSPerSqrtMPa	170	graph	unsourced	read
 component	mainSteamSafetyValveD	reverseFlowAllowed	false	graph	unsourced	read
-component	mainSteamSafetyValveD	setpointMPa	8.27	graph	unsourced	read
+component	mainSteamSafetyValveD	setpointMPa	8.27	stated in specs/reference-setpoints.ts	decided	read
 component	mainSteamSafetyValveD	fullLiftMPa	8.62	graph	unsourced	read
 component	mainSteamSafetyValveD	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamSafetyValveD	controller	?	decided in code, graph/compiler.ts	unsourced	read
@@ -2073,7 +2073,7 @@ rules	reactor-power-high	condition.value	105.9	entry defined in specs/reference-
 rules	reactor-power-high	delayMs	1000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-power-high	clearCondition.value	102.9	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-power-high	clearDelayMs	1000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-high-power-trip	condition.value	110.3	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-high-power-trip	condition.value	110.3	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-high-power-trip	delayMs	1000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-high-power-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-high-power-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
@@ -2143,7 +2143,7 @@ rules	pzr-pressure-high	condition.value	16	entry defined in specs/reference-ic-p
 rules	pzr-pressure-high	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high	clearCondition.value	15.9	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high	clearDelayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-pressure-high-relief	condition.value	16.18	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-pressure-high-relief	condition.value	16.18	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-pressure-high-relief	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-relief	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-relief	effects.0.value	1	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
@@ -2167,17 +2167,17 @@ rules	prt-level-high	clearCondition.value	78	entry defined in specs/reference-ic
 rules	prt-level-high	clearDelayMs	2000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-safety-valve-open	delayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-safety-valve-open	clearDelayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-pressure-low-reactor-trip	condition.value	13.8	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-pressure-low-reactor-trip	condition.value	13.8	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-pressure-low-reactor-trip	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-low-reactor-trip	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-low-reactor-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-low-reactor-trip	effects.3.value	1	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-pressure-high-reactor-trip	condition.value	16.55	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-pressure-high-reactor-trip	condition.value	16.55	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-pressure-high-reactor-trip	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-reactor-trip	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-reactor-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-reactor-trip	effects.3.value	1	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-pressure-relief-reset	condition.value	15.85	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-pressure-relief-reset	condition.value	15.85	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-pressure-relief-reset	delayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-relief-reset	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-relief-reset	effects.0.value	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
@@ -2257,7 +2257,7 @@ rules	sg-*-level-low-low-afw-actuation	effects.4.value	1	entry defined in specs/
 rules	sg-*-level-low-low-afw-actuation	effects.5.value	1	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-afw-actuation	effects.6.value	1	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-afw-actuation	throttleFloor.value	0.2	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-*-level-low-low-reactor-trip	condition.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
+rules	sg-*-level-low-low-reactor-trip	condition.value	20	stated in specs/reference-setpoints.ts	decided	-
 rules	sg-*-level-low-low-reactor-trip	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-reactor-trip	clearDelayMs	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-reactor-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
@@ -2318,7 +2318,7 @@ rules	accumulator-*-injecting	clearDelayMs	1000	entry defined in specs/reference
 rules	accumulator-*-depleted	condition.value	0.9	entry defined in specs/reference-ic-accumulator.ts	unsourced	-
 rules	accumulator-*-depleted	delayMs	1000	entry defined in specs/reference-ic-accumulator.ts	unsourced	-
 rules	accumulator-*-depleted	clearDelayMs	0	entry defined in specs/reference-ic-accumulator.ts	unsourced	-
-rules	safety-injection-low-pzr-pressure	condition.conditions.0.value	12.7	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
+rules	safety-injection-low-pzr-pressure	condition.conditions.0.value	12.7	stated in specs/reference-setpoints.ts	decided	-
 rules	safety-injection-low-pzr-pressure	delayMs	1000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-low-pzr-pressure	clearDelayMs	0	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-low-pzr-pressure	effects.1.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-

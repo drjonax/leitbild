@@ -1,6 +1,7 @@
 import type { ProcessPlantIcRule } from '../runtime/index.ts'
 import type { ProcessPlantReferenceLoop } from './reference-loop.ts'
 import { alarm, all, annunciator, any, comparison, reactorTripBreakerWrites, rule, trip, vote, write } from './reference-ic-helpers.ts'
+import { setpoint } from './reference-setpoints.ts'
 import { expectedAfterReactorTrip } from './reference-ic-first-out-groups.ts'
 
 const reactorAlarm = annunciator({
@@ -43,7 +44,7 @@ const powerRange = { tagId: 'NIS-PR-AVG' } as const
 // 3,750 MW of its 3,400 MW rated power.
 const powerHighAlarmPercent = 105.9
 const powerHighAlarmClearPercent = 102.9
-const powerHighTripPercent = 110.3
+const powerHighTripPercent = setpoint('high-power-reactor-trip')
 
 // P-7 and P-8, on the power-range channels: above P-8 (48 % of rated power)
 // the loss of one loop's forced flow trips the reactor; between P-7 (10 %)

@@ -1,3 +1,4 @@
+import { assertStatedOrderHolds, statedValuesFor } from './stated-values.ts'
 import { processPlantModelDigest, processPlantSourceDigest } from './model-identity.ts'
 import { assertControllerProtectionIsolation } from './controller-protection.ts'
 import {
@@ -182,7 +183,7 @@ export const compileProcessPlant = (
     definition.model.ref,
     graph,
   )
-  return compileResolvedProcessPlant({
+  const plant = compileResolvedProcessPlant({
     id: definition.id,
     modelRef: definition.model.ref,
     operatingPointRef: definition.operatingPoint.ref,
@@ -197,6 +198,8 @@ export const compileProcessPlant = (
     ),
     ...(definition.model.ref === processPlantPwrReferenceModelRef ? { validateGraph: assertPrimaryLoopTopologyValid } : {}),
   })
+  assertStatedOrderHolds(plant, statedValuesFor(definition.model.ref))
+  return plant
 }
 
 export const compileProcessPlants = (

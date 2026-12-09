@@ -5,6 +5,7 @@ import { processPlantDefinitionSchema, type ProcessPlantDefinition } from './con
 import { processPlantComponentDefinitions, type ComponentDefinition } from './graph/index.ts'
 import { libraryName, processPlantReadRecord, readRecordText, type ReadRecord } from './read-record.ts'
 import { packSourceScan } from './read-record-scan.ts'
+import { statedValuesFor, valuesAt } from './stated-values.ts'
 import { processPlantComponentBehaviorSourcePathByKind } from './runtime/behaviors/index.ts'
 
 export { libraryName }
@@ -99,15 +100,39 @@ const overridesDigest = (definition: ProcessPlantDefinition): string => {
 export const plantFolder = (record: ReadRecord, definition: ProcessPlantDefinition): string =>
   [libraryName(String(record.plant.graph.specId)), overridesDigest(definition)].filter(part => part !== '').join('-')
 
-/** A Plant's composite: each component a part of its kind, each connection, and its selections and model digest. */
+/** The values a Plant's model states (stated-values.ts) that are in force as stated, as properties of its composite with
+ *  their class and evidence; a value an override changed is left to the read record. */
+const statedProperties = (record: ReadRecord, definition: ProcessPlantDefinition): Table => {
+  const stated = statedValuesFor(definition.model.ref)
+  return Object.fromEntries(Object.entries(stated?.values ?? {}).flatMap(([name, entry]) => {
+    const values = entry.at.flatMap(address => valuesAt(record.plant, address))
+    if (values.length === 0 || values.some(({ value }) => value !== entry.value)) return []
+    return [[name, { value: `${entry.value} ${entry.unit}`, class: entry.class, evidence: entry.evidence, label: entry.label }]]
+  }))
+}
+
+/** Where each stated property is read and the orders between them, for the process-plant Pack (stated-values.ts). */
+const statedCarried = (properties: Table, definition: ProcessPlantDefinition): Table => {
+  const stated = statedValuesFor(definition.model.ref)
+  if (stated === undefined || Object.keys(properties).length === 0) return {}
+  return {
+    'stated-at': Object.fromEntries(Object.keys(properties).map(name => [name, stated.values[name]!.at.map(address => `${address.owner} ${address.id} ${address.key}`)])),
+    ordered: stated.ordered.map(list => list.filter(name => name in properties)).filter(list => list.length > 1),
+  }
+}
+
+/** A Plant's composite: each component a part of its kind, each connection, its selections and model digest, and the
+ *  values its model states, with the orders the Pack checks between them. */
 const plantComposite = (record: ReadRecord, definition: ProcessPlantDefinition, folder: string): Table => {
   const { plant } = record
+  const properties = statedProperties(record, definition)
   const kinds = new Map(processPlantComponentDefinitions.map(entry => [entry.kind, entry]))
   const endOf = (ref: string) => ({ part: ref.slice(0, ref.lastIndexOf('.')), port: ref.slice(ref.lastIndexOf('.') + 1) })
   const overrides = overridesDigest(definition)
   return {
     label: plant.graph.title,
     origin: { made: 'generated', evidence: `Compiled by the process-plant Pack from the model, operating point and automation it carries. Its numbers, with their sources and classes, are in read-records/${folder}.tsv. Generated; edit the code, not this file.` },
+    ...(Object.keys(properties).length === 0 ? {} : { properties }),
     parts: Object.fromEntries(plant.graph.components.map(component => {
       const own = Object.entries(component.ports).filter(([name]) => kinds.get(component.kind)?.ports[name] === undefined)
       return [String(component.id), {
@@ -124,6 +149,7 @@ const plantComposite = (record: ReadRecord, definition: ProcessPlantDefinition, 
         ...(overrides === '' ? {} : { 'overrides-digest': overrides }),
         automation: definition.automation.ref,
         'model-digest': plant.modelDigest,
+        ...statedCarried(properties, definition),
       },
     },
   }

@@ -3,6 +3,7 @@ import { alarm, all, annunciator, any, comparison, feedwaterIsolationWrites, rea
 import type { ProcessPlantReferenceLoop } from './reference-loop.ts'
 import { expectedAfterReactorTrip } from './reference-ic-first-out-groups.ts'
 import { rcsLeakRateAlarmKgPerS } from './reference-ic-rcs-leakage.ts'
+import { setpoint } from './reference-setpoints.ts'
 import { auxiliaryFeedwaterThrottleFloor } from './reference-ic-afw-throttle.ts'
 
 // A tube leak shows on instruments, never on the fault that makes it: at
@@ -40,7 +41,7 @@ export const levelHighHighPercent = 82
 // generator's low level does not send all the pumps' flow to it. A real plant
 // votes two of three or four level channels per generator; this model has one
 // channel each, so that one channel trips.
-export const levelLowLowPercent = 20
+export const levelLowLowPercent = setpoint('steam-generator-low-low-level-reactor-trip')
 
 // Steam pressure ladder of the reference main steam system: the steam dumps
 // hold no-load pressure, 7.6 MPa (1,092 psig); each generator's atmospheric

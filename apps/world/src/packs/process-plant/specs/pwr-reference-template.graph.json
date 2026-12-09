@@ -386,13 +386,11 @@
         "nominalPressureMPa": 15.5,
         "nominalLevelPercent": 0.55,
         "volumeM3": 51,
-        "reliefSetpointMPa": 16.2,
         "reliefCapacityKgPerS": 26.5,
         "reliefRatedPressureMPa": 16.2,
         "flashingTimeConstantS": 1,
         "condensationTimeConstantS": 20,
         "blockValveStrokeTimeS": 10,
-        "safetyValveSetpointMPa": 17.24,
         "safetyValvesCapacityKgPerS": 158.8,
         "safetyValveAccumulationFraction": 0.03,
         "safetyValveBlowdownFraction": 0.05,
@@ -6386,7 +6384,6 @@
       "kind": "safetyInjectionBlockLogic",
       "label": "Safety Injection Block Logic",
       "parameters": {
-        "p11PressureMPa": 13.3,
         "reactorTripBreakers": [
           "reactorTripBreakerA",
           "reactorTripBreakerB"
@@ -6609,7 +6606,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6642,7 +6638,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6675,7 +6670,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6708,7 +6702,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6741,7 +6734,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6774,7 +6766,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,

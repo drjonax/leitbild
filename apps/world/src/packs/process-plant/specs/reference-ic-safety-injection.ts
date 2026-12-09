@@ -4,6 +4,7 @@ import { containmentPressureHigh1MPa } from './reference-ic-containment.ts'
 import type { ProcessPlantReferenceLoop } from './reference-loop.ts'
 import { auxiliaryFeedwaterThrottleFloor } from './reference-ic-afw-throttle.ts'
 import { expectedAfterReactorTrip } from './reference-ic-first-out-groups.ts'
+import { setpoint } from './reference-setpoints.ts'
 
 // Safety injection on low pressurizer pressure: below 12.7 MPa (about
 // 1,830 psig, within the 1,807 to 1,870 psig Westinghouse plants set it at)
@@ -15,8 +16,8 @@ import { expectedAfterReactorTrip } from './reference-ic-first-out-groups.ts'
 // pressure rises past P-11 and holds it only with the reactor tripped. The
 // SI signal seals in: it starts the pumps once and stands until reset, and
 // the pumps run until stopped.
-const lowPressurizerPressureSiMPa = 12.7
-const p11PressureMPa = 13.3
+const lowPressurizerPressureSiMPa = setpoint('safety-injection-low-pressure')
+const p11PressureMPa = setpoint('p-11')
 
 const siAction = annunciator({
   system: 'safetyInjection',

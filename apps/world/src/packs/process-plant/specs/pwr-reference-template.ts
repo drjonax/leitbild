@@ -1,5 +1,6 @@
 import rawPwrReferenceTemplate from './pwr-reference-template.graph.json'
 import { plantGraphSpecSchema } from '../graph/index.ts'
+import { referenceSetpoints, statedIdMatches, type StatedValues } from './reference-setpoints.ts'
 
 // A link variable the template leaves unlabelled is named, the same way for
 // every link, by what operators call the link's two ends and what the
@@ -49,4 +50,23 @@ const withGeneratedLinkLabels = (template: RawTemplate): RawTemplate => ({
   })),
 })
 
-export const pwrReferenceTemplate = plantGraphSpecSchema.parse(withGeneratedLinkLabels(rawPwrReferenceTemplate as RawTemplate))
+/**
+ * The stated values a template's components read (reference-setpoints.ts), filled into their parameters. A value is
+ * stated in one place: a template that states one of them as well is refused, and so is an address that names no
+ * component of the template.
+ */
+export const withStatedComponentValues = <T extends RawTemplate>(template: T, stated: StatedValues): T => {
+  const components = template.components.map(component => ({ ...component, parameters: { ...(component as { parameters?: Record<string, unknown> }).parameters } }))
+  for (const [name, entry] of Object.entries(stated.values)) for (const address of entry.at) {
+    if (address.owner !== 'component') continue
+    const named = components.filter(component => statedIdMatches(address.id, component.id))
+    if (named.length === 0) throw new Error(`stated value ${name}: no template component is ${address.id}`)
+    for (const component of named) {
+      if (address.key in component.parameters) throw new Error(`stated value ${name}: the template states ${component.id}.${address.key} as well; state it once, in reference-setpoints.ts`)
+      component.parameters[address.key] = entry.value
+    }
+  }
+  return { ...template, components }
+}
+
+export const pwrReferenceTemplate = plantGraphSpecSchema.parse(withGeneratedLinkLabels(withStatedComponentValues(rawPwrReferenceTemplate as RawTemplate, referenceSetpoints)))

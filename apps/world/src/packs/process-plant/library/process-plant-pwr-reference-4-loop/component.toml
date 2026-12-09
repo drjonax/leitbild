@@ -4,6 +4,72 @@ label = "Reference PWR 4-loop plant"
 made = "generated"
 evidence = "Compiled by the process-plant Pack from the model, operating point and automation it carries. Its numbers, with their sources and classes, are in read-records/process-plant-pwr-reference-4-loop.tsv. Generated; edit the code, not this file."
 
+[properties.pressurizer-relief-opening]
+value = "16.2 MPa"
+class = "decided"
+evidence = "The pressure at which the pressurizer's relief path opens by itself, at its rated pressure, just above the PORV control rule's opening (the reference four-loop plant's pressurizer pressure ladder, written absolute, at the gauge pressures Westinghouse plants use)."
+label = "Pressurizer relief path opening pressure"
+
+[properties.porv-open]
+value = "16.18 MPa"
+class = "decided"
+evidence = "2,335 psig (the reference four-loop plant's pressurizer pressure ladder, written absolute, at the gauge pressures Westinghouse plants use)."
+label = "PORV opening pressure (control rule)"
+
+[properties.porv-reseat]
+value = "15.85 MPa"
+class = "decided"
+evidence = "Above the spray's 15.65 MPa, so a PORV that opened recloses as pressure falls back (the reference four-loop plant's pressurizer pressure ladder, written absolute, at the gauge pressures Westinghouse plants use)."
+label = "PORV reseat pressure (control rule)"
+
+[properties.high-pressure-reactor-trip]
+value = "16.55 MPa"
+class = "decided"
+evidence = "2,385 psig, above the PORV's opening, so a PORV that relieves a pressure surge keeps the reactor at power (the reference four-loop plant's pressurizer pressure ladder, written absolute, at the gauge pressures Westinghouse plants use)."
+label = "High pressurizer pressure reactor trip"
+
+[properties.pressurizer-safety-valves-opening]
+value = "17.24 MPa"
+class = "decided"
+evidence = "2,485 psig, the valves' own set pressure (the reference four-loop plant's pressurizer pressure ladder, written absolute, at the gauge pressures Westinghouse plants use)."
+label = "Pressurizer code safety valves set pressure"
+
+[properties.low-pressure-reactor-trip]
+value = "13.8 MPa"
+class = "decided"
+evidence = "Below the low-pressure alarm at 14.8 MPa (the reference four-loop plant's pressurizer pressure ladder, written absolute, at the gauge pressures Westinghouse plants use)."
+label = "Low pressurizer pressure reactor trip"
+
+[properties.p-11]
+value = "13.3 MPa"
+class = "decided"
+evidence = "1,915 psig: below it operators may block safety injection on low pressurizer pressure for a planned cooldown (NUREG-1431 Table 3.3.2-1, function 1.d)."
+label = "P-11, safety injection block permissive"
+
+[properties.safety-injection-low-pressure]
+value = "12.7 MPa"
+class = "decided"
+evidence = "About 1,830 psig, within the 1,807 to 1,870 psig Westinghouse plants set it at (NUREG-1431 Table 3.3.2-1, function 1.d)."
+label = "Safety injection on low pressurizer pressure"
+
+[properties.high-power-reactor-trip]
+value = "110.3 %"
+class = "decided"
+evidence = "3,750 MW of the reference core's 3,400 MW rated power, above the high-power alarm at 105.9 %."
+label = "High power range reactor trip"
+
+[properties.steam-generator-low-low-level-reactor-trip]
+value = "20 %"
+class = "decided"
+evidence = "Narrow-range level, one channel per generator in this model where a real plant votes two of three or four."
+label = "Steam generator low-low narrow-range level reactor trip"
+
+[properties.main-steam-safety-valves-opening]
+value = "8.27 MPa"
+class = "decided"
+evidence = "The lowest safety valve set pressure of each steam line, the 1,185 psig design pressure; the model stands one valve for the line's five, lifting in proportion up to 8.62 MPa, above the high-pressure alarm and the atmospheric relief valves."
+label = "Main steam safety valves set pressure"
+
 [parts]
 core = { is = "reactor-core", label = "Reactor Core" }
 vessel = { is = "reactor-vessel", label = "Reactor Vessel" }
@@ -925,3 +991,17 @@ model-parameters = { loopCount = 4 }
 operating-point = "process-plant.pwr.full-power"
 automation = "process-plant.pwr.standard"
 model-digest = "78b384fb60d0d14270cdf29db0036696481d3a5dc49866a6fb3ad633484c9859"
+ordered = [["safety-injection-low-pressure", "p-11", "low-pressure-reactor-trip", "porv-reseat", "porv-open", "pressurizer-relief-opening", "high-pressure-reactor-trip", "pressurizer-safety-valves-opening"]]
+
+[carried.process-plant.stated-at]
+pressurizer-relief-opening = ["component pressurizer reliefSetpointMPa"]
+porv-open = ["rules pzr-pressure-high-relief condition.value"]
+porv-reseat = ["rules pzr-pressure-relief-reset condition.value"]
+high-pressure-reactor-trip = ["rules pzr-pressure-high-reactor-trip condition.value"]
+pressurizer-safety-valves-opening = ["component pressurizer safetyValveSetpointMPa"]
+low-pressure-reactor-trip = ["rules pzr-pressure-low-reactor-trip condition.value"]
+p-11 = ["component safetyInjectionBlockLogic p11PressureMPa"]
+safety-injection-low-pressure = ["rules safety-injection-low-pzr-pressure condition.conditions.0.value"]
+high-power-reactor-trip = ["rules reactor-high-power-trip condition.value"]
+steam-generator-low-low-level-reactor-trip = ["rules sg-*-level-low-low-reactor-trip condition.value"]
+main-steam-safety-valves-opening = ["component mainSteamSafetyValve* setpointMPa"]

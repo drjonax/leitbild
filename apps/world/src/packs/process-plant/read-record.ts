@@ -1,4 +1,6 @@
-import { relative } from 'node:path'
+import { statedValueAt, statedValuesFile, statedValuesFor } from './stated-values.ts'
+import { readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import type { z } from 'zod'
 import type { ProcessPlantDefinition } from './config.ts'
 import { compilePlantGraph, processPlantComponentRegistry, type CompiledPlantGraph, type ComponentDefinition, type ComponentKind } from './graph/index.ts'
@@ -22,8 +24,9 @@ import { createProcessPlantRuntime } from './runtime/runtime.ts'
  * whether or not a run takes its branch; "decided in code", a key the dry run saw code ask for and find absent, its
  * value not visible; "code", a variable limit written in its kind's definition; "from parameters", a variable limit
  * the kind makes from the component's parameters; "entry defined in", an automation entry's numbers, by the reference
- * I&C file that defines the entry (not always where the number is written). Classes: "computed" for the operating point's values, "unsourced" for every other number, since no
- * file names a source for it.
+ * I&C file that defines the entry (not always where the number is written); "stated in", a value the model states
+ * once with its class and evidence (stated-values.ts), in force as stated. Classes: "decided" for a stated value,
+ * "computed" for the operating point's values, "unsourced" for every other number, since no file names a source for it.
  *
  * The dry run compiles the Plant's graph again through the code registry with every component's parsed parameters
  * and every connection's physical spec watched, derives its automation, creates its TS runtime, takes one step and
@@ -47,7 +50,7 @@ export interface ReadRecordRow {
   readonly sites: ReadonlyArray<Site>
   readonly either?: boolean
   readonly note?: string
-  readonly class: 'unsourced' | 'computed'
+  readonly class: 'unsourced' | 'computed' | 'decided'
   readonly read: ReadMark
   /** The kind, connection kind or id pattern the row's owner is one of, for grouping. */
   readonly family?: { readonly owner: string; readonly id: string }
@@ -320,7 +323,24 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
       }
     }
   }
-  return { plant, rows, families }
+  // Stated values (step 8): a row the model states, with the value in force as stated, takes the statement's class and
+  // file. A value an operating point or the Scenario overrides keeps its own source and class.
+  const stated = statedValuesFor(definition.model.ref)
+  const statedRows = rows.map(row => {
+    const found = statedValueAt(stated, row.owner, row.id, row.key)
+    if (found === undefined || row.value !== text(found.entry.value) || !(row.source === 'graph' || row.source === 'entry defined in')) return row
+    const { either: _either, note: _note, ...rest } = row
+    return { ...rest, source: 'stated in', sites: [statedSite(found.name)], class: found.entry.class }
+  })
+  return { plant, rows: statedRows, families }
+}
+
+/** Where a stated value is written: its entry's line in the stating file. */
+const statedSite = (name: string): Site => {
+  const lines = readFileSync(join(packDir, statedValuesFile), 'utf8').split('\n')
+  const line = lines.findIndex(text => text.trimStart().startsWith(`'${name}': {`)) + 1
+  if (line === 0) throw new Error(`stated value ${name} is not written in ${statedValuesFile}`)
+  return { file: statedValuesFile, line }
 }
 
 const sourceText = (row: ReadRecordRow, lines: boolean): string => {

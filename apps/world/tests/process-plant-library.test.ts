@@ -74,16 +74,17 @@ describe('the plant library', () => {
 
   test('every row of a fresh record has a known source and a class, and the committed record names no line', () => {
     const record = processPlantReadRecord(reference(4))
-    const sources = /^(graph|operating point|operating point \(equal to the graph\)|scenario override|schema default|code default|decided in code|code|from parameters|entry defined in)$/u
+    const sources = /^(graph|operating point|operating point \(equal to the graph\)|scenario override|schema default|code default|decided in code|code|from parameters|entry defined in|stated in)$/u
     for (const row of record.rows) {
       expect(row.source).toMatch(sources)
-      expect(['unsourced', 'computed']).toContain(row.class)
+      expect(['unsourced', 'computed', 'decided']).toContain(row.class)
       expect(['read', 'not read', '-']).toContain(row.read)
       expect(row.value).not.toBe('')
       expect(row.class === 'computed').toBe(row.source.startsWith('operating point'))
+      expect(row.class === 'decided').toBe(row.source === 'stated in')
       if (['code default', 'decided in code', 'schema default'].includes(row.source)) expect(row.sites.length).toBeGreaterThan(0)
     }
-    for (const source of ['graph', 'operating point', 'code default', 'decided in code', 'code', 'from parameters', 'entry defined in']) expect(record.rows.some(row => row.source === source)).toBe(true)
+    for (const source of ['graph', 'operating point', 'code default', 'decided in code', 'code', 'from parameters', 'entry defined in', 'stated in']) expect(record.rows.some(row => row.source === source)).toBe(true)
     expect(readRecordFullText(record)).toMatch(/\.ts:\d+/u)
     expect(readRecordText(record)).not.toMatch(/\.ts:\d+/u)
     expect(rowsOf(readRecordText(record)).length).toBeLessThan(record.rows.length)
@@ -246,7 +247,8 @@ describe('the plant library', () => {
 
   test('the I&C numbers and the variable limits declared in code are rows', () => {
     const rows = processPlantReadRecord(reference(4)).rows
-    expect(rows.some(row => row.owner === 'rules' && row.value === '16.18' && row.source === 'entry defined in' && row.sites.some(site => site.file === 'specs/reference-ic-pressurizer.ts'))).toBe(true)
+    expect(rows.some(row => row.owner === 'rules' && row.value === '16.55' && row.source === 'stated in' && row.sites.some(site => site.file === 'specs/reference-setpoints.ts'))).toBe(true)
+    expect(rows.some(row => row.owner === 'rules' && row.value === '14.8' && row.source === 'entry defined in' && row.sites.some(site => site.file === 'specs/reference-ic-pressurizer.ts'))).toBe(true)
     for (const row of rows) if (row.source === 'entry defined in') {
       expect(row.sites.every(site => /^specs\/reference-ic-[^/]+\.ts$/u.test(site.file))).toBe(true)
       expect(new Set(row.sites.map(site => site.file)).size).toBe(1)
