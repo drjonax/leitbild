@@ -1,9 +1,9 @@
 // Parts and connections: what a component is made of and how its parts join. Pure: parsed tables in, answers out.
-// A component states them on itself; a type based on another does not inherit them yet.
+// A component states them on itself; a derived type does not show its base's yet, but holds them in a cycle check.
 import { find, has, isObj, lineage, str, type Comp, type Finding, type Library } from './model.ts'
 import { body, check as checkSections } from './sections.ts'
 
-/** A part's or a connection's name: a letter or digit, then letters, digits, dots, colons, hyphens or underscores. */
+/** A part's or a connection's name (see bad-name below). */
 export const PART = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/
 /** is: a library type, or "./<name>" a local type; with no is a part is only named. ports: the part's own, beside its type's. */
 export type Part = { is?: string; label?: string; ports: Record<string, { kind: string; dir: string }> }
@@ -11,7 +11,7 @@ export type End = { part: string; port: string }
 export type Connection = { a: End; b: End }
 export type Assembly = { parts: Record<string, Part>; connections: Record<string, Connection>; findings: Finding[] }
 
-/** The parts and connections of one component, every file merged, with the faults found in them. */
+/** The parts and connections of one component, every file merged, with their faults. */
 export function assembly(lib: Library, ref: string | Comp): Assembly {
   const c = str(ref) ? find(lib, ref) : ref, out: Assembly = { parts: {}, connections: {}, findings: [] }
   for (const m of c?.more ?? []) {
@@ -51,27 +51,29 @@ export function assembly(lib: Library, ref: string | Comp): Assembly {
   return out
 }
 
-/** The type a part is: "./name" a local type of the component c, any other name a library type. */
+/** The type a part is: "./name" a local type of c, any other name a library type. */
 export const typeOf = (lib: Library, c: Comp, p: Part): Comp | undefined =>
   p.is === undefined ? undefined : p.is.startsWith('./') ? (has(c.types, p.is.slice(2)) ? c.types[p.is.slice(2)] : undefined) : lib.comps.get(p.is)
 
-/** The types of a component's parts, their bases, and theirs in turn, each with its path. */
-const within = (lib: Library, c: Comp, path: string[] = [c.id], out = new Map<Comp, string[]>()): Map<Comp, string[]> => {
-  for (const t of [c, ...Object.values(c.types)]) for (const p of Object.values(assembly(lib, t).parts)) {
-    const y = typeOf(lib, c, p)
-    let at = path
-    for (const z of y ? lineage(lib, y) : []) { at = [...at, z.id]; if (!out.has(z)) { out.set(z, at); within(lib, z, at, out) } }
+/** What a component holds, through bases, local types and parts, each with its path. */
+const within = (lib: Library, c: Comp, path = [c.id], out = new Map<Comp, string[]>()): Map<Comp, string[]> => {
+  for (const b of lineage(lib, c)) {
+    if (b !== c) { path = [...path, b.id]; out.has(b) || out.set(b, path) }
+    for (const t of [b, ...Object.values(b.types)]) for (const p of Object.values(assembly(lib, t).parts)) {
+      const y = typeOf(lib, b, p), at = [...path, ...(t === b ? [] : [t.id]), y?.id ?? '']
+      if (y && !out.has(y)) { out.set(y, at); within(lib, y, at, out) }
+    }
   }
   return out
 }
 
 /** The sections' check, and the faults of parts: a part of no type, a connection to a part or port not there, a
- *  component that is a part of itself. A part has the ports of its type, that type's base, and its own. */
+ *  component that is a part of itself. A part has the ports of its type's lineage, and its own. */
 export function check(lib: Library, ref: string, complete = false): Finding[] {
   const out = checkSections(lib, ref, complete), c = find(lib, ref)
   if (!c) return out
   const cycle = within(lib, c).get(c)
-  if (cycle) out.push({ level: 'error', code: 'part-cycle', where: c.more[0]!.file, text: `parts: ${c.id} is a part of itself, through ${cycle.join(' > ')}; a part may not hold what holds it` })
+  if (cycle) out.push({ level: 'error', code: 'part-cycle', where: c.more[0]?.file ?? c.files[0]!, text: `parts: ${c.id} is a part of itself, through ${cycle.join(' > ')}; a part may not hold what holds it` })
   for (const t of [c, ...Object.values(c.types)]) {
     const a = assembly(lib, t), ports = new Map<string, string[]>()
     for (const [n, p] of Object.entries(a.parts)) {

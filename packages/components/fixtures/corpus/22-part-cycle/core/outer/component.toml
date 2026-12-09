@@ -1,0 +1,5 @@
+# No sections of its own: only a local type, whose part is the component itself.
+[types.inner]
+label = "Inner"
+[types.inner.parts.back]
+is = "outer"
