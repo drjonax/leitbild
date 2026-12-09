@@ -1,0 +1,8 @@
+{
+  "workspaceId": "a0b12063-aae7-4ba4-9d75-ddc3f296c5c2",
+  "runId": "run-e188a924-ebbd-4f08-b559-8b78b7593a1a",
+  "scenarioId": "engineering-thermal",
+  "capturedAt": "2026-12-09T23:36:24.933Z",
+  "commit": "3d981291d",
+  "how": "Step 8 item 3: started engineering-thermal through the real registry of a plain export of 3d981291d (the code before plant identity changed), played 60 s at maximum pace, paused; captured after the registry shut down."
+}
