@@ -8,7 +8,7 @@ import { processPlantComponentDefinitions } from '../src/packs/process-plant/gra
 import { ld01UnitArtifactEnv } from '../src/packs/process-plant/engine/artifact.ts'
 import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLibraryFiles, processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
-import { helperCalls, packSourceScan, passesDefaultOn, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
+import { helperCalls, packSourceScan, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
 import { createPwrReferencePlantDefinition } from '../src/packs/process-plant/plant-definitions.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
 import { compileOperatingGraph } from '../scripts/reference-design-operating-graph'
@@ -122,39 +122,66 @@ describe('the plant library', () => {
     }
   }, 120_000)
 
-  test('the scan refuses a helper used under another name or passed on', () => {
+  test('the scan refuses a helper used under another name, passed on, or looked up', () => {
     expect(renamedHelperUses("import { optionalParameterNumber, parameterNumber } from '../component-helpers.ts'\nconst x = optionalParameterNumber(component, 'a', 1)\n// optionalParameterNumber\n")).toEqual([])
     expect(renamedHelperUses("import { optionalParameterNumber as opn } from '../component-helpers.ts'\nopn(component, 'hydraulicEfficiencyFraction', 0.5)\n")).toEqual([1])
     expect(renamedHelperUses("import {\n  optionalParameterBoolean,\n  optionalParameterNumber as opn,\n} from './component-helpers.ts'\n")).toEqual([3])
     expect(renamedHelperUses("const f = optionalParameterNumber\nlist.map(optionalParameterString)\n")).toEqual([1, 2])
     expect(renamedHelperUses("const v = helpers['optionalParameterNumber'](component, 'a', 1)\n")).toEqual([1])
-    // A wrapper that passes its caller's default on; a default computed from a bound name is not one.
-    expect(passesDefaultOn("const efficiency = (c, fallback) => optionalParameterNumber(c, 'efficiencyFraction', fallback)", 'fallback')).toBe(true)
-    expect(passesDefaultOn("const initialPosition = 1\noptionalParameterNumber(c, 'failPositionFraction', initialPosition)", 'initialPosition')).toBe(false)
-    expect(passesDefaultOn('', 'Infinity')).toBe(false)
-    // A tripwire on the code alone: a binding in a comment or a string is none; a destructuring or a later declarator is one.
-    expect(passesDefaultOn("// const fallback = 1\nconst f = (c, fallback) => optionalParameterNumber(c, 'k', fallback)", 'fallback')).toBe(true)
-    expect(passesDefaultOn("const s = 'const fallback'\nconst f = (c, fallback) => optionalParameterNumber(c, 'k', fallback)", 'fallback')).toBe(true)
-    for (const bound of ['const { fallback } = x', 'const [a, fallback] = x', 'const a = 1, fallback = 2', 'for (const fallback of list) g(fallback)']) expect(passesDefaultOn(bound, 'fallback')).toBe(false)
-    for (const word of ['undefined', 'NaN']) expect(passesDefaultOn('', word)).toBe(false)
+    expect(renamedHelperUses("import * as helpers from './component-helpers.ts'\n")).toEqual([1])
+    expect(renamedHelperUses("export { optionalParameterNumber } from './component-helpers.ts'\nexport * from './component-helpers.ts'\n")).toEqual([1, 2])
+    expect(renamedHelperUses("export { clamp, parameterNumber } from './component-helpers.ts'\n")).toEqual([])
+  })
+
+  test('a default that is a parameter of the function around the call trips the wrapper tripwire', () => {
+    const passes = (text: string) => helperCalls(text, new Set()).calls.map(call => call.passesOn)
+    expect(passes("const efficiency = (c, fallback) => optionalParameterNumber(c, 'efficiencyFraction', fallback)")).toEqual([true])
+    expect(passes("const efficiency = (c, fallback = 0.9) => optionalParameterNumber(c, 'efficiencyFraction', fallback)")).toEqual([true])
+    expect(passes("const efficiency = (c, { fallback }) => optionalParameterNumber(c, 'efficiencyFraction', fallback)")).toEqual([true])
+    expect(passes("function efficiency(c, fallback) { const { fallback: other } = c\n return optionalParameterNumber(c, 'k', fallback) }")).toEqual([true])
+    expect(passes("// const fallback = 1\nconst f = (c, fallback) => optionalParameterNumber(c, 'k', fallback)")).toEqual([true])
+    // A local binding, a destructured one, a later declarator, an import, undefined and NaN do not trip it.
+    expect(passes("const initialPosition = 1\noptionalParameterNumber(c, 'failPositionFraction', initialPosition)")).toEqual([false])
+    expect(passes("const f = (c, x) => { const { fallback: other } = x\n return optionalParameterNumber(c, 'k', other) }")).toEqual([false])
+    expect(passes("const f = (c, fallback) => { const a = 1, fallback2 = fallback * 2\n return optionalParameterNumber(c, 'k', fallback2) }")).toEqual([false])
+    expect(passes("import { fallback } from './x.ts'\nconst f = (c) => optionalParameterNumber(c, 'k', fallback)")).toEqual([false])
+    for (const word of ['undefined', 'NaN', 'Infinity']) expect(passes(`const f = (c) => optionalParameterNumber(c, 'k', ${word})`)).toEqual([false])
   })
 
   test('a definition object gives its kind only to calls in its own handler', () => {
-    const kinds = (text: string) => helperCalls(text, new Set(['inverter'])).map(call => [...call.nearest].join(','))
+    const kinds = (text: string) => helperCalls(text, new Set(['inverter'])).calls.map(call => call.nearest.join(','))
     const inside = (body: string) => `const behavior = { componentKind: 'inverter', ${body} }`
     const call = "optionalParameterNumber(component, 'efficiencyFraction', .95)"
     expect(kinds(inside(`update: ({ component }) => ${call}`))).toEqual(['inverter'])
     expect(kinds(inside(`initialValueFor: (component, localPath) => ${call}`))).toEqual(['inverter'])
     expect(kinds(inside(`update: (input): void => { const { system, component } = input\n ${call} }`))).toEqual(['inverter'])
     expect(kinds(inside(`update({ component }) { return ${call} }`))).toEqual(['inverter'])
-    // A nested function, typed or not, or a destructuring that binds component anew: another component, perhaps.
+    // A one-line arrow without a semicolon before the call does not hide the handler.
+    expect(kinds(inside(`update: ({ component }) => {\n const twice = (x) => x * 2\n const y = ${call}\n return twice(y)\n }`))).toEqual(['inverter'])
+    // An emoji in a comment changes neither the kind nor the line.
+    const emoji = helperCalls(`// 🔥 hot\n${inside(`update: ({ component }) => ${call}`)}`, new Set(['inverter'])).calls
+    expect(emoji.map(found => [found.line, found.nearest.join(',')])).toEqual([[2, 'inverter']])
+    // A nested function, typed, with a braced return type, or not, or a binding of component anew: another component, perhaps.
     expect(kinds(inside(`update: ({ system }) => { system.components.map((component: CompiledComponent) => ${call}) }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ system }) => { system.each((component): { a: number } => ({ a: ${call} })) }`))).toEqual([''])
     expect(kinds(inside(`update: ({ component, system }) => { for (const [, component] of system.pairs) ${call} }`))).toEqual([''])
     expect(kinds(inside(`update: ({ system }) => { const { component } = system.other\n ${call} }`))).toEqual([''])
+    expect(kinds(inside(`update: (input) => { const { component } = input.neighbour\n return ${call} }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ component }) => { component = next(component)\n return ${call} }`))).toEqual([''])
     expect(kinds(inside(`update: ({ system }) => { list.forEach((component, i) => ${call}) }`))).toEqual([''])
     expect(kinds(inside(`update: ({ system }) => { list.forEach(function (component) { ${call} }) }`))).toEqual([''])
     expect(kinds(inside(`update: ({ component }) => { try { run() } catch (component) { ${call} } }`))).toEqual([''])
     expect(kinds(inside(`update: wrap(({ component }) => ${call})`))).toEqual([''])
+    // A ternary counts only where its whole condition is the kind test.
+    expect(kinds("const e = target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95) : 1")).toEqual(['inverter'])
+    expect(kinds("const e = a || target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95) : 1")).toEqual([''])
+  })
+
+  test('the Pack\'s helper calls: 145 get their kind from a kind test, 14 as the only kind with the key, 24 none', () => {
+    // A guard on how kinds are found: a change in the tests cannot hide behind the sole-key fallback.
+    const helpers = packSourceScan().helpers
+    expect([helpers.filter(site => site.by === 'test').length, helpers.filter(site => site.by === 'sole key').length, helpers.filter(site => site.by === undefined).length]).toEqual([145, 14, 24])
+    for (const site of helpers.filter(found => found.file === 'runtime/behaviors/heat-exchanger-behaviors.ts')) expect(site.by).toBe('test')
   })
 
   test('the I&C numbers and the variable limits declared in code are rows', () => {
