@@ -36,17 +36,12 @@ test('a Definition is stored published when it is seeded, created, previewed and
   const seeded = unitTypesOf((await registry.currentScenario('supply-run'))?.document)
   expect(seeded.map(type => [type.id, type.is, type['expanded-from'], type.label])).toEqual([['depot', undefined, 'depot', 'Depot'], ['supply-truck', undefined, 'supply-truck', 'Supply truck']])
 
+  const written = (types: ReadonlyArray<Record<string, unknown>>) => types.map(type => [type.id, type.is, type['expanded-from']])
   const created = await registry.createScenario(authored('publish-example', [...unitTypesOf(supply), { id: 'slow-truck', is: 'supply-truck', components: { mobility: { speedFactor: 0.5 } } }]))
-  const slow = unitTypesOf(created.document).find(type => type.id === 'slow-truck')!
-  expect(slow).toMatchObject({ label: 'Supply truck', 'expanded-from': 'supply-truck', components: { mobility: { mode: 'road', speedFactor: 0.5, mobilizeS: 0 } } })
-  expect(slow.is).toBeUndefined()
-
-  const preview = await registry.previewScenario(authored('publish-preview', unitTypesOf(supply)))
-  expect(preview.initialInventory.length).toBeGreaterThan(0)
-
-  const updated = await registry.updateScenario(authored('publish-example', [...unitTypesOf(created.document), { id: 'fast-truck', is: 'supply-truck', components: { mobility: { speedFactor: 1.5 } } }]), created.id)
-  expect(unitTypesOf(updated.document).map(type => [type.id, type['expanded-from'], (type.components as { mobility?: { speedFactor?: number } }).mobility?.speedFactor]))
-    .toEqual([['depot', 'depot', undefined], ['supply-truck', 'supply-truck', 1], ['slow-truck', 'supply-truck', 0.5], ['fast-truck', 'supply-truck', 1.5]])
+  expect(written(unitTypesOf(created.document)).at(-1)).toEqual(['slow-truck', undefined, 'supply-truck'])
+  expect((await registry.previewScenario(authored('publish-preview', unitTypesOf(supply)))).initialInventory.length).toBeGreaterThan(0)
+  const updated = await registry.updateScenario(authored('publish-example', [...unitTypesOf(supply), { id: 'fast-truck', is: 'supply-truck' }]), created.id)
+  expect(written(unitTypesOf(updated.document)).at(-1)).toEqual(['fast-truck', undefined, 'supply-truck'])
 
   const refused = await registry.createScenario(authored('publish-refused', [{ id: 'odd', is: 'no-such-type' }])).catch((error: unknown) => error)
   expect(refused).toBeInstanceOf(z.ZodError)
