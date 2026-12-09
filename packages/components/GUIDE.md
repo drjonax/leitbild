@@ -105,6 +105,7 @@ A component may also say where things are on it, where it connects, what its out
 ```toml
 [properties]
 seat-height = { value = "0 m", allowed = [-0.04, 0.04] }   # a joint's position is a property; allowed are its limits
+power-load = { value = "350 W", class = "assumed", evidence = "The devices behind it." }
 [frames.seat-joint]                # a named position: parent (another frame, or "origin"), pos [x, y, z] in metres,
 parent = "origin"                  # rot a unit quaternion [x, y, z, w], label; Z up
 pos = [-0.35, 0, 0.30]
@@ -113,19 +114,21 @@ joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", locked = tru
 kind = "power.c14"
 dir = "in"
 frame = "seat-joint"               # optional: the frame it sits at
-[ports.power-in.properties]        # a port's own values, written and checked like any other
-load = { value = "350 W", class = "assumed", evidence = "The devices behind it." }
+values = { load = "power-load" }   # optional: the property that holds each of its values
 [shape.model]                      # purpose: envelope, plan, display, collision, source, symbol
-purpose = "display"                # how: stated, generated, derived (then also tool and deviation), received
-how = "generated"                  # then one of: box = [l, w, h] (numbers or property names), profile = [[x, y], ...],
-file = "model.glb"                 # or file with its checksum
+purpose = "display"                # how: stated, generated or received
+how = "generated"                  # the file and its checksum; generator optional
+file = "model.glb"
 checksum = "sha256:<64 hex digits>"
 [carried.my-app]                   # an app's own facts, here or on a port: kept in order and counted, never read
 tier = { seat-height = "layout" }
 ```
 
-A joint's position is a length for `prismatic` and an angle for `revolute` and `ball`. Each of these sections is
-stated once, in one file of the component. A type with a base may not state them yet: they are not inherited.
+A joint's position is a length for `prismatic` and an angle for `revolute` and `ball`. A ball joint names three
+properties, roll, pitch and yaw, each with its own limits: `position = ["arm.roll", "arm.pitch", "arm.yaw"]`. Frames are
+stored at the joints' neutral positions, the values their position properties state; a joint moved to a value turns or
+slides its frame by the motion of (value − neutral), after the frame's own pos and rot. Each named frame, port and shape
+is stated once, in one file of the component. A type with a base may not state them yet: they are not inherited.
 
 ## Checking
 
@@ -143,7 +146,8 @@ value outside its own limits is a warning, since the measurement may be right an
 that cannot be used is an error. `evidence`
 is a text that says where values come from; it may not be empty. A property name begins with a letter or
 digit, then letters, digits, dots, hyphens or underscores; a name with a dot is quoted in TOML (`"desk.height" = "0.77 m"`).
+Names of components, types, frames, ports and shapes take no dots.
 
-The page lists each value, its unit, how it is known, who stated it and notes (values not in force, flags), then a line
-counting the weak spots among the values in force and the values that cannot be used, then a line each for frames,
-ports, shape and what is carried. `check` also counts what is carried.
+The page lists each value, its unit, its limits, how it is known and the file that states it, with notes on the lines
+below (values not in force, flags); then a line counting the weak spots among the values in force, one counting the values
+that cannot be used, and a line for the frames, each port, each shape and what is carried. `check` also counts what is carried.
