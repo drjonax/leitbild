@@ -154,7 +154,8 @@ b = { part = "P.1", port = "inlet" }
 
 A part has the ports its type has, those of the type's bases, and those it states itself. `check` reports a part
 whose type is not found, a connection to a part or a port that is not there, and a component that is a part of
-itself, directly or through other parts (`part-cycle`). A part is stated once, like a frame.
+itself, directly or through other parts, local types or bases (`part-cycle`); for this check a type holds its
+bases' parts. A part is stated once, like a frame.
 A second root may add parts to a component of the first, in a file of its own: inner parts a person names (a pump's
 motor, flywheel and seals) beside a generated kind. A type with a base may not state parts yet, and the digest locks
 each part's type.
