@@ -131,6 +131,9 @@ describe('the plant library', () => {
     expect(renamedHelperUses("import * as helpers from './component-helpers.ts'\n")).toEqual([1])
     expect(renamedHelperUses("export { optionalParameterNumber } from './component-helpers.ts'\nexport * from './component-helpers.ts'\n")).toEqual([1, 2])
     expect(renamedHelperUses("export { clamp, parameterNumber } from './component-helpers.ts'\n")).toEqual([])
+    expect(renamedHelperUses("import * as h from './component-helpers.js'\nconst m = await import('../component-helpers.ts')\n")).toEqual([1, 2])
+    // typeof in a type is no use of the helper.
+    expect(renamedHelperUses("type Reader = typeof optionalParameterNumber\n")).toEqual([])
   })
 
   test('a default that is a parameter of the function around the call trips the wrapper tripwire', () => {
@@ -140,6 +143,10 @@ describe('the plant library', () => {
     expect(passes("const efficiency = (c, { fallback }) => optionalParameterNumber(c, 'efficiencyFraction', fallback)")).toEqual([true])
     expect(passes("function efficiency(c, fallback) { const { fallback: other } = c\n return optionalParameterNumber(c, 'k', fallback) }")).toEqual([true])
     expect(passes("// const fallback = 1\nconst f = (c, fallback) => optionalParameterNumber(c, 'k', fallback)")).toEqual([true])
+    expect(passes("class W { constructor(c, fallback) { optionalParameterNumber(c, 'k', fallback) } }")).toEqual([true])
+    expect(passes("class W { set value(fallback) { optionalParameterNumber(this.c, 'k', fallback) } }")).toEqual([true])
+    expect(passes("const f = (c, fallback) => optionalParameterNumber(c, 'k', (fallback as number))")).toEqual([true])
+    expect(passes("const f = (c, fallback) => optionalParameterNumber(c, 'k', fallback!)")).toEqual([true])
     // A local binding, a destructured one, a later declarator, an import, undefined and NaN do not trip it.
     expect(passes("const initialPosition = 1\noptionalParameterNumber(c, 'failPositionFraction', initialPosition)")).toEqual([false])
     expect(passes("const f = (c, x) => { const { fallback: other } = x\n return optionalParameterNumber(c, 'k', other) }")).toEqual([false])
@@ -172,7 +179,22 @@ describe('the plant library', () => {
     expect(kinds(inside(`update: ({ system }) => { list.forEach(function (component) { ${call} }) }`))).toEqual([''])
     expect(kinds(inside(`update: ({ component }) => { try { run() } catch (component) { ${call} } }`))).toEqual([''])
     expect(kinds(inside(`update: wrap(({ component }) => ${call})`))).toEqual([''])
-    // A ternary counts only where its whole condition is the kind test.
+    // When in doubt, not attributed: a function nested in the handler (a class's constructor or setter too), a binding
+    // of component other than the handler's own (destructuring and compound assignments, for heads, renamed or rest
+    // destructuring, a renamed parameter), a component closed over, or a handler of another object nested in this one.
+    expect(kinds(inside(`update: ({ component }) => { class A { constructor() { ${call} } } }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ component }) => { class A { set x(v) { ${call} } } }`))).toEqual([''])
+    for (const rebinding of ['({ component } = next)', '[component] = list', 'component ??= next', 'for (component of list) run()']) {
+      expect(kinds(inside(`update: ({ component }) => { ${rebinding}\n return ${call} }`))).toEqual([''])
+    }
+    expect(kinds(inside(`update: (input) => { const { neighbour: component } = input\n return ${call} }`))).toEqual([''])
+    expect(kinds(inside(`update: (input) => { const { ...component } = input\n return ${call} }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ neighbour: component }) => ${call}`))).toEqual([''])
+    expect(kinds(inside(`update: () => ${call}`))).toEqual([''])
+    expect(helperCalls(inside(`update: ({ component }) => { const other = { kind: 'battery', read: () => ${call} } }`), new Set(['inverter', 'battery'])).calls.map(found => found.nearest.join(','))).toEqual([''])
+    // A ternary counts only in the call's nearest function, where its whole condition is the kind test.
+    expect(kinds("const e = target.kind === 'inverter' ? list.map(x => optionalParameterNumber(target, 'efficiencyFraction', .95)) : 1")).toEqual([''])
+    expect(kinds(inside(`update: ({ component }) => component.kind === 'inverter' ? list.map(component => ${call}) : 0`))).toEqual([''])
     expect(kinds("const e = target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95) : 1")).toEqual(['inverter'])
     expect(kinds("const e = a || target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95) : 1")).toEqual([''])
   })
