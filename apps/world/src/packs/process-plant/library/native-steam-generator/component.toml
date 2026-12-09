@@ -1,4 +1,5 @@
 label = "Steam generator"
+carried = { process-plant = { kind = "nativeSteamGenerator" } }
 
 [origin]
 made = "generated"
@@ -18,10 +19,3 @@ primaryInlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plan
 primaryOutlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "primary" } } }
 steamOutlet = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "secondary" } } }
 feedwaterInlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "secondary" } } }
-
-[carried.process-plant]
-kind = "nativeSteamGenerator"
-adds-variables = "Each part may have more variables, from its parameters."
-behaviours = []
-initial-reconciliations = []
-variables = []

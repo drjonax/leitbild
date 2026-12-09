@@ -1,5 +1,6 @@
 label = "Grid boundary"
 ports = { outlet = { kind = "electricalAc", dir = "out" } }
+carried = { process-plant = { kind = "nativeGridBoundary" } }
 
 [origin]
 made = "generated"
@@ -15,10 +16,3 @@ nominalVoltageKv = { required = true }
 maximumExportMw = { required = true }
 maximumImportMw = { required = true }
 generatorInertiaSeconds = { required = true }
-
-[carried.process-plant]
-kind = "nativeGridBoundary"
-adds-variables = "Each part may have more variables, from its parameters."
-behaviours = []
-initial-reconciliations = []
-variables = []

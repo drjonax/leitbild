@@ -1,4 +1,5 @@
 label = "Feedwater control valve"
+carried = { process-plant = { kind = "nativeFeedValve" } }
 
 [origin]
 made = "generated"
@@ -16,10 +17,3 @@ nominalFlowKgPerS = { required = true }
 [ports]
 inlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "feed" } } }
 outlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "feed" } } }
-
-[carried.process-plant]
-kind = "nativeFeedValve"
-adds-variables = "Each part may have more variables, from its parameters."
-behaviours = []
-initial-reconciliations = []
-variables = []

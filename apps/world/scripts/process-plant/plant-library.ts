@@ -1,32 +1,41 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { processPlantDefinitionSchema } from '../../src/packs/process-plant/config.ts'
-import { plantFiles, plantLibraryFiles } from '../../src/packs/process-plant/library.ts'
-import { readRecordEnvironment } from '../../src/packs/process-plant/read-record.ts'
+import { processPlantDefinitionSchema, type ProcessPlantDefinition } from '../../src/packs/process-plant/config.ts'
+import { builtinPlantDefinitions, plantFiles, plantFolder, plantLibraryFiles } from '../../src/packs/process-plant/library.ts'
+import { processPlantReadRecord, readRecordFullText } from '../../src/packs/process-plant/read-record.ts'
 import { builtinScenarioDefinitions } from '../../src/scenarios/definitions.ts'
 
 // The process-plant Pack's generated plant components and read records (src/packs/process-plant/library.ts).
 //   bun scripts/process-plant/plant-library.ts             write them under src/packs/process-plant/{library,read-records}
 //   bun scripts/process-plant/plant-library.ts --check     exit 1, naming each file, where a committed file differs
 //   bun scripts/process-plant/plant-library.ts --describe '<Plant definition JSON>'   print that Plant's files as JSON
-// It runs itself again with tail calls off, which the read record needs (read-record.ts).
-
-const missing = Object.entries(readRecordEnvironment).filter(([name, value]) => process.env[name] !== value)
-if (missing.length > 0) {
-  const child = Bun.spawn([process.execPath, import.meta.path, ...process.argv.slice(2)], { env: { ...process.env, ...readRecordEnvironment }, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
-  process.exit(await child.exited)
-}
+//   bun scripts/process-plant/plant-library.ts --record <plant folder | Plant definition JSON>
+//       print the full read record: every row as found, each site with its line
 
 const pack = join(import.meta.dir, '../../src/packs/process-plant')
 const [mode, argument] = process.argv.slice(2)
+const definitionOf = (text: string): ProcessPlantDefinition => processPlantDefinitionSchema.parse(JSON.parse(text))
+
 if (mode === '--describe') {
   if (argument === undefined) throw new Error('--describe takes a Plant definition as JSON')
-  process.stdout.write(`${JSON.stringify(Object.fromEntries(plantFiles(processPlantDefinitionSchema.parse(JSON.parse(argument)))))}\n`)
+  await Bun.write(Bun.stdout, `${JSON.stringify(Object.fromEntries(plantFiles(definitionOf(argument))))}\n`)
   process.exit(0)
 }
-if (mode !== undefined && mode !== '--check') throw new Error(`unknown option ${mode}; use --check or --describe`)
+if (mode === '--record') {
+  if (argument === undefined) throw new Error('--record takes the folder of a bundled Plant or a Plant definition as JSON')
+  const given = argument.trimStart().startsWith('{')
+  for (const definition of given ? [definitionOf(argument)] : builtinPlantDefinitions(builtinScenarioDefinitions)) {
+    const record = processPlantReadRecord(definition)
+    if (given || plantFolder(record, definition) === argument) {
+      await Bun.write(Bun.stdout, readRecordFullText(record))
+      process.exit(0)
+    }
+  }
+  throw new Error(`no bundled Plant has the folder ${argument}`)
+}
+if (mode !== undefined && mode !== '--check') throw new Error(`unknown option ${mode}; use --check, --describe or --record`)
 
-const files = await plantLibraryFiles(builtinScenarioDefinitions)
+const files = plantLibraryFiles(builtinScenarioDefinitions)
 const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].sort()
 const stale = [...new Set([...committed, ...files.keys()])].filter(path => !existsSync(join(pack, path)) || files.get(path) !== readFileSync(join(pack, path), 'utf8')).sort()
 if (mode === '--check') {
@@ -37,10 +46,12 @@ if (mode === '--check') {
 for (const path of stale) {
   const at = join(pack, path)
   const text = files.get(path)
-  if (text === undefined) rmSync(at)
-  else {
+  if (text !== undefined) {
     mkdirSync(dirname(at), { recursive: true })
     writeFileSync(at, text)
+  } else {
+    rmSync(at)
+    if (readdirSync(dirname(at)).length === 0) rmdirSync(dirname(at))
   }
 }
 console.log(`${files.size} generated plant files; ${stale.length} written or removed`)

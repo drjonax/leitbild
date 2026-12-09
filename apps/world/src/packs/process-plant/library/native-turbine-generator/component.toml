@@ -1,4 +1,5 @@
 label = "Turbine-generator"
+carried = { process-plant = { kind = "nativeTurbineGenerator" } }
 
 [origin]
 made = "generated"
@@ -15,10 +16,3 @@ speedReading = { required = true }
 [ports]
 steamInlet = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "steam" } } }
 condensateReturn = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "steam" } } }
-
-[carried.process-plant]
-kind = "nativeTurbineGenerator"
-adds-variables = "Each part may have more variables, from its parameters."
-behaviours = []
-initial-reconciliations = []
-variables = []

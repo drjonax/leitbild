@@ -1,4 +1,5 @@
 label = "Reactor core"
+carried = { process-plant = { kind = "nativeReactorCore" } }
 
 [origin]
 made = "generated"
@@ -15,10 +16,3 @@ powerReading = { required = true }
 [ports]
 inlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "coolant" } } }
 outlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "coolant" } } }
-
-[carried.process-plant]
-kind = "nativeReactorCore"
-adds-variables = "Each part may have more variables, from its parameters."
-behaviours = []
-initial-reconciliations = []
-variables = []

@@ -8,38 +8,5 @@ evidence = "The process-plant code registry: kind atmosphereBoundary in graph/bo
 [ports]
 releaseIn = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "release" } } }
 
-[carried.process-plant]
-kind = "atmosphereBoundary"
-solved-in = "runtime/behaviors/boundary-behaviors.ts"
-behaviours = ["updateComponentState: atmosphere-boundary-release"]
-initial-reconciliations = []
-
-[[carried.process-plant.variables]]
-path = "pressureMPa"
-label = "Atmospheric pressure"
-kind = "state"
-discipline = "thermal"
-writable = false
-publish = "telemetry"
-quantity = "pressure"
-unit = "MPa"
-
-[[carried.process-plant.variables]]
-path = "releaseFlowKgPerS"
-label = "Release flow to atmosphere"
-kind = "derived"
-discipline = "hydraulic"
-writable = false
-publish = "telemetry"
-quantity = "flowRate"
-unit = "kg/s"
-
-[[carried.process-plant.variables]]
-path = "releasedMassKg"
-label = "Mass released to atmosphere"
-kind = "state"
-discipline = "hydraulic"
-writable = false
-publish = "telemetry"
-quantity = "mass"
-unit = "kg"
+[carried]
+process-plant = { kind = "atmosphereBoundary", solved-in = "runtime/behaviors/boundary-behaviors.ts" }

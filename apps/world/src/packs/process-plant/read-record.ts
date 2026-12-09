@@ -1,135 +1,125 @@
-import { readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { relative } from 'node:path'
 import type { z } from 'zod'
 import type { ProcessPlantDefinition } from './config.ts'
-import { compilePlantGraph, processPlantComponentRegistry, type CompiledPlantGraph, type ComponentDefinition, type ComponentKind, type PlantGraphSpec } from './graph/index.ts'
+import { compilePlantGraph, processPlantComponentRegistry, type CompiledPlantGraph, type ComponentDefinition, type ComponentKind } from './graph/index.ts'
 import { compileProcessPlant, type CompiledProcessPlant } from './plant-compiler.ts'
-import { resolveProcessPlantAutomation, resolveProcessPlantModel } from './plant-definitions.ts'
+import { resolveProcessPlantAutomation, resolveProcessPlantModel, resolveProcessPlantOperatingPoint } from './plant-definitions.ts'
 import { runsOnNativeEngine } from './engine/port.ts'
+import { idSites, packSourceScan, type Site } from './read-record-scan.ts'
 import { observeCodeDefaults } from './runtime/component-helpers.ts'
 import { createProcessPlantRuntime } from './runtime/runtime.ts'
 
 /**
- * The read record of one compiled Plant (component library programme, step 7): every number of its model, with its
- * value, where it came from and how it is known, and whether the solver read it in a dry run. It describes; it infers
- * nothing, and nothing reads it back: the code stays the authority (apps/world/AGENTS.md).
+ * The read record of one compiled Plant (component library programme, step 7): the numbers of its model, its I&C and
+ * its code defaults, each with its value, where it comes from, how it is known, and whether the solver read it in a
+ * dry run. It describes and infers nothing, and nothing reads it back: the code stays the authority
+ * (apps/world/AGENTS.md). The wiki page world/packs/process-plant/components.md says what it covers and what not.
+ *
+ * Sources: "graph", stated by the Plant Model's graph (an LD-01 unit's: its artifact's); "operating point", set by the
+ * selected operating point, "(equal to the graph)" where the graph states the same; "scenario override", a parameter
+ * or a value the Scenario overrides; "schema default", filled in by the kind's parameter schema; "code default", what a
+ * parameter helper returns where the key is absent, found in the Pack's source (read-record-scan.ts), so it is listed
+ * whether or not a run takes its branch; "decided in code", a key the dry run saw code ask for and find absent, its
+ * value not visible; "code", a number written in the Pack's code: a variable's declared limits or an automation
+ * entry's numbers. Classes: "computed" for the operating point's values, "unsourced" for every other number, since no
+ * file names a source for it.
  *
  * The dry run compiles the Plant's graph again through the code registry with every component's parsed parameters
- * and every connection's physical spec watched, derives its automation, creates its TS runtime and takes one step,
- * and asks the runtime for its transient diagnostics once. The parameter helpers tell it of each code default they
- * return (runtime/component-helpers.ts). A Plant its native unit solves (the engine table, engine/port.ts) is compiled
- * only: no TS solver reads its numbers, so each is listed with "-" for read, and its graph (an LD-01 unit's, its
- * artifact's) is described as it stands, with no operating point. The run is checked against the real compile and a plain step: the
- * instrument changes no value.
- *
- * Sources: "graph", the value the Plant Model's graph states; "operating point", a value the operating point set
- * (assembly/pwr-operating-point.ts) where the graph states none or another; "schema default", a value the kind's
- * parameter schema filled in; "code default", a value a parameter helper returned because nothing stated one;
- * "decided in code", a key the code read and found absent, whose meaning the code then decided at that line, the
- * value not seen here. Classes: "computed" for the operating point's values, "unsourced" for every other number: no
- * file names a source. A site is file:line under this Pack, the line that asked; the run keeps every frame
- * (readRecordEnvironment).
- *
- * Not seen: a branch the one step does not take (a coasting pump's coastdown, a trip), defaults the operating point
- * writes inline before compiling, a key read from a copy the code made before the watch, and the reads of the
- * validations the compiler runs. Numbers outside the parameters and physical specs (variable limits, link initial
- * values, the time step) are listed with "-" for read: nothing watches them.
+ * and every connection's physical spec watched, derives its automation, creates its TS runtime, takes one step and
+ * asks for its transient diagnostics once; the helpers tell it which defaults they return. It is checked against the
+ * Plant's own compile and a plain step: the instrument changes no value. A Plant its native unit solves (engine/port.ts)
+ * is compiled only: no TS solver reads its numbers, so each is listed with "-" for read, and no code default or
+ * decision of the TS solver is listed for it.
  */
 
+export type ReadMark = 'read' | 'not read' | '-'
 export interface ReadRecordRow {
-  /** component, connection or plant */
-  readonly owner: 'component' | 'connection' | 'plant'
+  /** component, kind, connection, plant, variable, or the automation section (rules, safetyFunctions, ...) */
+  readonly owner: string
+  /** A component's, connection's or entry's id; a kind's library name; an id pattern with * where a template varies. */
   readonly id: string
-  /** A dotted path; a parameter's own key for a component's parameters, physical.* for a connection's spec. */
+  /** A dotted path: a parameter key, physical.* for a connection's spec, variables.<path>.* for a variable. */
   readonly key: string
   readonly value: string
   readonly source: string
+  /** Where in the code, under the Pack; either: the sites are alternatives, one of them states it. */
+  readonly sites: ReadonlyArray<Site>
+  readonly either?: boolean
+  readonly note?: string
   readonly class: 'unsourced' | 'computed'
-  /** read, not read, or "-" where nothing watches the number */
-  readonly read: 'read' | 'not read' | '-'
+  readonly read: ReadMark
+  /** The kind, connection kind or id pattern the row's owner is one of, for grouping. */
+  readonly family?: { readonly owner: string; readonly id: string }
 }
 
 export interface ReadRecord {
   readonly plant: CompiledProcessPlant
   readonly rows: ReadonlyArray<ReadRecordRow>
+  /** Each kind, connection kind and id pattern ("owner<tab>id") with the ids of its members in this Plant. */
+  readonly families: ReadonlyMap<string, ReadonlyArray<string>>
 }
+
+/** A kind's folder name in the plant library (library.ts): small letters, digits and hyphens. */
+export const libraryName = (name: string): string => name.replace(/([a-z0-9])([A-Z])/gu, '$1-$2').replace(/([A-Z])([A-Z][a-z])/gu, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-|-$/gu, '')
 
 const packDir = import.meta.dir
-const self = import.meta.path
-const helpers = join(packDir, 'runtime', 'component-helpers.ts')
-const site = (file: string, line: number): string => `${relative(packDir, file)}:${line}`
-const siteOf = (frame: { readonly file: string; readonly line: number } | undefined): string => frame === undefined ? '' : `, ${site(frame.file, frame.line)}`
+const helpers = 'runtime/component-helpers.ts'
 
-type Frame = { readonly file: string; readonly line: number }
-const frames = (): ReadonlyArray<Frame> => (new Error().stack ?? '').split('\n').flatMap(text => {
-  const match = /\(?(\/[^()]+?):(\d+):\d+\)?\s*$/u.exec(text)
-  return match === null || match[1] === self ? [] : [{ file: match[1]!, line: Number(match[2]) }]
-})
-
-/** Each parameter schema default, file:line under the Pack, found in the Pack's source: a schema keeps no line. */
-let schemaSites: ReadonlyMap<string, ReadonlyArray<Frame>> | undefined
-const schemaSite = (key: string): string => {
-  if (schemaSites === undefined) {
-    const found = new Map<string, Frame[]>()
-    for (const path of [...new Bun.Glob('**/*.ts').scanSync({ cwd: packDir })].filter(path => !path.endsWith('.test.ts')).sort()) {
-      const file = join(packDir, path), source = readFileSync(file, 'utf8')
-      for (const match of source.matchAll(/\b([A-Za-z0-9_]+): z\.[^\n]*?\.default\(/gu)) {
-        found.set(match[1]!, [...(found.get(match[1]!) ?? []), { file, line: source.slice(0, match.index).split('\n').length }])
-      }
-    }
-    schemaSites = found
-  }
-  const list = schemaSites.get(key) ?? []
-  return list.length === 0 ? '' : `, ${list.map(entry => site(entry.file, entry.line)).join(' or ')}`
-}
-
-/** The read record needs every call to keep its frame, so a default is found at the line that asked for it: Bun's
- *  engine drops the frame of a call in tail position unless it runs with tail calls off. */
-export const readRecordEnvironment = { BUN_JSC_useTailCalls: '0' } as const
-const assertFramesKept = (): void => {
-  if (process.env.BUN_JSC_useTailCalls !== readRecordEnvironment.BUN_JSC_useTailCalls) {
-    throw new Error('the read record runs only with BUN_JSC_useTailCalls=0, so no call loses its frame; run scripts/process-plant/plant-library.ts')
-  }
-}
-
-type Seen = { readonly path: string; readonly present: boolean; readonly site?: string }
+type Seen = { readonly path: string; readonly present: boolean; readonly site?: Site }
 type Box = { id: string; readonly seen: Seen[] }
 let watching = false
 
-/** A watched object: every own key read and every absent key asked for is noted in its box, with a path; nested tables
- *  and lists are watched in turn. A key its prototype answers (a list's map) is not a value of the Plant. */
+/** The frame that touched a watched value: always on the stack, since it is running. */
+const topFrame = (): Site | undefined => {
+  for (const line of (new Error().stack ?? '').split('\n').slice(1)) {
+    const match = /\(?(\/[^()]+?):(\d+):\d+\)?\s*$/u.exec(line)
+    if (match === null || match[1] === import.meta.path) continue
+    return { file: match[1]!.includes('/node_modules/') ? match[1]! : relative(packDir, match[1]!), line: Number(match[2]) }
+  }
+  return undefined
+}
+
+/** A watched object: every own key read or asked for (`in`) and every absent key asked for is noted in its box, with
+ *  a path; nested tables and lists are watched in turn. A key its prototype answers (a list's map) is not a value of
+ *  the Plant. The schema check reads every key and is not noted; the helpers report their own defaults. */
 const watch = <T extends object>(value: T, box: Box, path: string, cache = new WeakMap<object, object>()): T => {
   const known = cache.get(value)
   if (known !== undefined) return known as T
+  const note = (target: object, key: string | symbol): void => {
+    if (!watching || typeof key !== 'string') return
+    const own = Object.hasOwn(target, key)
+    if (!own && key in target) return
+    const site = topFrame()
+    if (site === undefined || site.file.includes('/node_modules/') || (!own && site.file === helpers)) return
+    const at = path === '' ? key : `${path}.${key}`
+    box.seen.push(own ? { path: at, present: true } : { path: at, present: false, site })
+  }
   const proxy = new Proxy(value, {
     get(target, key, receiver) {
       const found: unknown = Reflect.get(target, key, receiver)
-      if (typeof key !== 'string') return found
-      const at = path === '' ? key : `${path}.${key}`
-      const own = Object.hasOwn(target, key)
-      if (watching && (own || !(key in target))) {
-        const stack = frames(), first = stack[0]
-        // The schema check of a parsed value reads every key; the helpers report their own defaults.
-        if (first !== undefined && !first.file.includes('/node_modules/') && (own || first.file !== helpers)) box.seen.push(own ? { path: at, present: true } : { path: at, present: false, site: site(first.file, first.line) })
-      }
-      return found !== null && typeof found === 'object' ? watch(found, box, at, cache) : found
+      note(target, key)
+      return found !== null && typeof found === 'object' && typeof key === 'string' ? watch(found, box, path === '' ? key : `${path}.${key}`, cache) : found
+    },
+    has(target, key) {
+      note(target, key)
+      return Reflect.has(target, key)
     },
   })
   cache.set(value, proxy)
   return proxy
 }
 
-/** Every number and every true or false in a value, by dotted path; words are names, not numbers of the Plant. */
-const leaves = (value: unknown, path: string, out: Array<readonly [string, number | boolean]> = []): Array<readonly [string, number | boolean]> => {
-  if (value !== null && typeof value === 'object') for (const [key, inner] of Object.entries(value)) leaves(inner, path === '' ? key : `${path}.${key}`, out)
-  else if (typeof value === 'number' || typeof value === 'boolean') out.push([path, value])
+/** Every number in a value, by dotted path; with flags, every true or false too (a component's flags are settings). */
+const numbers = (value: unknown, path: string, flags = false, out: Array<readonly [string, number | boolean]> = []): Array<readonly [string, number | boolean]> => {
+  if (value !== null && typeof value === 'object') for (const [key, inner] of Object.entries(value)) numbers(inner, path === '' ? key : `${path}.${key}`, flags, out)
+  else if (typeof value === 'number' || (flags && typeof value === 'boolean')) out.push([path, value])
   return out
 }
 const text = (value: unknown): string => typeof value === 'string' || typeof value === 'number' ? String(value) : JSON.stringify(value)
 const leafOf = (value: unknown, path: string): unknown => path.split('.').reduce<unknown>((node, key) => node !== null && typeof node === 'object' ? (node as Record<string, unknown>)[key] : undefined, value)
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-/** A registry whose kinds hand their parsed parameters out watched, each in a box of its own; every other part of a
- *  kind is the code's own. */
+/** A registry whose kinds hand their parsed parameters out watched, each in a box of its own. */
 const watchedRegistry = (boxes: Map<unknown, Box>): ReadonlyMap<ComponentKind, ComponentDefinition> => new Map([...processPlantComponentRegistry].map(([kind, definition]) => [kind, {
   ...definition,
   parametersSchema: {
@@ -143,24 +133,27 @@ const watchedRegistry = (boxes: Map<unknown, Box>): ReadonlyMap<ComponentKind, C
   } as unknown as z.ZodType<unknown>,
 }]))
 
-const plainValues = (plant: CompiledProcessPlant, native: boolean): unknown => {
-  if (native) return null
+/** One step of the TS solver and one transient diagnostics; the values after it, read unwatched. */
+const step = (plant: CompiledProcessPlant): unknown => {
   const runtime = createProcessPlantRuntime({ system: plant })
   runtime.tick(plant.graph.timestep.fixedStepMs)
-  return { values: runtime.checkpoint().values, diagnostics: runtime.pwrTransientDiagnostics() }
+  runtime.pwrTransientDiagnostics()
+  const was = watching
+  watching = false
+  const values = { values: runtime.checkpoint().values, diagnostics: runtime.pwrTransientDiagnostics() }
+  watching = was
+  return values
 }
 
-/** The dry run: the boxes of every component and connection, and the code defaults the helpers returned. */
+/** The dry run: what each component and connection was asked for, and which kind returned which code default. */
 const dryRun = (definition: ProcessPlantDefinition, plant: CompiledProcessPlant) => {
   const native = runsOnNativeEngine(plant.modelRef)
   const parsed = new Map<unknown, Box>(), boxes: Box[] = []
-  const defaults: Array<{ readonly id: string; readonly key: string; readonly value: unknown; readonly site: string }> = []
-  watching = true
-  observeCodeDefaults((component, key, value) => {
-    defaults.push({ id: String(component.id), key, value, site: siteOf(frames().find(frame => frame.file !== helpers)) })
-  })
+  const defaults: Array<{ readonly kind: string; readonly key: string; readonly value: unknown }> = []
   let graph: CompiledPlantGraph
-  let watched: unknown
+  let watched: unknown = null
+  watching = true
+  observeCodeDefaults((component, key, value) => { defaults.push({ kind: String(component.kind), key, value }) })
   try {
     const compiled = compilePlantGraph(plant.sourceGraph, watchedRegistry(parsed))
     for (const component of compiled.components) {
@@ -179,23 +172,14 @@ const dryRun = (definition: ProcessPlantDefinition, plant: CompiledProcessPlant)
       }),
     }
     resolveProcessPlantAutomation(definition.automation, plant.modelRef, graph)
-    if (!native) {
-      const runtime = createProcessPlantRuntime({ system: { ...plant, graph } })
-      runtime.tick(plant.graph.timestep.fixedStepMs)
-      runtime.pwrTransientDiagnostics()
-      watching = false
-      watched = { values: runtime.checkpoint().values, diagnostics: runtime.pwrTransientDiagnostics() }
-    } else watched = null
+    if (!native) watched = step({ ...plant, graph })
   } finally {
     watching = false
     observeCodeDefaults(null)
   }
-  const plain = plainValues(plant, native)
   // The instrument changes nothing: the watched compile is the real one, and the watched step gives the plain step's values.
-  if (JSON.stringify(graph.components) !== JSON.stringify(plant.graph.components) || JSON.stringify(graph.variables) !== JSON.stringify(plant.graph.variables)) {
-    throw new Error(`the read record's compile of ${plant.id} differs from the Plant's own compile`)
-  }
-  if (JSON.stringify(watched) !== JSON.stringify(plain)) throw new Error(`the read record's step of ${plant.id} differs from a plain step`)
+  if (!same(graph.components, plant.graph.components) || !same(graph.variables, plant.graph.variables)) throw new Error(`the read record's compile of ${plant.id} differs from the Plant's own compile`)
+  if (!same(watched, native ? null : step(plant))) throw new Error(`the read record's step of ${plant.id} differs from a plain step`)
   return { boxes, defaults }
 }
 
@@ -204,57 +188,174 @@ const dryRun = (definition: ProcessPlantDefinition, plant: CompiledProcessPlant)
  * refused without one), so it takes the values a Run takes and no others.
  */
 export const processPlantReadRecord = (definition: ProcessPlantDefinition): ReadRecord => {
-  assertFramesKept()
   const plant = compileProcessPlant(definition)
-  const before: PlantGraphSpec = resolveProcessPlantModel(definition.model)
+  const model = resolveProcessPlantModel(definition.model)
+  type Overlay = Readonly<Record<string, Readonly<Record<string, unknown>>>>
+  const overlay = resolveProcessPlantOperatingPoint(definition.operatingPoint, definition.model.ref, model).parameterOverrides as Overlay
+  const authored = (definition.operatingPoint.parameterOverrides ?? {}) as Overlay
   const { boxes, defaults } = dryRun(definition, plant)
+  const scan = packSourceScan()
+  const solved = !runsOnNativeEngine(plant.modelRef)
   const seen = new Map<string, Seen[]>()
   for (const box of boxes) seen.set(box.id, [...(seen.get(box.id) ?? []), ...box.seen])
-  const rows: ReadRecordRow[] = []
-  // A natively solved Plant's numbers go to its unit whole: no TS solver reads them, so none is marked read or not.
-  const solved = !runsOnNativeEngine(plant.modelRef)
-  const wasRead = (id: string, path: string): ReadRecordRow['read'] => !solved ? '-' : seen.get(id)?.some(entry => entry.present && entry.path === path) === true ? 'read' : 'not read'
-  const decided = (id: string): Seen[] => solved ? seen.get(id)?.filter(entry => !entry.present) ?? [] : []
-  const authored = new Map(before.components.map(component => [String(component.id), component.parameters]))
-  const stated = new Map(plant.sourceGraph.components.map(component => [String(component.id), component.parameters]))
+  const wasRead = (id: string, path: string): ReadMark => !solved ? '-' : seen.get(id)?.some(entry => entry.present && entry.path === path) === true ? 'read' : 'not read'
+  const families = new Map<string, string[]>()
+  const member = (owner: string, family: string, id: string): { owner: string; id: string } => {
+    const key = `${owner}\t${family}`
+    families.set(key, [...new Set([...(families.get(key) ?? []), id])])
+    return { owner, id: family }
+  }
+  const rows: ReadRecordRow[] = [{ owner: 'plant', id: String(plant.graph.specId), key: 'timestep.fixedStepMs', value: text(plant.graph.timestep.fixedStepMs), source: 'graph', sites: [], class: 'unsourced', read: '-' }]
+  const modelParameters = new Map(model.components.map(component => [String(component.id), component.parameters]))
+  const statedVariables = new Map(plant.sourceGraph.components.map(component => [String(component.id), new Map((component.variables ?? []).map(variable => [String(variable.path), variable]))]))
+  const kindVariables = new Map([...processPlantComponentRegistry].map(([kind, entry]) => [String(kind), new Map(entry.variables.map(variable => [String(variable.path), variable]))]))
+  const presentKinds = new Set<string>()
+
   for (const component of plant.graph.components) {
-    const id = String(component.id)
-    const own: ReadRecordRow[] = leaves(component.parameters, '').map(([key, value]) => {
-      const inSource = leafOf(stated.get(id), key), inGraph = leafOf(authored.get(id), key)
-      const source = inSource === undefined ? `schema default${schemaSite(key.split('.').at(-1)!)}`
-        : JSON.stringify(inSource) === JSON.stringify(inGraph) ? 'graph' : 'operating point'
-      return { owner: 'component', id, key, value: text(value), source, class: source === 'operating point' ? 'computed' : 'unsourced', read: wasRead(id, key) }
-    })
-    const helperDefaults = defaults.filter(entry => entry.id === id)
-    const byKey = new Map<string, ReadRecordRow>()
-    for (const entry of helperDefaults) byKey.set(`${entry.key} ${entry.site}`, { owner: 'component', id, key: entry.key, value: text(entry.value), source: `code default${entry.site}`, class: 'unsourced', read: 'read' })
-    for (const entry of decided(id)) {
-      if (helperDefaults.some(found => found.key === entry.path)) continue
-      byKey.set(`${entry.path} ${entry.site}`, { owner: 'component', id, key: entry.path, value: '?', source: `decided in code, ${entry.site}`, class: 'unsourced', read: 'read' })
+    const id = String(component.id), kind = String(component.kind)
+    presentKinds.add(kind)
+    const family = member('kind', kind, id)
+    for (const [key, value] of numbers(component.parameters, '', true)) {
+      const top = key.split('.')[0]!, graphValue = leafOf(modelParameters.get(id), key)
+      const source = authored[id] !== undefined && top in authored[id]! ? 'scenario override'
+        : overlay[id] !== undefined && top in overlay[id]! ? (same(graphValue, value) ? 'operating point (equal to the graph)' : 'operating point')
+          : graphValue !== undefined ? 'graph' : 'schema default'
+      const sites = source === 'schema default' ? scan.schemaDefaults.get(key.split('.').at(-1)!) ?? [] : []
+      rows.push({
+        owner: 'component', id, key, value: text(value), source, sites, ...(sites.length > 1 ? { either: true } : {}), family,
+        class: source.startsWith('operating point') ? 'computed' : 'unsourced', read: wasRead(id, key),
+      })
     }
-    rows.push(...[...own, ...byKey.values()].sort((a, b) => a.key.localeCompare(b.key) || a.source.localeCompare(b.source)))
-    for (const override of plant.sourceGraph.components.find(candidate => String(candidate.id) === id)?.variables ?? []) {
-      for (const [key, value] of leaves(override, `variables.${override.path}`)) {
-        if (typeof value === 'number') rows.push({ owner: 'component', id, key, value: text(value), source: 'graph', class: 'unsourced', read: '-' })
+    if (solved) for (const entry of seen.get(id) ?? []) if (!entry.present) {
+      rows.push({ owner: 'component', id, key: entry.path, value: '?', source: 'decided in code', sites: [entry.site!], family, class: 'unsourced', read: 'read' })
+    }
+    for (const variable of plant.graph.variables) {
+      if (variable.owner.type !== 'component' || plant.graph.components[variable.owner.componentIndex] !== component) continue
+      const local = String(variable.path).slice(id.length + 1)
+      for (const [key, value] of numbers((variable.descriptor as { readonly limits?: unknown }).limits, 'limits')) {
+        const stated = leafOf(statedVariables.get(id)?.get(local), key) !== undefined
+        const declared = leafOf(kindVariables.get(kind)?.get(local), key) !== undefined
+        rows.push({
+          owner: 'component', id, key: `variables.${local}.${key}`, value: text(value), family, class: 'unsourced', read: '-',
+          ...(stated ? { source: 'graph', sites: [] } : { source: 'code', sites: [{ file: scan.kindFiles.get(kind)!, line: 0 }], ...(declared ? {} : { note: 'a variable the kind adds from its parameters' }) }),
+        })
       }
     }
   }
+
+  // Code defaults: every helper call the scan finds for a kind of this Plant, one row for each default as written.
+  if (solved) {
+    type Group = { readonly kinds: ReadonlyArray<string>; readonly key: string; readonly written: string; readonly value?: unknown; readonly sites: Site[] }
+    const groups = new Map<string, Group>()
+    for (const site of scan.helpers) {
+      const targets = site.kinds.length > 0 ? site.kinds.filter(kind => presentKinds.has(kind)).map(kind => [kind])
+        : site.candidates.some(kind => presentKinds.has(kind)) ? [site.candidates] : []
+      for (const kinds of targets) {
+        const name = `${kinds.join(' ')}\t${site.key}\t${site.written}`
+        const found = groups.get(name)
+        if (found !== undefined) found.sites.push(site)
+        else groups.set(name, { kinds, key: site.key, written: site.written, ...(site.value === undefined ? {} : { value: site.value }), sites: [site] })
+      }
+    }
+    // The scan is complete for this Plant: every default a helper returned in the dry run is one it found.
+    for (const entry of defaults) if (![...groups.values()].some(group => group.kinds.includes(entry.kind) && group.key === entry.key)) {
+      throw new Error(`the read record's source scan found no helper call for ${entry.key} of kind ${entry.kind}, yet the dry run returned its default`)
+    }
+    for (const group of groups.values()) {
+      const returned = defaults.filter(entry => group.kinds.includes(entry.kind) && entry.key === group.key)
+      const literals = [...groups.values()].filter(other => other.key === group.key && other.value !== undefined && other.kinds.some(kind => group.kinds.includes(kind))).map(other => other.value)
+      // A default written as a literal is read where the helper returned that value; one computed in code, where it returned a value no literal default has.
+      const read = group.value !== undefined ? returned.some(entry => same(entry.value, group.value)) : returned.some(entry => !literals.some(value => same(value, entry.value)))
+      rows.push({
+        owner: 'kind', id: group.kinds.map(libraryName).join(' or '), key: group.key,
+        value: group.value === undefined ? `\`${group.written}\`` : text(group.value), source: 'code default', sites: group.sites,
+        ...(group.kinds.length > 1 ? { note: 'kind not attributed; these kinds have the key or are named in its file' } : {}), class: 'unsourced', read: read ? 'read' : 'not read',
+      })
+    }
+  }
+
+  const connections = new Map(plant.sourceGraph.connections.map(connection => [String(connection.id), connection]))
   for (const connection of plant.sourceGraph.connections) {
-    const id = String(connection.id), out: ReadRecordRow[] = []
-    for (const [key, value] of leaves(connection.physical ?? {}, 'physical')) out.push({ owner: 'connection', id, key, value: text(value), source: 'graph', class: 'unsourced', read: wasRead(id, key) })
-    for (const entry of decided(id)) out.push({ owner: 'connection', id, key: entry.path, value: '?', source: `decided in code, ${entry.site}`, class: 'unsourced', read: 'read' })
-    for (const variable of connection.variables) {
-      for (const [key, value] of leaves(variable, `variables.${variable.path}`)) {
-        if (typeof value === 'number') out.push({ owner: 'connection', id, key, value: text(value), source: 'graph', class: 'unsourced', read: '-' })
+    const id = String(connection.id), family = member('connection kind', String(connection.connectionKind), id)
+    for (const [key, value] of numbers(connection.physical ?? {}, 'physical')) rows.push({ owner: 'connection', id, key, value: text(value), source: 'graph', sites: [], family, class: 'unsourced', read: wasRead(id, key) })
+    if (solved) for (const entry of seen.get(id) ?? []) if (!entry.present) rows.push({ owner: 'connection', id, key: entry.path, value: '?', source: 'decided in code', sites: [entry.site!], family, class: 'unsourced', read: 'read' })
+  }
+  for (const variable of plant.graph.variables) {
+    if (variable.owner.type !== 'link') continue
+    const id = String(plant.graph.links[variable.owner.linkIndex]!.id), local = String(variable.path).slice(id.length + 1)
+    const connection = connections.get(id), stated = connection?.variables.find(entry => String(entry.path) === local)
+    const family = member('connection kind', String(connection?.connectionKind), id)
+    for (const [key, value] of numbers({ limits: (variable.descriptor as { readonly limits?: unknown }).limits, initialValue: variable.initialValue }, '')) {
+      rows.push({
+        owner: 'connection', id, key: `variables.${local}.${key}`, value: text(value), family, class: 'unsourced', read: '-',
+        ...(leafOf(stated, key) !== undefined ? { source: 'graph', sites: [] } : { source: 'code', sites: [], note: 'file not attributed' }),
+      })
+    }
+  }
+  for (const [path, value] of Object.entries(definition.operatingPoint.valueOverrides ?? {})) {
+    for (const [key, number] of numbers({ value }, '', true)) rows.push({ owner: 'variable', id: path, key, value: text(number), source: 'scenario override', sites: [], class: 'unsourced', read: '-' })
+  }
+
+  // The automation's numbers: each entry with an id, at the place in the Pack's code that gives that id. A natively
+  // solved Plant's automation comes with its unit, so no id of it is looked for in the Pack's code.
+  for (const [section, entries] of Object.entries(plant.automation)) {
+    if (!Array.isArray(entries)) continue
+    for (const entry of entries as ReadonlyArray<{ readonly id?: unknown }>) {
+      if (typeof entry.id !== 'string') continue
+      const at = solved ? idSites(entry.id) : [], templates = new Set(at.map(site => site.family))
+      const family = at.length > 0 && at.every(site => site.template) && templates.size === 1 ? member(section, [...templates][0]!, entry.id) : undefined
+      for (const [key, value] of numbers(entry, '')) {
+        rows.push({
+          owner: section, id: entry.id, key, value: text(value), class: 'unsourced', read: '-', ...(family === undefined ? {} : { family }),
+          ...(at.length > 0 ? { source: 'code', sites: at, ...(new Set(at.map(site => site.file)).size > 1 ? { either: true } : {}) }
+            : { source: `automation ${definition.automation.ref}`, sites: [], note: solved ? 'no file of this Pack gives its id' : 'given with its native unit' }),
+        })
       }
     }
-    rows.push(...[...new Map(out.map(row => [`${row.key} ${row.source}`, row])).values()])
   }
-  rows.unshift({ owner: 'plant', id: String(plant.graph.specId), key: 'timestep.fixedStepMs', value: text(plant.graph.timestep.fixedStepMs), source: 'graph', class: 'unsourced', read: '-' })
-  return { plant, rows }
+  return { plant, rows, families }
 }
 
+const sourceText = (row: ReadRecordRow, lines: boolean): string => {
+  const where = [...new Set(row.sites.map(site => lines && site.line > 0 ? `${site.file}:${site.line}` : site.file))]
+  return `${row.source}${where.length === 0 ? '' : `, ${where.join(row.either === true ? ' or ' : ' and ')}`}${row.note === undefined ? '' : `; ${row.note}`}`
+}
 const columns = ['owner', 'id', 'key', 'value', 'source', 'class', 'read'] as const
-/** The record as tab-separated text, one header line and one line per number. */
-export const readRecordText = (record: ReadRecord): string =>
-  `${[columns.join('\t'), ...record.rows.map(row => columns.map(column => row[column]).join('\t'))].join('\n')}\n`
+type Cells = Record<(typeof columns)[number], string>
+const table = (rows: ReadonlyArray<Cells>): string => `${[columns.join('\t'), ...rows.map(row => columns.map(column => row[column]).join('\t'))].join('\n')}\n`
+const cellsOf = (row: ReadRecordRow, lines: boolean): Cells => ({ owner: row.owner, id: row.id, key: row.key, value: row.value, source: sourceText(row, lines), class: row.class, read: row.read })
+
+/** Every row as found, each site with its line: the record printed on demand (scripts/process-plant/plant-library.ts). */
+export const readRecordFullText = (record: ReadRecord): string =>
+  table([...new Map(record.rows.map(row => cellsOf(row, true)).map(cells => [columns.map(column => cells[column]).join('\t'), cells])).values()])
+
+/**
+ * The committed record: sites by file, never by line, and one row for a kind, connection kind or id pattern wherever
+ * every member of it in this Plant has that key with the same value, source and read; a row for each member only
+ * where they differ.
+ */
+export const readRecordText = (record: ReadRecord): string => {
+  const plain = record.rows.map(row => ({ row, cells: cellsOf(row, false) }))
+  const bucketOf = (entry: (typeof plain)[number]): string => `${entry.row.family!.owner}\t${entry.row.family!.id}\t${entry.cells.key}\t${entry.cells.source}`
+  const buckets = new Map<string, Array<(typeof plain)[number]>>()
+  for (const entry of plain) if (entry.row.family !== undefined) buckets.set(bucketOf(entry), [...(buckets.get(bucketOf(entry)) ?? []), entry])
+  const grouped = new Set<object>(), emitted = new Set<string>(), out: Cells[] = []
+  for (const entry of plain) {
+    if (grouped.has(entry)) continue
+    const family = entry.row.family
+    if (family !== undefined) {
+      const bucket = buckets.get(bucketOf(entry))!, members = record.families.get(`${family.owner}\t${family.id}`) ?? []
+      const ids = new Set(bucket.map(other => other.row.id))
+      const alike = bucket.every(other => other.cells.value === entry.cells.value && other.cells.class === entry.cells.class && other.cells.read === entry.cells.read)
+      if (members.length > 1 && alike && members.every(id => ids.has(id))) {
+        for (const other of bucket) grouped.add(other)
+        out.push({ ...entry.cells, owner: family.owner, id: family.owner === 'kind' ? libraryName(family.id) : family.id })
+        continue
+      }
+    }
+    const line = columns.map(column => entry.cells[column]).join('\t')
+    if (!emitted.has(line)) out.push(entry.cells)
+    emitted.add(line)
+  }
+  return table(out)
+}

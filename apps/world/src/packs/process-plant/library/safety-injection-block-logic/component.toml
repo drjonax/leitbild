@@ -6,39 +6,5 @@ ports = {}
 made = "generated"
 evidence = "The process-plant code registry: kind safetyInjectionBlockLogic in graph/instrumentation-component-definitions.ts. Generated; edit the code, not this file."
 
-[carried.process-plant]
-kind = "safetyInjectionBlockLogic"
-solved-in = "runtime/behaviors/instrumentation-behaviors.ts"
-behaviours = ["updateComponentState: safety-injection-block-logic"]
-initial-reconciliations = ["safety-injection-block-logic-initial-state"]
-
-[[carried.process-plant.variables]]
-path = "blockPushbutton"
-label = "Low pressurizer pressure SI block pushbutton"
-kind = "discrete"
-discipline = "control"
-writable = true
-publish = "telemetry"
-quantity = "boolean"
-unit = "boolean"
-actuation = "command"
-
-[[carried.process-plant.variables]]
-path = "blocked"
-label = "Low pressurizer pressure SI blocked"
-kind = "state"
-discipline = "control"
-writable = false
-publish = "telemetry"
-quantity = "boolean"
-unit = "boolean"
-
-[[carried.process-plant.variables]]
-path = "belowP11"
-label = "P-11 pressurizer pressure below setpoint"
-kind = "derived"
-discipline = "control"
-writable = false
-publish = "telemetry"
-quantity = "boolean"
-unit = "boolean"
+[carried]
+process-plant = { kind = "safetyInjectionBlockLogic", solved-in = "runtime/behaviors/instrumentation-behaviors.ts" }
