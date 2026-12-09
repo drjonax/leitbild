@@ -8,7 +8,7 @@ import { processPlantComponentDefinitions } from '../src/packs/process-plant/gra
 import { ld01UnitArtifactEnv } from '../src/packs/process-plant/engine/artifact.ts'
 import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLibraryFiles, processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
-import { packSourceScan, passesDefaultOn, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
+import { helperCalls, packSourceScan, passesDefaultOn, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
 import { createPwrReferencePlantDefinition } from '../src/packs/process-plant/plant-definitions.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
 import { compileOperatingGraph } from '../scripts/reference-design-operating-graph'
@@ -132,6 +132,29 @@ describe('the plant library', () => {
     expect(passesDefaultOn("const efficiency = (c, fallback) => optionalParameterNumber(c, 'efficiencyFraction', fallback)", 'fallback')).toBe(true)
     expect(passesDefaultOn("const initialPosition = 1\noptionalParameterNumber(c, 'failPositionFraction', initialPosition)", 'initialPosition')).toBe(false)
     expect(passesDefaultOn('', 'Infinity')).toBe(false)
+    // A tripwire on the code alone: a binding in a comment or a string is none; a destructuring or a later declarator is one.
+    expect(passesDefaultOn("// const fallback = 1\nconst f = (c, fallback) => optionalParameterNumber(c, 'k', fallback)", 'fallback')).toBe(true)
+    expect(passesDefaultOn("const s = 'const fallback'\nconst f = (c, fallback) => optionalParameterNumber(c, 'k', fallback)", 'fallback')).toBe(true)
+    for (const bound of ['const { fallback } = x', 'const [a, fallback] = x', 'const a = 1, fallback = 2', 'for (const fallback of list) g(fallback)']) expect(passesDefaultOn(bound, 'fallback')).toBe(false)
+    for (const word of ['undefined', 'NaN']) expect(passesDefaultOn('', word)).toBe(false)
+  })
+
+  test('a definition object gives its kind only to calls in its own handler', () => {
+    const kinds = (text: string) => helperCalls(text, new Set(['inverter'])).map(call => [...call.nearest].join(','))
+    const inside = (body: string) => `const behavior = { componentKind: 'inverter', ${body} }`
+    const call = "optionalParameterNumber(component, 'efficiencyFraction', .95)"
+    expect(kinds(inside(`update: ({ component }) => ${call}`))).toEqual(['inverter'])
+    expect(kinds(inside(`initialValueFor: (component, localPath) => ${call}`))).toEqual(['inverter'])
+    expect(kinds(inside(`update: (input): void => { const { system, component } = input\n ${call} }`))).toEqual(['inverter'])
+    expect(kinds(inside(`update({ component }) { return ${call} }`))).toEqual(['inverter'])
+    // A nested function, typed or not, or a destructuring that binds component anew: another component, perhaps.
+    expect(kinds(inside(`update: ({ system }) => { system.components.map((component: CompiledComponent) => ${call}) }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ component, system }) => { for (const [, component] of system.pairs) ${call} }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ system }) => { const { component } = system.other\n ${call} }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ system }) => { list.forEach((component, i) => ${call}) }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ system }) => { list.forEach(function (component) { ${call} }) }`))).toEqual([''])
+    expect(kinds(inside(`update: ({ component }) => { try { run() } catch (component) { ${call} } }`))).toEqual([''])
+    expect(kinds(inside(`update: wrap(({ component }) => ${call})`))).toEqual([''])
   })
 
   test('the I&C numbers and the variable limits declared in code are rows', () => {
@@ -174,6 +197,22 @@ describe('the plant library', () => {
     expect(builtinPlantDefinitions([...builtinScenarioDefinitions, ...withEmpty])).toEqual(builtinPlantDefinitions(builtinScenarioDefinitions))
     expect(builtinPlantDefinitions(builtinScenarioDefinitions).length).toBe(1)
     expect([...plantLibraryFiles([...builtinScenarioDefinitions, ...withEmpty]).keys()]).toEqual([...plantLibraryFiles(builtinScenarioDefinitions).keys()])
+  }, 120_000)
+
+  test('overrides written in another key order, or with a component\'s empty table, are the same Plant', () => {
+    const withOverrides = (parameterOverrides: Record<string, unknown>) => builtinScenarioDefinitions.map(scenario => ({
+      ...scenario,
+      packs: scenario.packs.map(pack => pack.id !== 'process-plant' ? pack : {
+        ...pack,
+        items: pack.items.map(item => item.type !== 'plant' ? item : { ...item, operatingPoint: { ...(item.operatingPoint ?? {}), parameterOverrides } }),
+      }),
+    })) as typeof builtinScenarioDefinitions
+    const one = withOverrides({ rcpA: { nominalHeadPa: 700_000 }, rcpB: { nominalHeadPa: 700_000 } })
+    const other = withOverrides({ rcpC: {}, rcpB: { nominalHeadPa: 700_000 }, rcpA: { nominalHeadPa: 700_000 } })
+    expect(builtinPlantDefinitions([...one, ...other]).length).toBe(1)
+    expect(builtinPlantDefinitions(withOverrides({ rcpA: {} }))).toEqual(builtinPlantDefinitions(builtinScenarioDefinitions))
+    const [definition] = builtinPlantDefinitions(one), [same] = builtinPlantDefinitions(other)
+    expect(plantFolder(processPlantReadRecord(definition!), definition!)).toBe(plantFolder(processPlantReadRecord(same!), same!))
   }, 120_000)
 
   test('the same generator describes another loop count, with no other code', () => {

@@ -71,13 +71,26 @@ const kindComponent = (definition: ComponentDefinition): Table => {
   }
 }
 
-/** The first 12 hex digits of the sha256 of a definition's overrides, keys sorted; '' when it has none (an empty table is none). */
+/** A table with its keys sorted, all the way down: one text for one meaning, whatever order its keys were written in. */
+const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted)
+  : isTable(value) ? Object.fromEntries(Object.keys(value).sort().map(name => [name, sorted(value[name])])) : value
+
+/** An operating point less what overrides nothing: a component's empty table of parameter overrides, and an empty
+ *  table of overrides. A parameter's own empty table stays: overrides replace whole parameters, so it is a value. */
+const withoutEmptyOverrides = (point: unknown): unknown => {
+  if (!isTable(point)) return point
+  const out: Table = {}
+  for (const [name, value] of Object.entries(point)) {
+    const kept = name === 'parameterOverrides' && isTable(value) ? Object.fromEntries(Object.entries(value).filter(([, table]) => !(isTable(table) && Object.keys(table).length === 0))) : value
+    if (!(name.endsWith('Overrides') && isTable(kept) && Object.keys(kept).length === 0)) out[name] = kept
+  }
+  return out
+}
+
+/** The first 12 hex digits of the sha256 of a definition's overrides, keys sorted; '' when it has none (see withoutEmptyOverrides). */
 const overridesDigest = (definition: ProcessPlantDefinition): string => {
-  const given = (table: object | undefined): object | undefined => table === undefined || Object.keys(table).length === 0 ? undefined : table
-  const parameterOverrides = given(definition.operatingPoint.parameterOverrides), valueOverrides = given(definition.operatingPoint.valueOverrides)
+  const { parameterOverrides, valueOverrides } = withoutEmptyOverrides(definition.operatingPoint) as Table
   if (parameterOverrides === undefined && valueOverrides === undefined) return ''
-  const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted)
-    : isTable(value) ? Object.fromEntries(Object.keys(value).sort().map(name => [name, sorted(value[name])])) : value
   return new Bun.CryptoHasher('sha256').update(JSON.stringify(sorted({ parameterOverrides, valueOverrides }))).digest('hex').slice(0, 12)
 }
 
@@ -116,17 +129,14 @@ const plantComposite = (record: ReadRecord, definition: ProcessPlantDefinition, 
   }
 }
 
-/** An operating point as given, less its empty override tables: an empty table is none. */
-const withoutEmptyOverrides = (point: unknown): unknown => !isTable(point) ? point
-  : Object.fromEntries(Object.entries(point).filter(([name, value]) => !(name.endsWith('Overrides') && isTable(value) && Object.keys(value).length === 0)))
-
-/** The distinct Plant definitions of the bundled Scenarios, each once; an empty table of overrides is none. */
+/** The distinct Plant definitions of the bundled Scenarios, each once: compared with keys sorted, and with what overrides
+ *  nothing left out (withoutEmptyOverrides). */
 export const builtinPlantDefinitions = (scenarios: ReadonlyArray<ScenarioDefinition>): ReadonlyArray<ProcessPlantDefinition> => {
   const found = new Map<string, ProcessPlantDefinition>()
   for (const scenario of scenarios) for (const pack of scenario.packs) if (pack.id === 'process-plant') for (const item of pack.items) {
     if (item.type !== 'plant') continue
     const definition = processPlantDefinitionSchema.parse({ id: 'plant', model: item.model, operatingPoint: withoutEmptyOverrides(item.operatingPoint), automation: item.automation })
-    found.set(JSON.stringify([definition.model, definition.operatingPoint, definition.automation]), definition)
+    found.set(JSON.stringify(sorted([definition.model, definition.operatingPoint, definition.automation])), definition)
   }
   return [...found.values()]
 }
