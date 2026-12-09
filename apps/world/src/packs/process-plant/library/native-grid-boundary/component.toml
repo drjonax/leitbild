@@ -1,0 +1,24 @@
+label = "Grid boundary"
+ports = { outlet = { kind = "electricalAc", dir = "out" } }
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind nativeGridBoundary in graph/native-unit-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+readings = { required = true }
+commands = {}
+setpoints = {}
+keyValues = {}
+externalPortId = { required = true }
+nominalVoltageKv = { required = true }
+maximumExportMw = { required = true }
+maximumImportMw = { required = true }
+generatorInertiaSeconds = { required = true }
+
+[carried.process-plant]
+kind = "nativeGridBoundary"
+adds-variables = "Each part may have more variables, from its parameters."
+behaviours = []
+initial-reconciliations = []
+variables = []

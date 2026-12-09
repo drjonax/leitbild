@@ -1,0 +1,33 @@
+label = "RCS Inventory Balance"
+properties = { averagingTimeConstantS = { required = true } }
+ports = {}
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind rcsInventoryBalance in graph/instrumentation-component-definitions.ts. Generated; edit the code, not this file."
+
+[carried.process-plant]
+kind = "rcsInventoryBalance"
+solved-in = "runtime/behaviors/instrumentation-behaviors.ts"
+behaviours = ["updateComponentState: rcs-inventory-balance"]
+initial-reconciliations = ["rcs-inventory-balance-initial-state"]
+
+[[carried.process-plant.variables]]
+path = "leakRateKgPerS"
+label = "RCS leak rate"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRateDelta"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "balancedInventoryKg"
+label = "RCS inventory at the last balance"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "internal"
+quantity = "mass"
+unit = "kg"

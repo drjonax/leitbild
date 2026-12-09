@@ -1,0 +1,34 @@
+label = "Manual Actuation"
+properties = { actedWhen = { required = true } }
+ports = {}
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind manualActuation in graph/instrumentation-component-definitions.ts. Generated; edit the code, not this file."
+
+[carried.process-plant]
+kind = "manualActuation"
+solved-in = "runtime/behaviors/instrumentation-behaviors.ts"
+behaviours = ["updateComponentState: manual-actuation"]
+initial-reconciliations = ["manual-actuation-initial-state"]
+
+[[carried.process-plant.variables]]
+path = "pushbutton"
+label = "Pushbutton"
+kind = "discrete"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "command"
+
+[[carried.process-plant.variables]]
+path = "demanded"
+label = "Actuation demanded"
+kind = "state"
+discipline = "control"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"

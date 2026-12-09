@@ -1,0 +1,25 @@
+label = "Feedwater control valve"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind nativeFeedValve in graph/native-unit-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+readings = { required = true }
+commands = {}
+setpoints = {}
+keyValues = {}
+positionReading = { required = true }
+flowReading = { required = true }
+nominalFlowKgPerS = { required = true }
+
+[ports]
+inlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "feed" } } }
+outlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "feed" } } }
+
+[carried.process-plant]
+kind = "nativeFeedValve"
+adds-variables = "Each part may have more variables, from its parameters."
+behaviours = []
+initial-reconciliations = []
+variables = []

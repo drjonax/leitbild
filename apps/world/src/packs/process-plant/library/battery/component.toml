@@ -1,0 +1,189 @@
+label = "Battery"
+ports = { outlet = { kind = "electricalAc", dir = "out" } }
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind battery in graph/electrical-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+nominalPowerMw = { required = true }
+nominalVoltageVdc = {}
+dischargeTimeS = { required = true }
+initialStateOfChargeFraction = {}
+charger = {}
+
+[carried.process-plant]
+kind = "battery"
+adds-ports = "Each part may have more ports, from its parameters."
+adds-variables = "Each part may have more variables, from its parameters."
+solved-in = "runtime/behaviors/electrical-behaviors.ts"
+behaviours = ["solveElectrical: battery-discharge"]
+initial-reconciliations = ["battery-discharge-initial-state"]
+
+[[carried.process-plant.variables]]
+path = "stateOfChargeFraction"
+label = "Battery state of charge"
+kind = "state"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "charge"
+
+[[carried.process-plant.variables]]
+path = "voltageVdc"
+label = "DC supply rail voltage"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "voltage"
+unit = "volts_dc"
+
+[[carried.process-plant.variables]]
+path = "batteryConnected"
+label = "Storage battery isolator close command"
+kind = "discrete"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "command"
+
+[[carried.process-plant.variables]]
+path = "batteryConnectionClosed"
+label = "Storage battery isolator closed"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "chargerAvailable"
+label = "Integrated charger AC supply available"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "chargerInputMw"
+label = "Integrated charger AC input"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+
+[[carried.process-plant.variables]]
+path = "chargerOutputMw"
+label = "Integrated charger DC output"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+
+[[carried.process-plant.variables]]
+path = "chargePowerMw"
+label = "Power stored in battery"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+
+[[carried.process-plant.variables]]
+path = "dischargePowerMw"
+label = "Power drawn from battery"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+
+[[carried.process-plant.variables]]
+path = "conversionLossMw"
+label = "Integrated charger and charging losses"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "loadDemandMw"
+label = "Downstream DC demand including inverter losses"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+
+[[carried.process-plant.variables]]
+path = "unservedLoadMw"
+label = "Unserved downstream DC demand"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "storedEnergyMj"
+label = "Battery stored energy"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "energy"
+unit = "MJ"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "energized"
+label = "Battery energized"
+kind = "state"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "availablePowerMw"
+label = "Battery available power"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "voltageFraction"
+label = "Battery voltage"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+limits = { hardRange = { min = 0, max = 1.2 } }
+measurand = "voltage"

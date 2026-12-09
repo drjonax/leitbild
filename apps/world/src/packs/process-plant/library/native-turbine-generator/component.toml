@@ -1,0 +1,24 @@
+label = "Turbine-generator"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind nativeTurbineGenerator in graph/native-unit-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+readings = { required = true }
+commands = {}
+setpoints = {}
+keyValues = {}
+powerReading = { required = true }
+speedReading = { required = true }
+
+[ports]
+steamInlet = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "steam" } } }
+condensateReturn = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "steam" } } }
+
+[carried.process-plant]
+kind = "nativeTurbineGenerator"
+adds-variables = "Each part may have more variables, from its parameters."
+behaviours = []
+initial-reconciliations = []
+variables = []

@@ -1,0 +1,27 @@
+label = "Steam generator"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind nativeSteamGenerator in graph/native-unit-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+readings = { required = true }
+commands = {}
+setpoints = {}
+keyValues = {}
+primaryVolumeM3 = { required = true }
+secondaryVolumeM3 = { required = true }
+levelReading = {}
+
+[ports]
+primaryInlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "primary" } } }
+primaryOutlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "primary" } } }
+steamOutlet = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "secondary" } } }
+feedwaterInlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "secondary" } } }
+
+[carried.process-plant]
+kind = "nativeSteamGenerator"
+adds-variables = "Each part may have more variables, from its parameters."
+behaviours = []
+initial-reconciliations = []
+variables = []

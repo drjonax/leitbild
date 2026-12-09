@@ -1,0 +1,74 @@
+label = "Relief Tank"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind reliefTank in graph/pressurizer-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+vesselVolumeM3 = { required = true }
+initialLevelPercent = { required = true }
+initialTemperatureC = { required = true }
+initialPressureMPa = { required = true }
+ruptureDiskPressureMPa = { required = true }
+
+[ports]
+inlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "flow" } } }
+
+[carried.process-plant]
+kind = "reliefTank"
+solved-in = "runtime/behaviors/pressurizer-behaviors.ts"
+behaviours = ["updateComponentState: relief-tank-quench-state"]
+initial-reconciliations = []
+
+[[carried.process-plant.variables]]
+path = "inventoryKg"
+label = "Relief tank water inventory"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "mass"
+unit = "kg"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "levelPercent"
+label = "Relief tank level"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "percent"
+limits = { hardRange = { min = 0, max = 100 } }
+measurand = "level"
+
+[[carried.process-plant.variables]]
+path = "temperatureC"
+label = "Relief tank temperature"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "temperature"
+unit = "degC"
+
+[[carried.process-plant.variables]]
+path = "pressureMPa"
+label = "Relief tank pressure"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "pressure"
+unit = "MPa"
+
+[[carried.process-plant.variables]]
+path = "ruptureDiskBurst"
+label = "Relief tank rupture disk burst"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"

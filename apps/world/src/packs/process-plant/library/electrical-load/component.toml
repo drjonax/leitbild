@@ -1,0 +1,66 @@
+label = "Electrical Load"
+properties = { nominalLoadMw = { required = true }, essential = {}, initialConnected = {} }
+ports = { power = { kind = "electricalAc", dir = "in" } }
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind electricalLoad in graph/electrical-component-definitions.ts. Generated; edit the code, not this file."
+
+[carried.process-plant]
+kind = "electricalLoad"
+solved-in = "runtime/behaviors/electrical-behaviors.ts"
+behaviours = ["solveElectrical: electrical-load-service"]
+initial-reconciliations = ["electrical-load-service-initial-state"]
+
+[[carried.process-plant.variables]]
+path = "connected"
+label = "Load feeder breaker close command"
+kind = "discrete"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "command"
+
+[[carried.process-plant.variables]]
+path = "demandMw"
+label = "Load demand"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+
+[[carried.process-plant.variables]]
+path = "servedMw"
+label = "Load served"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+
+[[carried.process-plant.variables]]
+path = "servedFraction"
+label = "Load served fraction"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "served"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "energized"
+label = "Load energized"
+kind = "state"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"

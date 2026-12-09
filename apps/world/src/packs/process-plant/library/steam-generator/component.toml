@@ -1,0 +1,414 @@
+label = "Steam Generator"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind steamGenerator in graph/steam-generator-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+nominalPressureMPa = { required = true }
+designFeedwaterTemperatureC = { required = true }
+nominalLevelPercent = { required = true }
+heatTransferCoefficientMwPerK = { required = true }
+initialPrimaryInletTemperatureC = {}
+initialPrimaryOutletTemperatureC = {}
+initialSecondaryTemperatureC = {}
+nominalSecondaryInventoryKg = {}
+nominalSteamFlowKgPerS = {}
+initialSteamFlowFraction = {}
+recirculationRatio = {}
+primaryThermalTimeConstantS = {}
+secondaryThermalTimeConstantS = {}
+steamQualityTimeConstantS = {}
+nominalSteamMassKg = {}
+voidFractionAtNominalBoiling = {}
+voidFractionTimeConstantS = {}
+swellLevelGainPercent = {}
+narrowRangeLowerFraction = {}
+narrowRangeUpperFraction = {}
+wideRangeLowerFraction = {}
+wideRangeUpperFraction = {}
+tubeBundleBottomLevelPercent = {}
+tubeBundleTopLevelPercent = {}
+minimumUncoveredTubeHeatTransferFraction = {}
+tubeMetalThermalCapacityMjPerK = {}
+tubeMetalInitialTemperatureC = {}
+tubeLeakFlowCoefficientKgPerSPerSqrtMPa = {}
+tubeLeakRadiationGainMSvPerHPerKgS = {}
+tubeLeakRadiationTimeConstantS = {}
+
+[ports]
+primaryInlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "primary" } } }
+primaryOutlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "primary" } } }
+feedwaterInlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "secondary" } } }
+steamOutlet = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "secondary" } } }
+steamReliefOutlet = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "relief" } } }
+isolationSignal = { kind = "logicSignal", dir = "in" }
+driveSteamOutlet = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "drive" } } }
+
+[carried.process-plant]
+kind = "steamGenerator"
+solved-in = "runtime/behaviors/steam-generator-behaviors.ts"
+behaviours = ["solveThermalTransfer: steam-generator-heat-transfer", "solveThermalTransfer: steam-generator-tube-leak-transfer", "updateComponentState: steam-generator-inventory-pressure-state"]
+initial-reconciliations = []
+
+[[carried.process-plant.variables]]
+path = "levelPercent"
+label = "Steam generator narrow-range level"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "percent"
+limits = { hardRange = { min = 0, max = 100 }, instrumentSpan = { min = 0, max = 100 } }
+measurand = "level"
+
+[[carried.process-plant.variables]]
+path = "wideRangeLevelPercent"
+label = "Steam generator wide-range level"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "percent"
+limits = { hardRange = { min = 0, max = 100 }, instrumentSpan = { min = 0, max = 100 } }
+measurand = "level"
+
+[[carried.process-plant.variables]]
+path = "pressureMPa"
+label = "Steam generator pressure"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "pressure"
+unit = "MPa"
+
+[[carried.process-plant.variables]]
+path = "heatTransferMw"
+label = "Primary heat removed into SG tubes"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "secondaryHeatTransferMw"
+label = "Tube heat delivered to boiling secondary"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "metalStoredEnergyRateMw"
+label = "Tube-metal stored energy rate"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "powerDelta"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "metalEnergyBalanceResidualMw"
+label = "Tube-metal energy balance residual"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "powerDelta"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "primaryInletTemperatureC"
+label = "Primary inlet temperature"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "temperature"
+unit = "degC"
+
+[[carried.process-plant.variables]]
+path = "primaryOutletTemperatureC"
+label = "Primary outlet temperature"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "temperature"
+unit = "degC"
+
+[[carried.process-plant.variables]]
+path = "tubeMetalTemperatureC"
+label = "Tube metal temperature"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "temperature"
+unit = "degC"
+
+[[carried.process-plant.variables]]
+path = "secondaryTemperatureC"
+label = "Secondary temperature"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "temperature"
+unit = "degC"
+
+[[carried.process-plant.variables]]
+path = "steamFlowKgPerS"
+label = "Steam production"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "boilingRateKgPerS"
+label = "Secondary boiling rate"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "feedwaterFlowKgPerS"
+label = "Feedwater inflow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "steamOutflowKgPerS"
+label = "Steam outlet flow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "steamQualityFraction"
+label = "Steam quality"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "quality"
+
+[[carried.process-plant.variables]]
+path = "secondaryInventoryKg"
+label = "Secondary inventory"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "mass"
+unit = "kg"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "collapsedLevelPercent"
+label = "Collapsed water level, full height"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "percent"
+measurand = "level"
+
+[[carried.process-plant.variables]]
+path = "voidFraction"
+label = "Secondary void fraction"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "void"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "swellLevelPercent"
+label = "Void swell, full height"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "percent"
+measurand = "level"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "tubeCoverageFraction"
+label = "Steam generator tube coverage"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "coverage"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "tubeUncoveredFraction"
+label = "Steam generator uncovered tube fraction"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "coverage"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "availableHeatTransferFraction"
+label = "Available steam generator heat transfer fraction"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "availability"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "steamMassKg"
+label = "Steam space mass proxy"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "mass"
+unit = "kg"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "pressureTargetMPa"
+label = "Steam generator pressure target"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "pressure"
+unit = "MPa"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "steamSpaceVolumeM3"
+label = "Steam dome volume"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "volume"
+unit = "m3"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "secondaryInventoryBalanceResidualKg"
+label = "Secondary inventory balance residual"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "massDelta"
+unit = "kg"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "steamMassBalanceResidualKg"
+label = "Steam mass balance residual"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "massDelta"
+unit = "kg"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "boilingEnergyResidualMw"
+label = "Boiling energy balance residual"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "powerDelta"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "tubeLeakFraction"
+label = "Tube leak fraction"
+kind = "control"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+actuation = "faultInjection"
+measurand = "leak"
+
+[[carried.process-plant.variables]]
+path = "primaryToSecondaryLeakKgPerS"
+label = "Primary-to-secondary leak flow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+simulatorOnly = true
+faultTruth = true
+
+[[carried.process-plant.variables]]
+path = "secondaryRadiationMSvPerH"
+label = "Secondary radiation"
+kind = "derived"
+discipline = "radiological"
+writable = false
+publish = "telemetry"
+quantity = "radiationDoseRate"
+unit = "mSv/h"
+
+[[carried.process-plant.variables]]
+path = "saturationTemperatureRateCPerS"
+label = "Steam generator saturation temperature rate"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "temperatureRate"
+unit = "degC/s"

@@ -1,0 +1,118 @@
+label = "Steam Header"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind steamHeader in graph/junction-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+initialTemperatureC = {}
+initialPressureMPa = {}
+headerVolumeM3 = {}
+nominalDensityKgPerM3 = {}
+mixingTimeConstantS = {}
+pressureTimeConstantS = {}
+distributionMode = {}
+portIds = {}
+
+[ports]
+inletA = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "flow" } } }
+inletB = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "flow" } } }
+inletC = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "flow" } } }
+inletD = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "flow" } } }
+inletE = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "flow" } } }
+inletF = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "flow" } } }
+outletA = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "flow" } } }
+outletB = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "flow" } } }
+outletC = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "flow" } } }
+outletD = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "flow" } } }
+outletE = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "flow" } } }
+outletF = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "flow" } } }
+
+[carried.process-plant]
+kind = "steamHeader"
+adds-ports = "Each part may have more ports, from its parameters."
+solved-in = "runtime/behaviors/junction/header-behaviors.ts"
+behaviours = ["updateComponentState: steamHeader-mixing-diagnostics"]
+initial-reconciliations = ["steamHeader-initial-mixing-diagnostics"]
+
+[[carried.process-plant.variables]]
+path = "inventoryKg"
+label = "Steam header inventory"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "mass"
+unit = "kg"
+
+[[carried.process-plant.variables]]
+path = "inletFlowKgPerS"
+label = "Steam header inlet flow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "outletFlowKgPerS"
+label = "Steam header outlet flow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "flowBalanceResidualKgPerS"
+label = "Steam header flow balance residual"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRateDelta"
+unit = "kg/s"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "mixedTemperatureC"
+label = "Steam header mixed temperature"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "temperature"
+unit = "degC"
+
+[[carried.process-plant.variables]]
+path = "mixedPressureMPa"
+label = "Steam header mixed pressure"
+kind = "derived"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "pressure"
+unit = "MPa"
+
+[[carried.process-plant.variables]]
+path = "pressureNodeMPa"
+label = "Steam header pressure node"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "pressure"
+unit = "MPa"
+
+[[carried.process-plant.variables]]
+path = "unmetDemandKgPerS"
+label = "Steam header unmet demand"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+simulatorOnly = true

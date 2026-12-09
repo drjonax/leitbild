@@ -1,0 +1,43 @@
+label = "Load Sequencer"
+properties = { bus = { required = true }, stepIntervalS = { required = true }, stepCount = { required = true } }
+ports = {}
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind loadSequencer in graph/electrical-component-definitions.ts. Generated; edit the code, not this file."
+
+[carried.process-plant]
+kind = "loadSequencer"
+solved-in = "runtime/behaviors/electrical-behaviors.ts"
+behaviours = ["updateComponentState: load-sequencer-steps"]
+initial-reconciliations = []
+
+[[carried.process-plant.variables]]
+path = "step"
+label = "Load sequencer step"
+kind = "state"
+discipline = "control"
+writable = false
+publish = "telemetry"
+quantity = "count"
+unit = "count"
+
+[[carried.process-plant.variables]]
+path = "armed"
+label = "Load sequencer armed by a loss of bus power"
+kind = "state"
+discipline = "control"
+writable = false
+publish = "internal"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "elapsedS"
+label = "Time since the sequenced bus came back"
+kind = "state"
+discipline = "control"
+writable = false
+publish = "internal"
+quantity = "time"
+unit = "s"

@@ -1,0 +1,14 @@
+label = "Protection system"
+properties = { readings = { required = true }, commands = {}, setpoints = {}, keyValues = {} }
+ports = {}
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind nativeProtectionSystem in graph/native-unit-component-definitions.ts. Generated; edit the code, not this file."
+
+[carried.process-plant]
+kind = "nativeProtectionSystem"
+adds-variables = "Each part may have more variables, from its parameters."
+behaviours = []
+initial-reconciliations = []
+variables = []

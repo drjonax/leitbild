@@ -1,0 +1,92 @@
+label = "Electrical Grid Source"
+ports = { outlet = { kind = "electricalAc", dir = "out" } }
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind electricalGridSource in graph/electrical-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+nominalPowerMw = { required = true }
+initialAvailable = {}
+initialVoltageFraction = {}
+initialFrequencyHz = {}
+externalPortId = {}
+nominalVoltageKv = {}
+maximumExportMw = {}
+maximumImportMw = {}
+generatorInertiaSeconds = {}
+
+[carried.process-plant]
+kind = "electricalGridSource"
+solved-in = "runtime/behaviors/electrical-behaviors.ts"
+behaviours = ["solveElectrical: electrical-grid-source"]
+initial-reconciliations = ["electrical-grid-source-initial-state"]
+
+[[carried.process-plant.variables]]
+path = "available"
+label = "Grid source available"
+kind = "control"
+discipline = "electrical"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "boundary"
+
+[[carried.process-plant.variables]]
+path = "frequencyHz"
+label = "Grid frequency"
+kind = "control"
+discipline = "electrical"
+writable = true
+publish = "telemetry"
+quantity = "frequency"
+unit = "Hz"
+limits = { hardRange = { min = 0, max = 70 } }
+actuation = "boundary"
+
+[[carried.process-plant.variables]]
+path = "energized"
+label = "Grid source energized"
+kind = "state"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "availablePowerMw"
+label = "Grid source available power"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "voltageFraction"
+label = "Grid source voltage"
+kind = "control"
+discipline = "electrical"
+writable = true
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+limits = { hardRange = { min = 0, max = 1.2 } }
+actuation = "boundary"
+measurand = "voltage"
+
+[[carried.process-plant.variables]]
+path = "supplyVoltageFraction"
+label = "Offsite supply voltage"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+limits = { hardRange = { min = 0, max = 1.2 } }
+measurand = "voltage"

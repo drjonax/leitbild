@@ -1,0 +1,59 @@
+label = "Electrical Transformer"
+properties = { nominalPowerMw = { required = true }, efficiencyFraction = {} }
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind electricalTransformer in graph/electrical-component-definitions.ts. Generated; edit the code, not this file."
+
+[ports]
+primary = { kind = "electricalAc", dir = "in", carried = { process-plant = { circuit = "power" } } }
+secondary = { kind = "electricalAc", dir = "out", carried = { process-plant = { circuit = "power" } } }
+
+[carried.process-plant]
+kind = "electricalTransformer"
+solved-in = "runtime/behaviors/electrical-behaviors.ts"
+behaviours = ["solveElectrical: electrical-transformer-propagation"]
+initial-reconciliations = ["electrical-transformer-propagation-initial-state"]
+
+[[carried.process-plant.variables]]
+path = "energized"
+label = "Transformer secondary energized"
+kind = "state"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "availablePowerMw"
+label = "Transformer secondary available power"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "voltageFraction"
+label = "Transformer secondary voltage"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+limits = { hardRange = { min = 0, max = 1.2 } }
+measurand = "voltage"
+
+[[carried.process-plant.variables]]
+path = "loadMw"
+label = "Transformer load"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"

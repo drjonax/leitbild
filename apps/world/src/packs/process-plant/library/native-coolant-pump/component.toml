@@ -1,0 +1,23 @@
+label = "Reactor coolant pump"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind nativeCoolantPump in graph/native-unit-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+readings = { required = true }
+commands = {}
+setpoints = {}
+keyValues = {}
+speedReading = { required = true }
+
+[ports]
+suction = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "coolant" } } }
+discharge = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "coolant" } } }
+
+[carried.process-plant]
+kind = "nativeCoolantPump"
+adds-variables = "Each part may have more variables, from its parameters."
+behaviours = []
+initial-reconciliations = []
+variables = []

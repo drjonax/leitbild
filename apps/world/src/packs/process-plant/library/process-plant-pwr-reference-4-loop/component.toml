@@ -1,0 +1,2827 @@
+label = "Reference PWR 4-loop plant"
+
+[origin]
+made = "generated"
+evidence = "Compiled by the process-plant Pack from model process-plant.pwr.reference {\"loopCount\":4}, operating point process-plant.pwr.full-power. Its numbers, with their sources and classes, are in read-records/process-plant-pwr-reference-4-loop.tsv. Generated; edit the code, not this file."
+
+[parts]
+core = { is = "reactor-core", label = "Reactor Core" }
+vessel = { is = "reactor-vessel", label = "Reactor Vessel" }
+pressurizer = { is = "pressurizer", label = "Pressurizer" }
+pressurizerReliefTank = { is = "relief-tank", label = "Pressurizer Relief Tank" }
+sgA = { is = "steam-generator", label = "Steam Generator A" }
+sgB = { is = "steam-generator", label = "Steam Generator B" }
+sgC = { is = "steam-generator", label = "Steam Generator C" }
+sgD = { is = "steam-generator", label = "Steam Generator D" }
+rcpA = { is = "centrifugal-pump", label = "Reactor Coolant Pump A" }
+rcpB = { is = "centrifugal-pump", label = "Reactor Coolant Pump B" }
+rcpC = { is = "centrifugal-pump", label = "Reactor Coolant Pump C" }
+rcpD = { is = "centrifugal-pump", label = "Reactor Coolant Pump D" }
+mainFeedwaterPumpA = { is = "centrifugal-pump", label = "Main Feedwater Pump A" }
+mainFeedwaterPumpB = { is = "centrifugal-pump", label = "Main Feedwater Pump B" }
+feedwaterTank = { is = "process-tank", label = "Feedwater Tank" }
+feedwaterHeader = { is = "process-header", label = "Main Feedwater Header" }
+feedwaterControlValveA = { is = "process-valve", label = "Feedwater Control Valve A" }
+feedwaterControlValveB = { is = "process-valve", label = "Feedwater Control Valve B" }
+feedwaterControlValveC = { is = "process-valve", label = "Feedwater Control Valve C" }
+feedwaterControlValveD = { is = "process-valve", label = "Feedwater Control Valve D" }
+auxFeedwaterTank = { is = "process-tank", label = "Condensate Storage Tank" }
+auxFeedwaterPumpMotor = { is = "centrifugal-pump", label = "Motor-Driven Auxiliary Feedwater Pump" }
+auxFeedwaterPumpMotorB = { is = "centrifugal-pump", label = "Motor-Driven Auxiliary Feedwater Pump B" }
+auxFeedwaterPumpTurbine = { is = "centrifugal-pump", label = "Turbine-Driven Auxiliary Feedwater Pump" }
+auxFeedwaterHeader = { is = "process-header", label = "Auxiliary Feedwater Header" }
+auxFeedwaterValveA = { is = "process-valve", label = "Auxiliary Feedwater Valve A" }
+auxFeedwaterValveB = { is = "process-valve", label = "Auxiliary Feedwater Valve B" }
+auxFeedwaterValveC = { is = "process-valve", label = "Auxiliary Feedwater Valve C" }
+auxFeedwaterValveD = { is = "process-valve", label = "Auxiliary Feedwater Valve D" }
+mainSteamIsolationValveA = { is = "steam-valve", label = "Main Steam Isolation Valve A" }
+mainSteamIsolationValveB = { is = "steam-valve", label = "Main Steam Isolation Valve B" }
+mainSteamIsolationValveC = { is = "steam-valve", label = "Main Steam Isolation Valve C" }
+mainSteamIsolationValveD = { is = "steam-valve", label = "Main Steam Isolation Valve D" }
+steamGeneratorReliefValveA = { is = "steam-valve", label = "Steam Generator A Atmospheric Relief Valve" }
+steamGeneratorReliefValveB = { is = "steam-valve", label = "Steam Generator B Atmospheric Relief Valve" }
+steamGeneratorReliefValveC = { is = "steam-valve", label = "Steam Generator C Atmospheric Relief Valve" }
+steamGeneratorReliefValveD = { is = "steam-valve", label = "Steam Generator D Atmospheric Relief Valve" }
+mainSteamHeader = { is = "steam-header", label = "Main Steam Header" }
+turbineStopValve = { is = "steam-valve", label = "Turbine Stop Valve" }
+turbineBypassValve = { is = "steam-valve", label = "Turbine Bypass Valve" }
+turbine = { is = "turbine-load-sink", label = "Turbine Generator" }
+condenser = { is = "condenser-sink", label = "Main Condenser" }
+ultimateHeatSink = { is = "process-tank", label = "Ultimate Heat Sink" }
+circulatingWaterPump = { is = "centrifugal-pump", label = "Circulating Water Pump" }
+coolingWaterDischarge = { is = "process-tank", label = "Cooling Water Discharge" }
+condensatePumpA = { is = "centrifugal-pump", label = "Condensate Pump A" }
+condensatePumpB = { is = "centrifugal-pump", label = "Condensate Pump B" }
+hotwellRejectValve = { is = "process-valve", label = "Hotwell Reject Valve" }
+volumeControlTank = { is = "process-tank", label = "Volume Control Tank" }
+boricAcidTank = { is = "process-tank", label = "Boric Acid Tank" }
+chargingPump = { is = "centrifugal-pump", label = "Charging Pump" }
+chargingPumpB = { is = "centrifugal-pump", label = "Charging Pump B" }
+letdownValve = { is = "process-valve", label = "Letdown Valve" }
+boricAcidInjectionValve = { is = "process-valve", label = "Boric Acid Injection Valve" }
+rwst = { is = "process-tank", label = "Refueling Water Storage Tank" }
+containmentSprayAdditiveTank = { is = "process-tank", label = "Containment Spray Sodium Hydroxide Additive Tank" }
+safetyInjectionPumpA = { is = "centrifugal-pump", label = "High-Head Safety Injection Pump A" }
+safetyInjectionPumpB = { is = "centrifugal-pump", label = "High-Head Safety Injection Pump B" }
+safetyInjectionHeader = { is = "process-header", label = "Safety Injection Header" }
+containmentSprayPumpA = { is = "centrifugal-pump", label = "Containment Spray Pump A" }
+containmentSprayPumpB = { is = "centrifugal-pump", label = "Containment Spray Pump B" }
+containmentSprayHeader = { is = "process-header", label = "Containment Spray Header" }
+rhrShutdownSuctionValveA1 = { is = "process-valve", label = "RHR A RCS Suction Inner Isolation" }
+rhrShutdownSuctionValveA2 = { is = "process-valve", label = "RHR A RCS Suction Outer Isolation" }
+rhrShutdownSuctionValveB1 = { is = "process-valve", label = "RHR B RCS Suction Inner Isolation" }
+rhrShutdownSuctionValveB2 = { is = "process-valve", label = "RHR B RCS Suction Outer Isolation" }
+rhrPumpA = { is = "centrifugal-pump", label = "Residual Heat Removal Pump A" }
+rhrPumpB = { is = "centrifugal-pump", label = "Residual Heat Removal Pump B" }
+rhrRwstSuctionValveA = { is = "process-valve", label = "RHR A RWST Suction Isolation Valve" }
+rhrSumpSuctionValveA = { is = "process-valve", label = "RHR A Sump Suction Isolation Valve" }
+rhrSuctionHeaderA = { is = "process-header", label = "RHR A Suction Header" }
+rhrDischargeHeaderA = { is = "process-header", label = "RHR A Cooled Discharge Header" }
+rhrInjectionValveA = { is = "process-valve", label = "RHR A Cold-Leg Injection Isolation Valve" }
+siPiggybackValveA = { is = "process-valve", label = "High-Head SI A RHR Suction Isolation Valve" }
+siRwstSuctionValveA = { is = "process-valve", label = "High-Head SI A RWST Suction Isolation Valve" }
+siSuctionHeaderA = { is = "process-header", label = "High-Head SI A Suction Header" }
+rhrRwstSuctionValveB = { is = "process-valve", label = "RHR B RWST Suction Isolation Valve" }
+rhrSumpSuctionValveB = { is = "process-valve", label = "RHR B Sump Suction Isolation Valve" }
+rhrSuctionHeaderB = { is = "process-header", label = "RHR B Suction Header" }
+rhrDischargeHeaderB = { is = "process-header", label = "RHR B Cooled Discharge Header" }
+rhrInjectionValveB = { is = "process-valve", label = "RHR B Cold-Leg Injection Isolation Valve" }
+siPiggybackValveB = { is = "process-valve", label = "High-Head SI B RHR Suction Isolation Valve" }
+siRwstSuctionValveB = { is = "process-valve", label = "High-Head SI B RWST Suction Isolation Valve" }
+siSuctionHeaderB = { is = "process-header", label = "High-Head SI B Suction Header" }
+containment = { is = "containment-volume", label = "Containment" }
+safetyAccumulatorA = { is = "accumulator", label = "Safety Injection Accumulator A" }
+safetyAccumulatorB = { is = "accumulator", label = "Safety Injection Accumulator B" }
+safetyAccumulatorC = { is = "accumulator", label = "Safety Injection Accumulator C" }
+safetyAccumulatorD = { is = "accumulator", label = "Safety Injection Accumulator D" }
+atmosphere = { is = "atmosphere-boundary", label = "Atmosphere" }
+offsiteGrid = { is = "electrical-grid-source", label = "420 kV Grid Interface" }
+unitAuxTransformer = { is = "electrical-transformer", label = "Unit Auxiliary Transformer" }
+safetyBusA = { is = "electrical-bus", label = "Safety Bus A" }
+safetyBusB = { is = "electrical-bus", label = "Safety Bus B" }
+offsiteBreakerA = { is = "electrical-breaker", label = "Offsite Breaker A" }
+offsiteBreakerB = { is = "electrical-breaker", label = "Offsite Breaker B" }
+unitBusBreakerA = { is = "electrical-breaker", label = "Unit Bus Supply Breaker A" }
+unitBusBreakerB = { is = "electrical-breaker", label = "Unit Bus Supply Breaker B" }
+pressurizerBackupHeaterBreakerA = { is = "electrical-breaker", label = "Pressurizer Backup Heater Breaker A" }
+unitBusA = { is = "electrical-bus", label = "Unit Bus A" }
+unitBusB = { is = "electrical-bus", label = "Unit Bus B" }
+dieselGeneratorA = { is = "diesel-generator", label = "Emergency Diesel Generator A" }
+dieselGeneratorB = { is = "diesel-generator", label = "Emergency Diesel Generator B" }
+dieselBreakerA = { is = "electrical-breaker", label = "Diesel Breaker A" }
+dieselBreakerB = { is = "electrical-breaker", label = "Diesel Breaker B" }
+dcInverterA = { is = "inverter", label = "DC Inverter A" }
+dcInverterB = { is = "inverter", label = "DC Inverter B" }
+plantControlsLoadA = { is = "electrical-load", label = "Plant Controls Load A" }
+plantControlsLoadB = { is = "electrical-load", label = "Plant Controls Load B" }
+dcNonessentialLoadA = { is = "electrical-load", label = "Train A Discretionary UPS Loads" }
+dcNonessentialLoadB = { is = "electrical-load", label = "Train B Discretionary UPS Loads" }
+loadSequencerA = { is = "load-sequencer", label = "Load Sequencer A" }
+loadCentresA = { is = "electrical-load", label = "Safety Train A Residual Low-Voltage Auxiliaries" }
+componentCoolingWaterPumpA = { is = "centrifugal-pump", label = "Component Cooling Water Pump A" }
+serviceWaterPumpA = { is = "centrifugal-pump", label = "Service Water Pump A" }
+containmentFanCoolersA = { is = "electrical-load", label = "Containment Fan Coolers A" }
+loadSequencerB = { is = "load-sequencer", label = "Load Sequencer B" }
+loadCentresB = { is = "electrical-load", label = "Safety Train B Residual Low-Voltage Auxiliaries" }
+componentCoolingWaterPumpB = { is = "centrifugal-pump", label = "Component Cooling Water Pump B" }
+serviceWaterPumpB = { is = "centrifugal-pump", label = "Service Water Pump B" }
+containmentFanCoolersB = { is = "electrical-load", label = "Containment Fan Coolers B" }
+reactorTripBreakerA = { is = "electrical-breaker", label = "Reactor Trip Breaker A" }
+reactorTripBreakerB = { is = "electrical-breaker", label = "Reactor Trip Breaker B" }
+deltaTChannelA = { is = "delta-t-protection-channel", label = "Loop A Delta-T Protection Channel" }
+deltaTChannelB = { is = "delta-t-protection-channel", label = "Loop B Delta-T Protection Channel" }
+deltaTChannelC = { is = "delta-t-protection-channel", label = "Loop C Delta-T Protection Channel" }
+deltaTChannelD = { is = "delta-t-protection-channel", label = "Loop D Delta-T Protection Channel" }
+rcsInventoryBalance = { is = "rcs-inventory-balance", label = "RCS Inventory Balance" }
+pressurizerReliefHeader = { is = "process-header", label = "Pressurizer Relief Header" }
+safetyInjectionBlockLogic = { is = "safety-injection-block-logic", label = "Safety Injection Block Logic" }
+manualReactorTrip = { is = "manual-actuation", label = "Manual Reactor Trip" }
+manualTurbineTrip = { is = "manual-actuation", label = "Manual Turbine Trip" }
+manualSafetyInjection = { is = "manual-actuation", label = "Manual Safety Injection" }
+auxFeedwaterTurbineSteamValveB = { is = "steam-valve", label = "TD AFW Pump Steam Supply Valve B" }
+auxFeedwaterTurbineSteamValveC = { is = "steam-valve", label = "TD AFW Pump Steam Supply Valve C" }
+mainSteamSafetyValveA = { is = "steam-valve", label = "Main Steam Safety Valves A" }
+mainSteamSafetyValveB = { is = "steam-valve", label = "Main Steam Safety Valves B" }
+mainSteamSafetyValveC = { is = "steam-valve", label = "Main Steam Safety Valves C" }
+mainSteamSafetyValveD = { is = "steam-valve", label = "Main Steam Safety Valves D" }
+componentCoolingWaterPumpBreakerA = { is = "electrical-breaker", label = "CCW Pump A Feeder Breaker" }
+serviceWaterPumpBreakerA = { is = "electrical-breaker", label = "SW Pump A Feeder Breaker" }
+rhrHeatExchangerA = { is = "heat-exchanger", label = "RHR Heat Exchanger A" }
+componentCoolingHeatExchangerA = { is = "heat-exchanger", label = "Component Cooling Heat Exchanger A" }
+componentCoolingTankA = { is = "process-tank", label = "Component Cooling Water Inventory A" }
+componentCoolingWaterPumpBreakerB = { is = "electrical-breaker", label = "CCW Pump B Feeder Breaker" }
+serviceWaterPumpBreakerB = { is = "electrical-breaker", label = "SW Pump B Feeder Breaker" }
+rhrHeatExchangerB = { is = "heat-exchanger", label = "RHR Heat Exchanger B" }
+componentCoolingHeatExchangerB = { is = "heat-exchanger", label = "Component Cooling Heat Exchanger B" }
+componentCoolingTankB = { is = "process-tank", label = "Component Cooling Water Inventory B" }
+
+[parts.vitalBatteryA]
+is = "battery"
+label = "Vital DC Supply A — Battery and Charger"
+ports = { chargerPower = { kind = "electricalAc", dir = "in" } }
+
+[parts.vitalBatteryB]
+is = "battery"
+label = "Vital DC Supply B — Battery and Charger"
+ports = { chargerPower = { kind = "electricalAc", dir = "in" } }
+
+[connections]
+inverter-a-to-delta-t-channel-a = { a = { part = "dcInverterA", port = "acOutlet" }, b = { part = "deltaTChannelA", port = "power" } }
+inverter-b-to-delta-t-channel-b = { a = { part = "dcInverterB", port = "acOutlet" }, b = { part = "deltaTChannelB", port = "power" } }
+inverter-a-to-delta-t-channel-c = { a = { part = "dcInverterA", port = "acOutlet" }, b = { part = "deltaTChannelC", port = "power" } }
+inverter-b-to-delta-t-channel-d = { a = { part = "dcInverterB", port = "acOutlet" }, b = { part = "deltaTChannelD", port = "power" } }
+core-to-vessel-thermal = { a = { part = "core", port = "vesselThermal" }, b = { part = "vessel", port = "coreThermal" } }
+pressurizer-surge-line = { a = { part = "core", port = "hotLegA" }, b = { part = "pressurizer", port = "surgeLine" } }
+rcs-hot-leg-a = { a = { part = "core", port = "hotLegA" }, b = { part = "sgA", port = "primaryInlet" } }
+rcs-cold-leg-a = { a = { part = "sgA", port = "primaryOutlet" }, b = { part = "rcpA", port = "inlet" } }
+rcp-a-to-core = { a = { part = "rcpA", port = "outlet" }, b = { part = "core", port = "coldLegA" } }
+rcs-hot-leg-b = { a = { part = "core", port = "hotLegB" }, b = { part = "sgB", port = "primaryInlet" } }
+rcs-cold-leg-b = { a = { part = "sgB", port = "primaryOutlet" }, b = { part = "rcpB", port = "inlet" } }
+rcp-b-to-core = { a = { part = "rcpB", port = "outlet" }, b = { part = "core", port = "coldLegB" } }
+rcs-hot-leg-c = { a = { part = "core", port = "hotLegC" }, b = { part = "sgC", port = "primaryInlet" } }
+rcs-cold-leg-c = { a = { part = "sgC", port = "primaryOutlet" }, b = { part = "rcpC", port = "inlet" } }
+rcp-c-to-core = { a = { part = "rcpC", port = "outlet" }, b = { part = "core", port = "coldLegC" } }
+rcs-hot-leg-d = { a = { part = "core", port = "hotLegD" }, b = { part = "sgD", port = "primaryInlet" } }
+rcs-cold-leg-d = { a = { part = "sgD", port = "primaryOutlet" }, b = { part = "rcpD", port = "inlet" } }
+rcp-d-to-core = { a = { part = "rcpD", port = "outlet" }, b = { part = "core", port = "coldLegD" } }
+charging-pump-to-cold-leg-a = { a = { part = "chargingPump", port = "outlet" }, b = { part = "core", port = "coldLegA" } }
+rcs-letdown = { a = { part = "vessel", port = "letdownOutlet" }, b = { part = "letdownValve", port = "inlet" } }
+charging-pump-b-to-cold-leg-b = { a = { part = "chargingPumpB", port = "outlet" }, b = { part = "core", port = "coldLegB" } }
+rwst-to-containment-spray-pump-a = { a = { part = "rwst", port = "outlet" }, b = { part = "containmentSprayPumpA", port = "inlet" } }
+rwst-to-containment-spray-pump-b = { a = { part = "rwst", port = "outlet" }, b = { part = "containmentSprayPumpB", port = "inlet" } }
+rhr-pump-a-to-heat-exchanger = { a = { part = "rhrPumpA", port = "outlet" }, b = { part = "rhrHeatExchangerA", port = "hotIn" } }
+rhr-pump-b-to-heat-exchanger = { a = { part = "rhrPumpB", port = "outlet" }, b = { part = "rhrHeatExchangerB", port = "hotIn" } }
+safety-accumulator-a-to-cold-leg-a = { a = { part = "safetyAccumulatorA", port = "outlet" }, b = { part = "core", port = "coldLegA" } }
+safety-accumulator-b-to-cold-leg-b = { a = { part = "safetyAccumulatorB", port = "outlet" }, b = { part = "core", port = "coldLegB" } }
+safety-accumulator-c-to-cold-leg-c = { a = { part = "safetyAccumulatorC", port = "outlet" }, b = { part = "core", port = "coldLegC" } }
+safety-accumulator-d-to-cold-leg-d = { a = { part = "safetyAccumulatorD", port = "outlet" }, b = { part = "core", port = "coldLegD" } }
+offsite-breaker-a-to-safety-bus-a = { a = { part = "offsiteBreakerA", port = "outlet" }, b = { part = "safetyBusA", port = "inlet" } }
+offsite-breaker-b-to-safety-bus-b = { a = { part = "offsiteBreakerB", port = "outlet" }, b = { part = "safetyBusB", port = "inlet" } }
+unit-bus-breaker-a-to-unit-bus-a = { a = { part = "unitBusBreakerA", port = "outlet" }, b = { part = "unitBusA", port = "inlet" } }
+unit-bus-breaker-b-to-unit-bus-b = { a = { part = "unitBusBreakerB", port = "outlet" }, b = { part = "unitBusB", port = "inlet" } }
+diesel-breaker-a-to-safety-bus-a = { a = { part = "dieselBreakerA", port = "outlet" }, b = { part = "safetyBusA", port = "inlet" } }
+diesel-breaker-b-to-safety-bus-b = { a = { part = "dieselBreakerB", port = "outlet" }, b = { part = "safetyBusB", port = "inlet" } }
+battery-a-to-inverter-a = { a = { part = "vitalBatteryA", port = "outlet" }, b = { part = "dcInverterA", port = "dcInlet" } }
+battery-b-to-inverter-b = { a = { part = "vitalBatteryB", port = "outlet" }, b = { part = "dcInverterB", port = "dcInlet" } }
+unit-bus-a-to-rcpA = { a = { part = "unitBusA", port = "outlet" }, b = { part = "rcpA", port = "power" } }
+unit-bus-a-to-rcpC = { a = { part = "unitBusA", port = "outlet" }, b = { part = "rcpC", port = "power" } }
+unit-bus-a-to-mainFeedwaterPumpA = { a = { part = "unitBusA", port = "outlet" }, b = { part = "mainFeedwaterPumpA", port = "power" } }
+unit-bus-a-to-condensatePumpA = { a = { part = "unitBusA", port = "outlet" }, b = { part = "condensatePumpA", port = "power" } }
+unit-bus-b-to-rcpB = { a = { part = "unitBusB", port = "outlet" }, b = { part = "rcpB", port = "power" } }
+unit-bus-b-to-rcpD = { a = { part = "unitBusB", port = "outlet" }, b = { part = "rcpD", port = "power" } }
+unit-bus-b-to-mainFeedwaterPumpB = { a = { part = "unitBusB", port = "outlet" }, b = { part = "mainFeedwaterPumpB", port = "power" } }
+unit-bus-b-to-condensatePumpB = { a = { part = "unitBusB", port = "outlet" }, b = { part = "condensatePumpB", port = "power" } }
+safety-bus-a-to-chargingPump = { a = { part = "safetyBusA", port = "outlet" }, b = { part = "chargingPump", port = "power" } }
+safety-bus-b-to-chargingPumpB = { a = { part = "safetyBusB", port = "outlet" }, b = { part = "chargingPumpB", port = "power" } }
+safety-bus-a-to-rhrPumpA = { a = { part = "safetyBusA", port = "outlet" }, b = { part = "rhrPumpA", port = "power" } }
+safety-bus-b-to-rhrPumpB = { a = { part = "safetyBusB", port = "outlet" }, b = { part = "rhrPumpB", port = "power" } }
+unit-bus-a-to-pressurizer-heater = { a = { part = "unitBusA", port = "outlet" }, b = { part = "pressurizer", port = "heaterPower" } }
+safety-bus-a-to-load-centres-a = { a = { part = "safetyBusA", port = "outlet" }, b = { part = "loadCentresA", port = "power" } }
+safety-bus-b-to-load-centres-b = { a = { part = "safetyBusB", port = "outlet" }, b = { part = "loadCentresB", port = "power" } }
+rwst-to-rhr-rwst-suction-valve-a = { a = { part = "rwst", port = "outlet" }, b = { part = "rhrRwstSuctionValveA", port = "inlet" } }
+rhr-suction-header-a-to-pump = { a = { part = "rhrSuctionHeaderA", port = "outletA" }, b = { part = "rhrPumpA", port = "inlet" } }
+rhr-injection-valve-a-to-cold-leg-a = { a = { part = "rhrInjectionValveA", port = "outlet" }, b = { part = "core", port = "coldLegA" } }
+rwst-to-si-rwst-suction-valve-a = { a = { part = "rwst", port = "outlet" }, b = { part = "siRwstSuctionValveA", port = "inlet" } }
+rwst-to-rhr-rwst-suction-valve-b = { a = { part = "rwst", port = "outlet" }, b = { part = "rhrRwstSuctionValveB", port = "inlet" } }
+rhr-suction-header-b-to-pump = { a = { part = "rhrSuctionHeaderB", port = "outletA" }, b = { part = "rhrPumpB", port = "inlet" } }
+rhr-injection-valve-b-to-cold-leg-b = { a = { part = "rhrInjectionValveB", port = "outlet" }, b = { part = "core", port = "coldLegB" } }
+rwst-to-si-rwst-suction-valve-b = { a = { part = "rwst", port = "outlet" }, b = { part = "siRwstSuctionValveB", port = "inlet" } }
+
+[connections.safety-bus-a-to-rhr-shutdown-suction-a1]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "rhrShutdownSuctionValveA1", port = "motorPower" }
+
+[connections.safety-bus-a-to-rhr-shutdown-suction-a2]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "rhrShutdownSuctionValveA2", port = "motorPower" }
+
+[connections.safety-bus-b-to-rhr-shutdown-suction-b1]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "rhrShutdownSuctionValveB1", port = "motorPower" }
+
+[connections.safety-bus-b-to-rhr-shutdown-suction-b2]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "rhrShutdownSuctionValveB2", port = "motorPower" }
+
+[connections.inverter-a-to-steamGeneratorReliefValveA-motor]
+a = { part = "dcInverterA", port = "acOutlet" }
+b = { part = "steamGeneratorReliefValveA", port = "motorPower" }
+
+[connections.inverter-b-to-steamGeneratorReliefValveB-motor]
+a = { part = "dcInverterB", port = "acOutlet" }
+b = { part = "steamGeneratorReliefValveB", port = "motorPower" }
+
+[connections.inverter-a-to-steamGeneratorReliefValveC-motor]
+a = { part = "dcInverterA", port = "acOutlet" }
+b = { part = "steamGeneratorReliefValveC", port = "motorPower" }
+
+[connections.inverter-b-to-steamGeneratorReliefValveD-motor]
+a = { part = "dcInverterB", port = "acOutlet" }
+b = { part = "steamGeneratorReliefValveD", port = "motorPower" }
+
+[connections.inverter-a-to-auxFeedwaterValveA-motor]
+a = { part = "dcInverterA", port = "acOutlet" }
+b = { part = "auxFeedwaterValveA", port = "motorPower" }
+
+[connections.inverter-b-to-auxFeedwaterValveB-motor]
+a = { part = "dcInverterB", port = "acOutlet" }
+b = { part = "auxFeedwaterValveB", port = "motorPower" }
+
+[connections.inverter-a-to-auxFeedwaterValveC-motor]
+a = { part = "dcInverterA", port = "acOutlet" }
+b = { part = "auxFeedwaterValveC", port = "motorPower" }
+
+[connections.inverter-b-to-auxFeedwaterValveD-motor]
+a = { part = "dcInverterB", port = "acOutlet" }
+b = { part = "auxFeedwaterValveD", port = "motorPower" }
+
+[connections.inverter-b-to-auxFeedwaterTurbineSteamValveB-motor]
+a = { part = "dcInverterB", port = "acOutlet" }
+b = { part = "auxFeedwaterTurbineSteamValveB", port = "motorPower" }
+
+[connections.inverter-a-to-auxFeedwaterTurbineSteamValveC-motor]
+a = { part = "dcInverterA", port = "acOutlet" }
+b = { part = "auxFeedwaterTurbineSteamValveC", port = "motorPower" }
+
+[connections.safety-bus-a-to-integrated-charger-a]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "vitalBatteryA", port = "chargerPower" }
+
+[connections.safety-bus-b-to-integrated-charger-b]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "vitalBatteryB", port = "chargerPower" }
+
+[connections.inverter-a-to-discretionary-load-a]
+a = { part = "dcInverterA", port = "acOutlet" }
+b = { part = "dcNonessentialLoadA", port = "power" }
+
+[connections.inverter-b-to-discretionary-load-b]
+a = { part = "dcInverterB", port = "acOutlet" }
+b = { part = "dcNonessentialLoadB", port = "power" }
+
+[connections.rcs-to-rhr-shutdown-suction-a]
+a = { part = "vessel", port = "shutdownCoolingOutlet" }
+b = { part = "rhrShutdownSuctionValveA1", port = "inlet" }
+
+[connections.rhr-shutdown-suction-a-inner-to-outer]
+a = { part = "rhrShutdownSuctionValveA1", port = "outlet" }
+b = { part = "rhrShutdownSuctionValveA2", port = "inlet" }
+
+[connections.rhr-shutdown-suction-a-to-header]
+a = { part = "rhrShutdownSuctionValveA2", port = "outlet" }
+b = { part = "rhrSuctionHeaderA", port = "inletC" }
+
+[connections.rcs-to-rhr-shutdown-suction-b]
+a = { part = "vessel", port = "shutdownCoolingOutlet" }
+b = { part = "rhrShutdownSuctionValveB1", port = "inlet" }
+
+[connections.rhr-shutdown-suction-b-inner-to-outer]
+a = { part = "rhrShutdownSuctionValveB1", port = "outlet" }
+b = { part = "rhrShutdownSuctionValveB2", port = "inlet" }
+
+[connections.rhr-shutdown-suction-b-to-header]
+a = { part = "rhrShutdownSuctionValveB2", port = "outlet" }
+b = { part = "rhrSuctionHeaderB", port = "inletC" }
+
+[connections.pressurizer-relief-to-tank]
+a = { part = "pressurizer", port = "reliefOutlet" }
+b = { part = "pressurizerReliefHeader", port = "inletA" }
+
+[connections.pressurizer-safety-valves-to-tank]
+a = { part = "pressurizer", port = "safetyOutlet" }
+b = { part = "pressurizerReliefHeader", port = "inletA" }
+
+[connections.pressurizer-relief-header-to-tank]
+a = { part = "pressurizerReliefHeader", port = "outletA" }
+b = { part = "pressurizerReliefTank", port = "inlet" }
+
+[connections.feedwater-tank-to-main-feedwater-pump-a]
+a = { part = "feedwaterTank", port = "outlet" }
+b = { part = "mainFeedwaterPumpA", port = "inlet" }
+
+[connections.feedwater-tank-to-main-feedwater-pump-b]
+a = { part = "feedwaterTank", port = "outlet" }
+b = { part = "mainFeedwaterPumpB", port = "inlet" }
+
+[connections.main-feedwater-pump-a-to-header]
+a = { part = "mainFeedwaterPumpA", port = "outlet" }
+b = { part = "feedwaterHeader", port = "inletA" }
+
+[connections.main-feedwater-pump-b-to-header]
+a = { part = "mainFeedwaterPumpB", port = "outlet" }
+b = { part = "feedwaterHeader", port = "inletB" }
+
+[connections.feedwater-header-to-control-valve-a]
+a = { part = "feedwaterHeader", port = "outletA" }
+b = { part = "feedwaterControlValveA", port = "inlet" }
+
+[connections.feedwater-control-valve-a-to-sg-a]
+a = { part = "feedwaterControlValveA", port = "outlet" }
+b = { part = "sgA", port = "feedwaterInlet" }
+
+[connections.sg-a-steam-to-msiv-a]
+a = { part = "sgA", port = "steamOutlet" }
+b = { part = "mainSteamIsolationValveA", port = "inlet" }
+
+[connections.msiv-a-to-main-steam-header]
+a = { part = "mainSteamIsolationValveA", port = "outlet" }
+b = { part = "mainSteamHeader", port = "inletA" }
+
+[connections.feedwater-header-to-control-valve-b]
+a = { part = "feedwaterHeader", port = "outletB" }
+b = { part = "feedwaterControlValveB", port = "inlet" }
+
+[connections.feedwater-control-valve-b-to-sg-b]
+a = { part = "feedwaterControlValveB", port = "outlet" }
+b = { part = "sgB", port = "feedwaterInlet" }
+
+[connections.sg-b-steam-to-msiv-b]
+a = { part = "sgB", port = "steamOutlet" }
+b = { part = "mainSteamIsolationValveB", port = "inlet" }
+
+[connections.msiv-b-to-main-steam-header]
+a = { part = "mainSteamIsolationValveB", port = "outlet" }
+b = { part = "mainSteamHeader", port = "inletB" }
+
+[connections.feedwater-header-to-control-valve-c]
+a = { part = "feedwaterHeader", port = "outletC" }
+b = { part = "feedwaterControlValveC", port = "inlet" }
+
+[connections.feedwater-control-valve-c-to-sg-c]
+a = { part = "feedwaterControlValveC", port = "outlet" }
+b = { part = "sgC", port = "feedwaterInlet" }
+
+[connections.sg-c-steam-to-msiv-c]
+a = { part = "sgC", port = "steamOutlet" }
+b = { part = "mainSteamIsolationValveC", port = "inlet" }
+
+[connections.msiv-c-to-main-steam-header]
+a = { part = "mainSteamIsolationValveC", port = "outlet" }
+b = { part = "mainSteamHeader", port = "inletC" }
+
+[connections.feedwater-header-to-control-valve-d]
+a = { part = "feedwaterHeader", port = "outletD" }
+b = { part = "feedwaterControlValveD", port = "inlet" }
+
+[connections.feedwater-control-valve-d-to-sg-d]
+a = { part = "feedwaterControlValveD", port = "outlet" }
+b = { part = "sgD", port = "feedwaterInlet" }
+
+[connections.sg-d-steam-to-msiv-d]
+a = { part = "sgD", port = "steamOutlet" }
+b = { part = "mainSteamIsolationValveD", port = "inlet" }
+
+[connections.msiv-d-to-main-steam-header]
+a = { part = "mainSteamIsolationValveD", port = "outlet" }
+b = { part = "mainSteamHeader", port = "inletD" }
+
+[connections.main-steam-header-to-turbine-stop-valve]
+a = { part = "mainSteamHeader", port = "outletA" }
+b = { part = "turbineStopValve", port = "inlet" }
+
+[connections.main-steam-header-to-turbine-bypass-valve]
+a = { part = "mainSteamHeader", port = "outletC" }
+b = { part = "turbineBypassValve", port = "inlet" }
+
+[connections.turbine-bypass-valve-to-condenser]
+a = { part = "turbineBypassValve", port = "outlet" }
+b = { part = "condenser", port = "steamInlet" }
+
+[connections.turbine-stop-valve-to-turbine]
+a = { part = "turbineStopValve", port = "outlet" }
+b = { part = "turbine", port = "steamInlet" }
+
+[connections.turbine-exhaust-to-condenser]
+a = { part = "turbine", port = "exhaustSteamOutlet" }
+b = { part = "condenser", port = "steamInlet" }
+
+[connections.condenser-to-condensate-pump-a]
+a = { part = "condenser", port = "condensateOutlet" }
+b = { part = "condensatePumpA", port = "inlet" }
+
+[connections.condensate-pump-a-to-feedwater-tank]
+a = { part = "condensatePumpA", port = "outlet" }
+b = { part = "feedwaterTank", port = "inlet" }
+
+[connections.condenser-to-condensate-pump-b]
+a = { part = "condenser", port = "condensateOutlet" }
+b = { part = "condensatePumpB", port = "inlet" }
+
+[connections.condensate-pump-b-to-feedwater-tank]
+a = { part = "condensatePumpB", port = "outlet" }
+b = { part = "feedwaterTank", port = "inlet" }
+
+[connections.condenser-to-hotwell-reject-valve]
+a = { part = "condenser", port = "condensateOutlet" }
+b = { part = "hotwellRejectValve", port = "inlet" }
+
+[connections.hotwell-reject]
+a = { part = "hotwellRejectValve", port = "outlet" }
+b = { part = "auxFeedwaterTank", port = "inlet" }
+
+[connections.aux-feedwater-tank-to-motor-pump]
+a = { part = "auxFeedwaterTank", port = "outlet" }
+b = { part = "auxFeedwaterPumpMotor", port = "inlet" }
+
+[connections.aux-feedwater-tank-to-turbine-pump]
+a = { part = "auxFeedwaterTank", port = "outlet" }
+b = { part = "auxFeedwaterPumpTurbine", port = "inlet" }
+
+[connections.motor-afw-pump-to-header]
+a = { part = "auxFeedwaterPumpMotor", port = "outlet" }
+b = { part = "auxFeedwaterHeader", port = "inletA" }
+
+[connections.turbine-afw-pump-to-header]
+a = { part = "auxFeedwaterPumpTurbine", port = "outlet" }
+b = { part = "auxFeedwaterHeader", port = "inletB" }
+
+[connections.aux-feedwater-header-to-valve-a]
+a = { part = "auxFeedwaterHeader", port = "outletA" }
+b = { part = "auxFeedwaterValveA", port = "inlet" }
+
+[connections.aux-feedwater-valve-a-to-sg-a]
+a = { part = "auxFeedwaterValveA", port = "outlet" }
+b = { part = "sgA", port = "feedwaterInlet" }
+
+[connections.aux-feedwater-header-to-valve-b]
+a = { part = "auxFeedwaterHeader", port = "outletB" }
+b = { part = "auxFeedwaterValveB", port = "inlet" }
+
+[connections.aux-feedwater-valve-b-to-sg-b]
+a = { part = "auxFeedwaterValveB", port = "outlet" }
+b = { part = "sgB", port = "feedwaterInlet" }
+
+[connections.aux-feedwater-header-to-valve-c]
+a = { part = "auxFeedwaterHeader", port = "outletC" }
+b = { part = "auxFeedwaterValveC", port = "inlet" }
+
+[connections.aux-feedwater-valve-c-to-sg-c]
+a = { part = "auxFeedwaterValveC", port = "outlet" }
+b = { part = "sgC", port = "feedwaterInlet" }
+
+[connections.aux-feedwater-header-to-valve-d]
+a = { part = "auxFeedwaterHeader", port = "outletD" }
+b = { part = "auxFeedwaterValveD", port = "inlet" }
+
+[connections.aux-feedwater-valve-d-to-sg-d]
+a = { part = "auxFeedwaterValveD", port = "outlet" }
+b = { part = "sgD", port = "feedwaterInlet" }
+
+[connections.vct-to-charging-pump]
+a = { part = "volumeControlTank", port = "outlet" }
+b = { part = "chargingPump", port = "inlet" }
+
+[connections.boric-acid-tank-to-injection-valve]
+a = { part = "boricAcidTank", port = "outlet" }
+b = { part = "boricAcidInjectionValve", port = "inlet" }
+
+[connections.boric-acid-injection-to-charging-pump]
+a = { part = "boricAcidInjectionValve", port = "outlet" }
+b = { part = "chargingPump", port = "inlet" }
+
+[connections.letdown-to-vct]
+a = { part = "letdownValve", port = "outlet" }
+b = { part = "volumeControlTank", port = "inlet" }
+
+[connections.aux-feedwater-tank-to-motor-pump-b]
+a = { part = "auxFeedwaterTank", port = "outlet" }
+b = { part = "auxFeedwaterPumpMotorB", port = "inlet" }
+
+[connections.motor-afw-pump-b-to-header]
+a = { part = "auxFeedwaterPumpMotorB", port = "outlet" }
+b = { part = "auxFeedwaterHeader", port = "inletC" }
+
+[connections.vct-to-charging-pump-b]
+a = { part = "volumeControlTank", port = "outlet" }
+b = { part = "chargingPumpB", port = "inlet" }
+
+[connections.safety-injection-pump-a-to-header]
+a = { part = "safetyInjectionPumpA", port = "outlet" }
+b = { part = "safetyInjectionHeader", port = "inletA" }
+
+[connections.safety-injection-pump-b-to-header]
+a = { part = "safetyInjectionPumpB", port = "outlet" }
+b = { part = "safetyInjectionHeader", port = "inletB" }
+
+[connections.safety-injection-header-to-cold-leg-a]
+a = { part = "safetyInjectionHeader", port = "outletA" }
+b = { part = "core", port = "coldLegA" }
+
+[connections.safety-injection-header-to-cold-leg-b]
+a = { part = "safetyInjectionHeader", port = "outletB" }
+b = { part = "core", port = "coldLegB" }
+
+[connections.safety-injection-header-to-cold-leg-c]
+a = { part = "safetyInjectionHeader", port = "outletC" }
+b = { part = "core", port = "coldLegC" }
+
+[connections.safety-injection-header-to-cold-leg-d]
+a = { part = "safetyInjectionHeader", port = "outletD" }
+b = { part = "core", port = "coldLegD" }
+
+[connections.containment-spray-pump-a-to-header]
+a = { part = "containmentSprayPumpA", port = "outlet" }
+b = { part = "containmentSprayHeader", port = "inletA" }
+
+[connections.containment-spray-pump-b-to-header]
+a = { part = "containmentSprayPumpB", port = "outlet" }
+b = { part = "containmentSprayHeader", port = "inletB" }
+
+[connections.containment-spray-header-to-containment]
+a = { part = "containmentSprayHeader", port = "outletA" }
+b = { part = "containment", port = "sprayIn" }
+
+[connections.vessel-release-to-containment]
+a = { part = "vessel", port = "releaseOutlet" }
+b = { part = "containment", port = "massEnergyIn" }
+
+[connections.sg-a-steam-to-relief-valve-a]
+a = { part = "sgA", port = "steamReliefOutlet" }
+b = { part = "steamGeneratorReliefValveA", port = "inlet" }
+
+[connections.steam-generator-relief-valve-a-to-atmosphere]
+a = { part = "steamGeneratorReliefValveA", port = "outlet" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.sg-b-steam-to-relief-valve-b]
+a = { part = "sgB", port = "steamReliefOutlet" }
+b = { part = "steamGeneratorReliefValveB", port = "inlet" }
+
+[connections.steam-generator-relief-valve-b-to-atmosphere]
+a = { part = "steamGeneratorReliefValveB", port = "outlet" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.sg-c-steam-to-relief-valve-c]
+a = { part = "sgC", port = "steamReliefOutlet" }
+b = { part = "steamGeneratorReliefValveC", port = "inlet" }
+
+[connections.steam-generator-relief-valve-c-to-atmosphere]
+a = { part = "steamGeneratorReliefValveC", port = "outlet" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.sg-d-steam-to-relief-valve-d]
+a = { part = "sgD", port = "steamReliefOutlet" }
+b = { part = "steamGeneratorReliefValveD", port = "inlet" }
+
+[connections.steam-generator-relief-valve-d-to-atmosphere]
+a = { part = "steamGeneratorReliefValveD", port = "outlet" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.ultimate-heat-sink-to-circulating-water-pump]
+a = { part = "ultimateHeatSink", port = "outlet" }
+b = { part = "circulatingWaterPump", port = "inlet" }
+
+[connections.circulating-water-pump-to-condenser]
+a = { part = "circulatingWaterPump", port = "outlet" }
+b = { part = "condenser", port = "coolingWater" }
+
+[connections.condenser-to-cooling-water-discharge]
+a = { part = "condenser", port = "coolingWaterOutlet" }
+b = { part = "coolingWaterDischarge", port = "inlet" }
+
+[connections.turbine-generator-to-unit-aux-transformer]
+a = { part = "turbine", port = "generatorOutput" }
+b = { part = "unitAuxTransformer", port = "primary" }
+
+[connections.offsite-grid-to-unit-aux-transformer]
+a = { part = "offsiteGrid", port = "outlet" }
+b = { part = "unitAuxTransformer", port = "primary" }
+
+[connections.unit-aux-transformer-to-offsite-breaker-a]
+a = { part = "unitAuxTransformer", port = "secondary" }
+b = { part = "offsiteBreakerA", port = "inlet" }
+
+[connections.unit-aux-transformer-to-offsite-breaker-b]
+a = { part = "unitAuxTransformer", port = "secondary" }
+b = { part = "offsiteBreakerB", port = "inlet" }
+
+[connections.unit-aux-transformer-to-unit-bus-breaker-a]
+a = { part = "unitAuxTransformer", port = "secondary" }
+b = { part = "unitBusBreakerA", port = "inlet" }
+
+[connections.unit-aux-transformer-to-unit-bus-breaker-b]
+a = { part = "unitAuxTransformer", port = "secondary" }
+b = { part = "unitBusBreakerB", port = "inlet" }
+
+[connections.diesel-generator-a-to-breaker-a]
+a = { part = "dieselGeneratorA", port = "outlet" }
+b = { part = "dieselBreakerA", port = "inlet" }
+
+[connections.diesel-generator-b-to-breaker-b]
+a = { part = "dieselGeneratorB", port = "outlet" }
+b = { part = "dieselBreakerB", port = "inlet" }
+
+[connections.inverter-a-to-controls-load-a]
+a = { part = "dcInverterA", port = "acOutlet" }
+b = { part = "plantControlsLoadA", port = "power" }
+
+[connections.inverter-b-to-controls-load-b]
+a = { part = "dcInverterB", port = "acOutlet" }
+b = { part = "plantControlsLoadB", port = "power" }
+
+[connections.safety-bus-a-to-auxFeedwaterPumpMotor]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "auxFeedwaterPumpMotor", port = "power" }
+
+[connections.safety-bus-b-to-auxFeedwaterPumpMotorB]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "auxFeedwaterPumpMotorB", port = "power" }
+
+[connections.unit-bus-a-to-circulatingWaterPump]
+a = { part = "unitBusA", port = "outlet" }
+b = { part = "circulatingWaterPump", port = "power" }
+
+[connections.safety-bus-a-to-safetyInjectionPumpA]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "safetyInjectionPumpA", port = "power" }
+
+[connections.safety-bus-b-to-safetyInjectionPumpB]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "safetyInjectionPumpB", port = "power" }
+
+[connections.safety-bus-a-to-containmentSprayPumpA]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "containmentSprayPumpA", port = "power" }
+
+[connections.safety-bus-b-to-containmentSprayPumpB]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "containmentSprayPumpB", port = "power" }
+
+[connections.safety-bus-a-to-pressurizer-porv-block-valve]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "pressurizer", port = "blockValvePower" }
+
+[connections.safety-bus-a-to-pressurizer-backup-heater-breaker-a]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "pressurizerBackupHeaterBreakerA", port = "inlet" }
+
+[connections.pressurizer-backup-heater-breaker-a-to-pressurizer]
+a = { part = "pressurizerBackupHeaterBreakerA", port = "outlet" }
+b = { part = "pressurizer", port = "backupHeaterPower" }
+
+[connections.safety-bus-a-to-ccw-pump-a]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "componentCoolingWaterPumpBreakerA", port = "inlet" }
+
+[connections.safety-bus-a-to-sw-pump-a]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "serviceWaterPumpBreakerA", port = "inlet" }
+
+[connections.safety-bus-a-to-fan-coolers-a]
+a = { part = "safetyBusA", port = "outlet" }
+b = { part = "containmentFanCoolersA", port = "power" }
+
+[connections.safety-bus-b-to-ccw-pump-b]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "componentCoolingWaterPumpBreakerB", port = "inlet" }
+
+[connections.safety-bus-b-to-sw-pump-b]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "serviceWaterPumpBreakerB", port = "inlet" }
+
+[connections.safety-bus-b-to-fan-coolers-b]
+a = { part = "safetyBusB", port = "outlet" }
+b = { part = "containmentFanCoolersB", port = "power" }
+
+[connections.sg-b-steam-to-turbine-afw-steam-valve-b]
+a = { part = "sgB", port = "driveSteamOutlet" }
+b = { part = "auxFeedwaterTurbineSteamValveB", port = "inlet" }
+
+[connections.turbine-afw-steam-valve-b-to-pump-turbine]
+a = { part = "auxFeedwaterTurbineSteamValveB", port = "outlet" }
+b = { part = "auxFeedwaterPumpTurbine", port = "driveSteamInlet" }
+
+[connections.sg-c-steam-to-turbine-afw-steam-valve-c]
+a = { part = "sgC", port = "driveSteamOutlet" }
+b = { part = "auxFeedwaterTurbineSteamValveC", port = "inlet" }
+
+[connections.turbine-afw-steam-valve-c-to-pump-turbine]
+a = { part = "auxFeedwaterTurbineSteamValveC", port = "outlet" }
+b = { part = "auxFeedwaterPumpTurbine", port = "driveSteamInlet" }
+
+[connections.turbine-afw-pump-turbine-exhaust-to-atmosphere]
+a = { part = "auxFeedwaterPumpTurbine", port = "driveSteamExhaust" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.sg-a-steam-to-safety-valves-a]
+a = { part = "sgA", port = "steamReliefOutlet" }
+b = { part = "mainSteamSafetyValveA", port = "inlet" }
+
+[connections.main-steam-safety-valves-a-to-atmosphere]
+a = { part = "mainSteamSafetyValveA", port = "outlet" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.sg-b-steam-to-safety-valves-b]
+a = { part = "sgB", port = "steamReliefOutlet" }
+b = { part = "mainSteamSafetyValveB", port = "inlet" }
+
+[connections.main-steam-safety-valves-b-to-atmosphere]
+a = { part = "mainSteamSafetyValveB", port = "outlet" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.sg-c-steam-to-safety-valves-c]
+a = { part = "sgC", port = "steamReliefOutlet" }
+b = { part = "mainSteamSafetyValveC", port = "inlet" }
+
+[connections.main-steam-safety-valves-c-to-atmosphere]
+a = { part = "mainSteamSafetyValveC", port = "outlet" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.sg-d-steam-to-safety-valves-d]
+a = { part = "sgD", port = "steamReliefOutlet" }
+b = { part = "mainSteamSafetyValveD", port = "inlet" }
+
+[connections.main-steam-safety-valves-d-to-atmosphere]
+a = { part = "mainSteamSafetyValveD", port = "outlet" }
+b = { part = "atmosphere", port = "releaseIn" }
+
+[connections.ccw-pump-a-feeder-to-motor]
+a = { part = "componentCoolingWaterPumpBreakerA", port = "outlet" }
+b = { part = "componentCoolingWaterPumpA", port = "power" }
+
+[connections.sw-pump-a-feeder-to-motor]
+a = { part = "serviceWaterPumpBreakerA", port = "outlet" }
+b = { part = "serviceWaterPumpA", port = "power" }
+
+[connections.ccw-inventory-a-to-pump]
+a = { part = "componentCoolingTankA", port = "outlet" }
+b = { part = "componentCoolingWaterPumpA", port = "inlet" }
+
+[connections.ccw-pump-a-to-rhr-heat-exchanger]
+a = { part = "componentCoolingWaterPumpA", port = "outlet" }
+b = { part = "rhrHeatExchangerA", port = "coldIn" }
+
+[connections.rhr-heat-exchanger-a-to-ccw-heat-exchanger]
+a = { part = "rhrHeatExchangerA", port = "coldOut" }
+b = { part = "componentCoolingHeatExchangerA", port = "hotIn" }
+
+[connections.ccw-heat-exchanger-a-to-inventory]
+a = { part = "componentCoolingHeatExchangerA", port = "hotOut" }
+b = { part = "componentCoolingTankA", port = "inlet" }
+
+[connections.ultimate-heat-sink-to-service-water-pump-a]
+a = { part = "ultimateHeatSink", port = "outlet" }
+b = { part = "serviceWaterPumpA", port = "inlet" }
+
+[connections.service-water-pump-a-to-ccw-heat-exchanger]
+a = { part = "serviceWaterPumpA", port = "outlet" }
+b = { part = "componentCoolingHeatExchangerA", port = "coldIn" }
+
+[connections.ccw-heat-exchanger-a-to-discharge]
+a = { part = "componentCoolingHeatExchangerA", port = "coldOut" }
+b = { part = "coolingWaterDischarge", port = "inlet" }
+
+[connections.ccw-pump-b-feeder-to-motor]
+a = { part = "componentCoolingWaterPumpBreakerB", port = "outlet" }
+b = { part = "componentCoolingWaterPumpB", port = "power" }
+
+[connections.sw-pump-b-feeder-to-motor]
+a = { part = "serviceWaterPumpBreakerB", port = "outlet" }
+b = { part = "serviceWaterPumpB", port = "power" }
+
+[connections.ccw-inventory-b-to-pump]
+a = { part = "componentCoolingTankB", port = "outlet" }
+b = { part = "componentCoolingWaterPumpB", port = "inlet" }
+
+[connections.ccw-pump-b-to-rhr-heat-exchanger]
+a = { part = "componentCoolingWaterPumpB", port = "outlet" }
+b = { part = "rhrHeatExchangerB", port = "coldIn" }
+
+[connections.rhr-heat-exchanger-b-to-ccw-heat-exchanger]
+a = { part = "rhrHeatExchangerB", port = "coldOut" }
+b = { part = "componentCoolingHeatExchangerB", port = "hotIn" }
+
+[connections.ccw-heat-exchanger-b-to-inventory]
+a = { part = "componentCoolingHeatExchangerB", port = "hotOut" }
+b = { part = "componentCoolingTankB", port = "inlet" }
+
+[connections.ultimate-heat-sink-to-service-water-pump-b]
+a = { part = "ultimateHeatSink", port = "outlet" }
+b = { part = "serviceWaterPumpB", port = "inlet" }
+
+[connections.service-water-pump-b-to-ccw-heat-exchanger]
+a = { part = "serviceWaterPumpB", port = "outlet" }
+b = { part = "componentCoolingHeatExchangerB", port = "coldIn" }
+
+[connections.ccw-heat-exchanger-b-to-discharge]
+a = { part = "componentCoolingHeatExchangerB", port = "coldOut" }
+b = { part = "coolingWaterDischarge", port = "inlet" }
+
+[connections.rhr-rwst-suction-valve-a-to-suction-header]
+a = { part = "rhrRwstSuctionValveA", port = "outlet" }
+b = { part = "rhrSuctionHeaderA", port = "inletA" }
+
+[connections.containment-sump-to-rhr-sump-suction-valve-a]
+a = { part = "containment", port = "sumpOut" }
+b = { part = "rhrSumpSuctionValveA", port = "inlet" }
+
+[connections.rhr-sump-suction-valve-a-to-suction-header]
+a = { part = "rhrSumpSuctionValveA", port = "outlet" }
+b = { part = "rhrSuctionHeaderA", port = "inletB" }
+
+[connections.rhr-heat-exchanger-a-to-discharge-header]
+a = { part = "rhrHeatExchangerA", port = "hotOut" }
+b = { part = "rhrDischargeHeaderA", port = "inletA" }
+
+[connections.rhr-discharge-header-a-to-injection-valve]
+a = { part = "rhrDischargeHeaderA", port = "outletA" }
+b = { part = "rhrInjectionValveA", port = "inlet" }
+
+[connections.rhr-discharge-header-a-to-si-piggyback-valve]
+a = { part = "rhrDischargeHeaderA", port = "outletB" }
+b = { part = "siPiggybackValveA", port = "inlet" }
+
+[connections.si-piggyback-valve-a-to-suction-header]
+a = { part = "siPiggybackValveA", port = "outlet" }
+b = { part = "siSuctionHeaderA", port = "inletB" }
+
+[connections.si-rwst-suction-valve-a-to-suction-header]
+a = { part = "siRwstSuctionValveA", port = "outlet" }
+b = { part = "siSuctionHeaderA", port = "inletA" }
+
+[connections.si-suction-header-a-to-pump]
+a = { part = "siSuctionHeaderA", port = "outletA" }
+b = { part = "safetyInjectionPumpA", port = "inlet" }
+
+[connections.rhr-rwst-suction-valve-b-to-suction-header]
+a = { part = "rhrRwstSuctionValveB", port = "outlet" }
+b = { part = "rhrSuctionHeaderB", port = "inletA" }
+
+[connections.containment-sump-to-rhr-sump-suction-valve-b]
+a = { part = "containment", port = "sumpOut" }
+b = { part = "rhrSumpSuctionValveB", port = "inlet" }
+
+[connections.rhr-sump-suction-valve-b-to-suction-header]
+a = { part = "rhrSumpSuctionValveB", port = "outlet" }
+b = { part = "rhrSuctionHeaderB", port = "inletB" }
+
+[connections.rhr-heat-exchanger-b-to-discharge-header]
+a = { part = "rhrHeatExchangerB", port = "hotOut" }
+b = { part = "rhrDischargeHeaderB", port = "inletA" }
+
+[connections.rhr-discharge-header-b-to-injection-valve]
+a = { part = "rhrDischargeHeaderB", port = "outletA" }
+b = { part = "rhrInjectionValveB", port = "inlet" }
+
+[connections.rhr-discharge-header-b-to-si-piggyback-valve]
+a = { part = "rhrDischargeHeaderB", port = "outletB" }
+b = { part = "siPiggybackValveB", port = "inlet" }
+
+[connections.si-piggyback-valve-b-to-suction-header]
+a = { part = "siPiggybackValveB", port = "outlet" }
+b = { part = "siSuctionHeaderB", port = "inletB" }
+
+[connections.si-rwst-suction-valve-b-to-suction-header]
+a = { part = "siRwstSuctionValveB", port = "outlet" }
+b = { part = "siSuctionHeaderB", port = "inletA" }
+
+[connections.si-suction-header-b-to-pump]
+a = { part = "siSuctionHeaderB", port = "outletA" }
+b = { part = "safetyInjectionPumpB", port = "inlet" }
+
+[carried.process-plant]
+model = "process-plant.pwr.reference"
+model-parameters = { loopCount = 4 }
+operating-point = "process-plant.pwr.full-power"
+automation = "process-plant.pwr.standard"
+graph-id = "process-plant.pwr.reference.4-loop"
+model-digest = "b7d6924f768f44bf2b7c965b85aae723386c7e47dff6908b95bb1ae581425cb5"
+read-record = "read-records/process-plant-pwr-reference-4-loop.tsv"
+
+[carried.process-plant.parts]
+pressurizer = { role = "pressure-control", equipmentClass = "pressurizer" }
+mainFeedwaterPumpA = { role = "main-feedwater-pump", equipmentClass = "feedwater-pump" }
+mainFeedwaterPumpB = { role = "main-feedwater-pump", equipmentClass = "feedwater-pump" }
+turbineStopValve = { role = "turbine-stop", equipmentClass = "steam-valve" }
+turbine = { role = "turbine-generator", equipmentClass = "steam-turbine" }
+offsiteGrid = { role = "offsite-power-source", equipmentClass = "electrical-grid" }
+offsiteBreakerA = { role = "offsite-power-breaker", equipmentClass = "electrical-breaker" }
+offsiteBreakerB = { role = "offsite-power-breaker", equipmentClass = "electrical-breaker" }
+unitBusBreakerA = { role = "offsite-power-breaker", equipmentClass = "electrical-breaker" }
+unitBusBreakerB = { role = "offsite-power-breaker", equipmentClass = "electrical-breaker" }
+deltaTChannelA = { groupId = "primary-loop", loopId = "A", ordinal = 0 }
+deltaTChannelB = { groupId = "primary-loop", loopId = "B", ordinal = 1 }
+deltaTChannelC = { groupId = "primary-loop", loopId = "C", ordinal = 2 }
+deltaTChannelD = { groupId = "primary-loop", loopId = "D", ordinal = 3 }
+manualReactorTrip = { role = "manual-reactor-trip" }
+manualTurbineTrip = { role = "manual-turbine-trip" }
+manualSafetyInjection = { role = "manual-safety-injection" }
+auxFeedwaterTurbineSteamValveB = { role = "turbine-afw-steam-supply", equipmentClass = "turbine-afw-steam-supply-valve" }
+auxFeedwaterTurbineSteamValveC = { role = "turbine-afw-steam-supply", equipmentClass = "turbine-afw-steam-supply-valve" }
+mainSteamSafetyValveA = { role = "steam-safety", equipmentClass = "main-steam-safety-valve" }
+mainSteamSafetyValveB = { role = "steam-safety", equipmentClass = "main-steam-safety-valve" }
+mainSteamSafetyValveC = { role = "steam-safety", equipmentClass = "main-steam-safety-valve" }
+mainSteamSafetyValveD = { role = "steam-safety", equipmentClass = "main-steam-safety-valve" }
+
+[carried.process-plant.parts.sgA]
+role = "heat-sink"
+groupId = "primary-loop"
+loopId = "A"
+ordinal = 0
+equipmentClass = "steam-generator"
+
+[carried.process-plant.parts.sgB]
+role = "heat-sink"
+groupId = "primary-loop"
+loopId = "B"
+ordinal = 1
+equipmentClass = "steam-generator"
+
+[carried.process-plant.parts.sgC]
+role = "heat-sink"
+groupId = "primary-loop"
+loopId = "C"
+ordinal = 2
+equipmentClass = "steam-generator"
+
+[carried.process-plant.parts.sgD]
+role = "heat-sink"
+groupId = "primary-loop"
+loopId = "D"
+ordinal = 3
+equipmentClass = "steam-generator"
+
+[carried.process-plant.parts.rcpA]
+role = "primary-pump"
+groupId = "primary-loop"
+loopId = "A"
+ordinal = 0
+equipmentClass = "reactor-coolant-pump"
+
+[carried.process-plant.parts.rcpB]
+role = "primary-pump"
+groupId = "primary-loop"
+loopId = "B"
+ordinal = 1
+equipmentClass = "reactor-coolant-pump"
+
+[carried.process-plant.parts.rcpC]
+role = "primary-pump"
+groupId = "primary-loop"
+loopId = "C"
+ordinal = 2
+equipmentClass = "reactor-coolant-pump"
+
+[carried.process-plant.parts.rcpD]
+role = "primary-pump"
+groupId = "primary-loop"
+loopId = "D"
+ordinal = 3
+equipmentClass = "reactor-coolant-pump"
+
+[carried.process-plant.parts.feedwaterControlValveA]
+role = "feedwater-control"
+groupId = "primary-loop"
+loopId = "A"
+ordinal = 0
+equipmentClass = "feedwater-control-valve"
+
+[carried.process-plant.parts.feedwaterControlValveB]
+role = "feedwater-control"
+groupId = "primary-loop"
+loopId = "B"
+ordinal = 1
+equipmentClass = "feedwater-control-valve"
+
+[carried.process-plant.parts.feedwaterControlValveC]
+role = "feedwater-control"
+groupId = "primary-loop"
+loopId = "C"
+ordinal = 2
+equipmentClass = "feedwater-control-valve"
+
+[carried.process-plant.parts.feedwaterControlValveD]
+role = "feedwater-control"
+groupId = "primary-loop"
+loopId = "D"
+ordinal = 3
+equipmentClass = "feedwater-control-valve"
+
+[carried.process-plant.parts.auxFeedwaterValveA]
+role = "loop-control-valve"
+groupId = "primary-loop"
+loopId = "A"
+ordinal = 0
+equipmentClass = "process-valve"
+
+[carried.process-plant.parts.auxFeedwaterValveB]
+role = "loop-control-valve"
+groupId = "primary-loop"
+loopId = "B"
+ordinal = 1
+equipmentClass = "process-valve"
+
+[carried.process-plant.parts.auxFeedwaterValveC]
+role = "loop-control-valve"
+groupId = "primary-loop"
+loopId = "C"
+ordinal = 2
+equipmentClass = "process-valve"
+
+[carried.process-plant.parts.auxFeedwaterValveD]
+role = "loop-control-valve"
+groupId = "primary-loop"
+loopId = "D"
+ordinal = 3
+equipmentClass = "process-valve"
+
+[carried.process-plant.parts.mainSteamIsolationValveA]
+role = "steam-isolation"
+groupId = "primary-loop"
+loopId = "A"
+ordinal = 0
+equipmentClass = "main-steam-isolation-valve"
+
+[carried.process-plant.parts.mainSteamIsolationValveB]
+role = "steam-isolation"
+groupId = "primary-loop"
+loopId = "B"
+ordinal = 1
+equipmentClass = "main-steam-isolation-valve"
+
+[carried.process-plant.parts.mainSteamIsolationValveC]
+role = "steam-isolation"
+groupId = "primary-loop"
+loopId = "C"
+ordinal = 2
+equipmentClass = "main-steam-isolation-valve"
+
+[carried.process-plant.parts.mainSteamIsolationValveD]
+role = "steam-isolation"
+groupId = "primary-loop"
+loopId = "D"
+ordinal = 3
+equipmentClass = "main-steam-isolation-valve"
+
+[carried.process-plant.parts.steamGeneratorReliefValveA]
+role = "steam-relief"
+groupId = "primary-loop"
+loopId = "A"
+ordinal = 0
+equipmentClass = "steam-generator-relief-valve"
+
+[carried.process-plant.parts.steamGeneratorReliefValveB]
+role = "steam-relief"
+groupId = "primary-loop"
+loopId = "B"
+ordinal = 1
+equipmentClass = "steam-generator-relief-valve"
+
+[carried.process-plant.parts.steamGeneratorReliefValveC]
+role = "steam-relief"
+groupId = "primary-loop"
+loopId = "C"
+ordinal = 2
+equipmentClass = "steam-generator-relief-valve"
+
+[carried.process-plant.parts.steamGeneratorReliefValveD]
+role = "steam-relief"
+groupId = "primary-loop"
+loopId = "D"
+ordinal = 3
+equipmentClass = "steam-generator-relief-valve"
+
+[carried.process-plant.parts.safetyAccumulatorA]
+role = "safety-injection-source"
+groupId = "primary-loop"
+loopId = "A"
+ordinal = 0
+equipmentClass = "accumulator"
+
+[carried.process-plant.parts.safetyAccumulatorB]
+role = "safety-injection-source"
+groupId = "primary-loop"
+loopId = "B"
+ordinal = 1
+equipmentClass = "accumulator"
+
+[carried.process-plant.parts.safetyAccumulatorC]
+role = "safety-injection-source"
+groupId = "primary-loop"
+loopId = "C"
+ordinal = 2
+equipmentClass = "accumulator"
+
+[carried.process-plant.parts.safetyAccumulatorD]
+role = "safety-injection-source"
+groupId = "primary-loop"
+loopId = "D"
+ordinal = 3
+equipmentClass = "accumulator"
+
+[carried.process-plant.connections]
+safety-bus-a-to-rhr-shutdown-suction-a1 = { kind = "electricalPower" }
+safety-bus-a-to-rhr-shutdown-suction-a2 = { kind = "electricalPower" }
+safety-bus-b-to-rhr-shutdown-suction-b1 = { kind = "electricalPower" }
+safety-bus-b-to-rhr-shutdown-suction-b2 = { kind = "electricalPower" }
+inverter-a-to-delta-t-channel-a = { kind = "electricalPower" }
+inverter-b-to-delta-t-channel-b = { kind = "electricalPower" }
+inverter-a-to-delta-t-channel-c = { kind = "electricalPower" }
+inverter-b-to-delta-t-channel-d = { kind = "electricalPower" }
+inverter-a-to-steamGeneratorReliefValveA-motor = { kind = "electricalPower" }
+inverter-b-to-steamGeneratorReliefValveB-motor = { kind = "electricalPower" }
+inverter-a-to-steamGeneratorReliefValveC-motor = { kind = "electricalPower" }
+inverter-b-to-steamGeneratorReliefValveD-motor = { kind = "electricalPower" }
+inverter-a-to-auxFeedwaterValveA-motor = { kind = "electricalPower" }
+inverter-b-to-auxFeedwaterValveB-motor = { kind = "electricalPower" }
+inverter-a-to-auxFeedwaterValveC-motor = { kind = "electricalPower" }
+inverter-b-to-auxFeedwaterValveD-motor = { kind = "electricalPower" }
+inverter-b-to-auxFeedwaterTurbineSteamValveB-motor = { kind = "electricalPower" }
+inverter-a-to-auxFeedwaterTurbineSteamValveC-motor = { kind = "electricalPower" }
+safety-bus-a-to-integrated-charger-a = { kind = "electricalPower" }
+safety-bus-b-to-integrated-charger-b = { kind = "electricalPower" }
+inverter-a-to-discretionary-load-a = { kind = "electricalPower" }
+inverter-b-to-discretionary-load-b = { kind = "electricalPower" }
+core-to-vessel-thermal = { kind = "thermalContact" }
+turbine-generator-to-unit-aux-transformer = { kind = "electricalPower" }
+offsite-grid-to-unit-aux-transformer = { kind = "electricalPower" }
+unit-aux-transformer-to-offsite-breaker-a = { kind = "electricalPower" }
+unit-aux-transformer-to-offsite-breaker-b = { kind = "electricalPower" }
+offsite-breaker-a-to-safety-bus-a = { kind = "electricalPower" }
+offsite-breaker-b-to-safety-bus-b = { kind = "electricalPower" }
+unit-aux-transformer-to-unit-bus-breaker-a = { kind = "electricalPower" }
+unit-aux-transformer-to-unit-bus-breaker-b = { kind = "electricalPower" }
+unit-bus-breaker-a-to-unit-bus-a = { kind = "electricalPower" }
+unit-bus-breaker-b-to-unit-bus-b = { kind = "electricalPower" }
+diesel-generator-a-to-breaker-a = { kind = "electricalPower" }
+diesel-generator-b-to-breaker-b = { kind = "electricalPower" }
+diesel-breaker-a-to-safety-bus-a = { kind = "electricalPower" }
+diesel-breaker-b-to-safety-bus-b = { kind = "electricalPower" }
+battery-a-to-inverter-a = { kind = "electricalPower" }
+battery-b-to-inverter-b = { kind = "electricalPower" }
+inverter-a-to-controls-load-a = { kind = "electricalPower" }
+inverter-b-to-controls-load-b = { kind = "electricalPower" }
+unit-bus-a-to-rcpA = { kind = "electricalPower" }
+unit-bus-a-to-rcpC = { kind = "electricalPower" }
+unit-bus-a-to-mainFeedwaterPumpA = { kind = "electricalPower" }
+safety-bus-a-to-auxFeedwaterPumpMotor = { kind = "electricalPower" }
+safety-bus-b-to-auxFeedwaterPumpMotorB = { kind = "electricalPower" }
+unit-bus-a-to-condensatePumpA = { kind = "electricalPower" }
+unit-bus-a-to-circulatingWaterPump = { kind = "electricalPower" }
+unit-bus-b-to-rcpB = { kind = "electricalPower" }
+unit-bus-b-to-rcpD = { kind = "electricalPower" }
+unit-bus-b-to-mainFeedwaterPumpB = { kind = "electricalPower" }
+unit-bus-b-to-condensatePumpB = { kind = "electricalPower" }
+safety-bus-a-to-chargingPump = { kind = "electricalPower" }
+safety-bus-b-to-chargingPumpB = { kind = "electricalPower" }
+safety-bus-a-to-safetyInjectionPumpA = { kind = "electricalPower" }
+safety-bus-b-to-safetyInjectionPumpB = { kind = "electricalPower" }
+safety-bus-a-to-containmentSprayPumpA = { kind = "electricalPower" }
+safety-bus-b-to-containmentSprayPumpB = { kind = "electricalPower" }
+safety-bus-a-to-rhrPumpA = { kind = "electricalPower" }
+safety-bus-b-to-rhrPumpB = { kind = "electricalPower" }
+unit-bus-a-to-pressurizer-heater = { kind = "electricalPower" }
+safety-bus-a-to-pressurizer-porv-block-valve = { kind = "electricalPower" }
+safety-bus-a-to-pressurizer-backup-heater-breaker-a = { kind = "electricalPower" }
+pressurizer-backup-heater-breaker-a-to-pressurizer = { kind = "electricalPower" }
+safety-bus-a-to-load-centres-a = { kind = "electricalPower" }
+safety-bus-a-to-ccw-pump-a = { kind = "electricalPower" }
+safety-bus-a-to-sw-pump-a = { kind = "electricalPower" }
+safety-bus-a-to-fan-coolers-a = { kind = "electricalPower" }
+safety-bus-b-to-load-centres-b = { kind = "electricalPower" }
+safety-bus-b-to-ccw-pump-b = { kind = "electricalPower" }
+safety-bus-b-to-sw-pump-b = { kind = "electricalPower" }
+safety-bus-b-to-fan-coolers-b = { kind = "electricalPower" }
+ccw-pump-a-feeder-to-motor = { kind = "electricalPower" }
+sw-pump-a-feeder-to-motor = { kind = "electricalPower" }
+ccw-pump-b-feeder-to-motor = { kind = "electricalPower" }
+sw-pump-b-feeder-to-motor = { kind = "electricalPower" }
+
+[carried.process-plant.connections.rcs-to-rhr-shutdown-suction-a]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-shutdown-suction-a-inner-to-outer]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-shutdown-suction-a-to-header]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-to-rhr-shutdown-suction-b]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-shutdown-suction-b-inner-to-outer]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-shutdown-suction-b-to-header]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.pressurizer-surge-line]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.pressurizer-relief-to-tank]
+kind = "fluidFlow"
+service = "primaryRelief"
+fluid = "steam"
+phase = "twoPhase"
+solver = "twoPhaseApprox"
+
+[carried.process-plant.connections.pressurizer-safety-valves-to-tank]
+kind = "fluidFlow"
+service = "primaryRelief"
+fluid = "steam"
+phase = "twoPhase"
+solver = "twoPhaseApprox"
+
+[carried.process-plant.connections.pressurizer-relief-header-to-tank]
+kind = "fluidFlow"
+service = "primaryRelief"
+fluid = "steam"
+phase = "twoPhase"
+solver = "twoPhaseApprox"
+
+[carried.process-plant.connections.rcs-hot-leg-a]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-cold-leg-a]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcp-a-to-core]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-hot-leg-b]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-cold-leg-b]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcp-b-to-core]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-hot-leg-c]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-cold-leg-c]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcp-c-to-core]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-hot-leg-d]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-cold-leg-d]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcp-d-to-core]
+kind = "fluidFlow"
+service = "primaryCoolant"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.feedwater-tank-to-main-feedwater-pump-a]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.feedwater-tank-to-main-feedwater-pump-b]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.main-feedwater-pump-a-to-header]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.main-feedwater-pump-b-to-header]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.feedwater-header-to-control-valve-a]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.feedwater-control-valve-a-to-sg-a]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.sg-a-steam-to-msiv-a]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.msiv-a-to-main-steam-header]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.feedwater-header-to-control-valve-b]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.feedwater-control-valve-b-to-sg-b]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.sg-b-steam-to-msiv-b]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.msiv-b-to-main-steam-header]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.feedwater-header-to-control-valve-c]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.feedwater-control-valve-c-to-sg-c]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.sg-c-steam-to-msiv-c]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.msiv-c-to-main-steam-header]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.feedwater-header-to-control-valve-d]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.feedwater-control-valve-d-to-sg-d]
+kind = "fluidFlow"
+service = "feedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.sg-d-steam-to-msiv-d]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.msiv-d-to-main-steam-header]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.main-steam-header-to-turbine-stop-valve]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.main-steam-header-to-turbine-bypass-valve]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.turbine-bypass-valve-to-condenser]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.turbine-stop-valve-to-turbine]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.turbine-exhaust-to-condenser]
+kind = "fluidFlow"
+service = "exhaustSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.condenser-to-condensate-pump-a]
+kind = "fluidFlow"
+service = "condensate"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.condensate-pump-a-to-feedwater-tank]
+kind = "fluidFlow"
+service = "condensate"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.condenser-to-condensate-pump-b]
+kind = "fluidFlow"
+service = "condensate"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.condensate-pump-b-to-feedwater-tank]
+kind = "fluidFlow"
+service = "condensate"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.condenser-to-hotwell-reject-valve]
+kind = "fluidFlow"
+service = "condensate"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.hotwell-reject]
+kind = "fluidFlow"
+service = "condensate"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-tank-to-motor-pump]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.aux-feedwater-tank-to-turbine-pump]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.motor-afw-pump-to-header]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.turbine-afw-pump-to-header]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-header-to-valve-a]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-valve-a-to-sg-a]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-header-to-valve-b]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-valve-b-to-sg-b]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-header-to-valve-c]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-valve-c-to-sg-c]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-header-to-valve-d]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-valve-d-to-sg-d]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.vct-to-charging-pump]
+kind = "fluidFlow"
+service = "charging"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.boric-acid-tank-to-injection-valve]
+kind = "fluidFlow"
+service = "charging"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.boric-acid-injection-to-charging-pump]
+kind = "fluidFlow"
+service = "charging"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.charging-pump-to-cold-leg-a]
+kind = "fluidFlow"
+service = "charging"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rcs-letdown]
+kind = "fluidFlow"
+service = "letdown"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.letdown-to-vct]
+kind = "fluidFlow"
+service = "letdown"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.aux-feedwater-tank-to-motor-pump-b]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.motor-afw-pump-b-to-header]
+kind = "fluidFlow"
+service = "auxFeedwater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.vct-to-charging-pump-b]
+kind = "fluidFlow"
+service = "charging"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.charging-pump-b-to-cold-leg-b]
+kind = "fluidFlow"
+service = "charging"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-injection-pump-a-to-header]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-injection-pump-b-to-header]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-injection-header-to-cold-leg-a]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-injection-header-to-cold-leg-b]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-injection-header-to-cold-leg-c]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-injection-header-to-cold-leg-d]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rwst-to-containment-spray-pump-a]
+kind = "fluidFlow"
+service = "containmentSpray"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.rwst-to-containment-spray-pump-b]
+kind = "fluidFlow"
+service = "containmentSpray"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.containment-spray-pump-a-to-header]
+kind = "fluidFlow"
+service = "containmentSpray"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.containment-spray-pump-b-to-header]
+kind = "fluidFlow"
+service = "containmentSpray"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.containment-spray-header-to-containment]
+kind = "fluidFlow"
+service = "containmentSpray"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-pump-a-to-heat-exchanger]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-pump-b-to-heat-exchanger]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.vessel-release-to-containment]
+kind = "fluidFlow"
+service = "primaryRelease"
+fluid = "generic"
+phase = "twoPhase"
+solver = "twoPhaseApprox"
+
+[carried.process-plant.connections.safety-accumulator-a-to-cold-leg-a]
+kind = "fluidFlow"
+service = "primaryInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-accumulator-b-to-cold-leg-b]
+kind = "fluidFlow"
+service = "primaryInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-accumulator-c-to-cold-leg-c]
+kind = "fluidFlow"
+service = "primaryInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.safety-accumulator-d-to-cold-leg-d]
+kind = "fluidFlow"
+service = "primaryInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.sg-a-steam-to-relief-valve-a]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.steam-generator-relief-valve-a-to-atmosphere]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.sg-b-steam-to-relief-valve-b]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.steam-generator-relief-valve-b-to-atmosphere]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.sg-c-steam-to-relief-valve-c]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.steam-generator-relief-valve-c-to-atmosphere]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.sg-d-steam-to-relief-valve-d]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.steam-generator-relief-valve-d-to-atmosphere]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.ultimate-heat-sink-to-circulating-water-pump]
+kind = "fluidFlow"
+service = "coolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "sourceSink"
+
+[carried.process-plant.connections.circulating-water-pump-to-condenser]
+kind = "fluidFlow"
+service = "coolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.condenser-to-cooling-water-discharge]
+kind = "fluidFlow"
+service = "coolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.sg-b-steam-to-turbine-afw-steam-valve-b]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.turbine-afw-steam-valve-b-to-pump-turbine]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.sg-c-steam-to-turbine-afw-steam-valve-c]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.turbine-afw-steam-valve-c-to-pump-turbine]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.turbine-afw-pump-turbine-exhaust-to-atmosphere]
+kind = "fluidFlow"
+service = "exhaustSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.sg-a-steam-to-safety-valves-a]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.main-steam-safety-valves-a-to-atmosphere]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.sg-b-steam-to-safety-valves-b]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.main-steam-safety-valves-b-to-atmosphere]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.sg-c-steam-to-safety-valves-c]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.main-steam-safety-valves-c-to-atmosphere]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.sg-d-steam-to-safety-valves-d]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.main-steam-safety-valves-d-to-atmosphere]
+kind = "fluidFlow"
+service = "mainSteam"
+fluid = "steam"
+phase = "steam"
+solver = "compressibleSteam"
+
+[carried.process-plant.connections.ccw-inventory-a-to-pump]
+kind = "fluidFlow"
+service = "componentCoolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ccw-pump-a-to-rhr-heat-exchanger]
+kind = "fluidFlow"
+service = "componentCoolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-heat-exchanger-a-to-ccw-heat-exchanger]
+kind = "fluidFlow"
+service = "componentCoolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ccw-heat-exchanger-a-to-inventory]
+kind = "fluidFlow"
+service = "componentCoolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ultimate-heat-sink-to-service-water-pump-a]
+kind = "fluidFlow"
+service = "serviceWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.service-water-pump-a-to-ccw-heat-exchanger]
+kind = "fluidFlow"
+service = "serviceWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ccw-heat-exchanger-a-to-discharge]
+kind = "fluidFlow"
+service = "serviceWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ccw-inventory-b-to-pump]
+kind = "fluidFlow"
+service = "componentCoolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ccw-pump-b-to-rhr-heat-exchanger]
+kind = "fluidFlow"
+service = "componentCoolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-heat-exchanger-b-to-ccw-heat-exchanger]
+kind = "fluidFlow"
+service = "componentCoolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ccw-heat-exchanger-b-to-inventory]
+kind = "fluidFlow"
+service = "componentCoolingWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ultimate-heat-sink-to-service-water-pump-b]
+kind = "fluidFlow"
+service = "serviceWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.service-water-pump-b-to-ccw-heat-exchanger]
+kind = "fluidFlow"
+service = "serviceWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.ccw-heat-exchanger-b-to-discharge]
+kind = "fluidFlow"
+service = "serviceWater"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rwst-to-rhr-rwst-suction-valve-a]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-rwst-suction-valve-a-to-suction-header]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.containment-sump-to-rhr-sump-suction-valve-a]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-sump-suction-valve-a-to-suction-header]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-suction-header-a-to-pump]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-heat-exchanger-a-to-discharge-header]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-discharge-header-a-to-injection-valve]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-injection-valve-a-to-cold-leg-a]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-discharge-header-a-to-si-piggyback-valve]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.si-piggyback-valve-a-to-suction-header]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rwst-to-si-rwst-suction-valve-a]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.si-rwst-suction-valve-a-to-suction-header]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.si-suction-header-a-to-pump]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rwst-to-rhr-rwst-suction-valve-b]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-rwst-suction-valve-b-to-suction-header]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.containment-sump-to-rhr-sump-suction-valve-b]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-sump-suction-valve-b-to-suction-header]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-suction-header-b-to-pump]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-heat-exchanger-b-to-discharge-header]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-discharge-header-b-to-injection-valve]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-injection-valve-b-to-cold-leg-b]
+kind = "fluidFlow"
+service = "residualHeatRemoval"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rhr-discharge-header-b-to-si-piggyback-valve]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.si-piggyback-valve-b-to-suction-header]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.rwst-to-si-rwst-suction-valve-b]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.si-rwst-suction-valve-b-to-suction-header]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.connections.si-suction-header-b-to-pump]
+kind = "fluidFlow"
+service = "safetyInjection"
+fluid = "water"
+phase = "liquid"
+solver = "incompressibleLiquid"
+
+[carried.process-plant.signals]
+ACCUM-1 = "safetyAccumulatorA.dischargeIsolationOpen"
+ACCUM-2 = "safetyAccumulatorB.dischargeIsolationOpen"
+ACCUM-3 = "safetyAccumulatorC.dischargeIsolationOpen"
+ACCUM-4 = "safetyAccumulatorD.dischargeIsolationOpen"
+AFW-A-CV = "auxFeedwaterValveA.positionFraction"
+AFW-A-CV-POS = "auxFeedwaterValveA.effectivePositionFraction"
+AFW-A-FLOW = "aux-feedwater-valve-a-to-sg-a.flowKgPerS"
+AFW-B-CV = "auxFeedwaterValveB.positionFraction"
+AFW-B-CV-POS = "auxFeedwaterValveB.effectivePositionFraction"
+AFW-B-FLOW = "aux-feedwater-valve-b-to-sg-b.flowKgPerS"
+AFW-C-CV = "auxFeedwaterValveC.positionFraction"
+AFW-C-CV-POS = "auxFeedwaterValveC.effectivePositionFraction"
+AFW-C-FLOW = "aux-feedwater-valve-c-to-sg-c.flowKgPerS"
+AFW-D-CV = "auxFeedwaterValveD.positionFraction"
+AFW-D-CV-POS = "auxFeedwaterValveD.effectivePositionFraction"
+AFW-D-FLOW = "aux-feedwater-valve-d-to-sg-d.flowKgPerS"
+AFW-FCV-A-MOTOR-POWER = "auxFeedwaterValveA.motorPowerAvailable"
+AFW-FCV-B-MOTOR-POWER = "auxFeedwaterValveB.motorPowerAvailable"
+AFW-FCV-C-MOTOR-POWER = "auxFeedwaterValveC.motorPowerAvailable"
+AFW-FCV-D-MOTOR-POWER = "auxFeedwaterValveD.motorPowerAvailable"
+AFW-FLOW = "auxFeedwaterHeader.outletFlowKgPerS"
+AFW-PUMP-A = "auxFeedwaterPumpMotor.running"
+AFW-PUMP-A-RUNNING = "auxFeedwaterPumpMotor.runningState"
+AFW-PUMP-B = "auxFeedwaterPumpMotorB.running"
+AFW-PUMP-B-RUNNING = "auxFeedwaterPumpMotorB.runningState"
+AFW-PUMP-T = "auxFeedwaterPumpTurbine.running"
+AFW-PUMP-T-RUNNING = "auxFeedwaterPumpTurbine.runningState"
+BAT-LVL = "boricAcidTank.levelPercent"
+BORATE-FLOW = "boric-acid-injection-to-charging-pump.flowKgPerS"
+BRK-CCW-A-CLOSED = "componentCoolingWaterPumpBreakerA.closed"
+BRK-CCW-A-POS = "componentCoolingWaterPumpBreakerA.closedState"
+BRK-CCW-B-CLOSED = "componentCoolingWaterPumpBreakerB.closed"
+BRK-CCW-B-POS = "componentCoolingWaterPumpBreakerB.closedState"
+BRK-CFC-A-CLOSED = "containmentFanCoolersA.connected"
+BRK-CFC-B-CLOSED = "containmentFanCoolersB.connected"
+BRK-EDG-A-CLOSED = "dieselBreakerA.closed"
+BRK-EDG-A-POS = "dieselBreakerA.closedState"
+BRK-EDG-B-CLOSED = "dieselBreakerB.closed"
+BRK-EDG-B-POS = "dieselBreakerB.closedState"
+BRK-OFFSITE-A-CLOSED = "offsiteBreakerA.closed"
+BRK-OFFSITE-A-POS = "offsiteBreakerA.closedState"
+BRK-OFFSITE-B-CLOSED = "offsiteBreakerB.closed"
+BRK-OFFSITE-B-POS = "offsiteBreakerB.closedState"
+BRK-PZR-HTR-A-CLOSED = "pressurizerBackupHeaterBreakerA.closed"
+BRK-PZR-HTR-A-POS = "pressurizerBackupHeaterBreakerA.closedState"
+BRK-SW-A-CLOSED = "serviceWaterPumpBreakerA.closed"
+BRK-SW-A-POS = "serviceWaterPumpBreakerA.closedState"
+BRK-SW-B-CLOSED = "serviceWaterPumpBreakerB.closed"
+BRK-SW-B-POS = "serviceWaterPumpBreakerB.closedState"
+BRK-UNIT-A-CLOSED = "unitBusBreakerA.closed"
+BRK-UNIT-A-POS = "unitBusBreakerA.closedState"
+BRK-UNIT-B-CLOSED = "unitBusBreakerB.closed"
+BRK-UNIT-B-POS = "unitBusBreakerB.closedState"
+BUS-A-DEGRADED = "safetyBusA.degraded"
+BUS-A-ENERGIZED = "safetyBusA.energized"
+BUS-A-MARGIN = "safetyBusA.marginMw"
+BUS-A-VOLTAGE = "safetyBusA.voltageKv"
+BUS-B-DEGRADED = "safetyBusB.degraded"
+BUS-B-ENERGIZED = "safetyBusB.energized"
+BUS-B-MARGIN = "safetyBusB.marginMw"
+BUS-B-VOLTAGE = "safetyBusB.voltageKv"
+CCW-A-ENERGIZED = "componentCoolingWaterPumpBreakerA.energized"
+CCW-A-FLOW = "componentCoolingWaterPumpA.flowKgPerS"
+CCW-A-TANK-LEVEL = "componentCoolingTankA.levelPercent"
+CCW-A-TANK-TEMP = "componentCoolingTankA.temperatureC"
+CCW-B-ENERGIZED = "componentCoolingWaterPumpBreakerB.energized"
+CCW-B-FLOW = "componentCoolingWaterPumpB.flowKgPerS"
+CCW-B-TANK-LEVEL = "componentCoolingTankB.levelPercent"
+CCW-B-TANK-TEMP = "componentCoolingTankB.temperatureC"
+CCW-HX-A-COLD-FLOW = "componentCoolingHeatExchangerA.coldSideFlowKgPerS"
+CCW-HX-A-COLD-INLET-TEMP = "componentCoolingHeatExchangerA.coldInletTemperatureC"
+CCW-HX-A-COLD-OUTLET-TEMP = "componentCoolingHeatExchangerA.coldOutletTemperatureC"
+CCW-HX-A-HEAT = "componentCoolingHeatExchangerA.heatTransferMw"
+CCW-HX-A-HOT-FLOW = "componentCoolingHeatExchangerA.hotSideFlowKgPerS"
+CCW-HX-A-HOT-INLET-TEMP = "componentCoolingHeatExchangerA.hotInletTemperatureC"
+CCW-HX-A-OUTLET-TEMP = "componentCoolingHeatExchangerA.hotOutletTemperatureC"
+CCW-HX-B-COLD-FLOW = "componentCoolingHeatExchangerB.coldSideFlowKgPerS"
+CCW-HX-B-COLD-INLET-TEMP = "componentCoolingHeatExchangerB.coldInletTemperatureC"
+CCW-HX-B-COLD-OUTLET-TEMP = "componentCoolingHeatExchangerB.coldOutletTemperatureC"
+CCW-HX-B-HEAT = "componentCoolingHeatExchangerB.heatTransferMw"
+CCW-HX-B-HOT-FLOW = "componentCoolingHeatExchangerB.hotSideFlowKgPerS"
+CCW-HX-B-HOT-INLET-TEMP = "componentCoolingHeatExchangerB.hotInletTemperatureC"
+CCW-HX-B-OUTLET-TEMP = "componentCoolingHeatExchangerB.hotOutletTemperatureC"
+CCW-PUMP-A = "componentCoolingWaterPumpA.running"
+CCW-PUMP-A-RUNNING = "componentCoolingWaterPumpA.runningState"
+CCW-PUMP-B = "componentCoolingWaterPumpB.running"
+CCW-PUMP-B-RUNNING = "componentCoolingWaterPumpB.runningState"
+CET-AVG = "core.coreExitTemperatureC"
+CET-AVG-RATE = "core.coreExitTemperatureRateCPerS"
+CFC-A-ENERGIZED = "containmentFanCoolersA.energized"
+CFC-B-ENERGIZED = "containmentFanCoolersB.energized"
+CHG-FLOW = "vessel.chargingFlowKgPerS"
+CHG-FLOW-SP = "pressurizer.chargingFlowDemandKgPerS"
+CHG-PUMP-A = "chargingPump.running"
+CHG-PUMP-A-RUNNING = "chargingPump.runningState"
+CHG-PUMP-B = "chargingPumpB.running"
+CHG-PUMP-B-RUNNING = "chargingPumpB.runningState"
+COND-LCV-POS = "feedwaterTank.inletControlFraction"
+CONDENSER-VAC = "condenser.backPressurePa"
+CSPRAY-A = "containmentSprayPumpA.running"
+CSPRAY-A-RUNNING = "containmentSprayPumpA.runningState"
+CSPRAY-B = "containmentSprayPumpB.running"
+CSPRAY-B-RUNNING = "containmentSprayPumpB.runningState"
+CST-LVL = "auxFeedwaterTank.levelPercent"
+CTMT-PR = "containment.pressureMPa"
+CTMT-RAD = "containment.radiationSourceTermMSvPerH"
+CTMT-SUMP-LVL = "containment.sumpLevelPercent"
+CTMT-SUMP-TEMP = "containment.sumpTemperatureC"
+CTMT-TEMP = "containment.temperatureC"
+CTRL-A-ENERGIZED = "plantControlsLoadA.energized"
+CTRL-A-SERVED-MW = "plantControlsLoadA.servedMw"
+CTRL-B-ENERGIZED = "plantControlsLoadB.energized"
+CTRL-B-SERVED-MW = "plantControlsLoadB.servedMw"
+DC-A-CHARGER-AVAILABLE = "vitalBatteryA.chargerAvailable"
+DC-A-CHARGER-IN-MW = "vitalBatteryA.chargerInputMw"
+DC-A-DISCHARGE-MW = "vitalBatteryA.dischargePowerMw"
+DC-A-DISCRETIONARY-CONNECTED = "dcNonessentialLoadA.connected"
+DC-A-DISCRETIONARY-MW = "dcNonessentialLoadA.servedMw"
+DC-A-ENERGY-MJ = "vitalBatteryA.storedEnergyMj"
+DC-A-ISOLATOR-CLOSE = "vitalBatteryA.batteryConnected"
+DC-A-ISOLATOR-POS = "vitalBatteryA.batteryConnectionClosed"
+DC-A-SOC = "vitalBatteryA.stateOfChargeFraction"
+DC-B-CHARGER-AVAILABLE = "vitalBatteryB.chargerAvailable"
+DC-B-CHARGER-IN-MW = "vitalBatteryB.chargerInputMw"
+DC-B-DISCHARGE-MW = "vitalBatteryB.dischargePowerMw"
+DC-B-DISCRETIONARY-CONNECTED = "dcNonessentialLoadB.connected"
+DC-B-DISCRETIONARY-MW = "dcNonessentialLoadB.servedMw"
+DC-B-ENERGY-MJ = "vitalBatteryB.storedEnergyMj"
+DC-B-ISOLATOR-CLOSE = "vitalBatteryB.batteryConnected"
+DC-B-ISOLATOR-POS = "vitalBatteryB.batteryConnectionClosed"
+DC-B-SOC = "vitalBatteryB.stateOfChargeFraction"
+DC-BUS-LVL = "vitalBatteryA.voltageVdc"
+DT-A-POWER = "deltaTChannelA.supplyAvailable"
+DT-B-POWER = "deltaTChannelB.supplyAvailable"
+DT-C-POWER = "deltaTChannelC.supplyAvailable"
+DT-D-POWER = "deltaTChannelD.supplyAvailable"
+EDG-A-HZ = "dieselGeneratorA.frequencyHz"
+EDG-A-KW = "dieselGeneratorA.outputKw"
+EDG-A-RUN = "dieselGeneratorA.running"
+EDG-A-START = "dieselGeneratorA.startCommand"
+EDG-A-V = "dieselGeneratorA.terminalVoltageKv"
+EDG-B-HZ = "dieselGeneratorB.frequencyHz"
+EDG-B-KW = "dieselGeneratorB.outputKw"
+EDG-B-RUN = "dieselGeneratorB.running"
+EDG-B-START = "dieselGeneratorB.startCommand"
+EDG-B-V = "dieselGeneratorB.terminalVoltageKv"
+FI-414 = "deltaTChannelA.loopFlowFraction"
+FI-424 = "deltaTChannelB.loopFlowFraction"
+FI-434 = "deltaTChannelC.loopFlowFraction"
+FI-444 = "deltaTChannelD.loopFlowFraction"
+FT-SG-A-001 = "sg-a-steam-to-msiv-a.flowKgPerS"
+FT-SG-B-001 = "sg-b-steam-to-msiv-b.flowKgPerS"
+FT-SG-C-001 = "sg-c-steam-to-msiv-c.flowKgPerS"
+FT-SG-D-001 = "sg-d-steam-to-msiv-d.flowKgPerS"
+FW-TANK-LVL = "feedwaterTank.levelPercent"
+GEN-BKR = "turbine.outputBreakerClosed"
+GEN-MW = "turbine.electricMw"
+GRID-AVAIL = "offsiteGrid.available"
+GRID-HZ = "offsiteGrid.frequencyHz"
+GRID-MW = "offsiteGrid.availablePowerMw"
+GRID-VOLTAGE = "offsiteGrid.supplyVoltageFraction"
+HOTWELL-LVL = "condenser.condensateLevelPercent"
+HOTWELL-REJECT = "hotwellRejectValve.positionFraction"
+HOTWELL-REJECT-FLOW = "hotwell-reject.flowKgPerS"
+HOTWELL-REJECT-POS = "hotwellRejectValve.effectivePositionFraction"
+LC-A-ENERGIZED = "loadCentresA.energized"
+LC-B-ENERGIZED = "loadCentresB.energized"
+LET-FLOW = "vessel.letdownFlowKgPerS"
+LET-ISOL = "letdownValve.positionFraction"
+LET-ISOL-POS = "letdownValve.effectivePositionFraction"
+MFW-A-CTRL-AUTO = "feedwaterControlValveA.controllerAutomatic"
+MFW-A-CTRL-SP = "feedwaterControlValveA.controllerSetpoint"
+MFW-A-CV = "feedwaterControlValveA.positionFraction"
+MFW-A-CV-POS = "feedwaterControlValveA.effectivePositionFraction"
+MFW-B-CTRL-AUTO = "feedwaterControlValveB.controllerAutomatic"
+MFW-B-CTRL-SP = "feedwaterControlValveB.controllerSetpoint"
+MFW-B-CV = "feedwaterControlValveB.positionFraction"
+MFW-B-CV-POS = "feedwaterControlValveB.effectivePositionFraction"
+MFW-C-CTRL-AUTO = "feedwaterControlValveC.controllerAutomatic"
+MFW-C-CTRL-SP = "feedwaterControlValveC.controllerSetpoint"
+MFW-C-CV = "feedwaterControlValveC.positionFraction"
+MFW-C-CV-POS = "feedwaterControlValveC.effectivePositionFraction"
+MFW-D-CTRL-AUTO = "feedwaterControlValveD.controllerAutomatic"
+MFW-D-CTRL-SP = "feedwaterControlValveD.controllerSetpoint"
+MFW-D-CV = "feedwaterControlValveD.positionFraction"
+MFW-D-CV-POS = "feedwaterControlValveD.effectivePositionFraction"
+MFW-PUMP-A-RUN = "mainFeedwaterPumpA.running"
+MFW-PUMP-A-RUNNING = "mainFeedwaterPumpA.runningState"
+MFW-PUMP-B-RUN = "mainFeedwaterPumpB.running"
+MFW-PUMP-B-RUNNING = "mainFeedwaterPumpB.runningState"
+MOV-8000A = "pressurizer.blockValvePositionFraction"
+MOV-8000A-POS = "pressurizer.blockValveEffectivePositionFraction"
+MS-HEADER-PR = "mainSteamHeader.mixedPressureMPa"
+MSIV-A = "mainSteamIsolationValveA.positionFraction"
+MSIV-A-POS = "mainSteamIsolationValveA.effectivePositionFraction"
+MSIV-B = "mainSteamIsolationValveB.positionFraction"
+MSIV-B-POS = "mainSteamIsolationValveB.effectivePositionFraction"
+MSIV-C = "mainSteamIsolationValveC.positionFraction"
+MSIV-C-POS = "mainSteamIsolationValveC.effectivePositionFraction"
+MSIV-D = "mainSteamIsolationValveD.positionFraction"
+MSIV-D-POS = "mainSteamIsolationValveD.effectivePositionFraction"
+MSSV-A-FLOW = "main-steam-safety-valves-a-to-atmosphere.flowKgPerS"
+MSSV-A-POS = "mainSteamSafetyValveA.effectivePositionFraction"
+MSSV-B-FLOW = "main-steam-safety-valves-b-to-atmosphere.flowKgPerS"
+MSSV-B-POS = "mainSteamSafetyValveB.effectivePositionFraction"
+MSSV-C-FLOW = "main-steam-safety-valves-c-to-atmosphere.flowKgPerS"
+MSSV-C-POS = "mainSteamSafetyValveC.effectivePositionFraction"
+MSSV-D-FLOW = "main-steam-safety-valves-d-to-atmosphere.flowKgPerS"
+MSSV-D-POS = "mainSteamSafetyValveD.effectivePositionFraction"
+NAOH-LVL = "containmentSprayAdditiveTank.levelPercent"
+NIS-IR = "core.intermediateRangeCurrentAmps"
+NIS-IR-SUR = "core.intermediateRangeStartupRateDpm"
+NIS-PR-AVG = "core.powerRangePercent"
+NIS-SR = "core.sourceRangeCountRateCps"
+NIS-SR-HV = "core.sourceRangeEnergized"
+NIS-SR-SUR = "core.sourceRangeStartupRateDpm"
+OPDT-411-MARGIN = "deltaTChannelA.overpowerMarginC"
+OPDT-411-SP = "deltaTChannelA.overpowerSetpointC"
+OPDT-421-MARGIN = "deltaTChannelB.overpowerMarginC"
+OPDT-421-SP = "deltaTChannelB.overpowerSetpointC"
+OPDT-431-MARGIN = "deltaTChannelC.overpowerMarginC"
+OPDT-431-SP = "deltaTChannelC.overpowerSetpointC"
+OPDT-441-MARGIN = "deltaTChannelD.overpowerMarginC"
+OPDT-441-SP = "deltaTChannelD.overpowerSetpointC"
+OTDT-411-MARGIN = "deltaTChannelA.overtemperatureMarginC"
+OTDT-411-SP = "deltaTChannelA.overtemperatureSetpointC"
+OTDT-421-MARGIN = "deltaTChannelB.overtemperatureMarginC"
+OTDT-421-SP = "deltaTChannelB.overtemperatureSetpointC"
+OTDT-431-MARGIN = "deltaTChannelC.overtemperatureMarginC"
+OTDT-431-SP = "deltaTChannelC.overtemperatureSetpointC"
+OTDT-441-MARGIN = "deltaTChannelD.overtemperatureMarginC"
+OTDT-441-SP = "deltaTChannelD.overtemperatureSetpointC"
+P-10 = "core.aboveP10"
+P-11 = "safetyInjectionBlockLogic.belowP11"
+P-6 = "core.aboveP6"
+PORV-456A = "pressurizer.reliefValvePositionFraction"
+PORV-456A-ACOUSTIC = "pressurizer.reliefValveFlowing"
+PORV-456A-POS = "pressurizer.reliefValveEffectivePositionFraction"
+PORV-456A-TEMP = "pressurizer-relief-to-tank.temperatureC"
+PRT-DISK = "pressurizerReliefTank.ruptureDiskBurst"
+PRT-LVL = "pressurizerReliefTank.levelPercent"
+PRT-PRESS = "pressurizerReliefTank.pressureMPa"
+PRT-TEMP = "pressurizerReliefTank.temperatureC"
+PSV-8010-OPEN = "pressurizer.safetyValvesOpen"
+PSV-8010-POS = "pressurizer.safetyValvesLiftFraction"
+PSV-8010-TEMP = "pressurizer-safety-valves-to-tank.temperatureC"
+PT-455 = "pressurizer.pressureMPa"
+PT-SG-A-001 = "sg-a-steam-to-msiv-a.pressureMPa"
+PT-SG-B-001 = "sg-b-steam-to-msiv-b.pressureMPa"
+PT-SG-C-001 = "sg-c-steam-to-msiv-c.pressureMPa"
+PT-SG-D-001 = "sg-d-steam-to-msiv-d.pressureMPa"
+PZR-HTR = "pressurizer.heaterPowerMw"
+PZR-HTR-BU = "pressurizer.backupHeatersOn"
+PZR-HTR-BU-MW = "pressurizer.backupHeaterDemandMw"
+PZR-HTR-LO-LVL = "pressurizer.heatersCutOff"
+PZR-LVL = "pressurizer.levelPercent"
+PZR-LVL-DEV = "pressurizer.levelDeviationPercent"
+PZR-LVL-PGM = "pressurizer.levelProgramPercent"
+PZR-SPRAY = "pressurizer.sprayFlowKgPerS"
+RCP-A-FLOW = "rcpA.loopFlowKgPerS"
+RCP-A-RUN = "rcpA.running"
+RCP-A-RUNNING = "rcpA.runningState"
+RCP-A-SPD = "rcpA.speedFraction"
+RCP-B-FLOW = "rcpB.loopFlowKgPerS"
+RCP-B-RUN = "rcpB.running"
+RCP-B-RUNNING = "rcpB.runningState"
+RCP-B-SPD = "rcpB.speedFraction"
+RCP-C-FLOW = "rcpC.loopFlowKgPerS"
+RCP-C-RUN = "rcpC.running"
+RCP-C-RUNNING = "rcpC.runningState"
+RCP-C-SPD = "rcpC.speedFraction"
+RCP-D-FLOW = "rcpD.loopFlowKgPerS"
+RCP-D-RUN = "rcpD.running"
+RCP-D-RUNNING = "rcpD.runningState"
+RCP-D-SPD = "rcpD.speedFraction"
+RCS-BORON = "vessel.boronConcentrationPpm"
+RCS-LEAK-RATE = "rcsInventoryBalance.leakRateKgPerS"
+RHR-A-DISCHARGE-FLOW = "rhrDischargeHeaderA.outletFlowKgPerS"
+RHR-A-DISCHARGE-TEMP = "rhrDischargeHeaderA.mixedTemperatureC"
+RHR-A-SUCTION-FLOW = "rhrSuctionHeaderA.outletFlowKgPerS"
+RHR-A-SUCTION-TEMP = "rhrSuctionHeaderA.mixedTemperatureC"
+RHR-B-DISCHARGE-FLOW = "rhrDischargeHeaderB.outletFlowKgPerS"
+RHR-B-DISCHARGE-TEMP = "rhrDischargeHeaderB.mixedTemperatureC"
+RHR-B-SUCTION-FLOW = "rhrSuctionHeaderB.outletFlowKgPerS"
+RHR-B-SUCTION-TEMP = "rhrSuctionHeaderB.mixedTemperatureC"
+RHR-HX-A-COLD-FLOW = "rhrHeatExchangerA.coldSideFlowKgPerS"
+RHR-HX-A-COLD-INLET-TEMP = "rhrHeatExchangerA.coldInletTemperatureC"
+RHR-HX-A-COLD-OUTLET-TEMP = "rhrHeatExchangerA.coldOutletTemperatureC"
+RHR-HX-A-HEAT = "rhrHeatExchangerA.heatTransferMw"
+RHR-HX-A-HOT-FLOW = "rhrHeatExchangerA.hotSideFlowKgPerS"
+RHR-HX-A-HOT-INLET-TEMP = "rhrHeatExchangerA.hotInletTemperatureC"
+RHR-HX-A-OUTLET-TEMP = "rhrHeatExchangerA.hotOutletTemperatureC"
+RHR-HX-B-COLD-FLOW = "rhrHeatExchangerB.coldSideFlowKgPerS"
+RHR-HX-B-COLD-INLET-TEMP = "rhrHeatExchangerB.coldInletTemperatureC"
+RHR-HX-B-COLD-OUTLET-TEMP = "rhrHeatExchangerB.coldOutletTemperatureC"
+RHR-HX-B-HEAT = "rhrHeatExchangerB.heatTransferMw"
+RHR-HX-B-HOT-FLOW = "rhrHeatExchangerB.hotSideFlowKgPerS"
+RHR-HX-B-HOT-INLET-TEMP = "rhrHeatExchangerB.hotInletTemperatureC"
+RHR-HX-B-OUTLET-TEMP = "rhrHeatExchangerB.hotOutletTemperatureC"
+RHR-INJ-A = "rhrInjectionValveA.positionFraction"
+RHR-INJ-A-FLOW = "rhr-injection-valve-a-to-cold-leg-a.flowKgPerS"
+RHR-INJ-A-POS = "rhrInjectionValveA.effectivePositionFraction"
+RHR-INJ-B = "rhrInjectionValveB.positionFraction"
+RHR-INJ-B-FLOW = "rhr-injection-valve-b-to-cold-leg-b.flowKgPerS"
+RHR-INJ-B-POS = "rhrInjectionValveB.effectivePositionFraction"
+RHR-PUMP-A = "rhrPumpA.running"
+RHR-PUMP-A-RUNNING = "rhrPumpA.runningState"
+RHR-PUMP-B = "rhrPumpB.running"
+RHR-PUMP-B-RUNNING = "rhrPumpB.runningState"
+RHR-RWST-A = "rhrRwstSuctionValveA.positionFraction"
+RHR-RWST-A-FLOW = "rhr-rwst-suction-valve-a-to-suction-header.flowKgPerS"
+RHR-RWST-A-POS = "rhrRwstSuctionValveA.effectivePositionFraction"
+RHR-RWST-B = "rhrRwstSuctionValveB.positionFraction"
+RHR-RWST-B-FLOW = "rhr-rwst-suction-valve-b-to-suction-header.flowKgPerS"
+RHR-RWST-B-POS = "rhrRwstSuctionValveB.effectivePositionFraction"
+RHR-SDC-A-FLOW = "rcs-to-rhr-shutdown-suction-a.flowKgPerS"
+RHR-SDC-A-TEMP = "rcs-to-rhr-shutdown-suction-a.temperatureC"
+RHR-SDC-A1 = "rhrShutdownSuctionValveA1.positionFraction"
+RHR-SDC-A1-HOLD = "rhrShutdownSuctionValveA1.isolationSignal"
+RHR-SDC-A1-POS = "rhrShutdownSuctionValveA1.effectivePositionFraction"
+RHR-SDC-A2 = "rhrShutdownSuctionValveA2.positionFraction"
+RHR-SDC-A2-HOLD = "rhrShutdownSuctionValveA2.isolationSignal"
+RHR-SDC-A2-POS = "rhrShutdownSuctionValveA2.effectivePositionFraction"
+RHR-SDC-B-FLOW = "rcs-to-rhr-shutdown-suction-b.flowKgPerS"
+RHR-SDC-B-TEMP = "rcs-to-rhr-shutdown-suction-b.temperatureC"
+RHR-SDC-B1 = "rhrShutdownSuctionValveB1.positionFraction"
+RHR-SDC-B1-HOLD = "rhrShutdownSuctionValveB1.isolationSignal"
+RHR-SDC-B1-POS = "rhrShutdownSuctionValveB1.effectivePositionFraction"
+RHR-SDC-B2 = "rhrShutdownSuctionValveB2.positionFraction"
+RHR-SDC-B2-HOLD = "rhrShutdownSuctionValveB2.isolationSignal"
+RHR-SDC-B2-POS = "rhrShutdownSuctionValveB2.effectivePositionFraction"
+RHR-SDC-SUCTION-FLOW = "vessel.shutdownCoolingWithdrawalFlowKgPerS"
+RHR-SUMP-A = "rhrSumpSuctionValveA.positionFraction"
+RHR-SUMP-A-FLOW = "rhr-sump-suction-valve-a-to-suction-header.flowKgPerS"
+RHR-SUMP-A-POS = "rhrSumpSuctionValveA.effectivePositionFraction"
+RHR-SUMP-B = "rhrSumpSuctionValveB.positionFraction"
+RHR-SUMP-B-FLOW = "rhr-sump-suction-valve-b-to-suction-header.flowKgPerS"
+RHR-SUMP-B-POS = "rhrSumpSuctionValveB.effectivePositionFraction"
+ROD-BANK-A = "core.controlBankAStepsWithdrawn"
+ROD-BANK-B = "core.controlBankBStepsWithdrawn"
+ROD-BANK-C = "core.controlBankCStepsWithdrawn"
+ROD-BANK-D = "core.controlBankDStepsWithdrawn"
+ROD-BANK-SA = "core.shutdownBankAStepsWithdrawn"
+ROD-BANK-SB = "core.shutdownBankBStepsWithdrawn"
+ROD-BANK-SC = "core.shutdownBankCStepsWithdrawn"
+ROD-BANK-SD = "core.shutdownBankDStepsWithdrawn"
+ROD-BOTTOM = "core.rodsOnBottom"
+ROD-POS-AVG = "core.rodInsertionFraction"
+ROD-POS-IND = "core.rodInsertedFraction"
+ROD-STEPS = "core.rodStepsWithdrawn"
+RT-SG-A-001 = "sg-a-steam-to-msiv-a.radiationMSvPerH"
+RT-SG-B-001 = "sg-b-steam-to-msiv-b.radiationMSvPerH"
+RT-SG-C-001 = "sg-c-steam-to-msiv-c.radiationMSvPerH"
+RT-SG-D-001 = "sg-d-steam-to-msiv-d.radiationMSvPerH"
+RVLS-DYN = "vessel.collapsedLiquidLevelPercent"
+RWST-LVL = "rwst.levelPercent"
+RX-TRIP-MAN = "manualReactorTrip.pushbutton"
+RX-TRIP-MAN-DEMAND = "manualReactorTrip.demanded"
+SEQ-A-STEP = "loadSequencerA.step"
+SEQ-B-STEP = "loadSequencerB.step"
+SG-A-ARV = "steamGeneratorReliefValveA.positionFraction"
+SG-A-ARV-AUTO = "steamGeneratorReliefValveA.controllerAutomatic"
+SG-A-ARV-FLOW = "steam-generator-relief-valve-a-to-atmosphere.flowKgPerS"
+SG-A-ARV-MOTOR-POWER = "steamGeneratorReliefValveA.motorPowerAvailable"
+SG-A-ARV-POS = "steamGeneratorReliefValveA.effectivePositionFraction"
+SG-A-ARV-SP = "steamGeneratorReliefValveA.controllerSetpoint"
+SG-A-LVL-NR = "sgA.levelPercent"
+SG-A-LVL-WR = "sgA.wideRangeLevelPercent"
+SG-A-N16 = "sgA.secondaryRadiationMSvPerH"
+SG-A-PRESS = "sgA.pressureMPa"
+SG-A-TSAT-RATE = "sgA.saturationTemperatureRateCPerS"
+SG-B-ARV = "steamGeneratorReliefValveB.positionFraction"
+SG-B-ARV-AUTO = "steamGeneratorReliefValveB.controllerAutomatic"
+SG-B-ARV-FLOW = "steam-generator-relief-valve-b-to-atmosphere.flowKgPerS"
+SG-B-ARV-MOTOR-POWER = "steamGeneratorReliefValveB.motorPowerAvailable"
+SG-B-ARV-POS = "steamGeneratorReliefValveB.effectivePositionFraction"
+SG-B-ARV-SP = "steamGeneratorReliefValveB.controllerSetpoint"
+SG-B-LVL-NR = "sgB.levelPercent"
+SG-B-LVL-WR = "sgB.wideRangeLevelPercent"
+SG-B-N16 = "sgB.secondaryRadiationMSvPerH"
+SG-B-PRESS = "sgB.pressureMPa"
+SG-B-TSAT-RATE = "sgB.saturationTemperatureRateCPerS"
+SG-C-ARV = "steamGeneratorReliefValveC.positionFraction"
+SG-C-ARV-AUTO = "steamGeneratorReliefValveC.controllerAutomatic"
+SG-C-ARV-FLOW = "steam-generator-relief-valve-c-to-atmosphere.flowKgPerS"
+SG-C-ARV-MOTOR-POWER = "steamGeneratorReliefValveC.motorPowerAvailable"
+SG-C-ARV-POS = "steamGeneratorReliefValveC.effectivePositionFraction"
+SG-C-ARV-SP = "steamGeneratorReliefValveC.controllerSetpoint"
+SG-C-LVL-NR = "sgC.levelPercent"
+SG-C-LVL-WR = "sgC.wideRangeLevelPercent"
+SG-C-N16 = "sgC.secondaryRadiationMSvPerH"
+SG-C-PRESS = "sgC.pressureMPa"
+SG-C-TSAT-RATE = "sgC.saturationTemperatureRateCPerS"
+SG-D-ARV = "steamGeneratorReliefValveD.positionFraction"
+SG-D-ARV-AUTO = "steamGeneratorReliefValveD.controllerAutomatic"
+SG-D-ARV-FLOW = "steam-generator-relief-valve-d-to-atmosphere.flowKgPerS"
+SG-D-ARV-MOTOR-POWER = "steamGeneratorReliefValveD.motorPowerAvailable"
+SG-D-ARV-POS = "steamGeneratorReliefValveD.effectivePositionFraction"
+SG-D-ARV-SP = "steamGeneratorReliefValveD.controllerSetpoint"
+SG-D-LVL-NR = "sgD.levelPercent"
+SG-D-LVL-WR = "sgD.wideRangeLevelPercent"
+SG-D-N16 = "sgD.secondaryRadiationMSvPerH"
+SG-D-PRESS = "sgD.pressureMPa"
+SG-D-TSAT-RATE = "sgD.saturationTemperatureRateCPerS"
+SI-A-SUCTION-FLOW = "siSuctionHeaderA.outletFlowKgPerS"
+SI-A-SUCTION-TEMP = "siSuctionHeaderA.mixedTemperatureC"
+SI-B-SUCTION-FLOW = "siSuctionHeaderB.outletFlowKgPerS"
+SI-B-SUCTION-TEMP = "siSuctionHeaderB.mixedTemperatureC"
+SI-BLOCK = "safetyInjectionBlockLogic.blockPushbutton"
+SI-BLOCKED = "safetyInjectionBlockLogic.blocked"
+SI-FLOW = "vessel.safetyInjectionFlowKgPerS"
+SI-MAN = "manualSafetyInjection.pushbutton"
+SI-MAN-DEMAND = "manualSafetyInjection.demanded"
+SI-PIGGYBACK-A = "siPiggybackValveA.positionFraction"
+SI-PIGGYBACK-A-FLOW = "si-piggyback-valve-a-to-suction-header.flowKgPerS"
+SI-PIGGYBACK-A-POS = "siPiggybackValveA.effectivePositionFraction"
+SI-PIGGYBACK-B = "siPiggybackValveB.positionFraction"
+SI-PIGGYBACK-B-FLOW = "si-piggyback-valve-b-to-suction-header.flowKgPerS"
+SI-PIGGYBACK-B-POS = "siPiggybackValveB.effectivePositionFraction"
+SI-PUMP-A = "safetyInjectionPumpA.running"
+SI-PUMP-A-RUNNING = "safetyInjectionPumpA.runningState"
+SI-PUMP-B = "safetyInjectionPumpB.running"
+SI-PUMP-B-RUNNING = "safetyInjectionPumpB.runningState"
+SI-RWST-A = "siRwstSuctionValveA.positionFraction"
+SI-RWST-A-FLOW = "si-rwst-suction-valve-a-to-suction-header.flowKgPerS"
+SI-RWST-A-POS = "siRwstSuctionValveA.effectivePositionFraction"
+SI-RWST-B = "siRwstSuctionValveB.positionFraction"
+SI-RWST-B-FLOW = "si-rwst-suction-valve-b-to-suction-header.flowKgPerS"
+SI-RWST-B-POS = "siRwstSuctionValveB.effectivePositionFraction"
+SPRAY-FLOW = "containment.sprayFlowKgPerS"
+SUB-MARGIN = "vessel.subcoolingMarginC"
+SW-A-ENERGIZED = "serviceWaterPumpBreakerA.energized"
+SW-A-FLOW = "serviceWaterPumpA.flowKgPerS"
+SW-B-ENERGIZED = "serviceWaterPumpBreakerB.energized"
+SW-B-FLOW = "serviceWaterPumpB.flowKgPerS"
+SW-PUMP-A = "serviceWaterPumpA.running"
+SW-PUMP-A-RUNNING = "serviceWaterPumpA.runningState"
+SW-PUMP-B = "serviceWaterPumpB.running"
+SW-PUMP-B-RUNNING = "serviceWaterPumpB.runningState"
+TAVG = "vessel.meanPrimaryCoolantTemperatureC"
+TAVG-411 = "deltaTChannelA.averageTemperatureC"
+TAVG-421 = "deltaTChannelB.averageTemperatureC"
+TAVG-431 = "deltaTChannelC.averageTemperatureC"
+TAVG-441 = "deltaTChannelD.averageTemperatureC"
+TAVG-TREF = "core.averageTemperatureDeviationC"
+TDAFW-SPEED = "auxFeedwaterPumpTurbine.speedRpm"
+TDAFW-STEAM-B-MOTOR-POWER = "auxFeedwaterTurbineSteamValveB.motorPowerAvailable"
+TDAFW-STEAM-C-MOTOR-POWER = "auxFeedwaterTurbineSteamValveC.motorPowerAvailable"
+TDAFW-STM-B = "auxFeedwaterTurbineSteamValveB.positionFraction"
+TDAFW-STM-B-FLOW = "sg-b-steam-to-turbine-afw-steam-valve-b.flowKgPerS"
+TDAFW-STM-B-POS = "auxFeedwaterTurbineSteamValveB.effectivePositionFraction"
+TDAFW-STM-C = "auxFeedwaterTurbineSteamValveC.positionFraction"
+TDAFW-STM-C-FLOW = "sg-c-steam-to-turbine-afw-steam-valve-c.flowKgPerS"
+TDAFW-STM-C-POS = "auxFeedwaterTurbineSteamValveC.effectivePositionFraction"
+TDI-411 = "deltaTChannelA.deltaTC"
+TDI-411-FORCED-FLOW = "deltaTChannelA.forcedFlow"
+TDI-411-PWR = "deltaTChannelA.deltaTPowerPercent"
+TDI-421 = "deltaTChannelB.deltaTC"
+TDI-421-FORCED-FLOW = "deltaTChannelB.forcedFlow"
+TDI-421-PWR = "deltaTChannelB.deltaTPowerPercent"
+TDI-431 = "deltaTChannelC.deltaTC"
+TDI-431-FORCED-FLOW = "deltaTChannelC.forcedFlow"
+TDI-431-PWR = "deltaTChannelC.deltaTPowerPercent"
+TDI-441 = "deltaTChannelD.deltaTC"
+TDI-441-FORCED-FLOW = "deltaTChannelD.forcedFlow"
+TDI-441-PWR = "deltaTChannelD.deltaTPowerPercent"
+TE-411-COLD = "rcs-cold-leg-a.temperatureC"
+TE-411-HOT = "rcs-hot-leg-a.temperatureC"
+TE-411-HOT-RATE = "deltaTChannelA.hotLegTemperatureRateCPerS"
+TE-421-COLD = "rcs-cold-leg-b.temperatureC"
+TE-421-HOT = "rcs-hot-leg-b.temperatureC"
+TE-421-HOT-RATE = "deltaTChannelB.hotLegTemperatureRateCPerS"
+TE-431-COLD = "rcs-cold-leg-c.temperatureC"
+TE-431-HOT = "rcs-hot-leg-c.temperatureC"
+TE-431-HOT-RATE = "deltaTChannelC.hotLegTemperatureRateCPerS"
+TE-441-COLD = "rcs-cold-leg-d.temperatureC"
+TE-441-HOT = "rcs-hot-leg-d.temperatureC"
+TE-441-HOT-RATE = "deltaTChannelD.hotLegTemperatureRateCPerS"
+TREF = "core.referenceAverageTemperatureC"
+TRIP-BKR-A = "reactorTripBreakerA.closed"
+TRIP-BKR-A-POS = "reactorTripBreakerA.closedState"
+TRIP-BKR-B = "reactorTripBreakerB.closed"
+TRIP-BKR-B-POS = "reactorTripBreakerB.closedState"
+TURB-BYP = "turbineBypassValve.positionFraction"
+TURB-BYP-AUTO = "turbineBypassValve.controllerAutomatic"
+TURB-BYP-POS = "turbineBypassValve.effectivePositionFraction"
+TURB-BYP-SP = "turbineBypassValve.controllerSetpoint"
+TURB-IMP-LOAD = "turbine.impulseLoadPercent"
+TURB-LOAD = "turbine.loadFraction"
+TURB-SPEED = "turbine.speedRpm"
+TURB-STOP = "turbineStopValve.positionFraction"
+TURB-STOP-POS = "turbineStopValve.effectivePositionFraction"
+TURB-TRIP-MAN = "manualTurbineTrip.pushbutton"
+TURB-TRIP-MAN-DEMAND = "manualTurbineTrip.demanded"
+UNIT-BUS-A-ENERGIZED = "unitBusA.energized"
+UNIT-BUS-A-VOLTAGE = "unitBusA.voltageKv"
+UNIT-BUS-B-ENERGIZED = "unitBusB.energized"
+UNIT-BUS-B-VOLTAGE = "unitBusB.voltageKv"

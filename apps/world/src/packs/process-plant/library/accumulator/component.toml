@@ -1,0 +1,131 @@
+label = "Accumulator"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind accumulator in graph/accumulator-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+totalVolumeM3 = { required = true }
+initialLiquidInventoryKg = { required = true }
+liquidDensityKgPerM3 = {}
+initialGasPressureMPa = { required = true }
+gasPolytropicExponent = {}
+outletCvKgPerSPerSqrtMPa = { required = true }
+minimumUsableInventoryKg = {}
+checkValveEnabled = {}
+initialDischargeIsolationOpen = {}
+initialTemperatureC = {}
+
+[ports]
+outlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "injection" } } }
+fill = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "injection" } } }
+gasCharge = { kind = "controlSignal", dir = "in" }
+
+[carried.process-plant]
+kind = "accumulator"
+solved-in = "runtime/behaviors/accumulator-behaviors.ts"
+behaviours = ["solveFluidFlowComponents: accumulator-pressure-driven-discharge"]
+initial-reconciliations = []
+
+[[carried.process-plant.variables]]
+path = "dischargeIsolationOpen"
+label = "Accumulator discharge isolation open command"
+kind = "control"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "command"
+
+[[carried.process-plant.variables]]
+path = "liquidInventoryKg"
+label = "Accumulator liquid inventory"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "mass"
+unit = "kg"
+
+[[carried.process-plant.variables]]
+path = "gasVolumeM3"
+label = "Accumulator gas volume"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "volume"
+unit = "m3"
+
+[[carried.process-plant.variables]]
+path = "gasPressureMPa"
+label = "Accumulator gas pressure"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "pressure"
+unit = "MPa"
+
+[[carried.process-plant.variables]]
+path = "outletFlowKgPerS"
+label = "Accumulator outlet flow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "fillFlowKgPerS"
+label = "Accumulator fill flow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "availableInjectionHeadMPa"
+label = "Accumulator available injection head"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "pressureDelta"
+unit = "MPa"
+
+[[carried.process-plant.variables]]
+path = "depletedFraction"
+label = "Accumulator depleted fraction"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "depletion"
+
+[[carried.process-plant.variables]]
+path = "checkValveOpenFraction"
+label = "Accumulator check valve open fraction"
+kind = "derived"
+discipline = "control"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+measurand = "position"
+
+[[carried.process-plant.variables]]
+path = "temperatureC"
+label = "Accumulator liquid temperature"
+kind = "state"
+discipline = "thermal"
+writable = false
+publish = "telemetry"
+quantity = "temperature"
+unit = "degC"

@@ -1,0 +1,24 @@
+label = "Coolant volume"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind nativeCoolantVolume in graph/native-unit-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+readings = { required = true }
+commands = {}
+setpoints = {}
+keyValues = {}
+volumeM3 = { required = true }
+elevationM = { required = true }
+
+[ports]
+inlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "coolant" } } }
+outlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "coolant" } } }
+
+[carried.process-plant]
+kind = "nativeCoolantVolume"
+adds-variables = "Each part may have more variables, from its parameters."
+behaviours = []
+initial-reconciliations = []
+variables = []

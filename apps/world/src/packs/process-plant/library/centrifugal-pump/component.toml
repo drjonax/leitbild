@@ -1,0 +1,154 @@
+label = "Centrifugal Pump"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind centrifugalPump in graph/pump-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+nominalFlowKgPerS = { required = true }
+nominalHeadPa = { required = true }
+primaryLoopId = {}
+initialRunning = {}
+flowTimeConstantS = {}
+maxFlowRampKgPerS2 = {}
+nominalSpeedRpm = {}
+loopInertiaTimeConstantS = {}
+coastdownTimeConstantS = {}
+runUpTimeS = {}
+minimumDriveSteamFlowKgPerS = {}
+loopResistanceCoefficient = {}
+shutoffHeadPa = {}
+naturalCirculationHeightM = {}
+hydraulicEfficiencyFraction = {}
+fluidDensityKgPerM3 = {}
+reactorCoolantShutoffPressureMPa = {}
+flowDemandPath = {}
+
+[ports]
+inlet = { kind = "hydraulicThermal", dir = "in", carried = { process-plant = { circuit = "flow" } } }
+outlet = { kind = "hydraulicThermal", dir = "out", carried = { process-plant = { circuit = "flow" } } }
+speedDemand = { kind = "controlSignal", dir = "in" }
+power = { kind = "electricalAc", dir = "in", carried = { process-plant = { demand = "demandMw" } } }
+driveSteamInlet = { kind = "steam", dir = "in", carried = { process-plant = { circuit = "drive" } } }
+driveSteamExhaust = { kind = "steam", dir = "out", carried = { process-plant = { circuit = "drive" } } }
+
+[carried.process-plant]
+kind = "centrifugalPump"
+solved-in = "runtime/behaviors/pump-behaviors.ts"
+behaviours = ["solveFluidFlowComponents: centrifugal-pump-flow", "solveFluidFlowComponents: centrifugal-pump-primary-loop-flow", "solveThermalTransfer: centrifugal-pump-delivered-flow"]
+initial-reconciliations = ["centrifugal-pump-initial-delivered-flow", "centrifugal-pump-initial-state"]
+
+[[carried.process-plant.variables]]
+path = "running"
+label = "Run command"
+kind = "discrete"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "command"
+
+[[carried.process-plant.variables]]
+path = "runningState"
+label = "Running"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "startFailureActive"
+label = "Fails to start"
+kind = "control"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "faultInjection"
+
+[[carried.process-plant.variables]]
+path = "speedFraction"
+label = "Speed"
+kind = "control"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+limits = { hardRange = { min = 0, max = 1 } }
+actuation = "command"
+measurand = "speed"
+
+[[carried.process-plant.variables]]
+path = "speedRpm"
+label = "Rotational speed"
+kind = "derived"
+discipline = "control"
+writable = false
+publish = "telemetry"
+quantity = "rotationalSpeed"
+unit = "rpm"
+
+[[carried.process-plant.variables]]
+path = "flowKgPerS"
+label = "Flow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "developedHeadPa"
+label = "Developed head"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "head"
+unit = "Pa"
+
+[[carried.process-plant.variables]]
+path = "demandMw"
+label = "Pump electrical demand"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+
+[[carried.process-plant.variables]]
+path = "loopFlowTargetKgPerS"
+label = "Primary loop target flow"
+kind = "derived"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "loopFlowKgPerS"
+label = "Primary loop flow"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"
+
+[[carried.process-plant.variables]]
+path = "loopReverseFlowKgPerS"
+label = "Primary loop reverse flow"
+kind = "state"
+discipline = "hydraulic"
+writable = false
+publish = "telemetry"
+quantity = "flowRate"
+unit = "kg/s"

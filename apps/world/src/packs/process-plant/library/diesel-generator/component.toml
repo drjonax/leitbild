@@ -1,0 +1,153 @@
+label = "Diesel Generator"
+
+[origin]
+made = "generated"
+evidence = "The process-plant code registry: kind dieselGenerator in graph/electrical-component-definitions.ts. Generated; edit the code, not this file."
+
+[properties]
+nominalPowerMw = { required = true }
+nominalVoltageKv = { required = true }
+nominalFrequencyHz = { required = true }
+startDelayS = {}
+initialRunning = {}
+initialAvailable = {}
+loadResponse = { required = true }
+
+[ports]
+outlet = { kind = "electricalAc", dir = "out" }
+startSignal = { kind = "logicSignal", dir = "in" }
+
+[carried.process-plant]
+kind = "dieselGenerator"
+solved-in = "runtime/behaviors/electrical-behaviors.ts"
+behaviours = ["solveElectrical: diesel-generator-start-and-power", "updateComponentState: diesel-generator-load-response"]
+initial-reconciliations = ["diesel-generator-start-and-power-initial-state"]
+
+[[carried.process-plant.variables]]
+path = "startCommand"
+label = "Diesel start command"
+kind = "control"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "command"
+
+[[carried.process-plant.variables]]
+path = "available"
+label = "Diesel available"
+kind = "control"
+discipline = "control"
+writable = true
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+actuation = "faultInjection"
+
+[[carried.process-plant.variables]]
+path = "running"
+label = "Diesel running"
+kind = "state"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "startElapsedS"
+label = "Diesel start elapsed time"
+kind = "state"
+discipline = "control"
+writable = false
+publish = "internal"
+quantity = "time"
+unit = "s"
+
+[[carried.process-plant.variables]]
+path = "energized"
+label = "Diesel generator energized"
+kind = "state"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "boolean"
+unit = "boolean"
+
+[[carried.process-plant.variables]]
+path = "availablePowerMw"
+label = "Diesel generator available power"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "MW"
+simulatorOnly = true
+
+[[carried.process-plant.variables]]
+path = "voltageFraction"
+label = "Diesel generator voltage"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "ratio"
+unit = "fraction"
+limits = { hardRange = { min = 0, max = 1.2 } }
+measurand = "voltage"
+
+[[carried.process-plant.variables]]
+path = "outputKw"
+label = "Diesel generator load"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "power"
+unit = "kW"
+
+[[carried.process-plant.variables]]
+path = "terminalVoltageKv"
+label = "Diesel generator voltage"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "voltage"
+unit = "kV"
+
+[[carried.process-plant.variables]]
+path = "frequencyHz"
+label = "Diesel generator frequency"
+kind = "derived"
+discipline = "electrical"
+writable = false
+publish = "telemetry"
+quantity = "frequency"
+unit = "Hz"
+
+[[carried.process-plant.variables]]
+path = "frequencyDeviationPercent"
+label = "Diesel generator frequency deviation"
+kind = "state"
+discipline = "control"
+writable = false
+publish = "internal"
+quantity = "ratio"
+unit = "percent"
+limits = { hardRange = { min = -50, max = 50 } }
+measurand = "speed"
+
+[[carried.process-plant.variables]]
+path = "voltageDeviationPercent"
+label = "Diesel generator voltage deviation"
+kind = "state"
+discipline = "control"
+writable = false
+publish = "internal"
+quantity = "ratio"
+unit = "percent"
+limits = { hardRange = { min = -50, max = 50 } }
+measurand = "voltage"
