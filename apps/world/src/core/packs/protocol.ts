@@ -880,6 +880,15 @@ export interface WorldPack extends WorldPackView {
   /** Refuses unsupported Pack data before a retained Run can connect or publish a snapshot. */
   readonly validateRetainedObjects?: (objects: ReadonlyArray<OperationalObject>) => void
   readonly scenarioConfigSchema: z.ZodType
+  /**
+   * Turns this Pack's Scenario configuration into the self-contained one that
+   * is stored, when a Definition is published (created, updated or seeded):
+   * what it names from a library outside the Definition is written out, so a
+   * stored revision compiles without that library. A configuration that names
+   * nothing is returned as it is. Refusals are thrown as a `ZodError` with
+   * paths within the configuration.
+   */
+  readonly publishScenarioConfig?: (config: unknown) => unknown
   /** Exact owner operations available before a Run, including Packs with no runtime. */
   readonly workspaceCapabilities?: ReadonlyArray<PackWorkspaceCapability>
   readonly physicalTargets?: (object: OperationalObject) => PackPhysicalTargetDescription | Promise<PackPhysicalTargetDescription>

@@ -1,5 +1,7 @@
 import type { CompiledScenario,OperationalObject } from '../model/index.ts'
 import type { WorldPack } from '../packs/protocol.ts'
+import type { ScenarioDefinition } from './definition.ts'
+import { publishScenarioDefinition } from './publish.ts'
 
 export interface ResolvedPackRuntime {
   readonly packId: string
@@ -18,6 +20,8 @@ export interface ResolvedScenarioRuntime {
 
 export interface ScenarioRuntimeResolver {
   readonly resolve: (scenario: CompiledScenario) => ResolvedScenarioRuntime
+  /** The Definition as it is stored once published, through the installed Packs (`publish.ts`). */
+  readonly publish: (source: ScenarioDefinition) => ScenarioDefinition
 }
 
 export const createScenarioRuntimeResolver = (config: {
@@ -105,5 +109,5 @@ export const createScenarioRuntimeResolver = (config: {
     }
   }
 
-  return { resolve: resolveRuntime }
+  return { resolve: resolveRuntime, publish: source => publishScenarioDefinition(source, packs) }
 }

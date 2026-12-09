@@ -346,7 +346,7 @@ export const createSimulationRunRegistry = (config: {
   }
 
   const ensureScenarioLibrary = (): Promise<void> => {
-    scenarioLibraryReady ??= scenarioLibrary.seed(config.scenarioDefinitions)
+    scenarioLibraryReady ??= scenarioLibrary.seed(config.scenarioDefinitions.map(config.scenarioRuntimeResolver.publish))
     return scenarioLibraryReady
   }
 
@@ -1668,17 +1668,19 @@ export const createSimulationRunRegistry = (config: {
       await ensureScenarioLibrary()
       return await scenarioLibrary.currentRevision(id)
     }),
-    createScenario: source => definitionOperations.run(async () => {
+    createScenario: authored => definitionOperations.run(async () => {
       await ensureScenarioLibrary()
+      const source = config.scenarioRuntimeResolver.publish(authored)
       await compileValidatedDefinition(source)
       return await storageBudget.withGrowth(workspaceRoot, Buffer.byteLength(JSON.stringify(source)) * 2, () => scenarioLibrary.create(source))
     }),
-    previewScenario: source => definitionOperations.run(async () => {
-      const compiled = await compileValidatedDefinition(source)
+    previewScenario: authored => definitionOperations.run(async () => {
+      const compiled = await compileValidatedDefinition(config.scenarioRuntimeResolver.publish(authored))
       return scenarioPreviewFor(compiled, config.scenarioRuntimeResolver.resolve(compiled).packs)
     }),
-    updateScenario: (source, expectedRevisionId) => definitionOperations.run(async () => {
+    updateScenario: (authored, expectedRevisionId) => definitionOperations.run(async () => {
       await ensureScenarioLibrary()
+      const source = config.scenarioRuntimeResolver.publish(authored)
       await compileValidatedDefinition(source)
       return await storageBudget.withGrowth(workspaceRoot, Buffer.byteLength(JSON.stringify(source)) * 2, () => scenarioLibrary.update(source, expectedRevisionId))
     }),
