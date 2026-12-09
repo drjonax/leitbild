@@ -17,7 +17,7 @@ ref = "based"
 codes = ["not-inherited"]
 [show]
 ref = "pipe-loop"
-contains = ["Parts: P.1 (pump), P.2 (./booster), tank:A, valve (optional).", "Connections: 3."]
+contains = ["Parts: P.1 (pump), P.2 (./booster), tank:A, valve.", "Connections: 3."]
 # The parts in two files of the component are the same component: the digest does not change.
 [[digest]]
 ref = "pipe-loop"

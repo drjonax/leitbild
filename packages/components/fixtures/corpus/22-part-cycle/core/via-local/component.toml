@@ -1,0 +1,9 @@
+label = "Via a local type"
+[origin]
+made = "person"
+class = "decided"
+evidence = "A test of part cycles."
+[types.again]
+is = "via-local"
+[parts.x]
+is = "./again"

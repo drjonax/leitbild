@@ -1,0 +1,9 @@
+label = "Tree"
+[origin]
+made = "person"
+class = "decided"
+evidence = "A test of part cycles."
+[parts.p1]
+is = "leaf"
+[parts.p2]
+is = "leaf"

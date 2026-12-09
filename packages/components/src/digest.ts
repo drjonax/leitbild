@@ -1,5 +1,6 @@
 // The type digest: sha256 over the meaning of a type. It covers the type, its base chain, every local type and its chain,
-// the type of every part and its chain, their frames, ports, shape, carried, parts and connections, and the word lists.
+// the type of every part and its chain, their frames, ports, shape, carried, parts and connections, and the word lists;
+// where any of them has parts, also which of them the digest is of.
 // File names are left out, so moving a statement to another file does not change it.
 import { find, isObj, lineage, type Comp, type Library } from './model.ts'
 import { assembly, typeOf } from './parts.ts'
@@ -34,7 +35,9 @@ export function digestInput(lib: Library, ref: string): string {
       ...(t.more.length ? { more } : {}),
     }
   }).sort((a, b) => a.id < b.id ? -1 : 1)
-  return canonical({ types: meaning, words: lib.words })
+  // A component and one of its parts may each hold the other (a cycle check reports): the root then tells their digests apart.
+  const parts = [...all].some(t => Object.keys(assembly(lib, t).parts).length)
+  return canonical({ ...(parts ? { root: c.id } : {}), types: meaning, words: lib.words })
 }
 /** The sha256 of digestInput, or '' when there is no such component. */
 export const digest = (lib: Library, ref: string): string => {

@@ -1,0 +1,28 @@
+# A part cycle is a finding, not a crash: a component that holds a part which holds it, directly, through another
+# component or through a local type. Two parts of one type are no cycle. The two components of a cycle hold the same
+# types, and their digests still differ: the digest says which component it is of.
+roots = ["core"]
+[[check]]
+ref = "loop-a"
+codes = ["part-cycle"]
+[[check]]
+ref = "loop-b"
+codes = ["part-cycle"]
+[[check]]
+ref = "selfish"
+codes = ["part-cycle"]
+[[check]]
+ref = "via-local"
+codes = ["part-cycle"]
+[[check]]
+ref = "tree"
+codes = []
+[show]
+ref = "loop-a"
+contains = ["Parts: b (loop-b)."]
+[[digest]]
+ref = "loop-a"
+roots = ["core"]
+other = ["core"]
+other_ref = "loop-b"
+same = false

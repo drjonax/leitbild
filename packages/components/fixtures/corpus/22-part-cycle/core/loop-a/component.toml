@@ -1,0 +1,7 @@
+label = "Loop A"
+[origin]
+made = "person"
+class = "decided"
+evidence = "A test of part cycles."
+[parts.b]
+is = "loop-b"

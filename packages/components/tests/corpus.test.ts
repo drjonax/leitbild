@@ -10,7 +10,7 @@ type Case = {
   resolve?: { ref: string; name: string; status: string; value?: unknown; unit?: string; class?: string; from?: string; flags?: number }[]
   check?: { ref: string; complete?: boolean; codes: string[]; warnings?: number }[]
   library?: { codes: string[] }
-  digest?: { ref: string; roots: string[]; other: string[]; same: boolean; missing?: boolean }[]
+  digest?: { ref: string; roots: string[]; other: string[]; other_ref?: string; same: boolean; missing?: boolean }[]
   show?: { ref: string; contains: string[] }
   body?: { ref: string; frames: number; joints: number; ports: number; shape: number; carried: Record<string, number> }[]
   assembly?: { ref: string; parts: number; connections: number }[]
@@ -41,9 +41,9 @@ for (const name of readdirSync(corpus).sort()) {
       for (const code of c.library!.codes) expect(lib.findings.map(f => f.code)).toContain(code)
     })
     for (const g of c.digest ?? []) test(`digest ${g.ref} ${g.same ? 'same' : 'differs'}`, () => {
-      const at = (rs: string[]) => digest(read(rs.map(r => join(dir, r))), g.ref)
+      const at = (rs: string[], ref = g.ref) => digest(read(rs.map(r => join(dir, r))), ref)
       expect(at(g.roots)).toMatch(g.missing ? /^$/ : /^[0-9a-f]{64}$/)
-      expect(at(g.roots) === at(g.other)).toBe(g.same)
+      expect(at(g.roots) === at(g.other, g.other_ref)).toBe(g.same)
       expect(at(g.roots)).toBe(at(g.roots))
     })
     for (const b of c.body ?? []) test(`sections of ${b.ref}`, () => {

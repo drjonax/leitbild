@@ -8,7 +8,7 @@ label = "Tank"
 kind = "water"
 dir = "out"
 [parts.valve]
-optional = true
+label = "Valve"
 [connections."tank:A-P.1"]
 a = { part = "tank:A", port = "out" }
 b = { part = "P.1", port = "inlet" }

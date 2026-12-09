@@ -57,7 +57,7 @@ export function show(lib: Library, ref: string, digest = ''): string {
  *  and connections, and what other apps carry. */
 function sections(lib: Library, ref: string): string[] {
   const a = assembly(lib, ref), parts = Object.entries(a.parts), joins = Object.keys(a.connections).length
-  const each = parts.map(([n, p]) => `${n}${p.is || p.optional ? ` (${[p.is, p.optional && 'optional'].filter(x => x).join(', ')})` : ''}`)
+  const each = parts.map(([n, p]) => `${n}${p.is ? ` (${p.is})` : ''}`)
   const b = body(lib, ref), frames = Object.values(b.frames), joints = frames.filter(f => f.joint).length, carry = Object.entries(carried(lib, ref))
   const lines = [
     frames.length && `Frames: ${frames.length}${joints ? `, ${joints} of them joints` : ''}.`,

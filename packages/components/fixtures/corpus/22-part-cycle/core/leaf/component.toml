@@ -1,0 +1,5 @@
+label = "Leaf"
+[origin]
+made = "person"
+class = "decided"
+evidence = "A test of part cycles."

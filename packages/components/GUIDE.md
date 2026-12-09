@@ -147,14 +147,14 @@ A composite names the components it is made of and how they join (src/parts.ts):
 [parts]                            # a part name: letters, digits, dots, colons, hyphens, underscores
 "P.1" = { is = "pump", label = "Feed pump A" }       # is: a library type, or "./x" for a local type here
 "tank:A" = { label = "Tank", ports = { out = { kind = "water", dir = "out" } } }   # no is: a named part only
-valve = { is = "valve", optional = true }            # optional: a part the composite may lack
 [connections.feed]                 # a = from, b = to; each a part and one of its ports
 a = { part = "tank:A", port = "out" }
 b = { part = "P.1", port = "inlet" }
 ```
 
 A part has the ports its type has, those of the type's bases, and those it states itself. `check` reports a part
-whose type is not found, and a connection to a part or a port that is not there. A part is stated once, like a frame.
+whose type is not found, a connection to a part or a port that is not there, and a component that is a part of
+itself, directly or through other parts (`part-cycle`). A part is stated once, like a frame.
 A second root may add parts to a component of the first, in a file of its own: inner parts a person names (a pump's
 motor, flywheel and seals) beside a generated kind. A type with a base may not state parts yet, and the digest locks
 each part's type.
