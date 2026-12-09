@@ -86,6 +86,7 @@
         "@leitbild/procmd": "workspace:*",
         "@mapbox/vector-tile": "^2.0.4",
         "@maplibre/maplibre-gl-style-spec": "^24.8.5",
+        "@shared/components": "workspace:*",
         "@sveltejs/vite-plugin-svelte": "^7.1.2",
         "earcut": "^3.0.2",
         "elkjs": "0.12.0",

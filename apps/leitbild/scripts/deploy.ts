@@ -15,6 +15,7 @@ export const PRODUCTION_DEPENDENCY_WORKSPACE_PATHS = [
   'packages/module-runtime',
   'packages/procmd',
   'packages/knowledge',
+  'packages/components',
 ] as const
 export const INSTALL_MANIFEST_ONLY_WORKSPACE_PATHS = [
   'packages/integration-tests',
