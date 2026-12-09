@@ -31,3 +31,12 @@ test('a cold read of 31 components with 300 values each takes under 50 ms', asyn
   expect(performance.now() - t).toBeLessThan(50)
   expect(lib.comps.size).toBe(31)
 })
+// Step 7's parts and connections live beside the sections, pure like them, with their own mark.
+test('the parts touch no file, clock or runtime, and import only the model and the sections', () => {
+  const text = readFileSync(join(src, 'parts.ts'), 'utf8')
+  expect(text).not.toMatch(/\bnode:|\bBun\.|\bDate\b|\bprocess\b/)
+  expect([...text.matchAll(/\bfrom '([^']+)'/g)].map(m => m[1])).toEqual(['./model.ts', './sections.ts'])
+})
+test('the parts stay small (6 KB, a mark set by step 7)', () => {
+  expect(statSync(join(src, 'parts.ts')).size).toBeLessThanOrEqual(6 * 1024)
+})

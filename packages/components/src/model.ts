@@ -7,7 +7,7 @@ export type Decl = { unit?: string; allowed?: [number, number]; limitUnit?: stri
 export type Comp = {
   id: string; label?: string; is?: string; roles: string[]; props: Record<string, { decl: Decl; stmts: Stmt[] }>
   types: Record<string, Comp>; files: string[]
-  /** Sections the model does not read (src/sections.ts), one entry per file, with that file's name and [origin]. */
+  /** Sections the model does not read (src/sections.ts, src/parts.ts), one entry per file, with that file's name and [origin]. */
   more: Record<string, any>[]
 }
 export type Words = { units: Record<string, { of: string; factor?: number }>; roles: Record<string, unknown> }
@@ -20,7 +20,7 @@ export type Answer = {
 export const CLASSES = ['measured', 'document', 'photo', 'computed', 'assumed', 'invented', 'unsourced', 'decided']
 const RANKED = CLASSES.slice(0, 7) // strongest first; "decided" is a choice, not a claim, and is not ranked
 const MADE = ['person', 'agent', 'generated']
-export const MORE = ['frames', 'ports', 'shape', 'carried']
+export const MORE = ['frames', 'ports', 'shape', 'carried', 'parts', 'connections']
 const HEAD = ['label', 'is', 'roles', 'origin', 'properties', 'types', ...MORE]
 const ORIGIN = ['made', 'class', 'evidence', 'checked']
 const FIELDS = ['value', 'unit', 'class', 'evidence', 'range', 'allowed', 'required', 'replaces', 'made', 'label']

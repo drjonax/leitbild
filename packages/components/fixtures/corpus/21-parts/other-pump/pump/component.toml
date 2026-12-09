@@ -1,0 +1,9 @@
+label = "Pump"
+[ports.inlet]
+kind = "water"
+dir = "in"
+[ports.discharge]
+kind = "water"
+dir = "out"
+[properties]
+flow = { unit = "kg/s" }

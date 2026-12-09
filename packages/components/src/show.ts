@@ -1,5 +1,6 @@
 // The plain page of one component: presentation only, built from the model's answers.
 import { convert, declOf, find, lineage, num, resolve, str, type Answer, type Library } from './model.ts'
+import { assembly } from './parts.ts'
 import { body, carried } from './sections.ts'
 
 const fmt = (x: unknown): string => {
@@ -52,13 +53,18 @@ export function show(lib: Library, ref: string, digest = ''): string {
   ].join('\n')
 }
 
-/** Frames, then one line per port (its values are properties above) and per shape, and what other apps carry. */
+/** Frames, then one line per port (its values are properties above) and per shape, the parts (each named, up to twelve)
+ *  and connections, and what other apps carry. */
 function sections(lib: Library, ref: string): string[] {
+  const a = assembly(lib, ref), parts = Object.entries(a.parts), joins = Object.keys(a.connections).length
+  const each = parts.map(([n, p]) => `${n}${p.is || p.optional ? ` (${[p.is, p.optional && 'optional'].filter(x => x).join(', ')})` : ''}`)
   const b = body(lib, ref), frames = Object.values(b.frames), joints = frames.filter(f => f.joint).length, carry = Object.entries(carried(lib, ref))
   const lines = [
     frames.length && `Frames: ${frames.length}${joints ? `, ${joints} of them joints` : ''}.`,
     ...Object.entries(b.ports).map(([n, p]) => `Port ${n}: ${[p.kind, p.dir, ...((p.count ?? 1) > 1 ? [`${p.count} places`] : []), ...Object.entries(p.values).map(([k, x]) => `${k} is ${x}`)].join(', ')}.`),
     ...Object.entries(b.shape).map(([n, s]) => `Shape ${n}: ${s.purpose}, ${s.how}, ${s.file}, ${String(s.checksum).slice(0, 19)}….`),
+    parts.length && `Parts: ${parts.length > 12 ? `${parts.length}, of ${new Set(parts.flatMap(([, p]) => p.is ? [p.is] : [])).size} types` : each.join(', ')}.`,
+    joins && `Connections: ${joins}.`,
     carry.length && `Carried for other apps, not read here: ${carry.map(([o, k]) => `${o} ${k}`).join(', ')}.`,
   ].filter(x => !!x) as string[]
   return lines.length ? ['', ...lines] : []

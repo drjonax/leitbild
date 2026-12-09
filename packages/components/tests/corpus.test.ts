@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { body, carried, check, digest, read, resolve, show } from '../src/index.ts'
+import { assembly, body, carried, check, digest, read, resolve, show } from '../src/index.ts'
 
 type Case = {
   roots: string[]
@@ -13,6 +13,7 @@ type Case = {
   digest?: { ref: string; roots: string[]; other: string[]; same: boolean; missing?: boolean }[]
   show?: { ref: string; contains: string[] }
   body?: { ref: string; frames: number; joints: number; ports: number; shape: number; carried: Record<string, number> }[]
+  assembly?: { ref: string; parts: number; connections: number }[]
 }
 const corpus = join(import.meta.dir, '..', 'fixtures', 'corpus')
 
@@ -49,6 +50,10 @@ for (const name of readdirSync(corpus).sort()) {
       const x = body(lib, b.ref), frames = Object.values(x.frames)
       expect([frames.length, frames.filter(f => f.joint).length, Object.keys(x.ports).length, Object.keys(x.shape).length]).toEqual([b.frames, b.joints, b.ports, b.shape])
       expect(carried(lib, b.ref)).toEqual(b.carried)
+    })
+    for (const a of c.assembly ?? []) test(`parts of ${a.ref}`, () => {
+      const x = assembly(lib, a.ref)
+      expect([Object.keys(x.parts).length, Object.keys(x.connections).length, x.findings]).toEqual([a.parts, a.connections, []])
     })
     if (c.show) test(`show ${c.show.ref}`, () => {
       const page = show(lib, c.show!.ref)

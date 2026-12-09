@@ -1,6 +1,6 @@
 // Frames, ports, shape and what an owner app carries: the sections beside the properties. Pure, like the model: parsed
 // tables in, answers out. A component states them on itself; a type based on another does not inherit them yet.
-import { check as checkValues, declOf, find, isObj, NAME, num, str, type Comp, type Finding, type Library } from './model.ts'
+import { check as checkValues, declOf, find, isObj, MORE, NAME, num, str, type Comp, type Finding, type Library } from './model.ts'
 
 /** position names the property that holds the joint's position; a ball joint names three, roll, pitch and yaw, each with its own limits. */
 export type Joint = { type: string; axis?: number[]; use?: string; locked?: boolean; position: string | string[] }
@@ -98,7 +98,7 @@ export function check(lib: Library, ref: string, complete = false): Finding[] {
   for (const t of [c, ...Object.values(c.types)]) {
     if (!t.more.length) continue
     const b = body(lib, t), where = t.more[0]!.file, add = (code: string, text: string) => b.findings.push({ level: 'error', code, where, text })
-    if (t.is) add('not-inherited', `frames, ports, shape and carried belong to a type with no base for now; ${t.id} is based on "${t.is}"`)
+    if (t.is) add('not-inherited', `${MORE.join(', ')} belong to a type with no base for now; ${t.id} is based on "${t.is}"`)
     for (const [n, f] of Object.entries(b.frames)) {
       const up = new Set([n])
       for (let p = f.parent; p !== 'origin'; p = b.frames[p]!.parent) {

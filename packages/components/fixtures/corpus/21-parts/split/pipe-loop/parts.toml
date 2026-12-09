@@ -1,0 +1,20 @@
+[parts."P.1"]
+is = "pump"
+[parts."P.2"]
+is = "./booster"
+[parts."tank:A"]
+label = "Tank"
+[parts."tank:A".ports.out]
+kind = "water"
+dir = "out"
+[parts.valve]
+optional = true
+[connections."tank:A-P.1"]
+a = { part = "tank:A", port = "out" }
+b = { part = "P.1", port = "inlet" }
+[connections.p1-p2]
+a = { part = "P.1", port = "outlet" }
+b = { part = "P.2", port = "inlet" }
+[connections.p2-p1]
+a = { part = "P.2", port = "outlet" }
+b = { part = "P.1", port = "inlet" }

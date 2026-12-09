@@ -1,0 +1,22 @@
+label = "Bad parts"
+[parts.a]
+is = "no-such-type"
+[parts."b/c"]
+[parts.d]
+is = 3
+[parts.e]
+size = 1
+[parts.e.ports.x]
+kind = "water"
+dir = "sideways"
+[parts.f]
+is = "pump"
+[connections.one]
+a = { part = "f", port = "inlet" }
+b = { part = "g", port = "outlet" }
+[connections.two]
+a = { part = "f", port = "side" }
+b = { part = "f", port = "outlet" }
+[connections.three]
+a = { part = "f" }
+b = { part = "f", port = "outlet" }

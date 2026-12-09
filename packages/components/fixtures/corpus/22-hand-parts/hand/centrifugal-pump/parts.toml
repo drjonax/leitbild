@@ -1,0 +1,11 @@
+[origin]
+made = "person"
+class = "decided"
+evidence = "Named for a wear study; the code registry has no names for what is inside a pump."
+[parts.motor]
+label = "Drive motor"
+[parts.flywheel]
+label = "Flywheel"
+[parts.seals]
+label = "Shaft seal package"
+optional = true

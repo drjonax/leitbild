@@ -1,0 +1,32 @@
+# Parts and connections: what a component is made of and how its parts join. A part's name is its id and may hold dots
+# and colons. A part is a library type, a local type ("./<name>"), or only named; it may have ports of its own beside
+# its type's. A connection joins a port of one part to a port of another. The digest covers the parts' types too.
+roots = ["core"]
+[[check]]
+ref = "pipe-loop"
+codes = []
+[[assembly]]
+ref = "pipe-loop"
+parts = 4
+connections = 3
+[[check]]
+ref = "bad-parts"
+codes = ["bad-connection", "bad-name", "bad-port", "bad-shape", "no-part", "no-port", "no-type", "stated-twice", "unknown-key"]
+[[check]]
+ref = "based"
+codes = ["not-inherited"]
+[show]
+ref = "pipe-loop"
+contains = ["Parts: P.1 (pump), P.2 (./booster), tank:A, valve (optional).", "Connections: 3."]
+# The parts in two files of the component are the same component: the digest does not change.
+[[digest]]
+ref = "pipe-loop"
+roots = ["core"]
+other = ["split"]
+same = true
+# A part's type changed (the pump's outlet renamed): the digest of the whole changes with it.
+[[digest]]
+ref = "pipe-loop"
+roots = ["core"]
+other = ["other-pump"]
+same = false

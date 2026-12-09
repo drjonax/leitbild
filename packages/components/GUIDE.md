@@ -139,6 +139,26 @@ motion(neutral)⁻¹). That is not the turn by v − neutral unless the neutral 
 Each named frame, port and shape is stated once, in one file of the component; a second statement is an error, even an
 identical one. A type with a base may not state them yet: they are not inherited.
 
+## Parts and connections
+
+A composite names the components it is made of and how they join (src/parts.ts):
+
+```toml
+[parts]                            # a part name: letters, digits, dots, colons, hyphens, underscores
+"P.1" = { is = "pump", label = "Feed pump A" }       # is: a library type, or "./x" for a local type here
+"tank:A" = { label = "Tank", ports = { out = { kind = "water", dir = "out" } } }   # no is: a named part only
+valve = { is = "valve", optional = true }            # optional: a part the composite may lack
+[connections.feed]                 # a = from, b = to; each a part and one of its ports
+a = { part = "tank:A", port = "out" }
+b = { part = "P.1", port = "inlet" }
+```
+
+A part has the ports its type has, those of the type's bases, and those it states itself. `check` reports a part
+whose type is not found, and a connection to a part or a port that is not there. A part is stated once, like a frame.
+A second root may add parts to a component of the first, in a file of its own: inner parts a person names (a pump's
+motor, flywheel and seals) beside a generated kind. A type with a base may not state parts yet, and the digest locks
+each part's type.
+
 ## Checking
 
 Run these in a terminal; `--lib` names a library root, and may be given more than once.
@@ -159,5 +179,5 @@ digit, then letters, digits, dots, hyphens or underscores; a name with a dot is 
 
 The page lists each value, its unit, how it is known and the file that states it, with its limits (an angle also in
 degrees) and notes (values not in force, flags) on the lines below; then a line counting the weak spots among the values
-in force, one counting the values that cannot be used, and a line for the frames, each port, each shape and what is
-carried. `check` also counts what is carried.
+in force, one counting the values that cannot be used, a line for the frames, each port, each shape and what is
+carried, and a line each for the parts and the connections. `check` also counts what is carried.
