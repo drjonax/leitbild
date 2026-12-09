@@ -1,0 +1,26 @@
+# Carried: an owner app's own facts, on a component or a port. Kept in file order and hashed; the library never reads them.
+roots = ["core"]
+[[check]]
+ref = "kept"
+codes = []
+[[body]]
+ref = "kept"
+frames = 0
+joints = 0
+ports = 1
+shape = 0
+carried = { app = 3, other = 1 }
+[[resolve]]
+ref = "kept"
+name = "height"
+status = "value"
+value = 0.9
+unit = "m"
+[[check]]
+ref = "bad-carried"
+codes = ["bad-shape", "bad-shape"]
+[[digest]]
+ref = "kept"
+roots = ["c1"]
+other = ["c2"]
+same = false

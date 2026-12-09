@@ -3,15 +3,16 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { check, digest, read, resolve, show } from '../src/index.ts'
+import { body, carried, check, digest, read, resolve, show } from '../src/index.ts'
 
 type Case = {
   roots: string[]
-  resolve?: { ref: string; name: string; status: string; value?: unknown; unit?: string; class?: string; from?: string; flags?: number }[]
+  resolve?: { ref: string; port?: string; name: string; status: string; value?: unknown; unit?: string; class?: string; from?: string; flags?: number }[]
   check?: { ref: string; complete?: boolean; codes: string[]; warnings?: number }[]
   library?: { codes: string[] }
   digest?: { ref: string; roots: string[]; other: string[]; same: boolean; missing?: boolean }[]
   show?: { ref: string; contains: string[] }
+  body?: { ref: string; frames: number; joints: number; ports: number; shape: number; carried: Record<string, number> }[]
 }
 const corpus = join(import.meta.dir, '..', 'fixtures', 'corpus')
 
@@ -19,8 +20,8 @@ for (const name of readdirSync(corpus).sort()) {
   const dir = join(corpus, name), c = Bun.TOML.parse(readFileSync(join(dir, 'case.toml'), 'utf8')) as Case
   const lib = read(c.roots.map(r => join(dir, r)))
   describe(name, () => {
-    for (const r of c.resolve ?? []) test(`resolve ${r.ref} ${r.name}`, () => {
-      const a = resolve(lib, r.ref, r.name)
+    for (const r of c.resolve ?? []) test(`resolve ${r.ref} ${r.port ? r.port + ' ' : ''}${r.name}`, () => {
+      const a = r.port ? resolve(lib, body(lib, r.ref).ports[r.port]!.props, r.name) : resolve(lib, r.ref, r.name)
       expect(a.status).toBe(r.status as never)
       if (typeof r.value === "number") expect(a.value as number).toBeCloseTo(r.value, 9)
       else if (r.value !== undefined) expect(a.value).toEqual(r.value)
@@ -43,6 +44,11 @@ for (const name of readdirSync(corpus).sort()) {
       expect(at(g.roots)).toMatch(g.missing ? /^$/ : /^[0-9a-f]{64}$/)
       expect(at(g.roots) === at(g.other)).toBe(g.same)
       expect(at(g.roots)).toBe(at(g.roots))
+    })
+    for (const b of c.body ?? []) test(`sections of ${b.ref}`, () => {
+      const x = body(lib, b.ref), frames = Object.values(x.frames)
+      expect([frames.length, frames.filter(f => f.joint).length, Object.keys(x.ports).length, Object.keys(x.shape).length]).toEqual([b.frames, b.joints, b.ports, b.shape])
+      expect(carried(lib, b.ref)).toEqual(b.carried)
     })
     if (c.show) test(`show ${c.show.ref}`, () => {
       const page = show(lib, c.show!.ref)

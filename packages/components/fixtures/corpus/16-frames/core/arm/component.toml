@@ -1,0 +1,22 @@
+label = "Lifting arm"
+roles = ["lift"]
+[origin]
+made = "generated"
+class = "computed"
+evidence = "Computed by the build from the drawing's sizes."
+[properties]
+lift = { value = 0, unit = "m", allowed = [-0.04, 0.04], evidence = "Neutral at the middle of its travel." }
+[frames.base]
+pos = [0.1, 0, 0.2]
+label = "Base plate"
+[frames.J_lift]
+parent = "base"
+pos = [0, 0, 0.05]
+joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", locked = false, position = "lift" }
+[frames.D_tip]
+parent = "J_lift"
+pos = [0, 0, 0.1]
+rot = [0, 0, 0.7071068, 0.7071068]
+[frames.S_screen]
+parent = "D_tip"
+label = "Screen"

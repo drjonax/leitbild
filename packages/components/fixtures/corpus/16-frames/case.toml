@@ -1,0 +1,38 @@
+# Frames: one skeleton of named positions; a joint's position is a property, its limits that property's allowed.
+roots = ["core"]
+[[check]]
+ref = "arm"
+codes = []
+[[body]]
+ref = "arm"
+frames = 4
+joints = 1
+ports = 0
+shape = 0
+carried = {}
+[[resolve]]
+ref = "arm"
+name = "lift"
+status = "value"
+value = 0
+unit = "m"
+class = "computed"
+[[check]]
+ref = "bad-frames"
+codes = ["no-frame", "frame-cycle", "frame-cycle", "bad-shape", "bad-joint", "undeclared", "wrong-unit", "bad-name", "unknown-key"]
+[[check]]
+ref = "on-arm"
+codes = ["not-inherited", "no-frame"]
+[[check]]
+ref = "split"
+codes = ["stated-twice"]
+[[digest]]
+ref = "arm"
+roots = ["d1"]
+other = ["d2"]
+same = true
+[[digest]]
+ref = "arm"
+roots = ["d1"]
+other = ["d3"]
+same = false

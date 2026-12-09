@@ -1,0 +1,14 @@
+label = "Kept"
+[origin]
+made = "agent"
+class = "photo"
+evidence = "Photo 3."
+[properties]
+height = "0.9 m"
+[carried.app]
+tier = { height = "layout" }
+[ports.D_in]
+kind = "power.c14"
+dir = "in"
+[ports.D_in.carried.app]
+wiring = "cord"

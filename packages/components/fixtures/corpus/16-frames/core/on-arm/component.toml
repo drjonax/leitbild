@@ -1,0 +1,4 @@
+label = "Arm with a camera"
+is = "arm"
+[frames.camera]
+parent = "D_tip"

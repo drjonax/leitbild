@@ -1,7 +1,7 @@
 // bun cli.ts check <name> [--complete] --lib <root> ...    faults, one per line; exit 1 on an error
 // bun cli.ts show <name> --lib <root> ...                  the plain page
 // bun cli.ts resolve <name> <property> --lib <root> ...    the value in force and its trail
-import { check, digest, read, resolve, show, type Finding } from './src/index.ts'
+import { carried, check, digest, read, resolve, show, type Finding } from './src/index.ts'
 
 const args = process.argv.slice(2), roots: string[] = [], words: string[] = []
 const usage = () => { console.log('usage: bun cli.ts check <name> [--complete] | show <name> | resolve <name> <property>, then --lib <root> ...'); process.exit(2) }
@@ -22,5 +22,7 @@ const elsewhere = lib.findings.filter(f => !own.includes(f) && !general.includes
 const all: Finding[] = [...general, ...own]
 for (const x of all) console.log(`${x.level}  ${x.where}  ${x.text}`)
 console.log(all.length ? `${all.filter(x => x.level === 'error').length} error(s), ${all.filter(x => x.level === 'warn').length} warning(s)` : 'no faults')
+const kept = Object.entries(carried(lib, ref!))
+if (kept.length) console.log(`carried for other apps, not read: ${kept.map(([o, n]) => `${o} ${n}`).join(', ')}`)
 if (elsewhere) console.log(`(${elsewhere} fault(s) in other components; check them by name)`)
 process.exit(all.some(x => x.level === 'error') ? 1 : 0)

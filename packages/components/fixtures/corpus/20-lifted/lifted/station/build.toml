@@ -1,0 +1,22 @@
+[origin]
+made = "generated"
+class = "computed"
+evidence = "Computed by the app's build."
+[properties]
+J_seat = { value = 0, unit = "m", allowed = [-0.04, 0.04] }
+[frames.J_seat]
+pos = [-0.36, 0, 0.15]
+joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", locked = true, position = "J_seat" }
+[frames.D_power]
+parent = "J_seat"
+pos = [-0.36, -0.1, -0.15]
+rot = [0, -0.7071068, 0, 0.7071068]
+[ports.D_power]
+kind = "power.c14"
+dir = "in"
+frame = "D_power"
+[shape.model]
+purpose = "display"
+how = "generated"
+file = "app/build/station.glb"
+checksum = "sha256:91c433e20754f516a8e44ff76a8c4af97c1c90111217e103a64ca86886177896"

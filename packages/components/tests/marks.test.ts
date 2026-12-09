@@ -11,6 +11,15 @@ test('the model touches no file, clock or runtime', () => {
 test('model and reader stay small (27 KB, owner 2026-12-09)', () => {
   expect(statSync(join(src, 'model.ts')).size + statSync(join(src, 'reader.ts')).size).toBeLessThanOrEqual(27 * 1024)
 })
+// Step 2's vocabulary (frames, ports, shape, carried) lives beside the model, pure like it, with its own mark.
+test('the sections touch no file, clock or runtime, and import only the model', () => {
+  const text = readFileSync(join(src, 'sections.ts'), 'utf8')
+  expect(text).not.toMatch(/\bnode:|\bBun\.|\bDate\b|\bprocess\b/)
+  expect([...text.matchAll(/\bfrom '([^']+)'/g)].map(m => m[1])).toEqual(['./model.ts'])
+})
+test('the sections stay small (11 KB, step 2)', () => {
+  expect(statSync(join(src, 'sections.ts')).size).toBeLessThanOrEqual(11 * 1024)
+})
 test('a cold read of 31 components with 300 values each takes under 50 ms', async () => {
   const root = join(mkdtempSync(join(tmpdir(), 'components-')), 'big')
   for (let i = 0; i < 31; i++) {

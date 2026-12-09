@@ -1,0 +1,6 @@
+label = "Bad carried"
+carried = 5
+[ports.D_x]
+kind = "data.rj45"
+dir = "both"
+carried = { app = 3 }

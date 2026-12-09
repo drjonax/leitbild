@@ -1,0 +1,18 @@
+label = "Bad ports"
+[frames.D_a]
+[ports.D_a]
+kind = "power.c14"
+dir = "sideways"
+count = 0
+frame = "D_a"
+[ports.D_b]
+dir = "in"
+frame = "D_nowhere"
+plug = "round"
+[ports.D_b.properties]
+reach = { value = "12 parsec", class = "invented", evidence = "Written to fail." }
+[ports.D_c]
+kind = "data.rj45"
+dir = "out"
+[ports.D_c.properties]
+speed = { value = 1, unit = "1", made = "person" }

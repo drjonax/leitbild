@@ -1,0 +1,18 @@
+# Shape: what the outline is for, how it came about, and a box, a profile or a file with its checksum.
+roots = ["core"]
+[[check]]
+ref = "cabinet"
+codes = []
+[[body]]
+ref = "cabinet"
+frames = 0
+joints = 0
+ports = 0
+shape = 3
+carried = {}
+[[check]]
+ref = "bad-shape"
+codes = ["needs-checksum", "undeclared", "bad-shape", "bad-shape", "bad-shape"]
+[show]
+ref = "cabinet"
+contains = ["Shape: envelope (envelope, stated, box w, d, 0.5), floor (plan, stated, profile), mesh (display, generated, cabinet.glb, sha256:0123456789ab…)."]

@@ -1,0 +1,6 @@
+label = "Arm"
+[frames.base]
+pos = [0.1, 0, 0.2]
+[frames.top]
+parent = "base"
+pos = [0, 0, 0.31]

@@ -7,6 +7,8 @@ export type Decl = { unit?: string; allowed?: [number, number]; limitUnit?: stri
 export type Comp = {
   id: string; label?: string; is?: string; roles: string[]; props: Record<string, { decl: Decl; stmts: Stmt[] }>
   types: Record<string, Comp>; files: string[]
+  /** Sections the model does not read (src/sections.ts), one entry per file, with that file's name and [origin]. */
+  more: Record<string, any>[]
 }
 export type Words = { units: Record<string, { of: string; factor?: number }>; roles: Record<string, unknown> }
 export type Library = { comps: Map<string, Comp>; words: Words; findings: Finding[] }
@@ -18,7 +20,8 @@ export type Answer = {
 export const CLASSES = ['measured', 'document', 'photo', 'computed', 'assumed', 'invented', 'unsourced', 'decided']
 const RANKED = CLASSES.slice(0, 7) // strongest first; "decided" is a choice, not a claim, and is not ranked
 const MADE = ['person', 'agent', 'generated']
-const HEAD = ['label', 'is', 'roles', 'origin', 'properties', 'types']
+export const MORE = ['frames', 'ports', 'shape', 'carried']
+const HEAD = ['label', 'is', 'roles', 'origin', 'properties', 'types', ...MORE]
 const ORIGIN = ['made', 'class', 'evidence', 'checked']
 const FIELDS = ['value', 'unit', 'class', 'evidence', 'range', 'allowed', 'required', 'replaces', 'made', 'label']
 export const isObj = (x: unknown): x is Record<string, any> => {
@@ -30,7 +33,7 @@ export const num = (x: unknown): x is number => typeof x === 'number' && Number.
 export const has = (o: object, k: string) => Object.hasOwn(o, k)
 /** What a value may be: a word, a finite number, true or false, or a list of those. */
 const plain = (x: unknown): boolean => str(x) || num(x) || typeof x === 'boolean' || (Array.isArray(x) && x.every(plain))
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+export const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 const SHAPE: Record<string, [(x: unknown) => boolean, string]> = {
   unit: [str, 'a text'], label: [str, 'a text'], replaces: [str, 'a file name'], required: [x => typeof x === 'boolean', 'true or false'],
   range: [x => num(x) && x >= 0, 'a number, zero or more'],
@@ -45,7 +48,7 @@ export function quantity(x: unknown): { value: unknown; unit?: string } {
 
 /** One parsed file becomes a component; a local type inherits its document's [origin]. */
 export function component(id: string, raw: unknown, file: string, f: Finding[], inherited: Record<string, any> = {}): Comp {
-  const c: Comp = { id, roles: [], props: Object.create(null), types: Object.create(null), files: [file] }, local = id.includes('/')
+  const c: Comp = { id, roles: [], props: Object.create(null), types: Object.create(null), files: [file], more: [] }, local = id.includes('/')
   const where = local ? `${file} [types.${id.split('/')[1]}]` : file
   const add = (code: string, text: string) => f.push({ level: 'error', code, where, text })
   const shape = (ok: boolean, text: string) => { if (!ok) add('bad-shape', text); return ok }
@@ -63,7 +66,8 @@ export function component(id: string, raw: unknown, file: string, f: Finding[], 
   const told = (x: unknown) => (str(x) && x.trim() !== '') || (Array.isArray(x) && x.length > 0 && x.every(told))
   if (own.checked !== undefined && !shape(isObj(own.checked) && told(own.checked.by) && /^\d{4}-\d\d-\d\d/.test(String(own.checked.on?.toJSON?.())), '[origin] checked is { by = "who", on = 2026-12-09 }')) delete own.checked
   if (own.evidence !== undefined && !shape(told(own.evidence), '[origin] evidence is a text that says where the values come from')) delete own.evidence
-  const origin = { ...inherited, ...own }
+  const origin = { ...inherited, ...own }, m = Object.fromEntries(MORE.filter(k => r[k] !== undefined).map(k => [k, r[k]]))
+  if (Object.keys(m).length) c.more.push({ ...m, file, origin })
   const known = (t: Record<string, any>, at: string) => {
     for (const [k, list] of [['class', CLASSES], ['made', MADE]] as const)
       if (t[k] !== undefined && !list.includes(t[k])) add(`bad-${k}`, `${at}${k} "${t[k]}" is not one of ${list.join(', ')}`)
@@ -73,7 +77,7 @@ export function component(id: string, raw: unknown, file: string, f: Finding[], 
   let noMade = false
   for (const [name, v] of Object.entries(props)) {
     const at = `${name}: `
-    if (!shape(NAME.test(name), `"${name}" is not a property name; begin with a letter or digit, then letters, digits, hyphens or underscores`)) continue
+    if (!shape(NAME.test(name), `"${name}" is not a property name; begin with a letter or digit, then letters, digits, dots, hyphens or underscores`)) continue
     if (!shape(isObj(v) || plain(v), `${at}a value is a word, a finite number, true or false, a list of those, or a table of fields`)) continue
     const t: Record<string, any> = isObj(v) ? { ...v } : { value: v }
     words(t, FIELDS, at)
@@ -100,7 +104,7 @@ export function component(id: string, raw: unknown, file: string, f: Finding[], 
   }
   if (noMade) add('needs-made', '[origin] needs made = "person", "agent" or "generated"')
   if (r.types !== undefined && !local && shape(isObj(r.types), '[types] holds named tables')) for (const [n, t] of Object.entries(r.types))
-    if (shape(NAME.test(n), `"${n}" is not a type name; begin with a letter or digit, then letters, digits, hyphens or underscores`)) c.types[n] = component(`${id}/${n}`, t, file, f, origin)
+    if (shape(NAME.test(n), `"${n}" is not a type name; begin with a letter or digit, then letters, digits, dots, hyphens or underscores`)) c.types[n] = component(`${id}/${n}`, t, file, f, origin)
   return c
 }
 
@@ -122,6 +126,7 @@ export function merge(a: Comp, b: Comp, f: Finding[]): Comp {
   }
   for (const [n, t] of Object.entries(b.types)) a.types[n] = a.types[n] ? merge(a.types[n], t, f) : t
   a.files.push(...b.files)
+  a.more.push(...b.more)
   return a
 }
 

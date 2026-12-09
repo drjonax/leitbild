@@ -1,0 +1,25 @@
+label = "Bad frames"
+[origin]
+made = "agent"
+class = "assumed"
+evidence = "Written to fail."
+[properties]
+tilt = "5 deg"
+[frames.loose]
+parent = "nowhere"
+[frames.ring-a]
+parent = "ring-b"
+[frames.ring-b]
+parent = "ring-a"
+[frames.skew]
+rot = [0, 0, 1, 1]
+[frames.hinge]
+joint = { type = "revolute", position = "tilt" }
+[frames.slide]
+joint = { type = "prismatic", axis = [1, 0, 0], position = "travel" }
+[frames.lifter]
+joint = { type = "prismatic", axis = [0, 0, 1], position = "tilt" }
+[frames.origin]
+pos = [0, 0, 0]
+[frames.pin]
+colour = "red"
