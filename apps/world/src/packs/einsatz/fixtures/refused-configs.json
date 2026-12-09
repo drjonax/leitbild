@@ -335,8 +335,8 @@
     {
       "name": "numbers left unstated, which no default decides",
       "config": { "unitTypes": [
-        { "id": "tank", "label": "Tank", "icon": "circle", "components": { "mobility": { "mode": "road" }, "signature": { "factor": 1 }, "effector": { "rangeM": 100, "targets": ["t"] } } },
-        { "id": "drone", "label": "Drone", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } } }
+        { "id": "mover", "label": "Mover", "icon": "circle", "components": { "mobility": { "mode": "road" }, "signature": { "factor": 1 }, "effector": { "rangeM": 100, "targets": ["t"] } } },
+        { "id": "flyer", "label": "Flyer", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } } }
       ] },
       "issues": [
         { "code": "invalid_type", "path": ["unitTypes", 0, "components", "mobility", "speedFactor"] },

@@ -365,7 +365,9 @@
             ],
             "components": {
               "mobility": {
-                "mode": "road"
+                "mode": "road",
+                "speedFactor": 1,
+                "mobilizeS": 0
               },
               "service": {
                 "provides": [
