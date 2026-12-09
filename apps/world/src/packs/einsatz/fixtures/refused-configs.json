@@ -336,7 +336,8 @@
       "name": "numbers left unstated, which no default decides",
       "config": { "unitTypes": [
         { "id": "mover", "label": "Mover", "icon": "circle", "components": { "mobility": { "mode": "road" }, "signature": { "factor": 1 }, "effector": { "rangeM": 100, "targets": ["t"] } } },
-        { "id": "flyer", "label": "Flyer", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } } }
+        { "id": "flyer", "label": "Flyer", "icon": "circle", "components": { "mobility": { "mode": "direct", "speedMps": 10 } } },
+        { "id": "depot", "label": "Depot", "icon": "circle", "components": { "carry": { "classes": ["c"] }, "receiving": { "accepts": ["c"], "handoverS": 1, "accepting": true } } }
       ] },
       "issues": [
         { "code": "invalid_type", "path": ["unitTypes", 0, "components", "mobility", "speedFactor"] },
@@ -345,7 +346,9 @@
         { "code": "invalid_type", "path": ["unitTypes", 0, "components", "signature", "concealAfterS"] },
         { "code": "invalid_type", "path": ["unitTypes", 0, "components", "signature", "firedFactor"] },
         { "code": "invalid_type", "path": ["unitTypes", 0, "components", "effector", "fireRate"] },
-        { "code": "invalid_type", "path": ["unitTypes", 1, "components", "mobility", "mobilizeS"] }
+        { "code": "invalid_type", "path": ["unitTypes", 1, "components", "mobility", "mobilizeS"] },
+        { "code": "invalid_type", "path": ["unitTypes", 2, "components", "carry", "capacity"] },
+        { "code": "invalid_type", "path": ["unitTypes", 2, "components", "receiving", "slots"] }
       ]
     },
     {

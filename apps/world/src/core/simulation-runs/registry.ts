@@ -591,10 +591,16 @@ export const createSimulationRunRegistry = (config: {
     if (!revision) throw new Error(`unknown Scenario: ${scenarioId}`)
     if (revision.definitionId !== scenarioId) throw new Error(`Scenario Revision does not belong to Scenario: ${scenarioId}`)
     const compiledScenario = await compileRevision(revision).catch(async (error: unknown) => {
-      // An older revision, such as one a Run is pinned to, may no longer compile: say so, and name the one to start.
+      // An older revision, such as one a Run is pinned to, may no longer compile: name the current one to start if it
+      // compiles, and otherwise what it still needs. The request's input is not wrong, so the refusal has its own code.
       const current = await scenarioLibrary.currentRevision(scenarioId)
       if (!(error instanceof ZodError) || current === undefined || current.id === revision.id) throw error
-      throw new ZodError([{ code: 'custom', path: [], input: undefined, message: `Scenario Revision ${revision.id} of "${scenarioId}" no longer compiles; start its current revision ${current.id} instead` }, ...error.issues])
+      const currentFailure = await compileRevision(current).then(() => undefined, (failure: unknown) => failure)
+      if (currentFailure !== undefined && !(currentFailure instanceof ZodError)) throw currentFailure
+      const message = currentFailure === undefined
+        ? `Start the current revision ${current.id} instead: ${revision.id} no longer compiles`
+        : `The current revision ${current.id} does not compile either: state what follows in it, then start it (${revision.id} no longer compiles)`
+      throw new ZodError([{ code: 'custom', path: [], input: undefined, message, params: { code: 'scenario_revision_outdated' } }, ...(currentFailure ?? error).issues])
     })
     const scenarioRuntime = config.scenarioRuntimeResolver.resolve(compiledScenario)
     const adaptersById = new Map(config.runtimeAdapters.map(adapter => [adapter.id, adapter]))
