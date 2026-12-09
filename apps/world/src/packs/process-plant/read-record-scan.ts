@@ -73,9 +73,10 @@ const bound = (name: ts.BindingName): ReadonlyArray<string> => ts.isIdentifier(n
   : name.elements.flatMap(element => ts.isOmittedExpression(element) ? [] : bound(element.name))
 
 /** The kind of a definition object: its componentKind property, written as a known kind; none for an object with a
- *  spread or a computed key, whose properties cannot all be read. */
+ *  spread or a computed key, whose properties cannot all be read, and none for an object made inside a function (a
+ *  factory's product may be spread into another kind's definition, each copy a new handler the pin test cannot see). */
 const objectKinds = (object: ts.ObjectLiteralExpression, kinds: ReadonlySet<string>): ReadonlyArray<string> =>
-  object.properties.some(property => ts.isSpreadAssignment(property) || (property.name !== undefined && ts.isComputedPropertyName(property.name))) ? []
+  enclosingFn(object) !== undefined || object.properties.some(property => ts.isSpreadAssignment(property) || (property.name !== undefined && ts.isComputedPropertyName(property.name))) ? []
     : object.properties.flatMap(property => ts.isPropertyAssignment(property) && nameOf(property.name) === 'componentKind' && ts.isStringLiteral(property.initializer) && kinds.has(property.initializer.text) ? [property.initializer.text] : [])
 /** Whether a node assigns a name: an assignment of any operator, or a for-of or for-in head, whose target mentions it. */
 const assigns = (node: ts.Node, name: string): boolean => (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && mentions(node.left, name))
@@ -113,7 +114,8 @@ const bindsComponent = (fn: Fn, call: ts.Node): boolean => {
  * - else, where that function is a definition object's own handler (a property's value, or a method, directly in an
  *   object with componentKind:, and no spread or computed key), a call on `component` gets the object's kind if the
  *   handler binds component itself (bindsComponent).
- * Nothing else counts: no if, guard, || or &&, nothing outside the call's nearest function, nothing in a class. A
+ * Nothing else counts: no if, guard, || or &&, nothing outside the call's nearest function, no class between the
+ * ternary and the call, no class member as a handler, no definition object made inside a function. A
  * handler shared by reference with another definition (reconcile: behavior.update) is not followed here; the library
  * test pins that every handler shared across kinds is not written inline in a definition.
  */

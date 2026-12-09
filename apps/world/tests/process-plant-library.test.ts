@@ -199,6 +199,8 @@ describe('the plant library', () => {
     expect(kinds(`const behavior = { ...base, componentKind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
     expect(kinds(`const behavior = { [phase]: 1, componentKind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
     expect(kinds(`const behavior = { kind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
+    // A definition object made inside a function (a factory): a copy may be spread into another kind's definition.
+    expect(kinds(`const pumpBehavior = (phase) => ({ componentKind: 'inverter', phase, update: ({ component }) => ${call} })`)).toEqual([''])
     // A class field or a static block in a handler.
     expect(kinds(inside(`update: ({ component }) => { class A { x = ${call} } }`))).toEqual([''])
     expect(kinds(inside(`update: ({ component }) => { class A { static { ${call} } } }`))).toEqual([''])
