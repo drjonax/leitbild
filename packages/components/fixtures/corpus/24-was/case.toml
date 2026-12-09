@@ -37,3 +37,7 @@ codes = ["retired", "retired"]
 [[check]]
 ref = "frames-renamed"
 codes = []
+[[release]]
+ref = "frames-renamed"
+lock = ["frames-renamed"]
+names = ["frame:worktop<top", "port:power-in<mains"]

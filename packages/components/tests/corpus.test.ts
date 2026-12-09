@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assembly, body, carried, check, digest, read, resolve, show } from '../src/index.ts'
+import { assembly, body, carried, check, compare, digest, follow, read, release, resolve, show, type Kind, type Release } from '../src/index.ts'
 
 type Case = {
   roots: string[]
@@ -14,7 +14,11 @@ type Case = {
   show?: { ref: string; contains: string[] }
   body?: { ref: string; frames: number; joints: number; ports: number; shape: number; carried: Record<string, number> }[]
   assembly?: { ref: string; parts: number; connections: number }[]
+  release?: { ref: string; roots?: string[]; id?: string; lock?: string[]; files?: string[]; limits?: string[]; names?: string[]; refused?: string[] }[]
+  compare?: { ref: string; a: string[]; b: string[]; same: string[]; changed: string[]; digests_same: boolean }[]
+  follow?: { from: At; to: At; names?: [Kind, string][]; values?: Record<string, number | number[]>; renamed?: number; clamped?: number; after?: Record<string, unknown>; renames?: Record<string, string>; refused: string[] }[]
 }
+type At = { roots: string[]; ref: string }
 const corpus = join(import.meta.dir, '..', 'fixtures', 'corpus')
 
 for (const name of readdirSync(corpus).sort()) {
@@ -55,6 +59,33 @@ for (const name of readdirSync(corpus).sort()) {
     for (const a of c.assembly ?? []) test(`parts of ${a.ref}`, () => {
       const x = assembly(lib, a.ref)
       expect([Object.keys(x.parts).length, Object.keys(x.connections).length, x.findings]).toEqual([a.parts, a.connections, []])
+    })
+    const made = (roots: string[], ref: string, id?: string) => release(read(roots.map(r => join(dir, r))), ref, id ? { id } : {})
+    for (const r of c.release ?? []) test(`release ${r.ref}${r.refused ? ' refused' : ''}`, () => {
+      const x = made(r.roots ?? c.roots, r.ref, r.id)
+      if (r.refused) return expect(Array.isArray(x) ? x.map(f => f.code).sort() : x).toEqual([...r.refused].sort())
+      if (Array.isArray(x)) throw new Error(x.map(f => f.text).join('; '))
+      expect([x.id, x.type, x.digest]).toEqual([r.id ?? r.ref, r.ref, (made(r.roots ?? c.roots, r.ref, r.id) as Release).digest])
+      expect(x.digest).toMatch(/^[0-9a-f]{64}$/)
+      if (r.lock) expect(Object.keys(x.lock).sort()).toEqual([...r.lock].sort())
+      if (r.files) expect(Object.keys(x.files).sort()).toEqual([...r.files].sort())
+      if (r.limits) expect(Object.keys(x.limits).sort()).toEqual([...r.limits].sort())
+      for (const n of r.names ?? []) { const [k, rest] = n.split(':') as [Kind, string], [name, old] = rest.split('<'); expect(x.names[k][name!]).toContain(old!) }
+    })
+    for (const k of c.compare ?? []) test(`compare ${k.ref} ${k.a.join('+')} with ${k.b.join('+')}`, () => {
+      const [a, b] = [made(k.a, k.ref), made(k.b, k.ref)] as Release[], d = compare(a!, b!)
+      expect([d.same, d.changed, d.added, d.removed]).toEqual([[...k.same].sort(), [...k.changed].sort(), [], []])
+      expect(a!.digest === b!.digest).toBe(k.digests_same)
+    })
+    for (const [i, k] of (c.follow ?? []).entries()) test(`follow ${i + 1}: ${k.from.ref} ${k.from.roots.join('+')} to ${k.to.ref} ${k.to.roots.join('+')}`, () => {
+      const [a, b] = [made(k.from.roots, k.from.ref), made(k.to.roots, k.to.ref)] as Release[]
+      const x = follow(a!, b!, { names: (k.names ?? []).map(([kind, name]) => ({ kind, name })), values: k.values ?? {} })
+      expect(x.refused).toEqual(k.refused)
+      expect(x.pin).toEqual({ id: b!.id, digest: b!.digest })
+      if (k.renamed !== undefined) expect(x.counts.renamed).toBe(k.renamed)
+      if (k.clamped !== undefined) expect(x.counts.clamped).toBe(k.clamped)
+      if (k.after) expect(x.values).toEqual(k.after as never)
+      if (k.renames) expect(x.renamed).toEqual(k.renames)
     })
     if (c.show) test(`show ${c.show.ref}`, () => {
       const page = show(lib, c.show!.ref)

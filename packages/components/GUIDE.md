@@ -181,6 +181,25 @@ is listed in the root's `library.toml`, `retired = ["old-name"]`. `check` report
 that two types or members both claim (it then has no successor, whatever the order of the files), and a retired name used
 again.
 
+## Releases
+
+A release freezes a compiled component: everything its type digest covers (the type, every type it reaches through a base,
+a local type or a part, and the word lists), a lock with each of those types' own digest, the checksum of every file a
+section names, the digest of this package, and any further keys its app gives it. Its digest covers all of that. A
+component with an error is not released. A document that uses a release holds a pin, `{ id, digest }`; `open` verifies a
+pin against the stored record (the id, the digest, the record and the lock) and never trusts it. `compare` says, type by
+type, what two releases share and what changed. A release is stored as `<digest>.json` in a folder its app chooses
+(`src/store.ts`).
+
+`follow` is the one way from a release to a newer one, and it is explicit: given what a document holds (names of
+properties, frames and ports, and values of properties) it returns the new pin, each name through the new release's
+earlier names, each value set within the new limits, and counts both. It refuses when a held name is gone or retired;
+then nothing may be applied. Nothing follows by itself, and nothing changes when a release is opened.
+
+```
+bun cli.ts release desk-station --lib core     # its digest, its lock and its files; refused on an error
+```
+
 ## Checking
 
 Run these in a terminal; `--lib` names a library root, and may be given more than once.

@@ -1,0 +1,17 @@
+label = "Desk"
+[origin]
+made = "agent"
+class = "document"
+evidence = "Data sheet of the desk, first edition."
+[properties]
+height = { value = "0.72 m", allowed = [0.6, 1.2] }
+tilt = { value = "0 rad", allowed = [-0.2, 0.2] }
+[frames.top]
+pos = [0, 0, 0.72]
+joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", position = "height" }
+[frames.lamp]
+pos = [0.4, 0, 1.1]
+[ports.mains]
+kind = "power.c14"
+dir = "in"
+frame = "top"

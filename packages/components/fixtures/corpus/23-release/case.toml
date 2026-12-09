@@ -1,0 +1,35 @@
+# Releases: a component frozen with its digest and a lock of every type it reaches (here the station and the seat that is its
+# part), with the checksum of every file a section names. Moving statements between files changes no release; a change to the
+# seat changes the station's release, and the lock says it was the seat. A component with an error is not released.
+roots = ["core"]
+[[check]]
+ref = "desk-station"
+codes = []
+[[release]]
+ref = "desk-station"
+lock = ["desk-station", "seat"]
+files = ["seat/seat.glb"]
+limits = ["desk-height"]
+[[release]]
+ref = "seat"
+id = "seat@1"
+lock = ["seat"]
+files = ["seat/seat.glb"]
+limits = ["seat-height"]
+[[release]]
+ref = "broken"
+refused = ["no-base"]
+[[compare]]
+ref = "desk-station"
+a = ["core"]
+b = ["changed"]
+same = ["desk-station"]
+changed = ["seat"]
+digests_same = false
+[[compare]]
+ref = "desk-station"
+a = ["core"]
+b = ["moved"]
+same = ["desk-station", "seat"]
+changed = []
+digests_same = true
