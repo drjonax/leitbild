@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { RESERVED_WORKSPACE, newWorkspaceId } from '@leitbild/contracts'
 import { createExternalScreensApi, externalScreensFor, fromLeitbildPage } from '../src/core/api/external-screens-api.ts'
 import type { WorldWorkspaceRuntimeRegistry } from '../src/core/workspaces/runtime-registry.ts'
-import { builtinFeaturedScenarioDefinitions } from '../src/scenarios/featured.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
 import { LIVE_SURFACE_PAGE, LIVE_SURFACE_RUNS, liveSurfaceItem, liveSurfaceItems, liveSurfaceListSchema, lookUpLiveSurface, servedLiveSurfaceList } from '../src/scenarios/live-surfaces.ts'
 import { assertLiveSurfacesBundled, catalogueLiveSurfaceItems, liveSurfaceItemsFor } from '../src/scenarios/live-surfaces-catalogue.ts'
@@ -13,12 +12,7 @@ const run = `run-ext-${'k3m9q2w7x5'.replace(/[0-9]/g, 'a')}${'b'.repeat(16)}`
 describe('the curated list of external screens', () => {
   test('every item names a bundled Scenario, and every view a surface it has', () => {
     expect(() => assertLiveSurfacesBundled(liveSurfaceItems, builtinScenarioDefinitions)).not.toThrow()
-    const screens = externalScreensFor(liveSurfaceItems, builtinScenarioDefinitions)
-    // Runs start from the revision every Workspace seeds, the featured one where the Scenario is featured.
-    for (const item of liveSurfaceItems) {
-      const featured = builtinFeaturedScenarioDefinitions.definitions.find(definition => definition.definition.id === item.scenarioId)
-      if (featured !== undefined) expect(String(screens.revisions.get(item.item))).toBe(String(featured.revisionId))
-    }
+    // That Runs start from the revision every Workspace stores is checked with the installed Packs in featured.test.ts.
     expect(() => assertLiveSurfacesBundled([{ ...liveSurfaceItems[0]!, views: [{ id: 'x', label: 'X', surface: 'display:plant:nowhere' }] }], builtinScenarioDefinitions)).toThrow('has no item plant:nowhere')
     expect(() => assertLiveSurfacesBundled([{ ...liveSurfaceItems[0]!, scenarioId: 'not-bundled' }], builtinScenarioDefinitions)).toThrow('not bundled')
   })

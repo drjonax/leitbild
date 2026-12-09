@@ -9,7 +9,7 @@ import { createWorldWorkspaceRuntimeRegistry } from './core/workspaces/runtime-r
 import { createConfiguredProcedureSourceService } from './procedure-sources.ts'
 import { createRoutingAdapterFromEnv } from './routing/config.ts'
 import { builtinScenarioDefinitions } from './scenarios/definitions.ts'
-import { builtinFeaturedScenarioDefinitions } from './scenarios/featured.ts'
+import { builtinFeaturedScenarioDefinitionsFor } from './scenarios/featured.ts'
 import { liveSurfaceItems } from './scenarios/live-surfaces.ts'
 import { externalScreensFor } from './core/api/external-screens-api.ts'
 import { startExternalRunSweep } from './core/workspaces/external-run-sweep.ts'
@@ -18,6 +18,8 @@ const routing = createRoutingAdapterFromEnv()
 const assembly = createWorldApplicationAssembly({ routing })
 const worldPacks = assembly.packs
 const scenarioRuntimeResolver = createScenarioRuntimeResolver({ packs: worldPacks })
+// The bundled Scenarios as every Workspace stores them; the featured list and the screens name these revisions.
+const scenarioDefinitions = builtinScenarioDefinitions.map(scenarioRuntimeResolver.publish)
 
 const dataDir = process.env.LEITBILD_DATA_DIR ?? 'data'
 const workspaceHostUrl = process.env.WORKSPACE_HOST_URL
@@ -30,7 +32,7 @@ const workspaces = createWorldWorkspaceRuntimeRegistry({
   readGuidePromptEvidence: createGuidePromptEvidenceReader(workspaceHostUrl),
   moduleState,
   scenarioRuntimeResolver,
-  scenarioDefinitions: builtinScenarioDefinitions,
+  scenarioDefinitions,
   compileScenarioDefinition: source => compileScenarioDefinition(source, worldPacks, { routing }),
   scenarioAuthoringCatalog: scenarioAuthoringCatalogFor(worldPacks),
   runtimeAdapters: assembly.runtimeAdapters,
@@ -39,8 +41,8 @@ const workspaces = createWorldWorkspaceRuntimeRegistry({
 })
 
 const server = createServer({
-  workspaces, featuredDefinitions: builtinFeaturedScenarioDefinitions, workspaceHostUrl,
-  externalScreens: externalScreensFor(liveSurfaceItems, builtinScenarioDefinitions),
+  workspaces, featuredDefinitions: builtinFeaturedScenarioDefinitionsFor(scenarioDefinitions), workspaceHostUrl,
+  externalScreens: externalScreensFor(liveSurfaceItems, scenarioDefinitions),
 })
 const stopExternalRunSweep = startExternalRunSweep({ workspaces })
 

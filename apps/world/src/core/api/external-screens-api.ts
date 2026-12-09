@@ -28,7 +28,7 @@ export interface ExternalScreens {
   readonly revisions: ReadonlyMap<string, ScenarioRevisionId>
 }
 
-/** The list checked against the bundled Scenarios, with the revision every Workspace seeds for each. */
+/** The list checked against the bundled Scenarios as published, with the revision every Workspace seeds for each. */
 export const externalScreensFor = (items: ReadonlyArray<LiveSurfaceItem>, scenarios: ReadonlyArray<ScenarioDefinition>): ExternalScreens => {
   assertLiveSurfacesBundled(items, scenarios)
   return {

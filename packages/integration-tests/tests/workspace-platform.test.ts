@@ -16,13 +16,13 @@ import { simulationRunIdSchema } from '../../../apps/world/src/core/model/index.
 import { createServer as createWorldServer } from '../../../apps/world/src/core/api/server.ts'
 import { createWorldModuleState } from '../../../apps/world/src/core/workspaces/module-state.ts'
 import { createWorldWorkspaceRuntimeRegistry } from '../../../apps/world/src/core/workspaces/runtime-registry.ts'
-import { createWorldApplicationAssembly } from '../../../apps/world/src/app-assembly.ts'
+import { createWorldApplicationAssembly, worldPacks } from '../../../apps/world/src/app-assembly.ts'
 import { scenarioAuthoringCatalogFor } from '../../../apps/world/src/core/scenarios/authoring.ts'
 import { compileScenarioDefinition } from '../../../apps/world/src/core/scenarios/compiler.ts'
 import { createScenarioRuntimeResolver } from '../../../apps/world/src/core/scenarios/runtime-resolver.ts'
 import { createDirectRoutingAdapter } from '../../../apps/world/src/routing/direct-adapter.ts'
 import { builtinScenarioDefinitions } from '../../../apps/world/src/scenarios/definitions.ts'
-import { builtinFeaturedScenarioDefinitions } from '../../../apps/world/src/scenarios/featured.ts'
+import { builtinFeaturedScenarioDefinitionsFor } from '../../../apps/world/src/scenarios/featured.ts'
 import { handleAgentsModuleApi } from '../../../apps/agents/src/api/workspace-module-api.ts'
 import { asAIAgent } from '../../../apps/agents/src/agents/shared.ts'
 import { effectiveAgentToolSelection } from '../../../apps/agents/src/agents/spawn.ts'
@@ -42,6 +42,9 @@ import { cardCapability } from '../../../apps/leitbild/src/ui/card-actions.ts'
 import { createModuleGateway } from '../../../apps/leitbild/src/module-gateway.ts'
 import { createWorkspaceHostServer } from '../../../apps/leitbild/src/server.ts'
 import { createWorkspaceStore } from '../../../apps/leitbild/src/store.ts'
+
+// The featured list over the bundled Scenarios as every Workspace stores them, as World's src/index.ts makes it.
+const builtinFeaturedScenarioDefinitions = builtinFeaturedScenarioDefinitionsFor(builtinScenarioDefinitions.map(createScenarioRuntimeResolver({ packs: worldPacks }).publish))
 
 const cleanup: Array<() => Promise<void> | void> = []
 

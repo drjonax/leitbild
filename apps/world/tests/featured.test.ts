@@ -17,14 +17,23 @@ import { createWorldModuleState } from '../src/core/workspaces/module-state.ts'
 import { createWorldWorkspaceRuntimeRegistry, type WorldWorkspaceRuntimeRegistry } from '../src/core/workspaces/runtime-registry.ts'
 import { scenarioDefinitionSchema } from '../src/core/scenarios/definition.ts'
 import { builtinScenarioDefinitions } from '../src/scenarios/definitions.ts'
-import { builtinFeaturedScenarioDefinitions, featuredScenarioDefinitionsFor, scenarioPreviewPath } from '../src/scenarios/featured.ts'
-import { createTestPackRuntimeAdapters, createTestScenarioRuntimeResolver, testScenarioAuthoring } from './helpers.ts'
+import { builtinFeaturedScenarioDefinitionsFor, featuredScenarioDefinitionsFor, scenarioPreviewPath } from '../src/scenarios/featured.ts'
+import { createWorldApplicationAssembly, worldPacks } from '../src/app-assembly.ts'
+import { externalScreensFor } from '../src/core/api/external-screens-api.ts'
+import { scenarioAuthoringCatalogFor } from '../src/core/scenarios/authoring.ts'
+import { compileScenarioDefinition } from '../src/core/scenarios/compiler.ts'
+import { createScenarioRuntimeResolver } from '../src/core/scenarios/runtime-resolver.ts'
+import { createDirectRoutingAdapter } from '../src/routing/direct-adapter.ts'
+import { liveSurfaceItems } from '../src/scenarios/live-surfaces.ts'
 
 const cleanup: Array<() => Promise<unknown>> = []
 afterEach(async () => {
   for (const operation of cleanup.splice(0).reverse()) await operation()
 })
 
+// The bundled Scenarios as every Workspace stores them, as `src/index.ts` publishes them.
+const published = builtinScenarioDefinitions.map(createScenarioRuntimeResolver({ packs: worldPacks }).publish)
+const builtinFeaturedScenarioDefinitions = builtinFeaturedScenarioDefinitionsFor(published)
 const bundled = builtinScenarioDefinitions.find(scenario => scenario.id === 'halden-offsite-power-restoration')!
 const entry = {
   scenarioId: bundled.id,
@@ -235,15 +244,17 @@ describe('World featured Scenarios', () => {
     }
   })
 
-  test('names the exact revision a fresh Workspace lists for each featured and listed Scenario', async () => {
+  test('every featured, listed and live-screen revision is one a fresh Workspace stores, with the installed Packs', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'world-featured-'))
+    const routing = createDirectRoutingAdapter(), assembly = createWorldApplicationAssembly({ routing })
     const registry = createWorldWorkspaceRuntimeRegistry({
       dataDir,
       moduleState: createWorldModuleState({ dataDir }),
-      scenarioRuntimeResolver: createTestScenarioRuntimeResolver(),
-      ...testScenarioAuthoring(),
+      scenarioRuntimeResolver: createScenarioRuntimeResolver({ packs: assembly.packs }),
+      compileScenarioDefinition: source => compileScenarioDefinition(source, assembly.packs, { routing }),
+      scenarioAuthoringCatalog: scenarioAuthoringCatalogFor(assembly.packs),
       scenarioDefinitions: builtinScenarioDefinitions,
-      runtimeAdapters: createTestPackRuntimeAdapters(),
+      runtimeAdapters: assembly.runtimeAdapters,
     })
     cleanup.push(() => rm(dataDir, { recursive: true, force: true }), () => registry.shutdown())
     const workspaceId = newWorkspaceId()
@@ -255,13 +266,16 @@ describe('World featured Scenarios', () => {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workspaceId }),
     })).status).toBe(201)
     const listed = moduleDefinitionCollectionSchema.parse(await (await call(`/internal/workspaces/${workspaceId}/definitions`)).json()).definitions
+    const stored = new Map(listed.map(descriptor => [String(descriptor.ref.id), String(descriptor.currentRevisionId)]))
     const { definitions: featuredList, listed: listedList } = builtinFeaturedScenarioDefinitions
     for (const featured of [...featuredList, ...listedList]) {
       const descriptor = listed.find(definition => definition.ref.id === featured.definition.id)!
       const { workspaceId: _workspaceId, ...identity } = descriptor.ref
       expect(featured.definition).toEqual(identity)
-      expect(featured.revisionId).toBe(descriptor.currentRevisionId)
+      expect([String(featured.definition.id), String(featured.revisionId)]).toEqual([String(featured.definition.id), stored.get(String(featured.definition.id))!])
     }
+    const screens = externalScreensFor(liveSurfaceItems, published)
+    for (const item of liveSurfaceItems) expect([item.item, String(screens.revisions.get(item.item))]).toEqual([item.item, stored.get(item.scenarioId)!])
   })
 
   test('serves the list from bundled memory without touching a Workspace runtime', async () => {
