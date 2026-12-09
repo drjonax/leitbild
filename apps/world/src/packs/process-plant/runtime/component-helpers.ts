@@ -16,6 +16,14 @@ export const approach = (current: number, target: number, maxDelta: number): num
 export const relaxToward = (current: number, target: number, dtSeconds: number, timeConstantSeconds: number): number =>
   firstOrderLag({ current, target, dtSeconds, timeConstantSeconds })
 
+/**
+ * The read record's instrument (process-plant/read-record.ts): told of every code default the helpers below
+ * return, with the component and the key. It is set only by a dry run that describes a Plant, never in a Run; with it
+ * unset the helpers do exactly what they did before.
+ */
+let codeDefaultObserver: ((component: CompiledComponent, key: string, value: unknown) => void) | null = null
+export const observeCodeDefaults = (observer: typeof codeDefaultObserver): void => { codeDefaultObserver = observer }
+
 export const parameterNumber = (component: CompiledComponent, key: string): number => {
   const parameters = component.parameters
   if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) throw new Error(`component ${component.id} parameters are not an object`)
@@ -28,7 +36,7 @@ export const optionalParameterNumber = (component: CompiledComponent, key: strin
   const parameters = component.parameters
   if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) throw new Error(`component ${component.id} parameters are not an object`)
   const value = (parameters as Record<string, unknown>)[key]
-  if (value === undefined) return defaultValue
+  if (value === undefined) { codeDefaultObserver?.(component, key, defaultValue); return defaultValue }
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`component ${component.id} parameter ${key} must be numeric`)
   return value
 }
@@ -37,7 +45,7 @@ export const optionalParameterBoolean = (component: CompiledComponent, key: stri
   const parameters = component.parameters
   if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) throw new Error(`component ${component.id} parameters are not an object`)
   const value = (parameters as Record<string, unknown>)[key]
-  if (value === undefined) return defaultValue
+  if (value === undefined) { codeDefaultObserver?.(component, key, defaultValue); return defaultValue }
   if (typeof value !== 'boolean') throw new Error(`component ${component.id} parameter ${key} must be boolean`)
   return value
 }
@@ -46,7 +54,7 @@ export const optionalParameterString = <T extends string>(component: CompiledCom
   const parameters = component.parameters
   if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) throw new Error(`component ${component.id} parameters are not an object`)
   const value = (parameters as Record<string, unknown>)[key]
-  if (value === undefined) return defaultValue
+  if (value === undefined) { codeDefaultObserver?.(component, key, defaultValue); return defaultValue }
   if (typeof value !== 'string' || !allowedValues.has(value as T)) throw new Error(`component ${component.id} parameter ${key} must be one of ${Array.from(allowedValues).join(', ')}`)
   return value as T
 }
