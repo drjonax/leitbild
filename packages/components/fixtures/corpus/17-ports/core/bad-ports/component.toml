@@ -9,10 +9,8 @@ frame = "D_a"
 dir = "in"
 frame = "D_nowhere"
 plug = "round"
-[ports.D_b.properties]
-reach = { value = "12 parsec", class = "invented", evidence = "Written to fail." }
+values = { reach = "reach" }
 [ports.D_c]
 kind = "data.rj45"
 dir = "out"
-[ports.D_c.properties]
-speed = { value = 1, unit = "1", made = "person" }
+values = { speed = 1 }

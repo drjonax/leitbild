@@ -1,4 +1,4 @@
-# Ports: kind, direction, how many places, the frame they sit at, and values of their own, resolved like any other.
+# Ports: kind, direction, how many places, the frame they sit at, and which properties hold their values.
 roots = ["core"]
 [[check]]
 ref = "panel"
@@ -10,22 +10,9 @@ joints = 0
 ports = 2
 shape = 0
 carried = { cabling = 1 }
-[[resolve]]
-ref = "panel"
-port = "D_in"
-name = "load"
-status = "value"
-value = 450
-unit = "W"
-class = "assumed"
-[[resolve]]
-ref = "panel"
-port = "D_net"
-name = "load"
-status = "undeclared"
 [[check]]
 ref = "bad-ports"
-codes = ["bad-port", "bad-port", "bad-port", "no-frame", "unknown-unit", "needs-origin", "needs-made", "unknown-key"]
+codes = ["bad-port", "bad-port", "bad-port", "bad-port", "no-frame", "undeclared", "unknown-key"]
 [show]
 ref = "panel"
-contains = ["Ports: D_in (power.c14, in; load 450 W (assumed)), D_net (data.rj45, both, 4 places).", "Carried for other apps, not read here: cabling 1."]
+contains = ["power_load  450 W  assumed", "Port D_in: power.c14, in, load is power_load.", "Port D_net: data.rj45, both, 4 places.", "Carried for other apps, not read here: cabling 1."]

@@ -4,6 +4,8 @@ roles = ["equipment"]
 made = "agent"
 class = "document"
 evidence = "Data sheet of the panel."
+[properties]
+power_load = { value = "450 W", class = "assumed", evidence = "The sum of the devices behind it." }
 [frames.D_in]
 pos = [0, -0.1, 0.2]
 [frames.D_net]
@@ -12,8 +14,7 @@ pos = [0, 0.1, 0.2]
 kind = "power.c14"
 dir = "in"
 frame = "D_in"
-[ports.D_in.properties]
-load = { value = "450 W", class = "assumed", evidence = "The sum of the devices behind it." }
+values = { load = "power_load" }
 [ports.D_net]
 kind = "data.rj45"
 dir = "both"

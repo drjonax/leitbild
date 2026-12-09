@@ -11,7 +11,6 @@ export function canonical(x: unknown): string {
   if (x instanceof Date) return JSON.stringify(x.toISOString())
   return JSON.stringify(x) ?? 'null'
 }
-const props = (t: Comp) => Object.fromEntries(Object.entries(t.props).map(([n, p]) => [n, { decl: p.decl, stmts: p.stmts.map(({ file, ...s }) => canonical(s)).sort() }]))
 /** What the digest covers; empty when there is no such component. */
 export function digestInput(lib: Library, ref: string): string {
   const all = new Set<Comp>(), take = (t: Comp) => { for (const x of lineage(lib, t)) if (!all.has(x)) { all.add(x); Object.values(x.types).forEach(take) } }
@@ -19,10 +18,11 @@ export function digestInput(lib: Library, ref: string): string {
   if (!c) return ''
   take(c)
   const meaning = [...all].map(t => {
-    const { findings, ports, ...more } = body(lib, t)
+    const { findings, ...more } = body(lib, t)
     return {
-      id: t.id, label: t.label, is: t.is, roles: t.roles, props: props(t),
-      ...(t.more.length ? { more: { ...more, ports: Object.fromEntries(Object.entries(ports).map(([n, p]) => [n, { ...p, props: props(p.props) }])) } } : {}),
+      id: t.id, label: t.label, is: t.is, roles: t.roles,
+      props: Object.fromEntries(Object.entries(t.props).map(([n, p]) => [n, { decl: p.decl, stmts: p.stmts.map(({ file, ...s }) => canonical(s)).sort() }])),
+      ...(t.more.length ? { more } : {}),
     }
   }).sort((a, b) => a.id < b.id ? -1 : 1)
   return canonical({ types: meaning, words: lib.words })

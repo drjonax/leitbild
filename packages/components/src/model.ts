@@ -33,7 +33,8 @@ export const num = (x: unknown): x is number => typeof x === 'number' && Number.
 export const has = (o: object, k: string) => Object.hasOwn(o, k)
 /** What a value may be: a word, a finite number, true or false, or a list of those. */
 const plain = (x: unknown): boolean => str(x) || num(x) || typeof x === 'boolean' || (Array.isArray(x) && x.every(plain))
-export const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
+export const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+const PROP = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/ // a property name may hold dots: an owner app's own keys
 const SHAPE: Record<string, [(x: unknown) => boolean, string]> = {
   unit: [str, 'a text'], label: [str, 'a text'], replaces: [str, 'a file name'], required: [x => typeof x === 'boolean', 'true or false'],
   range: [x => num(x) && x >= 0, 'a number, zero or more'],
@@ -77,7 +78,7 @@ export function component(id: string, raw: unknown, file: string, f: Finding[], 
   let noMade = false
   for (const [name, v] of Object.entries(props)) {
     const at = `${name}: `
-    if (!shape(NAME.test(name), `"${name}" is not a property name; begin with a letter or digit, then letters, digits, dots, hyphens or underscores`)) continue
+    if (!shape(PROP.test(name), `"${name}" is not a property name; begin with a letter or digit, then letters, digits, dots, hyphens or underscores`)) continue
     if (!shape(isObj(v) || plain(v), `${at}a value is a word, a finite number, true or false, a list of those, or a table of fields`)) continue
     const t: Record<string, any> = isObj(v) ? { ...v } : { value: v }
     words(t, FIELDS, at)
@@ -104,7 +105,7 @@ export function component(id: string, raw: unknown, file: string, f: Finding[], 
   }
   if (noMade) add('needs-made', '[origin] needs made = "person", "agent" or "generated"')
   if (r.types !== undefined && !local && shape(isObj(r.types), '[types] holds named tables')) for (const [n, t] of Object.entries(r.types))
-    if (shape(NAME.test(n), `"${n}" is not a type name; begin with a letter or digit, then letters, digits, dots, hyphens or underscores`)) c.types[n] = component(`${id}/${n}`, t, file, f, origin)
+    if (shape(NAME.test(n), `"${n}" is not a type name; begin with a letter or digit, then letters, digits, hyphens or underscores`)) c.types[n] = component(`${id}/${n}`, t, file, f, origin)
   return c
 }
 

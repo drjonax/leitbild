@@ -1,6 +1,6 @@
-# A view lifted from another app's build: one file per source file, file order written as replaces, the app's own words
-# carried, frames and a joint from the build. Dotted names are the app's own keys.
-roots = ["core", "lifted"]
+# A view lifted from another app's files: one file per source file, the file order written as replaces. Dotted names are
+# the app's own keys; the page says which file each value comes from and what it replaced.
+roots = ["core"]
 [[check]]
 ref = "station"
 codes = []
@@ -19,18 +19,6 @@ status = "value"
 value = 0.387
 class = "document"
 flags = 0
-[[resolve]]
-ref = "station"
-name = "J_seat"
-status = "value"
-value = 0
-[[body]]
-ref = "station"
-frames = 2
-joints = 1
-ports = 1
-shape = 1
-carried = { app = 2 }
 [show]
 ref = "station"
-contains = ["screen.height  0.205 m ± 0.008  photo", "weaker than a value below; replaces 0.2444 m ± 0.002 (document, devices.toml)", "Frames: 2, 1 of them joints.", "Carried for other apps, not read here: app 2."]
+contains = ["screen.height  0.205 m ± 0.008  photo            pods.toml", "    weaker than a value below; replaces 0.2444 m ± 0.002 (document, devices.toml)", "screen.width   0.387 m ± 0.002  document         devices.toml"]

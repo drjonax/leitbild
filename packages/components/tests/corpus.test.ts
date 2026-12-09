@@ -7,7 +7,7 @@ import { body, carried, check, digest, read, resolve, show } from '../src/index.
 
 type Case = {
   roots: string[]
-  resolve?: { ref: string; port?: string; name: string; status: string; value?: unknown; unit?: string; class?: string; from?: string; flags?: number }[]
+  resolve?: { ref: string; name: string; status: string; value?: unknown; unit?: string; class?: string; from?: string; flags?: number }[]
   check?: { ref: string; complete?: boolean; codes: string[]; warnings?: number }[]
   library?: { codes: string[] }
   digest?: { ref: string; roots: string[]; other: string[]; same: boolean; missing?: boolean }[]
@@ -20,8 +20,8 @@ for (const name of readdirSync(corpus).sort()) {
   const dir = join(corpus, name), c = Bun.TOML.parse(readFileSync(join(dir, 'case.toml'), 'utf8')) as Case
   const lib = read(c.roots.map(r => join(dir, r)))
   describe(name, () => {
-    for (const r of c.resolve ?? []) test(`resolve ${r.ref} ${r.port ? r.port + ' ' : ''}${r.name}`, () => {
-      const a = r.port ? resolve(lib, body(lib, r.ref).ports[r.port]!.props, r.name) : resolve(lib, r.ref, r.name)
+    for (const r of c.resolve ?? []) test(`resolve ${r.ref} ${r.name}`, () => {
+      const a = resolve(lib, r.ref, r.name)
       expect(a.status).toBe(r.status as never)
       if (typeof r.value === "number") expect(a.value as number).toBeCloseTo(r.value, 9)
       else if (r.value !== undefined) expect(a.value).toEqual(r.value)

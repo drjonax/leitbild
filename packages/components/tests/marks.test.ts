@@ -17,7 +17,7 @@ test('the sections touch no file, clock or runtime, and import only the model', 
   expect(text).not.toMatch(/\bnode:|\bBun\.|\bDate\b|\bprocess\b/)
   expect([...text.matchAll(/\bfrom '([^']+)'/g)].map(m => m[1])).toEqual(['./model.ts'])
 })
-test('the sections stay small (11 KB, step 2)', () => {
+test('the sections stay small (11 KB, a mark set by step 2)', () => {
   expect(statSync(join(src, 'sections.ts')).size).toBeLessThanOrEqual(11 * 1024)
 })
 test('a cold read of 31 components with 300 values each takes under 50 ms', async () => {

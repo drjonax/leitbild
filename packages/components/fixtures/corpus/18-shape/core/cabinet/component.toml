@@ -3,17 +3,6 @@ label = "Cabinet"
 made = "person"
 class = "measured"
 evidence = "Tape, 9 December."
-[properties]
-w = "0.6 m"
-d = "0.4 m"
-[shape.envelope]
-purpose = "envelope"
-how = "stated"
-box = ["w", "d", 0.5]
-[shape.floor]
-purpose = "plan"
-how = "stated"
-profile = [[0, 0], [0.6, 0], [0.6, 0.4], [0, 0.4]]
 [shape.mesh]
 purpose = "display"
 how = "generated"

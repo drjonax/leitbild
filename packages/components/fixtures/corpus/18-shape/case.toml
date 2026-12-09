@@ -1,4 +1,4 @@
-# Shape: what the outline is for, how it came about, and a box, a profile or a file with its checksum.
+# Shape: what the shape is for, how it came about, and its file with a checksum.
 roots = ["core"]
 [[check]]
 ref = "cabinet"
@@ -8,11 +8,11 @@ ref = "cabinet"
 frames = 0
 joints = 0
 ports = 0
-shape = 3
+shape = 1
 carried = {}
 [[check]]
 ref = "bad-shape"
-codes = ["needs-checksum", "undeclared", "bad-shape", "bad-shape", "bad-shape"]
+codes = ["needs-checksum", "unknown-key", "bad-shape", "bad-shape", "bad-shape"]
 [show]
 ref = "cabinet"
-contains = ["Shape: envelope (envelope, stated, box w, d, 0.5), floor (plan, stated, profile), mesh (display, generated, cabinet.glb, sha256:0123456789ab…)."]
+contains = ["Shape mesh: display, generated, cabinet.glb, sha256:0123456789ab…."]

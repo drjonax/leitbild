@@ -1,25 +1,28 @@
 // Frames, ports, shape and what an owner app carries: the sections beside the properties. Pure, like the model: parsed
 // tables in, answers out. A component states them on itself; a type based on another does not inherit them yet.
-import { check as checkValues, component, declOf, find, isObj, NAME, num, str, type Comp, type Finding, type Library } from './model.ts'
+import { check as checkValues, declOf, find, isObj, NAME, num, str, type Comp, type Finding, type Library } from './model.ts'
 
-export type Joint = { type: string; axis?: number[]; use?: string; locked?: boolean; position: string }
+/** position names the property that holds the joint's position; a ball joint names three, roll, pitch and yaw, each with its own limits. */
+export type Joint = { type: string; axis?: number[]; use?: string; locked?: boolean; position: string | string[] }
+/** Where a frame sits in its parent: stored with every joint at the value its position property states (its neutral).
+ *  A joint moved to v turns or slides its frame by motion(v − neutral), after pos and rot. */
 export type Frame = { parent: string; pos: number[]; rot: number[]; label?: string; joint?: Joint }
-/** A port's own values are a small component: resolve(lib, port.props, name) answers them like any other. */
-export type Port = { kind: string; dir: string; count?: number; frame?: string; props: Comp; carried: Carried }
+/** values names, for each of the port's values, the component's property that holds it: { load = "power_load" }. */
+export type Port = { kind: string; dir: string; count?: number; frame?: string; values: Record<string, string>; carried: Carried }
 export type Shape = Record<string, unknown>
 /** Facts an owner app keeps on a component or a port, in file order. Hashed, never read here. */
 export type Carried = { owner: string; data: Record<string, unknown> }[]
 export type Body = { frames: Record<string, Frame>; ports: Record<string, Port>; shape: Record<string, Shape>; carried: Carried; findings: Finding[] }
 
 const JOINTS = ['prismatic', 'revolute', 'ball'], PURPOSES = ['envelope', 'plan', 'display', 'collision', 'source', 'symbol']
-const HOWS = ['stated', 'generated', 'derived', 'received'], SORT: Record<string, string> = { prismatic: 'length', revolute: 'angle', ball: 'angle' }
+const HOWS = ['stated', 'generated', 'received'], SORT: Record<string, string> = { prismatic: 'length', revolute: 'angle', ball: 'angle' }
 const nums = (n: number) => (x: unknown): x is number[] => Array.isArray(x) && x.length === n && x.every(num)
 
 /** The sections of one component, every file merged, with the faults found in them. */
 export function body(lib: Library, ref: string | Comp): Body {
   const c = str(ref) ? find(lib, ref) : ref, out: Body = { frames: {}, ports: {}, shape: {}, carried: [], findings: [] }
   if (!c) return out
-  const seen: Record<string, string> = {}
+  const seen = new Set<string>()
   for (const m of c.more) {
     const fault = (code: string, text: string) => out.findings.push({ level: 'error', code, where: m.file, text })
     const keys = (t: Record<string, any>, list: string[], at: string) => {
@@ -33,10 +36,10 @@ export function body(lib: Library, ref: string | Comp): Body {
       if (!isObj(x)) return fault('bad-shape', `[${section}] holds named tables`)
       for (const [n, t] of Object.entries(x)) {
         const at = `${section}.${n}: `
-        if (!NAME.test(n) || n === 'origin') { fault('bad-name', `${at}name it with a letter or digit, then letters, digits, dots, hyphens or underscores; "origin" is every component's own frame`); continue }
+        if (!NAME.test(n) || n === 'origin') { fault('bad-name', `${at}name it with a letter or digit, then letters, digits, hyphens or underscores; "origin" is every component's own frame`); continue }
         if (!isObj(t)) { fault('bad-shape', `${at}write it as a table [${section}.${n}]`); continue }
-        if (seen[`${section}.${n}`] !== undefined && seen[`${section}.${n}`] !== JSON.stringify(t)) { fault('stated-twice', `${at}stated again, differently; state it in one file`); continue }
-        seen[`${section}.${n}`] = JSON.stringify(t)
+        if (seen.has(`${section}.${n}`)) { fault('stated-twice', `${at}stated again; state it in one file`); continue }
+        seen.add(`${section}.${n}`)
         each(n, t, at)
       }
     }
@@ -56,32 +59,28 @@ export function body(lib: Library, ref: string | Comp): Body {
           else if (j.type !== 'ball' && !(nums(3)(j.axis) && Math.hypot(...j.axis) > 0)) fault('bad-joint', `${at}a ${j.type} joint needs axis = [x, y, z]`)
           if (j.use !== undefined && !['adjustment', 'control'].includes(j.use)) fault('bad-joint', `${at}joint use is adjustment or control`)
           if (j.locked !== undefined && typeof j.locked !== 'boolean') fault('bad-joint', `${at}joint locked is true or false`)
-          if (!str(j.position)) fault('bad-joint', `${at}joint position names the property that holds its position: position = "<property>"`)
+          if (j.type === 'ball' ? !(Array.isArray(j.position) && j.position.length === 3 && j.position.every(str)) : !str(j.position))
+            fault('bad-joint', `${at}joint position names the property that holds its position: position = "<property>"; a ball joint names three, roll, pitch and yaw`)
           else if (JOINTS.includes(j.type)) f.joint = j as Joint
         }
       }
       out.frames[n] = f
     })
     if (m.ports !== undefined) named('ports', m.ports, (n, t, at) => {
-      keys(t, ['kind', 'dir', 'count', 'frame', 'properties', 'carried'], at)
+      keys(t, ['kind', 'dir', 'count', 'frame', 'values', 'carried'], at)
       if (!str(t.kind) || !t.kind) fault('bad-port', `${at}kind is a word such as "power.c14"`)
       if (!['in', 'out', 'both'].includes(t.dir)) fault('bad-port', `${at}dir is in, out or both`)
       if (t.count !== undefined && !(Number.isInteger(t.count) && t.count > 0)) fault('bad-port', `${at}count is a whole number above 0`)
       if (t.frame !== undefined && !str(t.frame)) fault('bad-shape', `${at}frame names a frame`)
-      const f: Finding[] = [], props = component(c.id, { properties: t.properties ?? {} }, m.file, f, m.origin)
-      out.findings.push(...f.map(x => ({ ...x, text: at + x.text })))
-      out.ports[n] = { kind: t.kind, dir: t.dir, props, carried: t.carried === undefined ? [] : carried(t.carried, `ports.${n}.`), ...(t.count !== undefined && { count: t.count }), ...(str(t.frame) && { frame: t.frame }) }
+      const values = t.values === undefined ? {} : isObj(t.values) && Object.values(t.values).every(str) ? t.values : (fault('bad-port', `${at}values names a property for each value: values = { load = "<property>" }`), {})
+      out.ports[n] = { kind: t.kind, dir: t.dir, values, carried: t.carried === undefined ? [] : carried(t.carried, `ports.${n}.`), ...(t.count !== undefined && { count: t.count }), ...(str(t.frame) && { frame: t.frame }) }
     })
     if (m.shape !== undefined) named('shape', m.shape, (n, t, at) => {
-      keys(t, ['purpose', 'how', 'box', 'profile', 'file', 'checksum', 'source', 'tool', 'deviation', 'generator'], at)
+      keys(t, ['purpose', 'how', 'file', 'checksum', 'generator'], at)
       if (!PURPOSES.includes(t.purpose)) fault('bad-shape', `${at}purpose is one of ${PURPOSES.join(', ')}`)
       if (!HOWS.includes(t.how)) fault('bad-shape', `${at}how is one of ${HOWS.join(', ')}`)
-      if (['box', 'profile', 'file'].filter(k => t[k] !== undefined).length !== 1) fault('bad-shape', `${at}give one of box, profile or file`)
-      if (t.box !== undefined && !(Array.isArray(t.box) && t.box.length === 3 && t.box.every(x => num(x) || str(x)))) fault('bad-shape', `${at}box is [length, width, height]: numbers in metres or property names`)
-      for (const x of Array.isArray(t.box) ? t.box : []) if (str(x) && !declOf(lib, c, x)) fault('undeclared', `${at}box names "${x}", which is not a property here; declare it under [properties]`)
-      if (t.profile !== undefined && !(Array.isArray(t.profile) && t.profile.length > 2 && t.profile.every(nums(2)))) fault('bad-shape', `${at}profile is a list of at least three [x, y] points in metres`)
-      if (t.file !== undefined && !(str(t.file) && /^sha256:[0-9a-f]{64}$/.test(String(t.checksum)))) fault('needs-checksum', `${at}a file needs its checksum: checksum = "sha256:<64 hex digits>"`)
-      if (t.how === 'derived' && (t.tool === undefined || t.deviation === undefined)) fault('bad-shape', `${at}a derived shape says which tool made it and how far it may deviate: tool and deviation`)
+      if (!str(t.file) || !t.file) fault('bad-shape', `${at}file names the shape's file`)
+      if (!/^sha256:[0-9a-f]{64}$/.test(String(t.checksum))) fault('needs-checksum', `${at}a file needs its checksum: checksum = "sha256:<64 hex digits>"`)
       out.shape[n] = t
     })
     if (m.carried !== undefined) out.carried.push(...carried(m.carried, ''))
@@ -90,7 +89,7 @@ export function body(lib: Library, ref: string | Comp): Body {
 }
 
 /** The model's check, and the sections' faults: frames that hang on nothing or go round in a circle, a joint whose position
- *  is no property of the right sort, a port at a missing frame, sections on a type that has a base. */
+ *  is no property of the right sort, a port at a missing frame or naming no property, sections on a type that has a base. */
 export function check(lib: Library, ref: string, complete = false): Finding[] {
   const out = checkValues(lib, ref, complete), c = find(lib, ref)
   if (!c) return out
@@ -105,15 +104,15 @@ export function check(lib: Library, ref: string, complete = false): Finding[] {
         if (up.has(p)) { add('frame-cycle', `frames.${n}: its parents go round in a circle`); break }
         up.add(p)
       }
-      if (!f.joint) continue
-      const d = declOf(lib, t, f.joint.position), sort = d?.unit === undefined ? undefined : lib.words.units[d.unit]?.of
-      if (!d) add('undeclared', `frames.${n}: its joint position "${f.joint.position}" is not a property; declare it under [properties], with its limits as allowed`)
-      else if (sort !== SORT[f.joint.type]) add('wrong-unit', `frames.${n}: a ${f.joint.type} joint's position is a ${SORT[f.joint.type]}; "${f.joint.position}" is in "${d.unit ?? 'no unit'}"`)
+      for (const x of f.joint ? [f.joint.position].flat() : []) {
+        const d = declOf(lib, t, x), sort = d?.unit === undefined ? undefined : lib.words.units[d.unit]?.of
+        if (!d) add('undeclared', `frames.${n}: its joint position "${x}" is not a property; declare it under [properties], with its limits as allowed`)
+        else if (sort !== SORT[f.joint!.type]) add('wrong-unit', `frames.${n}: a ${f.joint!.type} joint's position is a ${SORT[f.joint!.type]}; "${x}" is in "${d.unit ?? 'no unit'}"`)
+      }
     }
     for (const [n, p] of Object.entries(b.ports)) {
       if (p.frame !== undefined && !b.frames[p.frame]) add('no-frame', `ports.${n}: frame "${p.frame}" is not a frame here`)
-      const scope = { ...lib, comps: new Map([['port', p.props]]), findings: [] }
-      b.findings.push(...checkValues(scope, 'port').filter(x => x.code !== 'needs-label').map(x => ({ ...x, text: `ports.${n}: ${x.text}` })))
+      for (const [k, x] of Object.entries(p.values)) if (!declOf(lib, t, x)) add('undeclared', `ports.${n}: its ${k} names "${x}", which is not a property; declare it under [properties]`)
     }
     out.push(...b.findings)
   }

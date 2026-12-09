@@ -1,12 +1,13 @@
-# Frames: one skeleton of named positions; a joint's position is a property, its limits that property's allowed.
+# Frames: one skeleton of named positions; a joint's position is a property, its limits that property's allowed. A ball
+# joint names three properties, roll, pitch and yaw, each with its own limits.
 roots = ["core"]
 [[check]]
 ref = "arm"
 codes = []
 [[body]]
 ref = "arm"
-frames = 4
-joints = 1
+frames = 5
+joints = 2
 ports = 0
 shape = 0
 carried = {}
@@ -16,10 +17,10 @@ name = "lift"
 status = "value"
 value = 0
 unit = "m"
-class = "computed"
+class = "document"
 [[check]]
 ref = "bad-frames"
-codes = ["no-frame", "frame-cycle", "frame-cycle", "bad-shape", "bad-joint", "undeclared", "wrong-unit", "bad-name", "unknown-key"]
+codes = ["no-frame", "frame-cycle", "frame-cycle", "bad-shape", "bad-joint", "bad-joint", "undeclared", "wrong-unit", "bad-name", "unknown-key"]
 [[check]]
 ref = "on-arm"
 codes = ["not-inherited", "no-frame"]
@@ -36,3 +37,12 @@ ref = "arm"
 roots = ["d1"]
 other = ["d3"]
 same = false
+[[resolve]]
+ref = "arm"
+name = "wrist.roll"
+status = "value"
+value = 0.4
+unit = "rad"
+[show]
+ref = "arm"
+contains = ["wrist.roll   0.4 rad  -0.1 to 0.9    document", "Frames: 5, 2 of them joints."]

@@ -3,21 +3,8 @@ label = "Bad shape"
 purpose = "display"
 how = "received"
 file = "scan.glb"
-[shape.unnamed-size]
-purpose = "envelope"
-how = "stated"
-box = ["height", 1, 1]
-[shape.art]
+[shape.box]
 purpose = "art"
-how = "stated"
-box = [1, 1, 1]
-[shape.reduced]
-purpose = "display"
 how = "derived"
-file = "small.glb"
-checksum = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-[shape.both]
-purpose = "plan"
-how = "stated"
 box = [1, 1, 1]
-profile = [[0, 0], [1, 0], [1, 1]]
+checksum = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

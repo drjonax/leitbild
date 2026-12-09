@@ -3,5 +3,3 @@ made = "generated"
 evidence = "app/params/pods.toml"
 [properties]
 "screen.height" = { value = 0.205, unit = "m", range = 0.008, class = "photo", evidence = "Two photos.", replaces = "devices.toml" }
-[carried.app]
-tier = { "screen.height" = "layout" }

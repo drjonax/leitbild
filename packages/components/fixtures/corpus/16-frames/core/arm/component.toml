@@ -2,10 +2,13 @@ label = "Lifting arm"
 roles = ["lift"]
 [origin]
 made = "generated"
-class = "computed"
-evidence = "Computed by the build from the drawing's sizes."
+class = "document"
+evidence = "The drawing's sizes."
 [properties]
 lift = { value = 0, unit = "m", allowed = [-0.04, 0.04], evidence = "Neutral at the middle of its travel." }
+"wrist.roll" = { value = 0.4, unit = "rad", allowed = [-0.1, 0.9], evidence = "Neutral turned 0.4 rad; 0.5 rad either way." }
+"wrist.pitch" = { value = 0, unit = "rad", allowed = [-0.5, 0.5], evidence = "Neutral straight; 0.5 rad either way." }
+"wrist.yaw" = { value = 0, unit = "rad", allowed = [-0.5, 0.5], evidence = "Neutral straight; 0.5 rad either way." }
 [frames.base]
 pos = [0.1, 0, 0.2]
 label = "Base plate"
@@ -20,3 +23,6 @@ rot = [0, 0, 0.7071068, 0.7071068]
 [frames.S_screen]
 parent = "D_tip"
 label = "Screen"
+[frames.J_wrist]
+parent = "D_tip"
+joint = { type = "ball", use = "adjustment", locked = false, position = ["wrist.roll", "wrist.pitch", "wrist.yaw"] }

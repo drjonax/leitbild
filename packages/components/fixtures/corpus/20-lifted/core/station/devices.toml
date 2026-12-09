@@ -5,5 +5,3 @@ evidence = "app/params/devices.toml"
 [properties]
 "screen.height" = { value = 0.2444, unit = "m", range = 0.002, class = "document", evidence = "Data sheet of the larger screen." }
 "screen.width" = { value = 0.387, unit = "m", range = 0.002, class = "document", evidence = "Data sheet of the larger screen." }
-[carried.app]
-tier = { "screen.height" = "layout", "screen.width" = "layout" }
