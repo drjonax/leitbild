@@ -1,0 +1,7 @@
+label = "Via a derived type"
+[origin]
+made = "person"
+class = "decided"
+evidence = "A test of part cycles."
+[parts.p]
+is = "derived"

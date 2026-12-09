@@ -59,7 +59,8 @@ export const typeOf = (lib: Library, c: Comp, p: Part): Comp | undefined =>
 const within = (lib: Library, c: Comp, path: string[] = [c.id], out = new Map<Comp, string[]>()): Map<Comp, string[]> => {
   for (const t of [c, ...Object.values(c.types)]) for (const p of Object.values(assembly(lib, t).parts)) {
     const y = typeOf(lib, c, p)
-    for (const z of y ? lineage(lib, y) : []) if (!out.has(z)) { out.set(z, [...path, z.id]); within(lib, z, [...path, z.id], out) }
+    let at = path
+    for (const z of y ? lineage(lib, y) : []) { at = [...at, z.id]; if (!out.has(z)) { out.set(z, at); within(lib, z, at, out) } }
   }
   return out
 }

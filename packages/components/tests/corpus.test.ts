@@ -8,7 +8,7 @@ import { assembly, body, carried, check, digest, read, resolve, show } from '../
 type Case = {
   roots: string[]
   resolve?: { ref: string; name: string; status: string; value?: unknown; unit?: string; class?: string; from?: string; flags?: number }[]
-  check?: { ref: string; complete?: boolean; codes: string[]; warnings?: number }[]
+  check?: { ref: string; complete?: boolean; codes: string[]; warnings?: number; texts?: string[] }[]
   library?: { codes: string[] }
   digest?: { ref: string; roots: string[]; other: string[]; other_ref?: string; same: boolean; missing?: boolean }[]
   show?: { ref: string; contains: string[] }
@@ -36,6 +36,7 @@ for (const name of readdirSync(corpus).sort()) {
       expect(f.map(x => x.code).sort()).toEqual([...k.codes].sort())
       expect(f.filter(x => x.level === 'warn').length).toBe(k.warnings ?? 0)
       for (const x of f) expect(x.text.length).toBeGreaterThan(10)
+      for (const t of k.texts ?? []) expect(f.map(x => x.text).join('\n')).toContain(t)
     })
     if (c.library) test('library findings', () => {
       for (const code of c.library!.codes) expect(lib.findings.map(f => f.code)).toContain(code)

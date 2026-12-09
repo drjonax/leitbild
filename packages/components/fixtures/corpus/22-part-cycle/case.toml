@@ -1,5 +1,5 @@
 # A part cycle is a finding, not a crash: a component that holds a part which holds it, directly, through another
-# component or through a local type. Two parts of one type are no cycle. The two components of a cycle hold the same
+# component, through a derived type or through a local type. Two parts of one type are no cycle. The two components of a cycle hold the same
 # types, and their digests still differ: the digest says which component it is of.
 roots = ["core"]
 [[check]]
@@ -14,6 +14,15 @@ codes = ["part-cycle"]
 [[check]]
 ref = "via-local"
 codes = ["part-cycle"]
+texts = ["through via-local > via-local/again > via-local"]
+# The path names each part's type and each base on the way: the derived type too.
+[[check]]
+ref = "via-derived"
+codes = ["part-cycle"]
+texts = ["through via-derived > derived > holder > via-derived"]
+[[check]]
+ref = "derived"
+codes = []
 [[check]]
 ref = "tree"
 codes = []
