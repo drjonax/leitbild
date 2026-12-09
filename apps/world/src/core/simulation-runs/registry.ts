@@ -590,7 +590,12 @@ export const createSimulationRunRegistry = (config: {
       : await scenarioLibrary.getRevision(scenarioRevisionId)
     if (!revision) throw new Error(`unknown Scenario: ${scenarioId}`)
     if (revision.definitionId !== scenarioId) throw new Error(`Scenario Revision does not belong to Scenario: ${scenarioId}`)
-    const compiledScenario = await compileRevision(revision)
+    const compiledScenario = await compileRevision(revision).catch(async (error: unknown) => {
+      // An older revision, such as one a Run is pinned to, may no longer compile: say so, and name the one to start.
+      const current = await scenarioLibrary.currentRevision(scenarioId)
+      if (!(error instanceof ZodError) || current === undefined || current.id === revision.id) throw error
+      throw new ZodError([{ code: 'custom', path: [], input: undefined, message: `Scenario Revision ${revision.id} of "${scenarioId}" no longer compiles; start its current revision ${current.id} instead` }, ...error.issues])
+    })
     const scenarioRuntime = config.scenarioRuntimeResolver.resolve(compiledScenario)
     const adaptersById = new Map(config.runtimeAdapters.map(adapter => [adapter.id, adapter]))
     const manifest = simulationRunManifestSchema.parse({
