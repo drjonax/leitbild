@@ -12,6 +12,8 @@ import {
 import { processPlantElectricalPortDefinitions } from './electrical-ports.ts'
 import { emptyProcessPlantProjection,processPlantPackId,processPlantUnitPackDataSchema,type ProcessPlantUnitPackData } from './model.ts'
 import { compileProcessPlant } from './plant-compiler.ts'
+import { createPwrReferencePlantDefinition } from './plant-definitions.ts'
+import { processPlantAutomationDigest } from './evidence-frame.ts'
 import {
   processPlantDefinitionCatalog,
   processPlantPwrFullPowerOperatingPointRef,
@@ -164,7 +166,14 @@ export const processPlantPack: WorldPack = {
       return sum + recordedPlantVariables(plant, profileId).length
     }, 0),
   },
-  knowledge: { wikiRefs: [{ name: 'Process plant knowledge', url: '/wiki?path=world%2Fpacks%2Fprocess-plant%2Findex.md' }] },
+  knowledge: {
+    wikiRefs: [{ name: 'Process plant knowledge', url: '/wiki?path=world%2Fpacks%2Fprocess-plant%2Findex.md' }],
+    // The procedures apply to the four-loop reference PWR with its standard automation, as the Pack compiles it now.
+    pinnedIdentities: () => {
+      const plant = compileProcessPlant(createPwrReferencePlantDefinition({ id: 'plant:published-procedures', loopCount: 4 }))
+      return [{ ref: plant.modelRef, digest: plant.modelDigest }, { ref: plant.automationRef, digest: processPlantAutomationDigest(plant.automation) }]
+    },
+  },
   observation: {
     categories: ['process-plants'],
     declarations: processPlantObservationCapabilityIds.declarations,

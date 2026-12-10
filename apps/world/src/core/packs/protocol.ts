@@ -488,6 +488,12 @@ export interface PackKnowledgeContribution {
   readonly wikiRefs: ReadonlyArray<PackWikiRef>
   /** One line (≤ 200 characters) the Run context shows fenced as this Pack's guidance. */
   readonly guidance?: string
+  /**
+   * The current identities (a model's or an automation's ref and digest) that this Pack's published procedures pin.
+   * Publication refuses a procedure that pins one of these refs with another digest, or pins a ref no Pack names:
+   * any change to the model, its library defaults or its automation repins the procedures (component library step 8).
+   */
+  readonly pinnedIdentities?: () => ReadonlyArray<{ readonly ref: string; readonly digest: string }>
 }
 
 /**
