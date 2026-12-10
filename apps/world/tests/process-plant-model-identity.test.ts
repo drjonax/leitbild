@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { compileProcessPlant, createProcessPlantRuntime, createPwrReferencePlantDefinition } from '../src/packs/process-plant/index.ts'
-import { canonicalModelJson, processPlantModelDigest, processPlantSourceDigest, readableKindDefaults } from '../src/packs/process-plant/model-identity.ts'
+import { canonicalJson } from '../src/core/model/canonical-json.ts'
+import { processPlantModelDigest, processPlantSourceDigest, readableKindDefaults } from '../src/packs/process-plant/model-identity.ts'
 import { kindDefaultsOf } from '../src/packs/process-plant/runtime/kind-defaults.ts'
 import { processPlantAutomationDigest } from '../src/packs/process-plant/evidence-frame.ts'
 import type { CompiledPlantGraph } from '../src/packs/process-plant/graph/index.ts'
@@ -53,7 +54,7 @@ describe('resolved Process Plant model identity', () => {
     const pressurizer = plant.sourceGraph.components.findIndex(component => component.id === 'pressurizer')
     const changed = { ...plant.sourceGraph, components: plant.sourceGraph.components.map((component, index) => index === pressurizer ? { ...component, parameters: { ...(component.parameters as object), reliefSetpointMPa: 16.3 } } : component) }
     expect(processPlantSourceDigest(changed)).not.toBe(source)
-    expect(canonicalModelJson({ b: 1, a: { d: [2, { f: 3, e: undefined }], c: null } })).toBe('{"a":{"c":null,"d":[2,{"f":3}]},"b":1}')
+    expect(canonicalJson({ b: 1, a: { d: [2, { f: 3, e: undefined }], c: null } })).toBe('{"a":{"c":null,"d":[2,{"f":3}]},"b":1}')
   })
 
   test('holds the library defaults the graph can read: of kinds present, keys some component of the kind does not state (step 8)', () => {

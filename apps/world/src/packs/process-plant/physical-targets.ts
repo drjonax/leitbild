@@ -24,7 +24,7 @@ export const describeProcessPlantPhysicalTargets = (object: OperationalObject): 
 /** A compiled Plant's components and graph connections as physical targets: ids, labels, kinds and ends, no number. */
 export const processPlantPhysicalTargets = (plant: CompiledProcessPlant): Omit<PackPhysicalTargetDescription, 'objectId'> => Object.freeze({
   modelRef: plant.modelRef,
-  subjects: Object.freeze(plant.sourceGraph.components.map(component => Object.freeze({ id: component.id, label: component.label ?? component.id }))),
+  subjects: Object.freeze(plant.sourceGraph.components.map(component => Object.freeze({ id: component.id, label: component.label ?? component.id, kind: String(component.kind) }))),
   connections: Object.freeze(plant.graph.links.map(link => {
     const from = plant.graph.components[link.fromComponentIndex]!, to = plant.graph.components[link.toComponentIndex]!
     return Object.freeze({ id: String(link.id), label: `${from.label} to ${to.label}`, kind: link.kind,

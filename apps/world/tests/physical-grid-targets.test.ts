@@ -20,7 +20,7 @@ describe('Grid-owned physical correspondence', () => {
     const description = await describeElectricGridPhysicalTargets(owner)
     expect(description.objectId).toBe(owner.id)
     expect(description.modelRef).toBe('electric-grid.halden.four-unit')
-    expect(physicalTargetsDigest(description)).toBe('d26de754abafdf4c2224be6119e24bb1485200e6a3409bd0cfe792e650b7659f')
+    expect(physicalTargetsDigest(description)).toBe('0d3e28fed78e39906c86ca35e8e122231a23c32c803324ebe0511c6079edb381')
     expect(description.subjects).toHaveLength(6405)
     const subjects = new Map(description.subjects.map(subject => [subject.id, subject]))
     expect(subjects.get('bus:curated-halden-pwr-switchyard@420')?.location).toEqual([11.48, 59.08])

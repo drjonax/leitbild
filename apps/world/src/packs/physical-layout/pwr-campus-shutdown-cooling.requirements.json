@@ -14,7 +14,7 @@
       "role": "unit-1",
       "packId": "process-plant",
       "modelRef": "process-plant.pwr.reference",
-      "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8",
+      "targetsDigest": "3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5",
       "anchor": [
         11.47,
         59.087
@@ -22,7 +22,7 @@
       "physicalLayout": {
         "physical": {
           "id": "pwr-full-unit",
-          "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
+          "digest": "015cacdca59ee3136b601887dede8c7b44bda10aa5f0cc71807ccd9349fa9c22"
         },
         "bearing": 0
       }
@@ -31,7 +31,7 @@
       "role": "unit-2",
       "packId": "process-plant",
       "modelRef": "process-plant.pwr.reference",
-      "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8",
+      "targetsDigest": "3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5",
       "anchor": [
         11.477,
         59.085
@@ -39,7 +39,7 @@
       "physicalLayout": {
         "physical": {
           "id": "pwr-full-unit",
-          "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
+          "digest": "015cacdca59ee3136b601887dede8c7b44bda10aa5f0cc71807ccd9349fa9c22"
         },
         "bearing": 0
       }
@@ -48,7 +48,7 @@
       "role": "unit-3",
       "packId": "process-plant",
       "modelRef": "process-plant.pwr.reference",
-      "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8",
+      "targetsDigest": "3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5",
       "anchor": [
         11.484,
         59.083
@@ -56,7 +56,7 @@
       "physicalLayout": {
         "physical": {
           "id": "pwr-full-unit",
-          "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
+          "digest": "015cacdca59ee3136b601887dede8c7b44bda10aa5f0cc71807ccd9349fa9c22"
         },
         "bearing": 0
       }
@@ -65,7 +65,7 @@
       "role": "unit-4",
       "packId": "process-plant",
       "modelRef": "process-plant.pwr.reference",
-      "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8",
+      "targetsDigest": "3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5",
       "anchor": [
         11.491,
         59.081
@@ -73,7 +73,7 @@
       "physicalLayout": {
         "physical": {
           "id": "pwr-full-unit",
-          "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
+          "digest": "015cacdca59ee3136b601887dede8c7b44bda10aa5f0cc71807ccd9349fa9c22"
         },
         "bearing": 0
       }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { IsoTimestamp } from '../../core/model/index.ts'
-import { canonicalModelJson } from './model-identity.ts'
+import { canonicalJson } from '../../core/model/canonical-json.ts'
 import type { ProcessPlantRuntimeInstance } from './runtime-instance.ts'
 import type { ProcessPlantProtectionConfig } from './runtime/ic/control-protection-model.ts'
 
@@ -10,7 +10,7 @@ const automationDigests = new WeakMap<ProcessPlantProtectionConfig, string>()
 export const processPlantAutomationDigest = (definition: ProcessPlantProtectionConfig): string => {
   const previous = automationDigests.get(definition)
   if (previous !== undefined) return previous
-  const digest = createHash('sha256').update(canonicalModelJson(definition)).digest('hex')
+  const digest = createHash('sha256').update(canonicalJson(definition)).digest('hex')
   automationDigests.set(definition, digest)
   return digest
 }

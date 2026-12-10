@@ -1,14 +1,14 @@
 {
   "design": {
     "id": "pwr-campus",
-    "revision": "pwr-campus-20261210-r14",
-    "digest": "2620bb3a8af88d1aa1bdda19159ff8d3c39d5066faa17b613443750c0c6a8d03"
+    "revision": "pwr-campus-20261210-r15",
+    "digest": "647d5da8e2134257563239108016ecfb189ecc854247ce453a64fe7e9c2d574e"
   },
   "sourceDigest": "d5716939432a41da347abb61c0fb8d303ce014852c8adbf65d9cc02662e09c57",
   "bindingDigest": "c5033d344a00722a4cbb6b44d858b13ef64f0a5511a39fdbb49ecb80a812364b",
   "modelRequirement": {
     "modelRef": "electric-grid.halden.four-unit",
-    "targetsDigest": "d26de754abafdf4c2224be6119e24bb1485200e6a3409bd0cfe792e650b7659f"
+    "targetsDigest": "0d3e28fed78e39906c86ca35e8e122231a23c32c803324ebe0511c6079edb381"
   },
   "bounds": {
     "min": [
@@ -27,7 +27,7 @@
     "id": "physical-layout-native-drafting",
     "digest": "100b03566f63a5ae9d26a4e3404177471ac30636a41a3ad5a7a495c506e54337"
   },
-  "coverageDigest": "c1a8972b76ab6cc87c93329068e0e2806c31a6f8bcb94c6a6f1cacb29c8c00d4",
+  "coverageDigest": "694ff475c048958276943b2091b5c81f54dbb6a0fc5ad0b1f5c861aac0b66e6b",
   "requirements": {
     "ownerRole": "grid",
     "ownerPackId": "electric-grid",
@@ -44,7 +44,7 @@
         "role": "unit-1",
         "packId": "process-plant",
         "modelRef": "process-plant.pwr.reference",
-        "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8",
+        "targetsDigest": "3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5",
         "anchor": [
           11.47,
           59.087
@@ -52,7 +52,7 @@
         "physicalLayout": {
           "physical": {
             "id": "pwr-full-unit",
-            "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
+            "digest": "015cacdca59ee3136b601887dede8c7b44bda10aa5f0cc71807ccd9349fa9c22"
           },
           "bearing": 0
         }
@@ -61,7 +61,7 @@
         "role": "unit-2",
         "packId": "process-plant",
         "modelRef": "process-plant.pwr.reference",
-        "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8",
+        "targetsDigest": "3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5",
         "anchor": [
           11.477,
           59.085
@@ -69,7 +69,7 @@
         "physicalLayout": {
           "physical": {
             "id": "pwr-full-unit",
-            "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
+            "digest": "015cacdca59ee3136b601887dede8c7b44bda10aa5f0cc71807ccd9349fa9c22"
           },
           "bearing": 0
         }
@@ -78,7 +78,7 @@
         "role": "unit-3",
         "packId": "process-plant",
         "modelRef": "process-plant.pwr.reference",
-        "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8",
+        "targetsDigest": "3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5",
         "anchor": [
           11.484,
           59.083
@@ -86,7 +86,7 @@
         "physicalLayout": {
           "physical": {
             "id": "pwr-full-unit",
-            "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
+            "digest": "015cacdca59ee3136b601887dede8c7b44bda10aa5f0cc71807ccd9349fa9c22"
           },
           "bearing": 0
         }
@@ -95,7 +95,7 @@
         "role": "unit-4",
         "packId": "process-plant",
         "modelRef": "process-plant.pwr.reference",
-        "targetsDigest": "d4d82721bf00da0c3413886b29d8d16a45ae8b901b9a25dd32b1d92143a7d5c8",
+        "targetsDigest": "3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5",
         "anchor": [
           11.491,
           59.081
@@ -103,7 +103,7 @@
         "physicalLayout": {
           "physical": {
             "id": "pwr-full-unit",
-            "digest": "e54f83a55202e539f555d4d6c08b07ad807328d995acee6942bfdad4ea1ab3e1"
+            "digest": "015cacdca59ee3136b601887dede8c7b44bda10aa5f0cc71807ccd9349fa9c22"
           },
           "bearing": 0
         }
@@ -155,7 +155,7 @@
   "physicalApplicability": {
     "sourceDigest": "c9b6a168e279cc424eb0ce4861a631e0fc01d5145fb6ec5321cc0c8470680353",
     "geometryDigest": "9e01b57bc882de0e6b483c3ddc1bc81c639fa56424e1f56b9e1a503381f61c87",
-    "digest": "cd3cfb35365fb3cd9314cfc0f391701e39835f4b44fbfeb9ed5391c88213dc83"
+    "digest": "b3970e22372a5b8cce6a1c68735f2e996b5cefc1d5c044c10c60b68de1928eab"
   },
   "presentation": {
     "scopes": [

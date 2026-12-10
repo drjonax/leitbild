@@ -108,7 +108,7 @@ describe('Physical layout admission and retained scene', () => {
     await expect(compileScenarioDefinition(source(), [physicalLayoutPack, missingTarget], { routing: createDirectRoutingAdapter() })).rejects.toThrow('owner model mismatch')
   })
 
-  test('a solver number the layout does not read admits it; a subject, connection end or name it reads refuses it (step 8)', async () => {
+  test('a solver number the layout does not read admits it; a subject, connection end, kind or name it reads refuses it (step 8)', async () => {
     // Two solver numbers changed through the operating point: a pressurizer setpoint and a pump's coastdown.
     const tuned = source()
     tuned.packs[1]!.items[0]!.operatingPoint = { ref: 'process-plant.pwr.full-power', parameterOverrides: { pressurizer: { reliefSetpointMPa: 16.3 }, rcpA: { coastdownTimeConstantS: 7 } } }
@@ -122,7 +122,9 @@ describe('Physical layout admission and retained scene', () => {
     // What the layout reads, changed one thing at a time, refuses it.
     const changes: ReadonlyArray<(description: PackPhysicalTargetDescription) => PackPhysicalTargetDescription> = [
       description => ({ ...description, subjects: description.subjects.map((subject, index) => index === 0 ? { ...subject, id: `${subject.id}-renamed` } : subject) }),
-      description => ({ ...description, subjects: [...description.subjects, { id: 'extraPump', label: 'Extra pump' }] }),
+      description => ({ ...description, subjects: [...description.subjects, { id: 'extraPump', label: 'Extra pump', kind: 'centrifugalPump' }] }),
+      description => ({ ...description, subjects: description.subjects.map((subject, index) => index === 0 ? { ...subject, kind: `${subject.kind}-other` } : subject) }),
+      description => ({ ...description, connections: description.connections!.map((connection, index) => index === 0 ? { ...connection, kind: `${connection.kind}-other` } : connection) }),
       description => ({ ...description, connections: description.connections!.map((connection, index) => index === 0 ? { ...connection, from: { ...connection.from, port: 'elsewhere' } } : connection) }),
       description => ({ ...description, connections: description.connections!.slice(1) }),
       description => ({ ...description, modelRef: 'process-plant.other' }),
@@ -131,10 +133,10 @@ describe('Physical layout admission and retained scene', () => {
       const changed = { ...processPlantPack, physicalTargets: (object: OperationalObject) => change(describeProcessPlantPhysicalTargets(object)) }
       await expect(compileScenarioDefinition(source(), [physicalLayoutPack, changed], { routing: createDirectRoutingAdapter() })).rejects.toThrow('owner model mismatch')
     }
-    // Labels and connection kinds are not read: changed, they admit the same layout.
+    // Labels are not read: changed, they admit the same layout.
     const relabelled = { ...processPlantPack, physicalTargets: (object: OperationalObject) => {
       const description = describeProcessPlantPhysicalTargets(object)
-      return { ...description, subjects: description.subjects.map(subject => ({ ...subject, label: 'Another wording' })), connections: description.connections!.map(connection => ({ ...connection, label: 'Another wording', kind: 'another-kind' })) }
+      return { ...description, subjects: description.subjects.map(subject => ({ ...subject, label: 'Another wording' })), connections: description.connections!.map(connection => ({ ...connection, label: 'Another wording' })) }
     } }
     const admitted = await compileScenarioDefinition(source(), [physicalLayoutPack, relabelled], { routing: createDirectRoutingAdapter() })
     expect(physicalLayoutDataSchema.parse(find(admitted.initialObjects, 'layout:a').packData).owner.targetsDigest).toBe(a.owner.targetsDigest)

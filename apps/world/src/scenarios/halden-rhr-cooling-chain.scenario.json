@@ -65,8 +65,8 @@
           "label": "Halden Unit 2 full plant",
           "design": {
             "id": "pwr-full-unit",
-            "revision": "pwr-full-unit-20261210-r12",
-            "digest": "a518a184f29d312de4247d486a44c8ca2d13a0a0b905536897caafdd468b1ace"
+            "revision": "pwr-full-unit-20261210-r13",
+            "digest": "9d5b2a66f618e92330ec0d669e48421195511b19a77f4a5f155a4f12d3c98b73"
           },
           "members": {
             "unit": "plant:halden-2"
