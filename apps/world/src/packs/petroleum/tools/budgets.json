@@ -102,7 +102,8 @@
       ],
       "headings": [
         "interfaces/io-pack-contract.md",
-        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "model/computational-design-review.md#restore-rc-45"
       ]
     },
     "observation/": {
@@ -116,7 +117,8 @@
       ],
       "headings": [
         "interfaces/io-pack-contract.md",
-        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "model/computational-design-review.md#restore-rc-45"
       ]
     },
     "pack.ts": {
@@ -130,7 +132,8 @@
       ],
       "headings": [
         "interfaces/io-pack-contract.md",
-        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "model/computational-design-review.md#restore-rc-45"
       ]
     },
     "gates/": {

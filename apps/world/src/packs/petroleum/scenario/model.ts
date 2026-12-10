@@ -41,8 +41,9 @@ export const portStateSchema = z.object({
   portId: z.string().min(1),
   kind: z.string().min(1),
   usedInS1: z.boolean(),
-  /** Set only for the Silvia own-entry port of owner decision 1 (W-05): fed by the S1 boundary stream. */
-  feed: z.object({ streamId: z.string().min(1), fieldLifePoint: z.string().min(1) }).strict().optional(),
+  /** Set only for the Silvia own-entry port of owner decision 1 (W-05): fed by the S1 boundary stream at its
+   * hot-reference rate (the stream's mass flow at the point), the only rate source S1 builds. */
+  feed: z.object({ streamId: z.string().min(1), fieldLifePoint: z.string().min(1), rate: z.literal('hot-reference') }).strict().optional(),
 }).strict()
 
 export const fieldCheckSchema = z.object({

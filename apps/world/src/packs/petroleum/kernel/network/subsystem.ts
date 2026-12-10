@@ -24,8 +24,8 @@ export interface ProcessValues {
   readonly read: (variableId: string) => number
 }
 
-/** A write in the target's own unit (a loop's `unit`). */
-export type WriteCommand = { readonly kind: 'set-point'; readonly value: number }
+/** A write in the target's own unit (a loop's `unit`); `commandId` names the Run command that issued it (LB-13). */
+export type WriteCommand = { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
 export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range'
 export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: string; readonly message: string }
 
@@ -134,11 +134,17 @@ export const createTrainSubsystem = (config: {
     plantId: config.plantId, process: 's1-train', ports: config.ports, ...noDifferentialState, values,
     evaluate: () => { flows = solveNetwork(config.train, config.entryScale, flows) },
     scan: (t_s, emit) => {
-      for (const write of queued.splice(0)) holds.find(hold => hold.loopTag === write.target)!.setPoint = write.command.value
+      const causes = new Map<string, string>()
+      for (const write of queued.splice(0)) {
+        const hold = holds.find(item => item.loopTag === write.target)!
+        hold.setPoint = write.command.value
+        if (write.command.commandId !== undefined) causes.set(hold.volumeId, write.command.commandId)
+      }
       for (const hold of holds) pressures.set(hold.volumeId, hold.setPoint)
       for (const alarm of alarms) {
         const transition = evaluateAlarm(alarm, values.read(`pressure.${alarm.volumeId}`), t_s)
-        if (transition) emit(transition)
+        const causationId = causes.get(alarm.volumeId)
+        if (transition) emit(causationId === undefined ? transition : { ...transition, causationId })
       }
     },
     write: (target, command) => {

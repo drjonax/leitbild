@@ -47,7 +47,7 @@ describe('RF-1 at the pin', () => {
     expect(() => petroleumScenarioSupport.validateInitialObjects!(objects, { stage: 'S1', ownerWaivers: rf1Waivers }, at as never, [])).not.toThrow()
     const [s, cg] = objects.map(object => platformPackDataSchema.parse(object.packData))
     expect(s!.ports.find(port => port.portId === 'own-entry')).toEqual(
-      { portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { streamId: 'wells-inlet', fieldLifePoint: 'plateau' } })
+      { portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { streamId: 'wells-inlet', fieldLifePoint: 'plateau', rate: 'hot-reference' } })
     expect(s!.operatingPoint).toEqual({ fieldLifePoint: 'plateau', initialState: 'producing' })
     expect([s!.process, cg!.process, cg!.operatingPoint]).toEqual(['s1-train', 'none', undefined])
     expect(cg!.ports.every(port => port.usedInS1 === false)).toBe(true)

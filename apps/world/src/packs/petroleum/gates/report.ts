@@ -1,5 +1,5 @@
 // gate.md (one row per key, counts at the top) and the same data as JSON for the build-readiness ledger.
-import type { CaseResult, KeyResult } from './rules.ts'
+import type { CaseResult, KeyVerdict } from './rules.ts'
 
 export interface GateReport {
   readonly slice: string
@@ -23,7 +23,7 @@ export const gateReport = (slice: string, pin: string, commit: string, proposed:
 }
 
 const cell = (text: string): string => text.replaceAll('|', '\\|').replaceAll('\n', ' ')
-const limit = (k: KeyResult): string =>
+const limit = (k: KeyVerdict): string =>
   k.tolerance === undefined ? '—' : k.tolerance.source === 'gate' ? `${k.tolerance.value} (gate)` : 'per item (reference)'
 
 // spec: model/build-readiness.md#keys-per-gate

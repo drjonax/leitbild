@@ -21,11 +21,12 @@ import { unrestrictedQueryReadPolicy } from '../../../simulation/query-read-poli
 import { op01Icss } from '../blocks/op01-icss.ts'
 import rf1Case from '../kernel/case/rf1-case.json'
 import { petroleumRuntimeId, platformStateQueryId, setLoopSetPointCommandId } from './ids.ts'
-import type { PlatformState } from './projection.ts'
+import { MS_PER_S } from './clock.ts'
+import type { PlatformState } from './queries.ts'
 
 const silvia = 'plant:rf1-silvia' as ObjectId
 const startsAt = '2026-12-09T00:00:00.000Z'
-const at = (seconds: number) => new Date(Date.parse(startsAt) + seconds * 1000).toISOString() as IsoTimestamp
+const at = (seconds: number) => new Date(Date.parse(startsAt) + seconds * MS_PER_S).toISOString() as IsoTimestamp
 const scanPeriod_s = op01Icss.get('controlNodeScanPeriod_s')
 
 // The registered World application assembly (D-03, owner Q3): petroleum is one of its Packs and runtimes.
@@ -121,37 +122,39 @@ describe('OP-01 skeleton through a World Run', () => {
     const before = await query()
     expect(before.time_s).toBe(10)
     const loop = before.loops.find(entry => entry.loopTag === '20PIC1001')!
-    const current = before.setPoints_Pa[loop.loopTag]!
+    const current = before.setPoints[loop.loopTag]!
     const pah = before.alarms.find(alarm => alarm.alarmId === 'OP01.S.ALM.20VA001-PAH')!
     expect(pah.volumeId).toBe(loop.volumeId)
     // At the PAH limit where it lies in the loop's range above the set point (so the alarm comes in), else halfway up.
-    const target = pah.limit_Pa > current && pah.limit_Pa <= loop.rangeHigh_Pa ? pah.limit_Pa : current + (loop.rangeHigh_Pa - current) / 2
+    const target = pah.limit_Pa > current && pah.limit_Pa <= loop.rangeHigh ? pah.limit_Pa : current + (loop.rangeHigh - current) / 2
     expect(target).toBeGreaterThan(current)
-    expect(target).toBeLessThanOrEqual(loop.rangeHigh_Pa)
-    expect((await command({ objectId: silvia, loopTag: loop.loopTag, value_Pa: target })).ok).toBe(true)
-    expect((await query()).setPoints_Pa[loop.loopTag]).toBe(current)
+    expect(target).toBeLessThanOrEqual(loop.rangeHigh)
+    const accepted = await command({ objectId: silvia, loopTag: loop.loopTag, value: target })
+    expect(accepted.ok).toBe(true)
+    expect((await query()).setPoints[loop.loopTag]).toBe(current)
     // Two periods: the kernel's scan grid misses the scan at exactly 10 s + one period (k·period rounds above the
     // Run-clock instant by more than its EPSILON tolerance), a kernel defect reported with this unit.
     await pace(10 + 2 * scanPeriod_s)
     const after = await query()
-    expect(after.setPoints_Pa[loop.loopTag]).toBe(target)
+    expect(after.setPoints[loop.loopTag]).toBe(target)
     expect(after.pressures_Pa[loop.volumeId]).toBe(target)
     const alarm = after.alarms.find(entry => entry.alarmId === pah.alarmId)!
     expect(alarm.active).toBe(target >= pah.limit_Pa)
     const signals = journal.flatMap(event => event.type === 'interaction.signal.received' ? [event.signal] : [])
     expect(signals.map(signal => signal.type)).toEqual(alarm.active ? ['petroleum.alarm.annunciated'] : [])
-    if (alarm.active) expect(signals[0]!.payload).toMatchObject({ alarmId: pah.alarmId, plantId: silvia, locationId: expect.any(String) })
+    // The transition the write caused names the command (LB-13); its origin is read from command.issued by that id.
+    if (alarm.active) expect(signals[0]).toMatchObject({ causationId: accepted.commandId, payload: { alarmId: pah.alarmId, plantId: silvia, locationId: expect.any(String) } })
   })
 
-  test('an out-of-range set point is refused with the reason and not clamped', async () => {
+  test('an out-of-range set point is refused with its reason id and not clamped', async () => {
     const state = await query()
     const loop = state.loops.find(entry => entry.loopTag === '20PIC1001')!
-    const result = await command({ objectId: silvia, loopTag: loop.loopTag, value_Pa: loop.rangeHigh_Pa + (loop.rangeHigh_Pa - loop.rangeLow_Pa) })
+    const result = await command({ objectId: silvia, loopTag: loop.loopTag, value: loop.rangeHigh + (loop.rangeHigh - loop.rangeLow) })
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.reason).toContain('outside its range')
-    expect((await command({ objectId: 'plant:rf1-carl-gustaf', loopTag: loop.loopTag, value_Pa: state.setPoints_Pa[loop.loopTag]! })).ok).toBe(false)
+    expect(result).toMatchObject({ ok: false, code: 'out-of-range' })
+    expect(await command({ objectId: 'plant:rf1-carl-gustaf', loopTag: loop.loopTag, value: state.setPoints[loop.loopTag]! })).toMatchObject({ ok: false, code: 'no-process' })
     await pace(10 + 4 * scanPeriod_s)
-    expect((await query()).setPoints_Pa[loop.loopTag]).toBe(state.setPoints_Pa[loop.loopTag])
+    expect((await query()).setPoints[loop.loopTag]).toBe(state.setPoints[loop.loopTag])
   })
 
   test('the observation section reads the kernel: held pressure, set point and the PAH at its limit', async () => {
@@ -168,7 +171,7 @@ describe('OP-01 skeleton through a World Run', () => {
     expect(read.unknown).toEqual([])
     const value = (ref: string) => read.observations.find(observation => observation.ref === ref)
     expect(value(refs[0]!)).toMatchObject({ value: state.pressures_Pa[loop.volumeId], at: state.simulationTime, clock: 'simulation', priority: pah.active ? 'alarm' : 'none' })
-    expect(value(refs[1]!)?.value).toBe(state.setPoints_Pa[loop.loopTag])
+    expect(value(refs[1]!)?.value).toBe(state.setPoints[loop.loopTag])
     expect(value(refs[2]!)?.value).toBe(pah.active)
   })
 
@@ -191,6 +194,18 @@ describe('OP-01 skeleton through a World Run', () => {
       for (const objectId of [silvia, 'plant:rf1-carl-gustaf']) {
         expect(await fresh.invokeQuery({ capabilityId: platformStateQueryId, input: { objectId }, readPolicy: unrestrictedQueryReadPolicy })).toEqual(await query(objectId))
       }
+      // LB-15: the configuration the kernel was built from cannot change during the Run; the location in command may.
+      const object = restoredObjects.find(item => item.id === silvia)!
+      const upsert = (packData: object) => fresh.observeCommittedEvents([{ type: 'object.upserted', object: { ...object, revision: object.revision + 1, packData } } as never])
+      const packData = object.packData as Record<string, unknown>
+      await expect(upsert({ ...packData, fluidId: 'another-fluid' })).rejects.toMatchObject({ code: 'platform-configuration-changed' })
+      await upsert(packData)
     } finally { await fresh.close() }
+    // LB-14 (D-11): a Run starts producing only; another initial state is refused at connect with its reason id.
+    const shutIn = restoredObjects.map(object => object.id !== silvia ? object
+      : { ...object, packData: { ...(object.packData as Record<string, unknown>), operatingPoint: { fieldLifePoint: 'plateau', initialState: 'shut-in-pressurised' } } })
+    await expect(adapter.connect({
+      simulationRunId: 'run-petroleum-shut-in' as SimulationRunId, scenario: { ...compiledObjects, initialObjects: shutIn, runtimeConfig: rf1Case.config },
+    })).rejects.toMatchObject({ code: 'initial-state-unsupported' })
   })
 })

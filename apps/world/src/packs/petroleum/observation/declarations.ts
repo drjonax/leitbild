@@ -6,13 +6,17 @@ import { defineObservationCapability, observationShapes, type ObservationDeclara
 import type { Observable } from '../../../core/observation/model.ts'
 import { rejectCapabilityTarget } from '../../../simulation/capability-rejection.ts'
 import { petroleumObservationIds } from '../runtime/ids.ts'
-import type { PlatformState } from '../runtime/projection.ts'
+import type { PlatformState } from '../runtime/queries.ts'
 
 /** A platform's state by object id, or undefined where the Run holds no such platform. */
 export type PlatformStates = (objectId: string) => PlatformState | undefined
 
+// Observable refs name their items by the owning blocks' ids (volumeId, loopTag, alarmId), keyed by platform.
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
 export const pressureRef = (objectId: string, volumeId: string): string => `${objectId}#pressure.${volumeId}`
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
 export const setPointRef = (objectId: string, loopTag: string): string => `${objectId}#set-point.${loopTag}`
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
 export const alarmRef = (objectId: string, alarmId: string): string => `${objectId}#alarm.${alarmId}`
 
 /** OP-01's four priorities in process-plant's vocabulary (alarm philosophy, Priority), most urgent first, on World's
@@ -27,6 +31,8 @@ export const alarmDisplayPriority = (priority: string): Exclude<Priority, 'none'
   return mapped
 }
 
+/** The state of a platform by its plantId; a platform the Run lacks is refused as an unknown target. */
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
 export const platformStateOf = (states: PlatformStates, objectId: string): PlatformState =>
   states(objectId) ?? rejectCapabilityTarget(`No platform ${objectId}; platform ids are this Run's objects of the petroleum category.`)
 
@@ -40,6 +46,9 @@ export const pressureThresholds = (state: PlatformState, volumeId: string): Obse
       id: alarm.alarmId, direction: alarm.direction, value: alarm.limit_Pa, order: index + 1, effect: 'alarm', priority: alarmDisplayPriority(alarm.priority),
     }))
 
+/** A platform's observables: held pressures and alarm states as model truth, set points as commands; the revision
+ * changes exactly when the declared observables do. */
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
 export const declarePlatform = (state: PlatformState): ObservationDeclaration => {
   const { objectId } = state
   const observables: Observable[] = [
@@ -48,7 +57,7 @@ export const declarePlatform = (state: PlatformState): ObservationDeclaration =>
       thresholds: pressureThresholds(state, volumeId), series: null, element: volumeId,
     })),
     ...state.loops.map((loop): Observable => ({
-      ref: setPointRef(objectId, loop.loopTag), label: `${loop.loopTag} set point`, quantity: 'pressure', unit: 'Pa', valueType: 'number', basis: 'command',
+      ref: setPointRef(objectId, loop.loopTag), label: `${loop.loopTag} set point`, quantity: 'pressure', unit: loop.unit, valueType: 'number', basis: 'command',
       thresholds: [], series: null, tag: loop.loopTag, element: loop.volumeId,
     })),
     ...state.alarms.map((alarm): Observable => ({
@@ -58,7 +67,7 @@ export const declarePlatform = (state: PlatformState): ObservationDeclaration =>
   ]
   return {
     objectId: objectId as ObservationDeclaration['objectId'],
-    revision: createHash('sha256').update(JSON.stringify(observables)).digest('hex').slice(0, 32),
+    revision: createHash('sha256').update(JSON.stringify(observables)).digest('hex').slice(0, 32), // xbuild:literal revision id length: 128 bits of the sha-256, plumbing
     observables,
     elements: [],
   }

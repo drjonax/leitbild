@@ -1,6 +1,7 @@
-// The petroleum Pack Runtime (weather-pack pattern): on connect it reads the Run's platform objects, builds the L0
+// The petroleum Pack Runtime (weather-pack pattern): on connect it reads the Run's platform objects, builds the F0
 // kernel field from them (or restores it from the Run's checkpoint), advances it with the Run clock, emits alarm
 // transitions as interaction signals and answers the skeleton's command, query and observation Capabilities.
+import { z } from 'zod'
 import type { CommandEnvelope, CommandResult, IsoTimestamp, OperationalObject, SimulationClockState } from '../../../core/model/index.ts'
 import { nowIso } from '../../../core/model/index.ts'
 import type {
@@ -10,31 +11,35 @@ import type {
   PackRuntimeEventHandler,
   PackRuntimeHealth,
 } from '../../../simulation/protocol.ts'
-import { fieldFromPlatforms, type PlatformInstance } from '../kernel/case/field.ts'
+import { fieldFromPlatforms } from '../kernel/case/field.ts'
 import type { FieldEvent } from '../kernel/network/field.ts'
 import { petroleumObservationDeclarations } from '../observation/declarations.ts'
 import { petroleumObservationRead } from '../observation/read.ts'
-import { petroleumConfigSchema, petroleumPackId, type PlatformPackData } from '../scenario/model.ts'
-import { runClockFor, runTimeMapping } from './clock.ts'
+import { petroleumConfigSchema, petroleumPackId, platformPackDataSchema, type PlatformPackData } from '../scenario/model.ts'
+import { createCheckpointStore } from './checkpoint.ts'
+import { MS_PER_S, runClockFor, runTimeMapping } from './clock.ts'
 import { setLoopSetPointCapability, writeLoopSetPoint } from './commands.ts'
 import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, setLoopSetPointCommandId } from './ids.ts'
-import { assertCheckpointCovers, createFieldJournal } from './journal.ts'
-import { alarmSignal, platformDataOf, platformState } from './projection.ts'
-import { answerPlatformState, platformStateCapability } from './queries.ts'
+import { alarmSignal } from './projection.ts'
+import { answerPlatformState, platformState, platformStateCapability } from './queries.ts'
 
-// numeric: wall milliseconds between checkpoint saves while the Run plays (the weather pack's cadence); not a plant value.
-const SAVE_INTERVAL_MS = 10_000
-// numeric: milliseconds per second, to tick the wall-paced clock once per control-node scan.
-const MS_PER_S = 1000
+/** A refusal of the Run's own making, named by its reason id. */
+const refusal = (reasonId: string, message: string): Error & { readonly code: string } =>
+  Object.assign(new Error(`${reasonId}: ${message}`), { code: reasonId })
 
-// S1 boundary streams run at their hot-reference rate; the scenario names no other rate source yet.
-const instanceOf = (object: OperationalObject, data: PlatformPackData): PlatformInstance => ({
-  plantId: object.id, process: data.process,
-  ports: data.ports.map(({ feed, ...port }) => (feed === undefined ? port : { ...port, feed: { ...feed, rate: 'hot-reference' as const } })),
-})
-const sameInstance = (left: PlatformPackData, right: PlatformPackData): boolean =>
-  left.process === right.process && JSON.stringify(left.ports) === JSON.stringify(right.ports)
+const startSchema = z.object({ operatingPoint: z.object({ initialState: z.string() }).optional() })
+/** The platform data of a petroleum object; D-11 (LB-14): a Run starts only `producing` until the post-trip start. */
+const platformDataOf = (object: OperationalObject): PlatformPackData => {
+  const initialState = startSchema.safeParse(object.packData).data?.operatingPoint?.initialState
+  if (initialState !== undefined && initialState !== 'producing') throw refusal('initial-state-unsupported', `platform ${object.id} starts ${initialState}; only producing is built`)
+  return platformPackDataSchema.parse(object.packData)
+}
+/** What the kernel was built from; the location in command may change (canonical packData), these may not (LB-15). */
+const configurationOf = ({ definition, template, fluidId, operatingPoint, ports, process }: PlatformPackData): string =>
+  JSON.stringify({ definition, template, fluidId, operatingPoint, ports, process })
 
+/** World's runtime protocol for the petroleum kernel: commands enter only through the validated write path. */
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
 export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
   id: petroleumRuntimeId,
   version: petroleumRuntimeVersion,
@@ -49,14 +54,14 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
       objects.set(object.id, object)
       data.set(object.id, platformDataOf(object))
     }
-    const journal = createFieldJournal(config.runtimeStateStore)
-    const restored = await journal.load()
+    const store = createCheckpointStore(config.runtimeStateStore)
+    const restored = await store.load([...objects.keys()])
     if (config.initialObjects && config.runtimeStateStore && !restored) {
       throw new Error('Petroleum kernel checkpoint is missing. Create a new run; the kernel state of this one cannot be reconstructed.')
     }
-    if (restored) assertCheckpointCovers(restored, [...objects.keys()])
-    const { alarmIds } = petroleumConfigSchema.parse(config.scenario.runtimeConfig ?? {})
-    const field = fieldFromPlatforms([...objects.values()].map(object => instanceOf(object, data.get(object.id)!)), {
+    if (config.scenario.runtimeConfig === undefined) throw new Error('petroleum: the runtime hub passed no runtime config (LB-18)')
+    const { alarmIds } = petroleumConfigSchema.parse(config.scenario.runtimeConfig)
+    const field = fieldFromPlatforms([...data].map(([plantId, { process, ports }]) => ({ plantId, process, ports })), {
       alarmIds,
       start: restored ?? undefined,
     })
@@ -92,18 +97,13 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
         time,
       })))
     }
-    const save = async (): Promise<void> => {
-      await journal.save(field)
-      lastSaved = Date.now()
-    }
-    let lastSaved = 0
-    // A fresh kernel is saved before the Run can become restorable.
+    const save = (): Promise<void> => store.save(field)
+    // A fresh kernel is saved before the Run can become restorable; later saves are the Run's checkpoints.
     if (!restored) await save()
     const tick = (): void => {
       if (clock.paused || health.state === 'degraded') return
       try {
         advance(runClock.reader.read().currentTime)
-        if (Date.now() - lastSaved >= SAVE_INTERVAL_MS) void save().catch(error => fail('checkpoint', error))
       } catch (error) {
         fail('advance', error)
       }
@@ -117,16 +117,16 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
     }
     const sendCommand = async (command: CommandEnvelope): Promise<CommandResult> => {
       const at = nowIso()
-      const refuse = (reason: string): CommandResult => ({ ok: false, commandId: command.id, rejectedAt: at, reason })
-      if (command.kind !== setLoopSetPointCommandId) return refuse(`unknown petroleum command ${command.kind}`)
+      const refuse = (code: string, reason: string): CommandResult => ({ ok: false, commandId: command.id, rejectedAt: at, reason, code })
+      if (command.kind !== setLoopSetPointCommandId) return refuse('unknown-command', `unknown petroleum command ${command.kind}`)
       try {
         advance(runClock.reader.read().currentTime)
       } catch (error) {
         fail('advance', error)
-        return refuse(error instanceof Error ? error.message : String(error))
+        return refuse('kernel-advance-failed', error instanceof Error ? error.message : String(error))
       }
-      const result = writeLoopSetPoint(field, command.payload)
-      return result.ok ? { ok: true, commandId: command.id, acceptedAt: at } : refuse(result.message)
+      const result = writeLoopSetPoint(field, command.payload, command.id)
+      return result.ok ? { ok: true, commandId: command.id, acceptedAt: at } : refuse(result.reasonId, result.message)
     }
     const states = (objectId: string) => (field.subsystems.some(item => item.plantId === objectId) ? platformState(field, objectId, time) : undefined)
     const connection: PackRuntimeConnection = {
@@ -145,19 +145,21 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
       },
       observeCommittedEvents: async events => {
         for (const event of events) {
-          if (event.type === 'object.deleted' && objects.has(event.objectId)) throw new Error(`unsupported: platform ${event.objectId} was deleted while its kernel subsystem runs`)
+          if (event.type === 'object.deleted' && objects.has(event.objectId)) throw refusal('platform-deleted', `platform ${event.objectId} was deleted while its kernel subsystem runs`)
           if (event.type !== 'object.upserted' || event.object.packId !== petroleumPackId) continue
           const previous = objects.get(event.object.id)
-          if (previous === undefined) throw new Error(`unsupported: platform ${event.object.id} was placed during the Run; the kernel field is built at connect`)
+          if (previous === undefined) throw refusal('platform-placed', `platform ${event.object.id} was placed during the Run; the kernel field is built at connect`)
           if (previous.revision >= event.object.revision) continue
           const next = platformDataOf(event.object)
-          if (!sameInstance(data.get(event.object.id)!, next)) throw new Error(`unsupported: platform ${event.object.id} changed its process or ports during the Run`)
+          if (configurationOf(data.get(event.object.id)!) !== configurationOf(next)) {
+            throw refusal('platform-configuration-changed', `platform ${event.object.id} changed its definition, template, fluid, operating point, process or ports during the Run; that needs a new Scenario Revision`)
+          }
           objects.set(event.object.id, event.object)
           data.set(event.object.id, next)
         }
       },
       validateObjectDeletion: objectId => {
-        if (objects.has(objectId)) throw new Error(`Platform ${objectId} cannot be deleted during a Run: its kernel subsystem is built at connect`)
+        if (objects.has(objectId)) throw refusal('platform-deleted', `platform ${objectId} cannot be deleted during a Run: its kernel subsystem is built at connect`)
       },
       validateClock: async next => {
         if (time.toKernel(next.currentTime) < kernelSeconds()) throw new Error(`unsupported: the petroleum kernel cannot move back in time to ${next.currentTime}`)

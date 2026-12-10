@@ -5,7 +5,7 @@ import type { Priority } from '../../../core/model/index.ts'
 import { defineObservationCapability, observationShapes } from '../../../core/observation/capabilities.ts'
 import type { Observation } from '../../../core/observation/model.ts'
 import { petroleumObservationIds } from '../runtime/ids.ts'
-import type { PlatformState } from '../runtime/projection.ts'
+import type { PlatformState } from '../runtime/queries.ts'
 import { alarmDisplayPriority, alarmRef, platformStateOf, pressureRef, setPointRef, type PlatformStates } from './declarations.ts'
 
 const worst = (priorities: ReadonlyArray<Priority>): Priority =>
@@ -27,7 +27,7 @@ const observationsOf = (state: PlatformState): ReadonlyArray<Observation> => {
     const past = active.find(alarm => alarmDisplayPriority(alarm.priority) === priority)
     return { ref: pressureRef(objectId, volumeId), value, ...stamp(state), priority, ...(past === undefined ? {} : { past: past.alarmId }) }
   })
-  const setPoints = state.loops.map((loop): Observation => ({ ref: setPointRef(objectId, loop.loopTag), value: state.setPoints_Pa[loop.loopTag]!, ...stamp(state), priority: 'none' }))
+  const setPoints = state.loops.map((loop): Observation => ({ ref: setPointRef(objectId, loop.loopTag), value: state.setPoints[loop.loopTag]!, ...stamp(state), priority: 'none' }))
   return [...alarms.filter(entry => entry.value === true), ...pressures, ...setPoints, ...alarms.filter(entry => entry.value !== true)]
 }
 

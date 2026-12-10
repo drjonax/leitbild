@@ -26,6 +26,8 @@ export interface AlarmTransition {
   readonly active: boolean
   readonly value: number
   readonly limit: number
+  /** The command whose write, applied at this scan, moved the watched value (LB-13). */
+  readonly causationId?: string | undefined
 }
 
 const stackLimit = /^op01-design-basis#pressureStacks\[volumeId=([^\]]+)\]\.([A-Za-z]+_Pa)$/

@@ -18,7 +18,7 @@ export interface RunUnderTest {
   readonly pageSha256: (page: string) => string
 }
 
-export interface KeyResult {
+export interface KeyVerdict {
   readonly key: string
   readonly status: KeyStatus
   readonly tolerance?: { readonly source: 'gate' | 'reference'; readonly value?: number }
@@ -44,7 +44,7 @@ export const staleness = (receipt: CaseReceipt, run: RunUnderTest): string[] => 
 const halt = (key: string, by: string): string =>
   `owner decision: ${key} misses its ${by} tolerance by more than 2x; every case depending on it is halted until the owner rules`
 
-type Verdict = Pick<KeyResult, 'status' | 'reason' | 'decision'>
+type Verdict = Pick<KeyVerdict, 'status' | 'reason' | 'decision'>
 
 /** One error against one tolerance: exact comparison, no bands. A zero tolerance passes only at exactly zero. */
 const compare = (key: string, error: number, tol: number, by: string, pass: 'green' | 'green-ref'): Verdict => {
@@ -70,7 +70,7 @@ const againstReferences = (key: string, items: ReadonlyArray<ReferenceItem>, ele
 
 // spec: model/build-readiness.md#keys-per-gate
 /** Status of one measured key of a fresh receipt; `entry` undefined means the receipt does not name the key. */
-export const judgeKey = (fence: Fence, references: ReferenceLookup, key: string, entry: ReceiptKey | undefined): KeyResult => {
+export const judgeKey = (fence: Fence, references: ReferenceLookup, key: string, entry: ReceiptKey | undefined): KeyVerdict => {
   if (!fence.contract(key)) return { key, status: 'red', reason: 'key is not in the gate fence' }
   if (entry === undefined) return { key, status: 'absent', reason: 'not in the receipt' }
   if (entry.status === 'absent') return { key, status: 'absent', reason: entry.reason }
@@ -99,7 +99,7 @@ export interface CaseResult {
   readonly caseId: string
   readonly status: CaseStatus
   readonly reasons: ReadonlyArray<string>
-  readonly keys: ReadonlyArray<KeyResult>
+  readonly keys: ReadonlyArray<KeyVerdict>
 }
 
 // spec: model/reference-cases.md#how-every-case-runs

@@ -7,7 +7,9 @@ import { createField, type FieldEvent } from './field.ts'
 import { trainInputsAt } from './inputs.ts'
 import { createScanGridIntegrator } from './integrator.ts'
 import { solveNetwork } from './solve.ts'
-import { createIdleSubsystem, type PlatformSubsystem } from './subsystem.ts'
+import { logicInputsAt } from '../logic/inputs.ts'
+import { pressureHolds } from '../logic/pressure-holds.ts'
+import { createIdleSubsystem, createTrainSubsystem, type PlatformSubsystem } from './subsystem.ts'
 import { assembleTrain } from './topology.ts'
 
 const inputs = trainInputsAt('wells-inlet', 'plateau')
@@ -87,5 +89,20 @@ describe('one integrator per field', () => {
     const integrator = createScanGridIntegrator(0.5)
     expect(() => createField(parts, [{ from: { plantId: 'a', portId: 'x' }, to: { plantId: 'b', portId: 'q' } }], { integrator })).toThrow('names a port no subnetwork has')
     expect(() => createField(parts, [{ from: { plantId: 'a', portId: 'p' }, to: { plantId: 'b', portId: 'q' } }], { integrator })).toThrow('unsupported in S1')
+  })
+  test('a write carries its command id through the queue and the checkpoint to the transitions it causes (LB-13)', () => {
+    const logic = logicInputsAt('plateau')
+    const loop = pressureHolds(logic.pressureLoops, logic.startSetPoint).find(item => item.loopTag === '20PIC1001')!
+    // Test double: the PAH limit at the top of the loop's range, so that a write can cross it.
+    const train = createTrainSubsystem({
+      plantId: 'p', ports: [], train: assembleTrain(inputs), logic: { ...logic, stackValue: () => loop.rangeHigh },
+      alarmIds: ['OP01.S.ALM.20VA001-PAH'], entryScale: 1,
+    })
+    expect(train.write(loop.loopTag, { kind: 'set-point', value: loop.rangeHigh, commandId: 'command:1' })).toEqual({ ok: true })
+    expect(train.checkpoint().logic.queued).toEqual([{ target: loop.loopTag, command: { kind: 'set-point', value: loop.rangeHigh, commandId: 'command:1' } }])
+    const transitions: AlarmTransition[] = []
+    train.scan(0.5, transition => transitions.push(transition))
+    train.scan(1, transition => transitions.push(transition))
+    expect(transitions).toEqual([{ alarmId: 'OP01.S.ALM.20VA001-PAH', at_s: 0.5, active: true, value: loop.rangeHigh, limit: loop.rangeHigh, causationId: 'command:1' }])
   })
 })

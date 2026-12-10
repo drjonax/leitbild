@@ -4,8 +4,8 @@ import type { IsoTimestamp, SimulationClockState } from '../../../core/model/ind
 import { nowIso } from '../../../core/model/index.ts'
 import { createSimulationClock, type SimulationClockReader } from '../../../core/model/time.ts'
 
-// numeric: milliseconds per second, the unit conversion between ISO timestamps and kernel seconds.
-const MS_PER_S = 1000
+/** Milliseconds per second: ISO timestamps and wall timers against kernel seconds. */
+export const MS_PER_S = 1000 // xbuild:literal ms per s, unit conversion
 
 export interface RunTimeMapping {
   /** Kernel seconds at a Run-clock instant. */
@@ -30,6 +30,7 @@ export const runTimeMapping = (startsAt: string): RunTimeMapping => {
 }
 
 /** The owning Run's clock, or a local one for a standalone host, started at the kernel's own time. */
+// spec: interfaces/io-pack-contract.md#time-both
 export const runClockFor = (runClock: SimulationClockReader | undefined, kernelAt: IsoTimestamp): {
   readonly reader: SimulationClockReader
   readonly setLocal: (next: SimulationClockState) => void

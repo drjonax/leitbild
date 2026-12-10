@@ -70,7 +70,7 @@ export const controlLocationOf = (template: Template, inputs: ScenarioInputs): P
 export const portsOf = (template: Template, inputs: ScenarioInputs): Port[] => {
   const ports: Port[] = inputs.templatePorts[template].map(({ portId, kind, usedInS1 }) => ({ portId, kind, usedInS1 }))
   if (template !== 'silvia') return ports
-  return [...ports, { portId: ownEntry.portId, kind: ownEntry.kind, usedInS1: true, feed: { streamId: ownEntry.streamId, fieldLifePoint: inputs.s1FieldLifePoint } }]
+  return [...ports, { portId: ownEntry.portId, kind: ownEntry.kind, usedInS1: true, feed: { streamId: ownEntry.streamId, fieldLifePoint: inputs.s1FieldLifePoint, rate: 'hot-reference' } }]
 }
 
 /** The platform's pack data: unwaived item-expansion refusals throw; waived ones and the field check are recorded. */

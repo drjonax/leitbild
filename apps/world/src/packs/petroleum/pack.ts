@@ -9,7 +9,6 @@ import { petroleumConfigSchema, petroleumPackId, platformPackDataSchema } from '
 
 const categoryId = 'petroleum'
 
-
 const dataFor = (object: OperationalObject) => {
   const parsed = platformPackDataSchema.safeParse(object.packData)
   return object.packId === petroleumPackId && parsed.success ? parsed.data : null
@@ -21,14 +20,14 @@ export const petroleumPack: WorldPack = {
     id: petroleumPackId,
     version: '1.0.0',
     name: 'Petroleum',
-    description: 'OP-01 offshore platforms placed as an RF-1 field; an L0 kernel holds separator pressures at their loop set points, with pressure alarms and set-point commands.',
+    description: 'OP-01 offshore platforms placed as an RF-1 field; an F0 kernel holds separator pressures at their loop set points, with pressure alarms and set-point commands.',
     contributions: ['runtime', 'scenario', 'presentation', 'observation'],
   }),
   scenarioConfigSchema: petroleumConfigSchema,
   authoring: {
     configuration: {
       beforeStart: 'Place the RF-1 platforms and list any owner waivers of assembly-rule refusals (rule, code, decision) before start. Stage S1 is the only stage built.',
-      liveChanges: 'world.petroleum.set-loop-set-point writes a separator pressure set point within its loop range; it applies at the next control-node scan. Platforms cannot be added or removed during a Run.',
+      liveChanges: 'world.petroleum.set-loop-set-point writes a loop set point, in the loop\'s unit, within its range; it applies at the next control-node scan. Platforms cannot be added or removed during a Run.',
       requiresNewRevision: 'Changing platforms, their configuration, the stage or the waivers requires a new Scenario Revision and Run.',
     },
     itemTypes: [
