@@ -2,7 +2,8 @@
 // advances it at maximum pace with the scripted command list, and prints the case receipt as JSON (caseReceiptSchema;
 // `diagnostics` is an extra field the schema lets through and the gate runner ignores). run-case-leitbild.ts imports
 // the run and the measurement to compare them with the same case inside a World Run.
-// bun run src/packs/petroleum/tools/run-case.ts --case RC-01 [--scenario <json>]
+// RC-02 runs the scenario once per field-life point, its train's feed set to the point (D-04 run length each).
+// bun run src/packs/petroleum/tools/run-case.ts --case RC-01|RC-02 [--scenario <json>]
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -11,6 +12,7 @@ import type { BlockMeta } from '../blocks/reader.ts'
 import { caseReceiptSchema, type CaseReceipt } from '../gates/receipt.ts'
 import { fieldFromPlatforms, type PlatformInstance } from '../kernel/case/field.ts'
 import { rc01Diagnostics, rc01Keys, rc01MassView, type Feed } from '../kernel/case/rc01.ts'
+import { rc02Keys, rc02MassView, rc02Points } from '../kernel/case/rc02.ts'
 import type { FieldEvent } from '../kernel/network/field.ts'
 import type { NetworkFlows } from '../kernel/network/solve.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
@@ -40,12 +42,18 @@ export const measureRc01 = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' |
 
 /** The headless run: the scenario through the codec, the field advanced to end_s, its train's flows measured. */
 export const runHeadless = async (scenario: { items: unknown[]; config: unknown }, end_s: number) => {
+  const run = await runField(scenario, end_s)
+  return { ...run, ...measureRc01(run.truth.flows!, run.feed) }
+}
+/** The scenario through the codec (its train fed at `fieldLifePoint` when given), the field advanced to end_s. */
+export const runField = async (scenario: { items: unknown[]; config: unknown }, end_s: number, fieldLifePoint?: string) => {
   const at = new Date(0).toISOString()
   const context = { at, packConfigs: { petroleum: scenario.config } } as unknown as PackScenarioExpansionContext
   const objects: OperationalObject[] = []
   for (const item of scenario.items) objects.push(...(await petroleumScenarioSupport.expandItem(item as never, context)).objects)
   petroleumScenarioSupport.validateInitialObjects!(objects, scenario.config, at as never, [])
-  const platforms = platformsOf(objects)
+  // The train's feed is the kernel's one point source; RC-02 sets it to each point (the codec places plateau only).
+  const platforms = platformsOf(objects).map(p => (fieldLifePoint === undefined ? p : { ...p, ports: p.ports.map(port => (port.feed === undefined ? port : { ...port, feed: { ...port.feed, fieldLifePoint } })) }))
   const field = fieldFromPlatforms(platforms, { alarmIds: petroleumConfigSchema.parse(scenario.config).alarmIds })
   const events: FieldEvent[] = []
   field.subscribe(event => { events.push(event) })
@@ -57,7 +65,7 @@ export const runHeadless = async (scenario: { items: unknown[]; config: unknown 
   const feed = trainFeed(platforms)
   // F0 flows are algebraic and the run has no commands, so the flows at the end are the flows over the run.
   const truth = field.truth(feed.plantId)
-  return { field, platforms, events, report, truth, wall_s, cpu_s, ...measureRc01(truth.flows!, feed) }
+  return { field, platforms, events, report, truth, wall_s, cpu_s, feed }
 }
 
 const main = async () => {
@@ -82,10 +90,17 @@ const main = async () => {
     }
   }
   const caseId = arg('case')
-  if (caseId !== 'RC-01') throw new Error(`unsupported: case ${caseId} is not built in this run`)
+  if (caseId !== 'RC-01' && caseId !== 'RC-02') throw new Error(`unsupported: case ${caseId} is not built in this run`)
   const scenario = await Bun.file(arg('scenario', defaultScenarioPath)).json()
   const end_s: number = scenario.runLength_s
-  const run = await runHeadless(scenario, end_s)
+  const runs: Array<Awaited<ReturnType<typeof runField>>> = []
+  for (const point of caseId === 'RC-01' ? [undefined] : rc02Points()) runs.push(await runField(scenario, end_s, point))
+  const perf = runs.map(run => ({ fieldLifePoint: run.feed.fieldLifePoint, simulated_s: end_s, wall_s: run.wall_s, cpu_s: run.cpu_s, scans: run.report.scans, restarts: run.report.restarts }))
+  const total = (name: 'simulated_s' | 'wall_s' | 'cpu_s' | 'scans' | 'restarts') => perf.reduce((sum, row) => sum + row[name], 0)
+  const evidence = (run: (typeof runs)[number]) => ({ alarms: run.truth.alarms, events: run.events })
+  const views = runs.map(run => rc02MassView(run.truth.flows!, run.feed))
+  const rc01 = caseId === 'RC-01' ? measureRc01(runs[0]!.truth.flows!, runs[0]!.feed) : undefined
+  const platforms = runs[0]!.platforms.map(p => ({ plantId: p.plantId, process: p.process, ports: p.ports.length }))
   const pages = new Map<string, string>()
   for (const meta of read.values()) {
     if ((pages.get(meta.page) ?? meta.pageSha256) !== meta.pageSha256) throw new Error(`${meta.page} read at two page hashes`)
@@ -95,22 +110,18 @@ const main = async () => {
   if (pins.length !== 1) throw new Error(`the run read blocks at ${pins.length} pins: ${pins.join(', ')}`)
   const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: blocksDir })
   if (head.exitCode !== 0) throw new Error(`git rev-parse HEAD failed: ${head.stderr.toString()}`)
-  const { wall_s, cpu_s, report, platforms, truth, events } = run
   console.log(JSON.stringify(caseReceiptSchema.passthrough().parse({
     case: caseId,
     pin: pins[0],
     leitbild: { commit: head.stdout.toString().trim() },
-    fidelity: run.field.fidelity,
+    fidelity: runs[0]!.field.fidelity,
     consumedPages: [...pages].sort().map(([page, sha256]) => ({ page, sha256 })),
     commands: rc01Commands,
-    keys: run.keys,
-    perf: { simulated_s: end_s, wall_s, cpu_s, scans: report.scans, restarts: report.restarts },
-    diagnostics: {
-      ...run.diagnostics,
-      platforms: platforms.map(p => ({ plantId: p.plantId, process: p.process, ports: p.ports.length })),
-      alarms: truth.alarms,
-      events,
-    },
+    keys: rc01?.keys ?? rc02Keys(views),
+    perf: { simulated_s: total('simulated_s'), wall_s: total('wall_s'), cpu_s: total('cpu_s'), scans: total('scans'), restarts: total('restarts') },
+    diagnostics: rc01 !== undefined
+      ? { ...rc01.diagnostics, platforms, ...evidence(runs[0]!) }
+      : { points: views.map((view, k) => ({ fieldLifePoint: view.fieldLifePoint, ...rc01Diagnostics(view), perf: perf[k], ...evidence(runs[k]!) })), platforms },
   }), null, 2))
 }
 if (import.meta.main) await main()

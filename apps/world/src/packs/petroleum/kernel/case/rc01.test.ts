@@ -13,10 +13,10 @@ import { boundaryStream, massClosureKey, massRateKey, rc01Keys, rc01MassView, ty
 // Hand case: H2 (0.002 kg/mol) and CH4 (0.016 kg/mol); feed 10 + 5 mol/s = 0.02 + 0.08 = 0.1 kg/s; tank splits H2 to
 // stream `a` (boundary `top`) and CH4 to stream `b` (boundary `bottom`).
 const M = Float64Array.from([0.002, 0.016])
-const toy = (b: number[], reference: ReferenceStream[], carriedAs: Record<string, Source[]> = {}): CaseMassView => ({
+const toy = (b: number[], reference: ReferenceStream[], carriedAs: Record<string, Source[]> = {}, imposed: CaseMassView['imposed'] = []): CaseMassView => ({
   mass: massFlows({
     entry: Float64Array.from([10, 5]),
-    streams: new Map([['a', Float64Array.from([10, 0])], ['b', Float64Array.from(b)]]),
+    streams: new Map([['a', Float64Array.from([10, 0])], ['b', Float64Array.from(b)], ['r', Float64Array.from([0, 2])]]),
     boundaries: new Map([['top', Float64Array.from([10, 0])], ['bottom', Float64Array.from(b)]]),
   }, M),
   entryStreamId: 'feed',
@@ -24,6 +24,7 @@ const toy = (b: number[], reference: ReferenceStream[], carriedAs: Record<string
   reference,
   systems: [{ system: 'tank', holdsStreams: true, in: [boundaryStream], out: ['a', 'b'] }],
   carriedAs,
+  imposed,
 })
 const ref = (a: number, b: number, extra: ReferenceStream[] = []): ReferenceStream[] =>
   [{ streamId: 'feed', massFlow_kg_per_s: 0.1 }, { streamId: 'a', massFlow_kg_per_s: a }, { streamId: 'b', massFlow_kg_per_s: b }, ...extra]
@@ -35,6 +36,8 @@ describe('RC-01 mass keys on a hand case', () => {
     { name: 'kernel loses 1 mol/s CH4', view: toy([0, 4], ref(0.02, 0.08)), closure: 0.16, rate: 0.2, worst: 'b' },
     { name: 'zero reference flow: over the holding system mass in (0.1)', view: toy([0, 5], ref(0, 0.08)), closure: 0, rate: 0.2, worst: 'a' },
     { name: 'a stream carried as a boundary', view: toy([0, 5], ref(0.02, 0.08, [{ streamId: 'top-line', massFlow_kg_per_s: 0.016 }]), { 'top-line': [{ boundary: 'top' }] }), closure: 0, rate: 0.25, worst: 'top-line' },
+    // Recycle r (2 mol/s CH4, 0.032 kg/s) imposed, drawn from b: the line past the tap carries b less r = 0.048 kg/s.
+    { name: 'a line past an imposed recycle tap', view: toy([0, 5], ref(0.02, 0.08, [{ streamId: 'r', massFlow_kg_per_s: 0.032 }, { streamId: 'line', massFlow_kg_per_s: 0.04 }]), { line: [{ forward: 'b' }] }, [{ streamId: 'r', drawnFrom: 'b' }]), closure: 0, rate: 0.2, worst: 'line' },
   ]
   for (const row of rows) test(row.name, () => {
     const closure = massClosureKey('closure', row.view)
@@ -45,6 +48,7 @@ describe('RC-01 mass keys on a hand case', () => {
     expect(rate.value).toBeCloseTo(row.rate, 12)
     expect(rate.elements.length).toBe(row.view.reference.length)
     expect(rate.elements.find(e => e.error === rate.value)!.element).toBe(row.worst)
+    expect(rate.elements.filter(e => e.imposed === true).map(e => e.element)).toEqual(row.view.imposed.map(r => r.streamId))
   })
   test('a reference stream the kernel does not carry makes the key absent, naming it', () => {
     expect(() => massRateKey('rate', toy([0, 5], ref(0.02, 0.08, [{ streamId: 'ghost', massFlow_kg_per_s: 1 }])))).toThrow('wiring: the kernel does not carry ghost')

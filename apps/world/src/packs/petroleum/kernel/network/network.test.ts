@@ -4,7 +4,7 @@ import { splitOnline } from '../properties/split.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { AlarmTransition } from '../logic/alarms.ts'
 import { createField, type FieldEvent } from './field.ts'
-import { trainInputsAt } from './inputs.ts'
+import { routeRecycle, trainInputsAt } from './inputs.ts'
 import { createScanGridIntegrator } from './integrator.ts'
 import { solveNetwork } from './solve.ts'
 import { logicInputsAt } from '../logic/inputs.ts'
@@ -41,9 +41,51 @@ describe('F0 network', () => {
     }
     expect(sum(flows.streams.get('23VG001-liquid')!)).toBe(0)
   })
-  test('an absent recycle-valve opening is refused, not taken as shut', () => {
-    const equipment = inputs.equipment.map(item => (item.tag === '20FV4001' ? { tag: item.tag, fieldLifePoint: item.fieldLifePoint } : item))
-    expect(() => assembleTrain({ ...inputs, equipment })).toThrow('20FV4001 opening absent at plateau')
+})
+
+describe('F0 recycle tears at early and late life (imposed, owner Q7)', () => {
+  const M = molarMassesAtPin()
+  const mass = (flow: Float64Array) => sum(Array.from(flow, (n, i) => n * M[i]!))
+  const run = (point: string) => {
+    const at = trainInputsAt('wells-inlet', point)
+    const entry = at.streams.find(s => s.streamId === 'wells-inlet')!
+    const scale = entry.massFlow_kg_per_s / sum(entry.moleFraction_mol_per_mol.map((x, i) => x * M[i]!))
+    return { at, flows: solveNetwork(assembleTrain(at), scale) }
+  }
+  test.each([
+    ['20FV4001', '20VA003-liquid', '20VA003'], ['23FV1001', '23VG001-gas', '23VG001'], ['23FV2001', '23VG002-gas', '23VG002'],
+    ['23FV3001', '23VG003-gas', '23VG003'], ['27FV1001', '27VG001-gas', '27VG001'],
+  ])('%s is drawn from %s and returned to %s at early and late, at its hot-reference mass flow', (valve, from, to) => {
+    for (const point of ['early', 'late']) {
+      const recycle = trainInputsAt('wells-inlet', point).recycles.find(item => item.valveTag === valve)!
+      expect([recycle.streamId, recycle.drawnFrom, recycle.returnTo]).toEqual([`${valve}-recycle`, from, to])
+      expect(mass(recycle.moles) / run(point).at.streams.find(s => s.streamId === recycle.streamId)!.massFlow_kg_per_s).toBeCloseTo(1, 12)
+    }
+  })
+  test.each(['early', 'late'])('at %s the machines and the pump carry forward + recycle, headers and the export the forward flow', point => {
+    const { at, flows } = run(point)
+    const ref = (id: string) => at.streams.find(s => s.streamId === id)!.massFlow_kg_per_s
+    for (const id of ['20VA003-liquid', '23VG001-gas', '23VG002-gas', '23VG003-gas', '27VG001-gas']) expect(Math.abs(mass(flows.streams.get(id)!) / ref(id) - 1)).toBeLessThan(1e-4)
+    expect(Math.abs(mass(flows.streams.get('23VG001-gas')!) - mass(flows.streams.get('23FV1001-recycle')!) - ref('stage-1-to-stage-2')) / ref('stage-1-to-stage-2')).toBeLessThan(1e-4)
+    expect(Math.abs(mass(flows.boundaries.get('export-discharge')!) / ref('gas-export') - 1)).toBeLessThan(1e-4)
+    expect(Math.abs(mass(flows.boundaries.get('stabilised-oil')!) / ref('20VA004-oil') - 1)).toBeLessThan(1e-4)
+  })
+  test('at plateau nothing is imposed', () => {
+    expect(inputs.recycles).toEqual([])
+    expect(assembleTrain(inputs).recycles).toEqual([])
+  })
+  const early = trainInputsAt('wells-inlet', 'early')
+  const opening = (tag: string, value: number | undefined) => early.equipment.map(item => (item.tag === tag ? { tag, fieldLifePoint: 'early', valveOpening_fraction: value } : item))
+  test.each([
+    ['an absent opening, not taken as shut', { ...early, equipment: opening('20FV4001', undefined) }, '20FV4001 opening absent at early'],
+    ['a recycle stream at a shut valve', { ...early, equipment: opening('23FV1001', 0) }, 'valve 23FV1001 at opening 0 with a recycle stream'],
+    ['an open valve without a recycle stream', { ...early, recycles: early.recycles.filter(r => r.valveTag !== '27FV1001') }, 'valve 27FV1001 at opening 0.317722 without a recycle stream'],
+    ['a recycle stream at no recycle valve', { ...early, recycleValveTags: early.recycleValveTags.filter(tag => tag !== '23FV2001') }, '23FV2001-recycle at early names no recycle valve'],
+  ])('refused: %s', (_, at, message) => {
+    expect(() => assembleTrain(at)).toThrow(message)
+  })
+  test('an unroutable recycle valve raises', () => {
+    expect(() => routeRecycle('99FV9999', ['20FV4001'], early.streams, 'early')).toThrow('unsupported: recycle valve 99FV9999 is routed by no machine')
   })
 })
 

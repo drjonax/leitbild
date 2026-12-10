@@ -42,7 +42,7 @@
       ]
     },
     "kernel/network/": {
-      "estimate": 350,
+      "estimate": 400,
       "keys": [
         "RC-01",
         "benchmark"
@@ -55,8 +55,11 @@
         "model/computational-design-review.md#integrator",
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
-        "basis/fluid-characterisation.md#component-set-and-index-order"
-      ]
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life"
+      ],
+      "note": "400 from 350 (lead, RC-02): recycle routing at early and late life; split into inventory modules at plan-RC-03"
     },
     "kernel/logic/": {
       "estimate": 150,
@@ -160,13 +163,14 @@
       "headings": []
     },
     "tools/": {
-      "estimate": 200,
+      "estimate": 260,
       "plumbing": true,
       "keys": [
         "codegen",
         "headless case"
       ],
-      "headings": []
+      "headings": [],
+      "note": "260 from 200 (lead, RC-02): run-case serves RC-01 and RC-02; split per case at plan-RC-03"
     },
     "blocks/": {
       "generated": true,

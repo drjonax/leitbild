@@ -2,6 +2,7 @@
 // molar flows, mol/s; the mass keys compare their mass view (mass.ts) with op01-hot-reference#streams at the feed's
 // point. Every key that needs enthalpy or a solved pressure or temperature is absent, with its reason.
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
+import { trainInputsAt } from '../network/inputs.ts'
 import type { NetworkFlows } from '../network/solve.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { CaseKeyElement, CaseKeyResult } from './keys.ts'
@@ -28,19 +29,20 @@ export const rc01ClosureSystems: ReadonlyArray<ClosureSystem> = [
   { system: 's1-train', holdsStreams: false, in: [boundaryStream], out: ['gas-export', '20VA001-water', '20VA002-water', '20VA004-water', '20VA004-oil', '23VG001-liquid'] },
 ]
 
-/** Where the kernel carries a reference stream it has no outlet of that id for: an outlet stream or a boundary. */
-export type Source = { readonly stream: string } | { readonly boundary: string }
+/** Where the kernel carries a reference stream it has no outlet of that id for: an outlet stream, an outlet past
+ * its recycle taps (`forward`: the outlet less every imposed recycle drawn from it), or a boundary. */
+export type Source = { readonly stream: string } | { readonly forward: string } | { readonly boundary: string }
 
 /** Reference streams carried under other ids. At F0 headers, machines and the booster pump pass moles through
- * unchanged (topology.ts) and every recycle valve is shut (assertRecyclesShut), so a machine discharge is its
- * scrubber's gas, a header the sum of the gases entering it, and the export gas the export-discharge boundary. */
+ * unchanged (topology.ts); a recycle is drawn at the machine's discharge, so a machine (or pump) carries its scrubber's
+ * gas (or the LP liquid), forward + recycle, a header the forward gases entering it, the export gas the boundary. */
 // spec: model/reference-cases.md#rc-01-hot-reference
 export const rc01CarriedAs: Readonly<Record<string, ReadonlyArray<Source>>> = {
   '20PA001A-suction': [{ stream: '20VA003-liquid' }],
   '20PA001A-discharge': [{ stream: '20VA003-liquid' }],
-  'stage-1-to-stage-2': [{ stream: '23VG001-gas' }],
-  'stage-2-to-stage-3': [{ stream: '23VG002-gas' }, { stream: '20VA002-gas' }],
-  'stage-3-to-export': [{ stream: '23VG003-gas' }, { stream: '20VA001-gas' }],
+  'stage-1-to-stage-2': [{ forward: '23VG001-gas' }],
+  'stage-2-to-stage-3': [{ forward: '23VG002-gas' }, { stream: '20VA002-gas' }],
+  'stage-3-to-export': [{ forward: '23VG003-gas' }, { stream: '20VA001-gas' }],
   '23KA001-discharge': [{ stream: '23VG001-gas' }],
   '23KA002-discharge': [{ stream: '23VG002-gas' }],
   '23KA003-discharge': [{ stream: '23VG003-gas' }],
@@ -58,6 +60,8 @@ export interface CaseMassView {
   readonly reference: ReadonlyArray<ReferenceStream>
   readonly systems: ReadonlyArray<ClosureSystem>
   readonly carriedAs: Readonly<Record<string, ReadonlyArray<Source>>>
+  /** The recycles the kernel imposed at this point: their streams are inputs, drawn from `drawnFrom`. */
+  readonly imposed: ReadonlyArray<{ readonly streamId: string; readonly drawnFrom: string }>
 }
 
 /** The kernel's mass flow of a reference stream, kg/s. A stream the kernel does not carry is a wiring error: it throws. */
@@ -65,9 +69,11 @@ const kernelMass = (view: CaseMassView, id: string): number => {
   if (id === boundaryStream || id === view.entryStreamId) return view.mass.entry
   let total = 0
   for (const source of view.carriedAs[id] ?? [{ stream: id }]) {
-    const mass = 'stream' in source ? view.mass.streams.get(source.stream) : view.mass.boundaries.get(source.boundary)
-    if (mass === undefined) throw new Error(`wiring: the kernel does not carry ${id} (${'stream' in source ? source.stream : source.boundary})`)
+    const name = 'stream' in source ? source.stream : 'forward' in source ? source.forward : source.boundary
+    const mass = 'boundary' in source ? view.mass.boundaries.get(name) : view.mass.streams.get(name)
+    if (mass === undefined) throw new Error(`wiring: the kernel does not carry ${id} (${name})`)
     total += mass
+    if ('forward' in source) for (const recycle of view.imposed) if (recycle.drawnFrom === name) total -= kernelMass(view, recycle.streamId)
   }
   return total
 }
@@ -104,22 +110,31 @@ const zeroFlowDenominator = (view: CaseMassView, id: string): number => {
 export const massRateKey = (key: string, view: CaseMassView): CaseKeyResult => {
   return measured(key, view.reference.map(stream => {
     const denominator = stream.massFlow_kg_per_s === 0 ? zeroFlowDenominator(view, stream.streamId) : stream.massFlow_kg_per_s
-    return { element: stream.streamId, fieldLifePoint: view.fieldLifePoint, error: Math.abs(kernelMass(view, stream.streamId) - stream.massFlow_kg_per_s) / denominator }
+    const imposed = view.imposed.some(recycle => recycle.streamId === stream.streamId) ? { imposed: true } : {}
+    return { element: stream.streamId, fieldLifePoint: view.fieldLifePoint, error: Math.abs(kernelMass(view, stream.streamId) - stream.massFlow_kg_per_s) / denominator, ...imposed }
   }))
 }
 export interface Feed { readonly streamId: string; readonly fieldLifePoint: string }
 
-/** RC-01's view at the feed's point; the closure systems must be those of op01-hot-reference#systemClosure there. */
-// spec: model/reference-cases.md#rc-01-hot-reference
-export const rc01MassView = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry'>, feed: Feed): CaseMassView => {
+/** A case's view at the feed's point over its closure systems and carried-as map; the systems must be those of
+ * op01-hot-reference#systemClosure there, and the imposed recycles those the kernel imposes at that point. */
+// spec: model/hot-reference.md#closure-per-system
+export const caseMassView = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry'>, feed: Feed, systems: ReadonlyArray<ClosureSystem>, carriedAs: CaseMassView['carriedAs']): CaseMassView => {
   const atPoint = <T extends { fieldLifePoint: string }>(items: ReadonlyArray<T>) => items.filter(item => item.fieldLifePoint === feed.fieldLifePoint)
   const published = atPoint(op01HotReference.get('systemClosure')).map(item => item.system).sort()
-  const ours = rc01ClosureSystems.map(system => system.system).sort()
-  if (published.join() !== ours.join()) throw new Error(`unsupported: op01-hot-reference#systemClosure at ${feed.fieldLifePoint} has systems ${published.join(', ')}; RC-01 closes ${ours.join(', ')}`)
-  return { mass: massFlows(flows, molarMassesAtPin()), entryStreamId: feed.streamId, fieldLifePoint: feed.fieldLifePoint, reference: atPoint(op01HotReference.get('streams')), systems: rc01ClosureSystems, carriedAs: rc01CarriedAs }
+  const ours = systems.map(system => system.system).sort()
+  if (published.join() !== ours.join()) throw new Error(`unsupported: op01-hot-reference#systemClosure at ${feed.fieldLifePoint} has systems ${published.join(', ')}; the case closes ${ours.join(', ')}`)
+  const imposed = trainInputsAt(feed.streamId, feed.fieldLifePoint).recycles.map(({ streamId, drawnFrom }) => ({ streamId, drawnFrom }))
+  return { mass: massFlows(flows, molarMassesAtPin()), entryStreamId: feed.streamId, fieldLifePoint: feed.fieldLifePoint, reference: atPoint(op01HotReference.get('streams')), systems, carriedAs, imposed }
 }
 
-const propertyTableAbsent = 'property table absent (op01-property-method#propertyTableReceipt)'
+/** RC-01's view at the feed's point. */
+// spec: model/reference-cases.md#rc-01-hot-reference
+export const rc01MassView = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry'>, feed: Feed): CaseMassView =>
+  caseMassView(flows, feed, rc01ClosureSystems, rc01CarriedAs)
+
+export const propertyTableAbsent = 'property table absent (op01-property-method#propertyTableReceipt)'
+export const pressureHeld = 'F0 holds pressures at their loop set points (W-07); measuring them would measure the input; a solved pressure needs F1 and the property table'
 
 /** The five RC-01 keys of op01-s1-gates at F0, in the case receipt's form. */
 // spec: model/reference-cases.md#rc-01-hot-reference
@@ -127,7 +142,7 @@ export const rc01Keys = (view: CaseMassView): ReadonlyArray<CaseKeyResult> => [
   massClosureKey('rc01MassClosureError_fraction', view),
   { key: 'rc01EnergyClosureError_fraction', status: 'absent', reason: propertyTableAbsent },
   massRateKey('rc01MassRateError_fraction', view),
-  { key: 'rc01PressureError_Pa', status: 'absent', reason: 'F0 holds pressures at their loop set points (W-07); measuring them would measure the input; a solved pressure needs F1 and the property table' },
+  { key: 'rc01PressureError_Pa', status: 'absent', reason: pressureHeld },
   { key: 'rc01TemperatureError_K', status: 'absent', reason: propertyTableAbsent },
 ]
 

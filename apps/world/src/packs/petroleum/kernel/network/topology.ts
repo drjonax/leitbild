@@ -3,7 +3,7 @@
 // hot-reference outlet compositions; headers, coolers, machines and the booster pump pass moles through unchanged.
 import { one } from '../../blocks/reader.ts'
 import { frozenKSet, type KSet } from '../properties/k-set.ts'
-import type { TrainInputs } from './inputs.ts'
+import type { ImposedRecycle, TrainInputs } from './inputs.ts'
 
 export type Target = { readonly kind: 'node'; readonly id: string } | { readonly kind: 'boundary'; readonly id: string }
 
@@ -27,6 +27,8 @@ export interface Train {
   readonly fieldLifePoint: string
   readonly entry: { readonly streamId: string; readonly moleFraction: ReadonlyArray<number>; readonly to: string }
   readonly nodes: ReadonlyArray<SplitNode>
+  /** Recycle streams imposed at their hot-reference flows (F0 has no valve law; owner Q7). */
+  readonly recycles: ReadonlyArray<ImposedRecycle>
 }
 
 const isGas = (vapourFraction: number): boolean => vapourFraction === 1
@@ -45,16 +47,18 @@ export const gasRoute = (inputs: TrainInputs, name: string): Target => {
 const liquidRoute = (inputs: TrainInputs, to: string): Target =>
   inputs.stages.some(stage => stage.vesselTag === to) ? { kind: 'node', id: to } : { kind: 'boundary', id: to }
 
-/** A recycle or minimum-flow valve passes nothing at F0 only when the hot reference has it shut; an open one needs
- * a valve law, which needs a density no block gives at F0 (wiki issue W-06). An absent opening is refused, not
- * taken as shut. */
+/** At F0 a shut recycle or minimum-flow valve passes nothing; an open one passes its imposed hot-reference recycle
+ * stream (a valve law needs a density no block gives at F0, W-06). Refused: an absent opening (not taken as shut), an
+ * open valve without a recycle stream, a recycle stream at a shut or unknown valve. */
 // spec: model/hot-reference.md#valve-openings-and-controller-outputs
-export const assertRecyclesShut = (inputs: TrainInputs): void => {
+export const assertRecycleOpenings = (inputs: TrainInputs): void => {
   for (const tag of inputs.recycleValveTags) {
     const opening = one(inputs.equipment, item => item.tag === tag, `hot-reference element ${tag} at ${inputs.fieldLifePoint}`).valveOpening_fraction
     if (opening === undefined) throw new Error(`unsupported: ${tag} opening absent at ${inputs.fieldLifePoint}`)
-    if (opening !== 0) throw new Error(`unsupported at F0: valve ${tag} is open (${opening}) at ${inputs.fieldLifePoint}; its flow needs a phase density`)
+    const imposed = inputs.recycles.some(recycle => recycle.valveTag === tag)
+    if ((opening > 0) !== imposed) throw new Error(`unsupported at F0: valve ${tag} at opening ${opening} ${imposed ? 'with' : 'without'} a recycle stream at ${inputs.fieldLifePoint}`)
   }
+  for (const recycle of inputs.recycles) if (!inputs.recycleValveTags.includes(recycle.valveTag)) throw new Error(`unsupported: ${recycle.streamId} at ${inputs.fieldLifePoint} names no recycle valve`)
 }
 
 const node = (inputs: TrainInputs, id: string, system: SystemId, route: (gas: boolean, streamId: string) => Target): SplitNode => {
@@ -72,7 +76,7 @@ const node = (inputs: TrainInputs, id: string, system: SystemId, route: (gas: bo
  * train arrangement (gas to the stage's machine, then on to the header it discharges into). */
 // spec: systems/separation/train-overview.md#topology-and-interfaces
 export const assembleTrain = (inputs: TrainInputs): Train => {
-  assertRecyclesShut(inputs)
+  assertRecycleOpenings(inputs)
   const separators = inputs.stages.map(stage => node(inputs, stage.vesselTag, 'separation', (gas, streamId) => {
     if (gas) {
       if (stage.gasTo === undefined) throw new Error(`stage ${stage.stageId} has a gas outlet ${streamId} but no gasTo`)
@@ -97,5 +101,6 @@ export const assembleTrain = (inputs: TrainInputs): Train => {
     fieldLifePoint: inputs.fieldLifePoint,
     entry: { streamId: entryStream.streamId, moleFraction: entryStream.moleFraction_mol_per_mol, to: entryStream.tag },
     nodes: [...separators, ...scrubbers],
+    recycles: inputs.recycles,
   }
 }
