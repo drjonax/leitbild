@@ -42,24 +42,36 @@ export const processPlantSourceDigest = (graph: PlantGraphSpec): string => hash(
 const libraryDigests = new WeakMap<CompiledPlantGraph, string>()
 
 /**
+ * The library defaults a compiled graph can read (component library programme, step 8): for each kind present, each
+ * default whose key some component of that kind does not state. A default every component of its kind overrides, or
+ * one of a kind the graph does not have, is never read, so it is not part of the model. Only values count, not class
+ * or evidence.
+ */
+export const readableKindDefaults = (graph: CompiledPlantGraph): Readonly<Record<string, Readonly<Record<string, number>>>> => {
+  const byKind = new Map<string, Array<Readonly<Record<string, unknown>>>>()
+  for (const component of graph.components) {
+    const kind = String(component.kind)
+    byKind.set(kind, [...(byKind.get(kind) ?? []), (component.parameters ?? {}) as Readonly<Record<string, unknown>>])
+  }
+  return Object.fromEntries([...byKind].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([kind, parameters]) => [kind,
+    Object.fromEntries([...kindDefaultsOf(kind)].filter(([key]) => parameters.some(stated => stated[key] === undefined)).map(([key, stated]) => [key, stated.value]))]))
+}
+
+/**
  * A source graph alone does not describe the runtime variable table: reusable
  * component definitions add variables, parsed defaults, ports and semantics.
  * Include their resolved contribution so a changed table cannot retain an old
  * checkpoint/layout/evidence identity. Code revision remains separate provenance.
- * The library defaults of the kinds present are part of it too (component library programme, step 8): the solver reads
- * them where a component does not state a key, so a changed default is a changed model. Only their values count, not
- * their class or evidence; a Plant none of whose kinds has a default (an LD-01 unit) has none in its digest.
+ * The library defaults the graph can read are part of it too (readableKindDefaults): the solver reads them where a
+ * component does not state a key, so a changed default it reads is a changed model.
  */
 export const processPlantModelDigest = (sourceDigest: string, graph: CompiledPlantGraph): string => {
   let libraryDigest = libraryDigests.get(graph)
   if (libraryDigest === undefined) {
-    const kindDefaults = Object.fromEntries([...new Set(graph.components.map(component => String(component.kind)))].sort()
-      .map(kind => [kind, Object.fromEntries([...kindDefaultsOf(kind)].map(([key, stated]) => [key, stated.value]))])
-      .filter(([, defaults]) => Object.keys(defaults as object).length > 0))
     libraryDigest = hash({
       components: graph.components.map(({ id, kind, parameters, ports, semantics }) => ({ id, kind, parameters, ports, semantics })),
       variables: graph.variables,
-      ...(Object.keys(kindDefaults).length === 0 ? {} : { kindDefaults }),
+      kindDefaults: readableKindDefaults(graph),
     })
     libraryDigests.set(graph, libraryDigest)
   }

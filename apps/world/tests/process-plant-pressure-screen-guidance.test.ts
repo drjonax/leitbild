@@ -57,8 +57,7 @@ describe('current high-pressure heat-sink guidance', () => {
     const priorAutomation = { ...plant.automation, safetyFunctions: plant.automation.safetyFunctions.map(row => row.id === 'heat-sink' ? { ...row, tree: priorGuidance(row.tree) } : row) }
     expect(restoredLeaves).toBeGreaterThan(0)
     // Reconstruct the actual prior definition, including every predicate and
-    // control rule, rather than excluding guidance from the evidence hash. Its digest is the sorted-key one of
-    // component library step 8 (it was 51ba771b... with keys in the order built).
+    // control rule, rather than excluding guidance from the evidence hash.
     expect(processPlantAutomationDigest(priorAutomation)).toBe('5133700f61244983d58c8b2a41ee2157f055640ae1127b0365880d35ad7e8398')
     expect(processPlantAutomationDigest(plant.automation)).not.toBe(processPlantAutomationDigest(priorAutomation))
     const prior = compileResolvedProcessPlant({ id: plant.id, modelRef: plant.modelRef, operatingPointRef: plant.operatingPointRef,

@@ -990,7 +990,7 @@ model = "process-plant.pwr.reference"
 model-parameters = { loopCount = 4 }
 operating-point = "process-plant.pwr.full-power"
 automation = "process-plant.pwr.standard"
-model-digest = "3c63e79a766ee0a08539cd87b8cd9d737a63f69c28359eab7a30f4d8c40bfa23"
+model-digest = "4ef5c68de505acd101eaddacf9046e13e8ae042b06f762a2586c7fc9f46b0fde"
 ordered = [["safety-injection-low-pressure", "p-11", "low-pressure-reactor-trip", "porv-reseat", "porv-open", "pressurizer-relief-opening", "high-pressure-reactor-trip", "pressurizer-safety-valves-opening"]]
 
 [carried.process-plant.stated-at]
