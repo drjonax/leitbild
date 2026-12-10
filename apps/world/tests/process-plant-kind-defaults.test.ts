@@ -40,6 +40,20 @@ describe('kind defaults in the plant library', () => {
     }
   })
 
+  test('no default left in code is one finite number for its kind and key: those live in the library', () => {
+    // The move rule, as a check: a call's default is one number for each kind it serves (written as a literal, or
+    // chosen by the kind); it should have moved when every call of the Pack serving that kind and key gives that same
+    // finite number. Calls the scan cannot attribute serve their candidates.
+    const code = packSourceScan().helpers.filter(site => site.library !== true)
+    const serves = (site: typeof code[number]) => site.kinds.length > 0 ? site.kinds : site.candidates
+    const valueFor = (site: typeof code[number], kind: string) => site.byKind !== undefined ? site.byKind[kind] : site.value
+    const movable = code.filter(site => serves(site).length > 0 && serves(site).every(kind => {
+      const value = valueFor(site, kind)
+      return typeof value === 'number' && Number.isFinite(value) && code.filter(other => other.key === site.key && serves(other).includes(kind)).every(other => valueFor(other, kind) === value)
+    }))
+    expect(movable.map(site => `${site.file}:${site.line} ${site.key} ${site.written}`)).toEqual([])
+  })
+
   test('a stated parameter wins over the library; an absent one takes it; a kind without it is refused', () => {
     const component = (kind: string, parameters: Record<string, unknown>) => ({ id: 'c', kind, parameters }) as unknown as CompiledComponent
     expect(kindDefault('accumulator', 'liquidDensityKgPerM3').value).toBe(950)

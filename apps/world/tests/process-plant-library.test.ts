@@ -163,6 +163,20 @@ describe('the plant library', () => {
     for (const word of ['undefined', 'NaN', 'Infinity']) expect(passes(`const f = (c) => optionalParameterNumber(c, 'k', ${word})`)).toEqual([false])
   })
 
+  test('a default chosen by a kind test or by a flag every caller sets is one literal per kind', () => {
+    const chosen = (text: string) => helperCalls(text, new Set(['inverter', 'battery'])).calls.map(call => call.chosen === undefined ? '' : JSON.stringify('tested' in call.chosen ? [call.chosen.tested, call.chosen.whenTrue, call.chosen.whenFalse] : [[...call.chosen.flagged], call.chosen.whenTrue, call.chosen.whenFalse]))
+    expect(chosen("const f = (component) => optionalParameterNumber(component, 'k', component.kind === 'battery' ? 2 : 1)")).toEqual(['["battery",2,1]'])
+    const definitions = (body: string, first: string, second: string) => `const read = (component, steam) => ${body}\nconst a = { componentKind: 'inverter', update: ({ component }) => read(component, ${first}) }\nconst b = { componentKind: 'battery', update: ({ component }) => read(component, ${second}) }`
+    const body = "optionalParameterNumber(component, 'k', steam ? 35 : 950)"
+    expect(chosen(definitions(body, 'false', 'true'))).toEqual(['[[["inverter",false],["battery",true]],35,950]'])
+    // A flag not written out, a kind given both, a branch not a literal, a test on another subject or an unknown kind: computed.
+    expect(chosen(definitions(body, 'false', 'isSteam'))).toEqual([''])
+    expect(chosen(definitions(body, 'false', 'true') + "\nconst c = { componentKind: 'battery', update: ({ component }) => read(component, false) }")).toEqual([''])
+    expect(chosen(definitions("optionalParameterNumber(component, 'k', steam ? 35 : rated())", 'false', 'true'))).toEqual([''])
+    expect(chosen("const f = (component, other) => optionalParameterNumber(component, 'k', other.kind === 'battery' ? 2 : 1)")).toEqual([''])
+    expect(chosen("const f = (component) => optionalParameterNumber(component, 'k', component.kind === 'pump' ? 2 : 1)")).toEqual([''])
+  })
+
   test('a definition object gives its kind only to calls in its own handler', () => {
     const kinds = (text: string) => helperCalls(text, new Set(['inverter'])).calls.map(call => call.nearest.join(','))
     const inside = (body: string) => `const behavior = { componentKind: 'inverter', ${body} }`

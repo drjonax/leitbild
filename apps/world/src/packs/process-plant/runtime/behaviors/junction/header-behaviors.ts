@@ -90,7 +90,7 @@ const updateHeaderDiagnostics = (
       context.dtSeconds,
       libraryParameterNumber(component, 'pressureTimeConstantS'),
     )
-  const density = optionalParameterNumber(component, 'nominalDensityKgPerM3', component.kind === 'steamHeader' ? 35 : 950)
+  const density = libraryParameterNumber(component, 'nominalDensityKgPerM3')
   const maxInventory = libraryParameterNumber(component, 'headerVolumeM3') * density * 1.25
   const inventory = inventoryBalanceStep({
     currentInventory: context.readNumber(componentVariablePath(component, 'inventoryKg')),

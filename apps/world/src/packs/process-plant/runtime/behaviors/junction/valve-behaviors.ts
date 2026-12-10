@@ -63,7 +63,7 @@ const updateValveFlowDiagnostics = (
   const balanced = balancedBranchPressures(system, component, context)
   const upstreamPressure = balanced?.upstreamMPa
     ?? maxLinkValue(matchingIncoming, 'pressureMPa', context)
-    ?? optionalParameterNumber(component, 'initialPressureMPa', component.kind === 'steamValve' ? 6.9 : 1)
+    ?? libraryParameterNumber(component, 'initialPressureMPa')
   const downstreamPressure = balanced?.downstreamMPa ?? minLinkValue(matchingOutgoing, 'pressureMPa', context) ?? upstreamPressure
   const pressureDrop = Math.max(0, upstreamPressure - downstreamPressure)
   const effectivePosition = clamp(context.readNumber(componentVariablePath(component, 'effectivePositionFraction')), 0, 1)

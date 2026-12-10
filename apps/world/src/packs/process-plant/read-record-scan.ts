@@ -27,6 +27,9 @@ export interface HelperSite extends Site {
   readonly kinds: ReadonlyArray<string>
   readonly by?: 'test' | 'registration' | 'name' | 'sole key'
   readonly candidates: ReadonlyArray<string>
+  /** A default chosen by the component's kind (kindChosen): its literal value for each kind the call serves. It is one
+   *  number per kind, as a literal default is, not a computed one. */
+  readonly byKind?: Readonly<Record<string, number | boolean | string>>
 }
 
 /** Where an I&C entry is defined: an object with this id, plain or a template whose parts in ${} vary, in one of the
@@ -268,6 +271,54 @@ const writtenKinds = (argument: ts.Expression | undefined, kinds: ReadonlySet<st
   return []
 }
 
+/**
+ * A default chosen by the component's kind: a ternary whose two branches are literals and whose condition is either
+ * - a kind test on the call's subject (subject.kind === 'k'): the first branch for k, the second for every other kind
+ *   the call serves; or
+ * - a parameter of the call's own function that every use of the function sets with true or false written out, each
+ *   use giving, as the call's subject, a component whose kinds are known there (a kind test, a definition's handler, or
+ *   registration); the first branch for the kinds given true, the second for those given false.
+ * Anything else, or any doubt (a kind given both, a use that is not such a call), and it is not one: it stays computed.
+ */
+type KindChoice = { readonly whenTrue: number | boolean | string; readonly whenFalse: number | boolean | string } & ({ readonly tested: string } | { readonly flagged: ReadonlyMap<string, boolean> })
+const kindChosen = (call: ts.CallExpression, subject: string, kinds: ReadonlySet<string>): KindChoice | undefined => {
+  const written = call.arguments[2] === undefined ? undefined : unwrap(call.arguments[2])
+  if (written === undefined || !ts.isConditionalExpression(written)) return undefined
+  const whenTrue = literal(written.whenTrue), whenFalse = literal(written.whenFalse)
+  if (whenTrue === undefined || whenFalse === undefined) return undefined
+  const test = unwrap(written.condition)
+  if (ts.isBinaryExpression(test) && test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && ts.isStringLiteral(test.right) && kinds.has(test.right.text)
+    && ts.isPropertyAccessExpression(test.left) && test.left.name.text === 'kind' && test.left.expression.getText().replace(/\?/gu, '') === subject) return { whenTrue, whenFalse, tested: test.right.text }
+  const fn = enclosingFn(call), name = fn === undefined ? undefined : localName(fn)
+  if (!ts.isIdentifier(test) || fn === undefined || name === undefined) return undefined
+  const indexOf = (parameter: string): number | undefined => {
+    let declared = 0
+    each(fn, node => { if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name) && node.name.text === parameter) declared += 1 })
+    const index = fn.parameters.findIndex(at => ts.isIdentifier(at.name) && at.name.text === parameter)
+    return index >= 0 && declared === 1 && !assignsAnywhere(fn, parameter) ? index : undefined
+  }
+  const flag = indexOf(test.text), component = indexOf(subject)
+  if (flag === undefined || component === undefined) return undefined
+  const flagged = new Map<string, boolean>()
+  let doubt = false, uses = 0
+  each(fn.getSourceFile(), node => {
+    if (doubt || !ts.isIdentifier(node) || node.text !== name) return
+    const parent = node.parent
+    if ((ts.isVariableDeclaration(parent) || ts.isFunctionDeclaration(parent)) && parent.name === node) return
+    uses += 1
+    const given = ts.isCallExpression(parent) && parent.expression === node ? parent.arguments[component] : undefined
+    const set = ts.isCallExpression(parent) && parent.arguments[flag] !== undefined ? unwrap(parent.arguments[flag]!) : undefined
+    const value = set?.kind === ts.SyntaxKind.TrueKeyword ? true : set?.kind === ts.SyntaxKind.FalseKeyword ? false : undefined
+    const at = given === undefined ? undefined : unwrap(given)
+    if (value === undefined || at === undefined || !ts.isIdentifier(at)) { doubt = true; return }
+    const tested = testedKinds(parent as ts.CallExpression, at.text, kinds)
+    const found = tested.length > 0 ? tested : registeredKinds(enclosingFn(parent), at.text, kinds, 1)
+    if (found.length === 0) doubt = true
+    for (const kind of found) { if (flagged.has(kind) && flagged.get(kind) !== value) doubt = true; flagged.set(kind, value) }
+  })
+  return doubt || uses === 0 ? undefined : { whenTrue, whenFalse, flagged }
+}
+
 /** A tripwire, not a proof: whether a default is a name that resolves to a parameter of an enclosing function, so the
  *  call is a wrapper that passes its caller's default on, which the scan cannot see. A local binding, an import,
  *  undefined and NaN do not trip it. */
@@ -292,7 +343,7 @@ const passesOn = (written: ts.Expression): boolean => {
  *  written as a string, a re-export, a look-up by a string, or a use not as a call (typeof in a type is no use). */
 export const helperCalls = (text: string, kinds: ReadonlySet<string>) => {
   const refused: number[] = [], helpersFile = /component-helpers(?:\.[cm]?[jt]s)?$/u
-  const calls: Array<{ readonly line: number; readonly name: string; readonly args: ReadonlyArray<ts.Expression>; readonly nearest: ReadonlyArray<string>; readonly registered: ReadonlyArray<string>; readonly passesOn: boolean }> = []
+  const calls: Array<{ readonly line: number; readonly name: string; readonly args: ReadonlyArray<ts.Expression>; readonly nearest: ReadonlyArray<string>; readonly registered: ReadonlyArray<string>; readonly passesOn: boolean; readonly chosen?: KindChoice }> = []
   each(parse(text), node => {
     if ((ts.isImportSpecifier(node) && node.propertyName !== undefined && helperNames.has(node.propertyName.getText()))
       || (ts.isNamespaceImport(node) && helpersFile.test((node.parent.parent.moduleSpecifier as ts.StringLiteral).text))
@@ -312,7 +363,8 @@ export const helperCalls = (text: string, kinds: ReadonlySet<string>) => {
       const nearest = testedKinds(call, subject, kinds)
       const given = call.arguments[0] === undefined ? undefined : unwrap(call.arguments[0])
       const registered = nearest.length === 0 && given !== undefined && ts.isIdentifier(given) ? registeredKinds(enclosingFn(call), given.text, kinds) : []
-      calls.push({ line: lineOf(node), name: node.text, args: call.arguments, nearest, registered, passesOn: call.arguments[2] !== undefined && passesOn(call.arguments[2]) })
+      const chosen = kindChosen(call, subject, kinds)
+      calls.push({ line: lineOf(node), name: node.text, args: call.arguments, nearest, registered, passesOn: call.arguments[2] !== undefined && passesOn(call.arguments[2]), ...(chosen === undefined ? {} : { chosen }) })
     }
   })
   return { calls, refused }
@@ -358,7 +410,7 @@ export const packSourceScan = (): PackSourceScan => {
     const { calls, refused } = helperCalls(text, known)
     if (refused.length > 0) throw new Error(`${file}:${refused[0]}: a parameter helper is used under another name, passed on or looked up rather than called by its own name; the read record's scan finds a default only where a helper is called by its name`)
     const named = new Set([...text.matchAll(/'([A-Za-z][A-Za-z0-9]*)'/gu)].map(match => match[1]!).filter(name => known.has(name)))
-    for (const { line, name, args, nearest, registered, passesOn } of calls) {
+    for (const { line, name, args, nearest, registered, passesOn, chosen } of calls) {
       const key = args[1] !== undefined && ts.isStringLiteral(args[1]) ? args[1].text : undefined
       const library = name === libraryHelper || name === kindDefaultHelper
       if (name === kindDefaultHelper && (key === undefined || args.length !== 2 || nearest.length === 0)) throw new Error(`${file}:${line}: ${kindDefaultHelper} takes a kind and a key written out (the kind may be a parameter typed as kinds written out)`)
@@ -370,7 +422,12 @@ export const packSourceScan = (): PackSourceScan => {
       const served = by === 'test' || by === 'name' ? nearest : by === 'registration' ? registered : by === 'sole key' ? withKey : []
       const candidates = served.length > 0 ? served : kinds.filter(kind => withKey.includes(kind) || named.has(kind) || nearest.includes(kind))
       const value = library ? undefined : literal(args[2]!)
-      helpers.push({ file, line, key, written: library ? 'library' : args[2]!.getText().replace(/\s+/gu, ' ').trim(), ...(value === undefined ? {} : { value }), ...(library ? { library: true as const } : {}), kinds: served, ...(by === undefined ? {} : { by }), candidates })
+      // A default chosen by kind: its value for each kind the call may serve, where every one of them has one.
+      const serves = served.length > 0 ? served : candidates
+      const byKind = chosen === undefined || serves.length === 0 ? undefined : 'tested' in chosen
+        ? Object.fromEntries(serves.map(kind => [kind, kind === chosen.tested ? chosen.whenTrue : chosen.whenFalse]))
+        : serves.every(kind => chosen.flagged.has(kind)) ? Object.fromEntries(serves.map(kind => [kind, chosen.flagged.get(kind) ? chosen.whenTrue : chosen.whenFalse])) : undefined
+      helpers.push({ file, line, key, written: library ? 'library' : args[2]!.getText().replace(/\s+/gu, ' ').trim(), ...(value === undefined ? {} : { value }), ...(byKind === undefined ? {} : { byKind }), ...(library ? { library: true as const } : {}), kinds: served, ...(by === undefined ? {} : { by }), candidates })
     }
     for (const match of text.matchAll(/\b([A-Za-z0-9_]+): z\.[^\n]*?\.default\(/gu)) {
       schemaDefaults.set(match[1]!, [...(schemaDefaults.get(match[1]!) ?? []), { file, line: text.slice(0, match.index).split('\n').length }])

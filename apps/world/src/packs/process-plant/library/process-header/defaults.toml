@@ -9,5 +9,8 @@ evidence = "A default the process-plant solver code returned where a component d
 
 [properties]
 headerVolumeM3 = { value = 1, evidence = "Moved from runtime/behaviors/junction/header-behaviors.ts:94 and runtime/initializers/junction-initializers.ts:31 at b554c28f9; no file names a source for it." }
+initialPressureMPa = { value = 1, evidence = "Moved from runtime/initializers/junction-initializers.ts:37 and runtime/initializers/junction-initializers.ts:38 at d9012f90a, where the code chose it by the component's kind; no file names a source for it." }
+initialTemperatureC = { value = 220, evidence = "Moved from runtime/initializers/junction-initializers.ts:36 at d9012f90a, where the code chose it by the component's kind; no file names a source for it." }
 mixingTimeConstantS = { value = 1, evidence = "Moved from runtime/behaviors/junction/header-behaviors.ts:74 at b554c28f9; no file names a source for it." }
+nominalDensityKgPerM3 = { value = 950, evidence = "Moved from runtime/behaviors/junction/header-behaviors.ts:93 and runtime/initializers/junction-initializers.ts:30 at d9012f90a, where the code chose it by the component's kind; no file names a source for it." }
 pressureTimeConstantS = { value = 1, evidence = "Moved from runtime/behaviors/junction/header-behaviors.ts:91 at b554c28f9; no file names a source for it." }

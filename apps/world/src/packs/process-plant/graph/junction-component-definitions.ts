@@ -125,6 +125,8 @@ export const junctionComponentDefinitions: ReadonlyArray<ComponentDefinition> = 
       cvKgPerSPerSqrtMPa: z.number().finite().nonnegative().optional(),
       failPositionFraction: z.number().finite().min(0).max(1).optional(),
       leakageFractionClosed: z.number().finite().min(0).max(1).optional(),
+      // The pressure the valve stands at while nothing flows in to it (step 8: was chosen in code by the kind).
+      initialPressureMPa: z.number().finite().positive().optional(),
       reverseFlowAllowed: z.boolean().optional(),
       setpointMPa: z.number().finite().positive().optional(),
       reseatMPa: z.number().finite().positive().optional(),
@@ -184,6 +186,8 @@ export const junctionComponentDefinitions: ReadonlyArray<ComponentDefinition> = 
       cvKgPerSPerSqrtMPa: z.number().finite().nonnegative().optional(),
       failPositionFraction: z.number().finite().min(0).max(1).optional(),
       leakageFractionClosed: z.number().finite().min(0).max(1).optional(),
+      // The pressure the valve stands at while nothing flows in to it (step 8: was chosen in code by the kind).
+      initialPressureMPa: z.number().finite().positive().optional(),
       reverseFlowAllowed: z.boolean().optional(),
       setpointMPa: z.number().finite().positive().optional(),
       reseatMPa: z.number().finite().positive().optional(),

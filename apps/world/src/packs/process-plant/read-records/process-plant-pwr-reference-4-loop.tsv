@@ -1242,13 +1242,13 @@ kind	process-header	mixingTimeConstantS	1	library default, library/process-heade
 kind	steam-header	mixingTimeConstantS	1	library default, library/steam-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts	unsourced	read
 kind	process-header	pressureTimeConstantS	1	library default, library/process-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts	unsourced	read
 kind	steam-header	pressureTimeConstantS	1	library default, library/steam-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts	unsourced	read
-kind	process-header	nominalDensityKgPerM3	`component.kind === 'steamHeader' ? 35 : 950`	code default, runtime/behaviors/junction/header-behaviors.ts	unsourced	read
-kind	steam-header	nominalDensityKgPerM3	`component.kind === 'steamHeader' ? 35 : 950`	code default, runtime/behaviors/junction/header-behaviors.ts	unsourced	read
+kind	process-header	nominalDensityKgPerM3	950	library default, library/process-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	steam-header	nominalDensityKgPerM3	35	library default, library/steam-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts and runtime/initializers/junction-initializers.ts	unsourced	read
 kind	process-header	headerVolumeM3	1	library default, library/process-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts and runtime/initializers/junction-initializers.ts	unsourced	read
 kind	steam-header	headerVolumeM3	1	library default, library/steam-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts and runtime/initializers/junction-initializers.ts	unsourced	read
 kind	centrifugal-pump	nominalSpeedRpm	3600	library default, library/centrifugal-pump/defaults.toml and runtime/behaviors/junction/header-pressure-balance.ts and runtime/behaviors/pump-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	read
-kind	process-valve	initialPressureMPa	`component.kind === 'steamValve' ? 6.9 : 1`	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
-kind	steam-valve	initialPressureMPa	`component.kind === 'steamValve' ? 6.9 : 1`	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	not read
+kind	process-valve	initialPressureMPa	1	library default, library/process-valve/defaults.toml and runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	initialPressureMPa	6.9	library default, library/steam-valve/defaults.toml and runtime/behaviors/junction/valve-behaviors.ts	unsourced	not read
 kind	process-valve	cvKgPerSPerSqrtMPa	Infinity	code default, runtime/behaviors/junction/valve-behaviors.ts and runtime/directed-fluid-delivery.ts	unsourced	read
 kind	steam-valve	cvKgPerSPerSqrtMPa	Infinity	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 kind	process-valve	leakageFractionClosed	0	library default, library/process-valve/defaults.toml and runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
@@ -1313,12 +1313,10 @@ kind	diesel-generator	initialRunning	false	code default, runtime/initializers/el
 kind	diesel-generator	initialAvailable	true	code default, runtime/initializers/electrical-initializers.ts	unsourced	not read
 kind	battery	initialStateOfChargeFraction	1	library default, library/battery/defaults.toml and runtime/initializers/electrical-initializers.ts	unsourced	not read
 kind	electrical-load	initialConnected	true	code default, runtime/initializers/electrical-initializers.ts	unsourced	read
-kind	process-header	nominalDensityKgPerM3	`steam ? 35 : 950`	code default, runtime/initializers/junction-initializers.ts	unsourced	read
-kind	steam-header	nominalDensityKgPerM3	`steam ? 35 : 950`	code default, runtime/initializers/junction-initializers.ts	unsourced	read
-kind	process-header	initialTemperatureC	`steam ? 285 : 220`	code default, runtime/initializers/junction-initializers.ts	unsourced	read
-kind	steam-header	initialTemperatureC	`steam ? 285 : 220`	code default, runtime/initializers/junction-initializers.ts	unsourced	read
-kind	process-header	initialPressureMPa	`steam ? 6.9 : 1`	code default, runtime/initializers/junction-initializers.ts	unsourced	read
-kind	steam-header	initialPressureMPa	`steam ? 6.9 : 1`	code default, runtime/initializers/junction-initializers.ts	unsourced	read
+kind	process-header	initialTemperatureC	220	library default, library/process-header/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	steam-header	initialTemperatureC	285	library default, library/steam-header/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	process-header	initialPressureMPa	1	library default, library/process-header/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	steam-header	initialPressureMPa	6.9	library default, library/steam-header/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	read
 kind	process-valve	initialPositionFraction	1	library default, library/process-valve/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	not read
 kind	steam-valve	initialPositionFraction	1	library default, library/steam-valve/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	not read
 kind	process-valve	failPositionFraction	`initialPosition`	code default, runtime/initializers/junction-initializers.ts	unsourced	read

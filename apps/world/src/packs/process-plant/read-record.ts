@@ -268,14 +268,18 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
         }
         continue
       }
-      const targets = site.kinds.length > 0 ? site.kinds.filter(kind => presentKinds.has(kind)).map(kind => [kind])
-        : site.candidates.some(kind => presentKinds.has(kind)) ? [site.candidates] : []
+      // A default chosen by kind is, for each present kind, the literal it chooses for that kind.
+      const byKind = site.byKind
+      const targets = byKind !== undefined ? Object.keys(byKind).filter(kind => presentKinds.has(kind)).map(kind => [kind])
+        : site.kinds.length > 0 ? site.kinds.filter(kind => presentKinds.has(kind)).map(kind => [kind])
+          : site.candidates.some(kind => presentKinds.has(kind)) ? [site.candidates] : []
       for (const kinds of targets) {
+        const value = byKind !== undefined ? byKind[kinds[0]!] : site.value
         // One row for each value written as a literal (.95 and 0.95 are one), one for each expression computed in code.
-        const name = `${kinds.join(' ')}\t${site.key}\t${site.value === undefined ? site.written : `= ${text(site.value)}`}`
+        const name = `${kinds.join(' ')}\t${site.key}\t${value === undefined ? site.written : `= ${text(value)}`}`
         const found = groups.get(name)
         if (found !== undefined) found.sites.push(site)
-        else groups.set(name, { kinds, key: site.key, written: site.written, ...(site.value === undefined ? {} : { value: site.value }), sites: [site] })
+        else groups.set(name, { kinds, key: site.key, written: site.written, ...(value === undefined ? {} : { value }), sites: [site] })
       }
     }
     // The scan is complete for this Plant: every default a helper returned in the dry run is one it found, for that kind
