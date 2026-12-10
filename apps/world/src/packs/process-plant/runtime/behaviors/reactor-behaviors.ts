@@ -1,15 +1,7 @@
 import { primaryLoopPumps } from '../../graph/index.ts'
 import type { ComponentBehaviorDefinition, ComponentInitialReconciliationDefinition } from '../behavior-contract.ts'
 import { componentVariablePath, processLinkVariablePath } from '../behavior-contract.ts'
-import {
-  approach,
-  clamp,
-  hasComponentVariable,
-  optionalParameterNumber,
-  parameterNumber,
-  relaxToward,
-  sumComponentValueByKind,
-} from '../component-helpers.ts'
+import { approach, clamp, hasComponentVariable, optionalParameterNumber, parameterNumber, relaxToward, sumComponentValueByKind, libraryParameterNumber } from '../component-helpers.ts'
 import {
   averageIncomingComponentLinkValue as averageIncomingLinkValue,
   sumOutgoingComponentLinkValue,
@@ -293,7 +285,7 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
       }
       const rodInsertion = clamp(context.readNumber(componentVariablePath(component, 'rodInsertionFraction')), 0, 1)
       const criticalRodInsertion = criticalRodInsertionFraction(component)
-      const rodWorth = optionalParameterNumber(component, 'rodWorthPcm', 1_200)
+      const rodWorth = libraryParameterNumber(component, 'rodWorthPcm')
       const targetReactivity = (criticalRodInsertion - rodInsertion) * rodWorth
       context.write(componentVariablePath(component, 'promptReactivityPcm'), targetReactivity)
       context.write(componentVariablePath(component, 'reactivityPcm'), approach(reactivity, targetReactivity, rodReactivityRatePcmPerS * context.dtSeconds))
@@ -381,22 +373,22 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
       const reactivity = context.readNumber(componentVariablePath(component, 'reactivityPcm'))
       const coolantOutlet = context.readNumber(componentVariablePath(component, 'coolantOutletTemperatureC'))
       const currentFuelTemperature = context.readNumber(componentVariablePath(component, 'fuelTemperatureC'))
-      const referenceCoolantOutlet = optionalParameterNumber(component, 'referenceCoolantOutletTemperatureC', optionalParameterNumber(component, 'initialCoolantInletTemperatureC', 290) + 32)
-      const referenceFuelTemperature = optionalParameterNumber(component, 'referenceFuelTemperatureC', referenceCoolantOutlet + optionalParameterNumber(component, 'fuelTemperatureRiseAtRatedPowerC', 140) * parameterNumber(component, 'initialPowerFraction'))
+      const referenceCoolantOutlet = optionalParameterNumber(component, 'referenceCoolantOutletTemperatureC', libraryParameterNumber(component, 'initialCoolantInletTemperatureC') + 32)
+      const referenceFuelTemperature = optionalParameterNumber(component, 'referenceFuelTemperatureC', referenceCoolantOutlet + libraryParameterNumber(component, 'fuelTemperatureRiseAtRatedPowerC') * parameterNumber(component, 'initialPowerFraction'))
       const temperatureFeedbackPcm =
-        (coolantOutlet - referenceCoolantOutlet) * optionalParameterNumber(component, 'coolantTemperatureFeedbackPcmPerC', 0)
-        + (currentFuelTemperature - referenceFuelTemperature) * optionalParameterNumber(component, 'fuelTemperatureFeedbackPcmPerC', 0)
+        (coolantOutlet - referenceCoolantOutlet) * libraryParameterNumber(component, 'coolantTemperatureFeedbackPcmPerC')
+        + (currentFuelTemperature - referenceFuelTemperature) * libraryParameterNumber(component, 'fuelTemperatureFeedbackPcmPerC')
       const vessel = primarySystemReactorVessel(system)
       const boronConcentration = vessel === null
         ? optionalParameterNumber(component, 'referenceBoronConcentrationPpm', 0)
         : context.readNumber(componentVariablePath(vessel, 'boronConcentrationPpm'))
       const boronFeedbackPcm =
         (boronConcentration - optionalParameterNumber(component, 'referenceBoronConcentrationPpm', boronConcentration))
-        * optionalParameterNumber(component, 'boronFeedbackPcmPerPpm', 0)
+        * libraryParameterNumber(component, 'boronFeedbackPcmPerPpm')
       // Steam in the coolant takes moderator away: a voiding core shuts itself down.
       const voidFeedbackPcm = vessel === null
         ? 0
-        : context.readNumber(componentVariablePath(vessel, 'loopVoidFraction')) * 100 * optionalParameterNumber(component, 'voidFeedbackPcmPerPercent', 0)
+        : context.readNumber(componentVariablePath(vessel, 'loopVoidFraction')) * 100 * libraryParameterNumber(component, 'voidFeedbackPcmPerPercent')
       const effectiveReactivity = reactivity + temperatureFeedbackPcm + boronFeedbackPcm + voidFeedbackPcm
       const currentPower = context.readNumber(componentVariablePath(component, 'powerMw'))
       const neutronics = reactorNeutronics(component)
@@ -407,8 +399,8 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
         nominalCriticalPowerMw: ratedPower * parameterNumber(component, 'initialPowerFraction'),
         effectiveReactivityPcm: effectiveReactivity,
         dtSeconds: context.dtSeconds,
-        pcmPerEfoldPerSecond: optionalParameterNumber(component, 'kineticsPcmPerEfoldPerSecond', 600),
-        maxPowerRampFractionPerS: optionalParameterNumber(component, 'maxPowerRampFractionPerS', 0.18),
+        pcmPerEfoldPerSecond: libraryParameterNumber(component, 'kineticsPcmPerEfoldPerSecond'),
+        maxPowerRampFractionPerS: libraryParameterNumber(component, 'maxPowerRampFractionPerS'),
         maxPowerFraction: 1.2,
         delayedNeutronFraction: neutronics.delayedNeutrons.fraction,
         delayedNeutronGroups: neutronics.delayedNeutrons.groups,
@@ -443,7 +435,7 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
 
       const primaryFlow = reactorCoreNetInflowKgPerS(system, component, context)
       const nominalPrimaryFlow = optionalParameterNumber(component, 'nominalPrimaryFlowKgPerS', Math.max(1, primaryFlow))
-      const minimumCooling = optionalParameterNumber(component, 'minimumNaturalCirculationCoolingFraction', 0.08)
+      const minimumCooling = libraryParameterNumber(component, 'minimumNaturalCirculationCoolingFraction')
       context.write(componentVariablePath(component, 'primaryLoopNetFlowKgPerS'), primaryFlow)
       const coolingMargin = clamp(primaryFlow / Math.max(1, nominalPrimaryFlow), minimumCooling, 1.2)
       const thermalFraction = clamp(totalThermalPower / ratedPower, 0, 1.25)
@@ -459,10 +451,10 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
       const netHeatLoad = totalThermalPower + context.readNumber(componentVariablePath(component, 'pumpHeatMw'))
         - sumComponentValueByKind(system, 'steamGenerator', 'heatTransferMw', context) - liquidBoundaryCooling
       const heatRemovalDeficit = Math.max(0, netHeatLoad)
-      const fuelRise = optionalParameterNumber(component, 'fuelTemperatureRiseAtRatedPowerC', 140)
+      const fuelRise = libraryParameterNumber(component, 'fuelTemperatureRiseAtRatedPowerC')
         * thermalFraction
         / Math.sqrt(Math.max(0.05, coolingMargin))
-      const fuelTimeConstant = optionalParameterNumber(component, 'fuelThermalTimeConstantS', 20)
+      const fuelTimeConstant = libraryParameterNumber(component, 'fuelThermalTimeConstantS')
       const nextLower = relaxToward(context.readNumber(componentVariablePath(component, 'fuelLowerTemperatureC')), coolantOutlet + fuelRise * 0.88, context.dtSeconds, fuelTimeConstant)
       const nextMid = relaxToward(context.readNumber(componentVariablePath(component, 'fuelMidTemperatureC')), coolantOutlet + fuelRise * 1.08, context.dtSeconds, fuelTimeConstant)
       const nextUpper = relaxToward(context.readNumber(componentVariablePath(component, 'fuelUpperTemperatureC')), coolantOutlet + fuelRise * 1.00, context.dtSeconds, fuelTimeConstant)
@@ -516,7 +508,7 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
       // the core cannot be hotter than saturation: the surplus boils.
       const coreHeat = Math.max(0, context.readNumber(componentVariablePath(component, 'totalThermalPowerMw')))
       const pumpHeat = context.readNumber(componentVariablePath(component, 'pumpHeatMw'))
-      const bypassFraction = optionalParameterNumber(component, 'coreBypassFlowFraction', 0)
+      const bypassFraction = libraryParameterNumber(component, 'coreBypassFlowFraction')
       // Cold-leg water arriving hotter than saturation flashes as it comes.
       const arrivingEnthalpy = (inletStream.specificEnthalpyKjPerKg ?? liquidEnthalpyKjPerKg(retainedInletTemperature, pressure)) + pumpHeat * 1_000 / flow
       const inletEnthalpy = Math.min(arrivingEnthalpy, saturation.liquidEnthalpyKjPerKg)
@@ -524,7 +516,7 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
       const coreExitEnthalpy = outletEnthalpy + coreHeat * 1_000 * bypassFraction / ((1 - bypassFraction) * flow)
       const flowFlashing = flow * (arrivingEnthalpy - inletEnthalpy) / latentHeat
       const boiling = flow * Math.max(0, outletEnthalpy - saturation.liquidEnthalpyKjPerKg) / latentHeat
-      const timeConstantSeconds = optionalParameterNumber(component, 'coolantThermalTimeConstantS', 8)
+      const timeConstantSeconds = libraryParameterNumber(component, 'coolantThermalTimeConstantS')
       const relaxed = (localPath: string, enthalpy: number): number => relaxToward(
         context.readNumber(componentVariablePath(component, localPath)),
         liquidTemperatureCFromEnthalpy(pressure, Math.min(enthalpy, saturation.liquidEnthalpyKjPerKg)),

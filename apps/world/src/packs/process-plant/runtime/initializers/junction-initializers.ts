@@ -1,4 +1,4 @@
-import { optionalParameterNumber } from '../component-helpers.ts'
+import { optionalParameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 import type { ComponentInitialValueDefinition } from './model.ts'
 import { valvePositionController } from '../../graph/valve-controller.ts'
 
@@ -28,7 +28,7 @@ const headerInitialValueFor = (
 ) => {
   if (localPath === 'inventoryKg') {
     const density = optionalParameterNumber(component, 'nominalDensityKgPerM3', steam ? 35 : 950)
-    return optionalParameterNumber(component, 'headerVolumeM3', 1) * density
+    return libraryParameterNumber(component, 'headerVolumeM3') * density
   }
   if (localPath === 'inletFlowKgPerS') return 0
   if (localPath === 'outletFlowKgPerS') return 0
@@ -47,7 +47,7 @@ const valveInitialValueFor = (
   const controller = valvePositionController(component)
   if (localPath === 'controllerAutomatic' && controller?.operator) return controller.operator.initialAutomatic
   if (localPath === 'controllerSetpoint' && controller?.operator) return controller.setpoint
-  const initialPosition = optionalParameterNumber(component, 'initialPositionFraction', 1)
+  const initialPosition = libraryParameterNumber(component, 'initialPositionFraction')
   const failedPosition = optionalParameterNumber(component, 'failPositionFraction', initialPosition)
   if (localPath === 'positionFraction') return initialPosition
   if (localPath === 'motorPowerAvailable') return true

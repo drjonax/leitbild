@@ -1,3 +1,4 @@
+import { kindDefaultsFile, kindDefaultsOf, libraryName } from './runtime/kind-defaults.ts'
 import { statedValueAt, statedValuesFile, statedValuesFor } from './stated-values.ts'
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -23,7 +24,9 @@ import { createProcessPlantRuntime } from './runtime/runtime.ts'
  * parameter helper returns where the key is absent, found in the Pack's source (read-record-scan.ts), so it is listed
  * whether or not a run takes its branch; "decided in code", a key the dry run saw code ask for and find absent, its
  * value not visible; "code", a variable limit written in its kind's definition; "from parameters", a variable limit
- * the kind makes from the component's parameters; "entry defined in", an automation entry's numbers, by the reference
+ * the kind makes from the component's parameters; "library default", a kind's default the solver reads from the
+ * plant library (library/<kind>/defaults.toml, step 8) where a component lacks the key, named with that file and the
+ * calls that read it, its class as the library states it; "entry defined in", an automation entry's numbers, by the reference
  * I&C file that defines the entry (not always where the number is written); "stated in", a value the model states
  * once with its class and evidence (stated-values.ts), in force as stated. Classes: "decided" for a stated value,
  * "computed" for the operating point's values, "unsourced" for every other number, since no file names a source for it.
@@ -63,8 +66,7 @@ export interface ReadRecord {
   readonly families: ReadonlyMap<string, ReadonlyArray<string>>
 }
 
-/** A kind's folder name in the plant library (library.ts): small letters, digits and hyphens. */
-export const libraryName = (name: string): string => name.replace(/([a-z0-9])([A-Z])/gu, '$1-$2').replace(/([A-Z])([A-Z][a-z])/gu, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-|-$/gu, '')
+export { libraryName }
 
 const packDir = import.meta.dir
 const helpers = 'runtime/component-helpers.ts'
@@ -251,9 +253,20 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
 
   // Code defaults: every helper call the scan finds for a kind of this Plant.
   if (solved) {
-    type Group = { readonly kinds: ReadonlyArray<string>; readonly key: string; readonly written: string; readonly value?: unknown; readonly sites: Site[] }
+    type Group = { readonly kinds: ReadonlyArray<string>; readonly key: string; readonly written: string; readonly value?: unknown; readonly sites: Site[]; readonly library?: true }
     const groups = new Map<string, Group>()
     for (const site of scan.helpers) {
+      if (site.library === true) {
+        // A library default: one row for each present kind the call may serve whose library states the key, valued
+        // as the library states it, with the library file first and then the calls that read it.
+        for (const kind of (site.kinds.length > 0 ? site.kinds : site.candidates).filter(kind => presentKinds.has(kind) && kindDefaultsOf(kind).has(site.key))) {
+          const name = `${kind}\t${site.key}\tlibrary`
+          const found = groups.get(name)
+          if (found !== undefined) found.sites.push(site)
+          else groups.set(name, { kinds: [kind], key: site.key, written: 'library', value: kindDefaultsOf(kind).get(site.key)!.value, sites: [kindDefaultSite(kind, site.key), site], library: true })
+        }
+        continue
+      }
       const targets = site.kinds.length > 0 ? site.kinds.filter(kind => presentKinds.has(kind)).map(kind => [kind])
         : site.candidates.some(kind => presentKinds.has(kind)) ? [site.candidates] : []
       for (const kinds of targets) {
@@ -274,6 +287,11 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
       const literals = [...groups.values()].filter(other => other.key === group.key && other.value !== undefined && other.kinds.some(kind => group.kinds.includes(kind))).map(other => other.value)
       // A default written as a literal is read where the helper returned that value; one computed in code, where it returned a value no literal default has.
       const read = group.value !== undefined ? returned.some(entry => same(entry.value, group.value)) : returned.some(entry => !literals.some(value => same(value, entry.value)))
+      if (group.library === true) {
+        const stated = kindDefaultsOf(group.kinds[0]!).get(group.key)!
+        rows.push({ owner: 'kind', id: libraryName(group.kinds[0]!), key: group.key, value: text(group.value), source: 'library default', sites: group.sites, class: stated.class as ReadRecordRow['class'], read: read ? 'read' : 'not read' })
+        continue
+      }
       rows.push({
         owner: 'kind', id: group.kinds.map(libraryName).join(' or '), key: group.key,
         value: group.value === undefined ? `\`${group.written}\`` : text(group.value), source: 'code default', sites: group.sites,
@@ -333,6 +351,14 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
     return { ...rest, source: 'stated in', sites: [statedSite(found.name)], class: found.entry.class }
   })
   return { plant, rows: statedRows, families }
+}
+
+/** Where a kind's library default is stated: its line in the kind's defaults file, under the Pack. */
+const kindDefaultSite = (kind: string, key: string): Site => {
+  const file = `library/${libraryName(kind)}/${kindDefaultsFile}`
+  const line = readFileSync(join(packDir, file), 'utf8').split('\n').findIndex(text => text.startsWith(`${key} = `)) + 1
+  if (line === 0) throw new Error(`${file} does not state ${key} on a line of its own`)
+  return { file, line }
 }
 
 /** Where a stated value is written: its entry's line in the stating file. */

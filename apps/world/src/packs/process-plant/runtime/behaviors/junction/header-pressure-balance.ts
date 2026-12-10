@@ -1,7 +1,7 @@
 import type { CompiledComponent, CompiledProcessLink, VariablePath } from '../../../graph/index.ts'
 import type { CompiledProcessPlant } from '../../../plant-compiler.ts'
 import { componentVariablePath } from '../../behavior-contract.ts'
-import { clamp, optionalParameterNumber, parameterNumber } from '../../component-helpers.ts'
+import { clamp, parameterNumber, libraryParameterNumber } from '../../component-helpers.ts'
 import { incomingComponentLinks, outgoingComponentLinks } from '../../component-link-helpers.ts'
 import { componentHasElectricalPower, type ElectricalReadContext } from '../electrical-behaviors.ts'
 
@@ -61,7 +61,7 @@ const feedPumpFor = (header: CompiledComponent, pump: CompiledComponent | undefi
   const ratedHeadMPa = parameterNumber(pump, 'nominalHeadPa') / 1_000_000
   const shutoffHeadMPa = parameterNumber(pump, 'shutoffHeadPa') / 1_000_000
   if (!(shutoffHeadMPa > ratedHeadMPa)) throw new Error(`pump ${pump.id} shutoff head must exceed its rated head`)
-  return { pump, nominalSpeedRpm: optionalParameterNumber(pump, 'nominalSpeedRpm', 3600), ratedFlowKgPerS: parameterNumber(pump, 'nominalFlowKgPerS'), ratedHeadMPa, shutoffHeadMPa }
+  return { pump, nominalSpeedRpm: libraryParameterNumber(pump, 'nominalSpeedRpm'), ratedFlowKgPerS: parameterNumber(pump, 'nominalFlowKgPerS'), ratedHeadMPa, shutoffHeadMPa }
 }
 
 const branchFor = (system: CompiledProcessPlant, header: CompiledComponent, link: CompiledProcessLink, knownPaths: ReadonlySet<VariablePath>): Branch => {

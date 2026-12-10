@@ -6,6 +6,7 @@ import { processPlantComponentDefinitions, type ComponentDefinition } from './gr
 import { libraryName, processPlantReadRecord, readRecordText, type ReadRecord } from './read-record.ts'
 import { packSourceScan } from './read-record-scan.ts'
 import { statedValuesFor, valuesAt } from './stated-values.ts'
+import { processPlantLibraryRoot } from './runtime/kind-defaults.ts'
 import { processPlantComponentBehaviorSourcePathByKind } from './runtime/behaviors/index.ts'
 
 export { libraryName }
@@ -23,7 +24,7 @@ export { libraryName }
  * names them in a second root, in a file of the kind's folder there, only where a study needs them.
  */
 
-export const processPlantLibraryRoot = join(import.meta.dir, 'library')
+export { processPlantLibraryRoot }
 export const processPlantReadRecordDirectory = join(import.meta.dir, 'read-records')
 
 type Table = { [key: string]: unknown }

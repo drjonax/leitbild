@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { processPlantDefinitionSchema, type ProcessPlantDefinition } from '../../src/packs/process-plant/config.ts'
 import { builtinPlantDefinitions, plantFiles, plantFolder, plantLibraryFiles } from '../../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText } from '../../src/packs/process-plant/read-record.ts'
+import { kindDefaultsFile } from '../../src/packs/process-plant/runtime/kind-defaults.ts'
 import { builtinScenarioDefinitions } from '../../src/scenarios/definitions.ts'
 
 // The process-plant Pack's generated plant components and read records (src/packs/process-plant/library.ts).
@@ -36,7 +37,8 @@ if (mode === '--record') {
 if (mode !== undefined && mode !== '--check') throw new Error(`unknown option ${mode}; use --check, --describe or --record`)
 
 const files = plantLibraryFiles(builtinScenarioDefinitions)
-const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].sort()
+// A kind's defaults file is written by hand (step 8): the solver reads it; it is not generated.
+const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].filter(path => !path.endsWith(`/${kindDefaultsFile}`)).sort()
 const stale = [...new Set([...committed, ...files.keys()])].filter(path => !existsSync(join(pack, path)) || files.get(path) !== readFileSync(join(pack, path), 'utf8')).sort()
 if (mode === '--check') {
   for (const path of stale) console.log(`${files.has(path) ? (committed.includes(path) ? 'differs' : 'missing') : 'not generated'}: src/packs/process-plant/${path}`)

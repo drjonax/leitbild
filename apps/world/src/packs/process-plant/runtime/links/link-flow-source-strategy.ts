@@ -13,7 +13,7 @@ import {
 } from './link-flow-helpers.ts'
 import { topologyAwareMainSteamDemandForSourceLink, topologyAwareMainSteamReleaseAvailabilityForSourceLink } from './main-steam-demand.ts'
 import { processPlantServices, serviceUsesDownstreamDemand } from '../service-profiles.ts'
-import { clamp, optionalParameterNumber, parameterNumber } from '../component-helpers.ts'
+import { clamp, parameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 import { primarySystemPressurizer, primarySystemReactorVessel } from '../system-topology.ts'
 
 const atmosphericPressureMPa = 0.101325
@@ -59,7 +59,7 @@ const generatorSteamRequest = (system: CompiledProcessPlant, link: CompiledProce
   // Its reduced rated outlet capacity scales with upstream absolute pressure,
   // as the existing choked-steam relief model does; finite stock is shared
   // below. Restricting a dump to current boiling prevented depressurization.
-  const ratedSteamCapacity = optionalParameterNumber(source, 'nominalSteamFlowKgPerS', 760)
+  const ratedSteamCapacity = libraryParameterNumber(source, 'nominalSteamFlowKgPerS')
     * Math.max(0, context.readNumber(componentVariablePath(source, 'pressureMPa'))) / parameterNumber(source, 'nominalPressureMPa')
   const flow = isReliefValve(target) ? generatorSteamThroughValve(source, target, context)
     : drivenPump !== null && target !== undefined ? context.readBoolean(componentVariablePath(drivenPump, 'running')) ? generatorSteamThroughValve(source, target, context) : 0
@@ -189,7 +189,7 @@ export const processLinkFlowSourceFor = (config: {
       ? 1
       : (context.readNumber(componentVariablePath(pressurizer, 'pressureMPa')) - backpressure) / backpressure
     return {
-      flowKgPerS: optionalParameterNumber(fromComponent, 'normalLetdownFlowKgPerS', 0) * Math.sqrt(Math.max(0, Math.min(1, pressureFraction))),
+      flowKgPerS: libraryParameterNumber(fromComponent, 'normalLetdownFlowKgPerS') * Math.sqrt(Math.max(0, Math.min(1, pressureFraction))),
       alreadyIncludesPathAvailability: false,
       alreadyIncludesTargetValveDemand: false,
       bypassTargetPumpLimit: false,
@@ -224,7 +224,7 @@ export const processLinkFlowSourceFor = (config: {
   if (fromComponent.kind === 'containmentVolume' && String(link.fromPortName) === 'sumpOut') {
     return {
       flowKgPerS: distributeFlowFromComponent(system, link, context, Math.min(
-        optionalParameterNumber(fromComponent, 'maxSumpOutflowKgPerS', 0),
+        libraryParameterNumber(fromComponent, 'maxSumpOutflowKgPerS'),
         context.dtSeconds > 0 ? context.readNumber(componentVariablePath(fromComponent, 'sumpInventoryKg')) / context.dtSeconds
           : context.readNumber(componentVariablePath(fromComponent, 'sumpInventoryKg')) > 0 ? Number.POSITIVE_INFINITY : 0,
       )),

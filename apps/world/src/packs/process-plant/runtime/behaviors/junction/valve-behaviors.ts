@@ -8,7 +8,7 @@ import {
   outgoingComponentLinks,
   sumProcessLinkValue,
 } from '../../component-link-helpers.ts'
-import { approach, clamp, optionalParameterNumber, optionalParameterString, relaxToward } from '../../component-helpers.ts'
+import { approach, clamp, optionalParameterNumber, optionalParameterString, relaxToward, libraryParameterNumber } from '../../component-helpers.ts'
 import { balancedBranchPressures } from './header-pressure-balance.ts'
 import { componentHasElectricalPower } from '../electrical-behaviors.ts'
 
@@ -69,7 +69,7 @@ const updateValveFlowDiagnostics = (
   const effectivePosition = clamp(context.readNumber(componentVariablePath(component, 'effectivePositionFraction')), 0, 1)
   const cv = optionalParameterNumber(component, 'cvKgPerSPerSqrtMPa', Number.POSITIVE_INFINITY)
   const capacityLimitedFlow = Number.isFinite(cv) ? cv * Math.sqrt(pressureDrop) * effectivePosition : outletFlow
-  const leakageFraction = optionalParameterNumber(component, 'leakageFractionClosed', 0)
+  const leakageFraction = libraryParameterNumber(component, 'leakageFractionClosed')
   const leakageFlow = inletFlow * leakageFraction * (1 - effectivePosition)
   const reverseFlowAllowed = optionalParameterString(component, 'valveMode', 'control', valveModes) !== 'check'
     && Boolean((component.parameters as Record<string, unknown>).reverseFlowAllowed ?? true)
@@ -164,15 +164,15 @@ const valveControlBehavior = (componentKind: 'processValve' | 'steamValve'): Com
     // A spring safety valve without an electric feed keeps self-acting lift.
     const target = powered ? requested : powerLossBehavior === 'close' ? 0 : current
     const timeConstant = target >= current
-      ? optionalParameterNumber(component, 'strokeOpenTimeS', optionalParameterNumber(component, 'strokeTimeConstantS', 0.1))
-      : optionalParameterNumber(component, 'strokeCloseTimeS', optionalParameterNumber(component, 'strokeTimeConstantS', 0.1))
+      ? optionalParameterNumber(component, 'strokeOpenTimeS', libraryParameterNumber(component, 'strokeTimeConstantS'))
+      : optionalParameterNumber(component, 'strokeCloseTimeS', libraryParameterNumber(component, 'strokeTimeConstantS'))
     // An isolating actuator traverses a finite stroke in its authored travel
     // time. A first-order lag never reaches shut and leaks forever; analog
     // regulation and self-acting valves keep their existing lag response.
     const nextPosition = mode === 'isolation'
       ? approach(current, target, context.dtSeconds / timeConstant)
       : relaxToward(current, target, context.dtSeconds, timeConstant)
-    const minimumPosition = optionalParameterNumber(component, 'leakageFractionClosed', 0)
+    const minimumPosition = libraryParameterNumber(component, 'leakageFractionClosed')
     context.write(
       componentVariablePath(component, 'effectivePositionFraction'),
       clamp(Math.max(nextPosition, minimumPosition), 0, 1),

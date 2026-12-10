@@ -1,6 +1,6 @@
 import { primaryLoopIdForPump } from '../../graph/index.ts'
 import { reactorNeutronics, reactorTemperatureProgram } from '../../graph/reactor-component-definitions.ts'
-import { clamp, optionalParameterBoolean, optionalParameterNumber, parameterNumber } from '../component-helpers.ts'
+import { clamp, optionalParameterBoolean, optionalParameterNumber, parameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 import type { ComponentInitialValueDefinition } from './model.ts'
 import { reactorInitialThermalState } from '../../reactor-initial-conditions.ts'
 import { nuclearInstrumentationReading } from '../nuclear-instrumentation.ts'
@@ -85,7 +85,7 @@ export const reactorInitialValueDefinitions: ReadonlyArray<ComponentInitialValue
       const initialFraction = parameterNumber(component, 'initialPrimaryCoolantInventoryFraction')
       if (localPath === 'primaryCoolantInventoryKg') return nominalInventory * initialFraction
       if (localPath === 'primaryCoolantInventoryDeviationKg') return nominalInventory * (initialFraction - 1)
-      if (localPath === 'collapsedLiquidLevelPercent') return clamp(initialFraction / optionalParameterNumber(component, 'collapsedLevelReferenceInventoryFraction', 1) * 100, 0, 100)
+      if (localPath === 'collapsedLiquidLevelPercent') return clamp(initialFraction / libraryParameterNumber(component, 'collapsedLevelReferenceInventoryFraction') * 100, 0, 100)
       if (localPath === 'meanPrimaryCoolantTemperatureC') return parameterNumber(component, 'referencePrimaryCoolantTemperatureC')
       if (localPath === 'subcoolingMarginC') return 0
       if (localPath === 'loopSteamMassKg') return 0
@@ -95,13 +95,13 @@ export const reactorInitialValueDefinitions: ReadonlyArray<ComponentInitialValue
       if (localPath === 'chargingFlowKgPerS') return 0
       if (localPath === 'safetyInjectionFlowKgPerS') return 0
       if (localPath === 'shutdownCoolingWithdrawalFlowKgPerS') return 0
-      if (localPath === 'letdownFlowKgPerS') return optionalParameterNumber(component, 'normalLetdownFlowKgPerS', 0)
+      if (localPath === 'letdownFlowKgPerS') return libraryParameterNumber(component, 'normalLetdownFlowKgPerS')
       if (localPath === 'reliefOutflowKgPerS') return 0
       if (localPath === 'primaryLeakFlowKgPerS') return 0
       if (localPath === 'tubeLeakFlowKgPerS') return 0
-      if (localPath === 'netInventoryFlowKgPerS') return -optionalParameterNumber(component, 'normalLetdownFlowKgPerS', 0)
+      if (localPath === 'netInventoryFlowKgPerS') return -libraryParameterNumber(component, 'normalLetdownFlowKgPerS')
       if (localPath === 'primaryInventoryBalanceResidualKg') return 0
-      if (localPath === 'boronConcentrationPpm') return optionalParameterNumber(component, 'initialBoronConcentrationPpm', 1_200)
+      if (localPath === 'boronConcentrationPpm') return libraryParameterNumber(component, 'initialBoronConcentrationPpm')
       if (localPath === 'primaryReleaseRadiationMSvPerH') return optionalParameterNumber(component, 'primaryReleaseRadiationMSvPerH', 0.02)
       return undefined
     },
@@ -115,11 +115,11 @@ export const reactorInitialValueDefinitions: ReadonlyArray<ComponentInitialValue
       if (localPath === 'runningState') return running
       if (localPath === 'startFailureActive') return false
       if (localPath === 'speedFraction') return 1
-      if (localPath === 'speedRpm') return running ? optionalParameterNumber(component, 'nominalSpeedRpm', 3600) : 0
+      if (localPath === 'speedRpm') return running ? libraryParameterNumber(component, 'nominalSpeedRpm') : 0
       if (localPath === 'flowKgPerS') return running ? parameterNumber(component, 'nominalFlowKgPerS') : 0
       if (localPath === 'developedHeadPa') return running ? parameterNumber(component, 'nominalHeadPa') : 0
       if (localPath === 'demandMw') return running
-        ? parameterNumber(component, 'nominalFlowKgPerS') * parameterNumber(component, 'nominalHeadPa') / optionalParameterNumber(component, 'fluidDensityKgPerM3', 800) / optionalParameterNumber(component, 'hydraulicEfficiencyFraction', 0.82) / 1_000_000
+        ? parameterNumber(component, 'nominalFlowKgPerS') * parameterNumber(component, 'nominalHeadPa') / libraryParameterNumber(component, 'fluidDensityKgPerM3') / libraryParameterNumber(component, 'hydraulicEfficiencyFraction') / 1_000_000
         : 0
       if (localPath === 'loopFlowTargetKgPerS') return primaryLoopId !== null && running ? parameterNumber(component, 'nominalFlowKgPerS') : 0
       if (localPath === 'loopFlowKgPerS') return primaryLoopId !== null && running ? parameterNumber(component, 'nominalFlowKgPerS') : 0

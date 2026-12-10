@@ -1,10 +1,5 @@
 import { componentVariablePath, type ComponentBehaviorDefinition } from '../behavior-contract.ts'
-import {
-  clamp,
-  optionalParameterNumber,
-  parameterNumber,
-  relaxToward,
-} from '../component-helpers.ts'
+import { clamp, optionalParameterNumber, parameterNumber, relaxToward, libraryParameterNumber } from '../component-helpers.ts'
 import {
   averageIncomingComponentLinkValue as averageIncomingLinkValue,
   averageOutgoingComponentLinkValue as averageOutgoingLinkValue,
@@ -79,11 +74,11 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       const voidFraction = clamp(context.readNumber(componentVariablePath(component, 'voidFraction')), 0, 0.95)
       const mixtureSwell = Math.min(context.readNumber(componentVariablePath(component, 'swellLevelPercent')), collapsedLevel * voidFraction / (1 - voidFraction))
       const levelFraction = clamp((collapsedLevel + mixtureSwell) / 100, 0, 1)
-      const tubeBottomLevel = optionalParameterNumber(component, 'tubeBundleBottomLevelPercent', 0.01)
+      const tubeBottomLevel = libraryParameterNumber(component, 'tubeBundleBottomLevelPercent')
       const tubeTopLevel = optionalParameterNumber(component, 'tubeBundleTopLevelPercent', tubeBottomLevel + 0.05)
       const tubeCoverage = clamp((levelFraction - tubeBottomLevel) / Math.max(0.01, tubeTopLevel - tubeBottomLevel), 0, 1)
       const tubeUncovered = 1 - tubeCoverage
-      const minimumHeatTransferFraction = optionalParameterNumber(component, 'minimumUncoveredTubeHeatTransferFraction', 0.12)
+      const minimumHeatTransferFraction = libraryParameterNumber(component, 'minimumUncoveredTubeHeatTransferFraction')
       const availableHeatTransferFraction = clamp(minimumHeatTransferFraction + (1 - minimumHeatTransferFraction) * tubeCoverage, minimumHeatTransferFraction, 1)
       const recirculationRatio = optionalParameterNumber(component, 'recirculationRatio', 4)
       const recirculationHeatTransferFactor = clamp(0.65 + recirculationRatio * 0.09, 0.8, 1.35)
@@ -102,7 +97,7 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       const liquidInventory = Math.max(0, context.readNumber(componentVariablePath(component, 'secondaryInventoryKg')))
       const finiteBoilingCapacity = context.dtSeconds > 0 ? liquidInventory / context.dtSeconds : liquidInventory > 0 ? Number.POSITIVE_INFINITY : 0
       const rates = finiteSteamGeneratorMetalRates({ metalTemperatureC: tubeMetalTemperature, primaryTemperatureC: primaryWaterTemperature,
-        secondaryTemperatureC: secondaryTemperature, capacityMjPerC: optionalParameterNumber(component, 'tubeMetalThermalCapacityMjPerK', 8_000),
+        secondaryTemperatureC: secondaryTemperature, capacityMjPerC: libraryParameterNumber(component, 'tubeMetalThermalCapacityMjPerK'),
         primaryRequestedMw: primaryRequested, secondaryRequestedMw: secondaryTransferCapacity * availableHeatTransferFraction,
         evaporationCapacityMw: finiteBoilingCapacity * feedToSteamEnthalpy, dtSeconds: context.dtSeconds })
       // This retains the declared design-feed enthalpy approximation; the
@@ -112,7 +107,7 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       context.write(componentVariablePath(component, 'heatTransferMw'), rates.primaryMw)
       context.write(componentVariablePath(component, 'secondaryHeatTransferMw'), rates.secondaryMw)
       context.write(componentVariablePath(component, 'boilingRateKgPerS'), boilingRate)
-      context.write(componentVariablePath(component, 'steamFlowKgPerS'), Math.min(boilingRate, optionalParameterNumber(component, 'nominalSteamFlowKgPerS', 760) * 1.25))
+      context.write(componentVariablePath(component, 'steamFlowKgPerS'), Math.min(boilingRate, libraryParameterNumber(component, 'nominalSteamFlowKgPerS') * 1.25))
       context.write(componentVariablePath(component, 'tubeCoverageFraction'), tubeCoverage)
       context.write(componentVariablePath(component, 'tubeUncoveredFraction'), tubeUncovered)
       context.write(componentVariablePath(component, 'availableHeatTransferFraction'), availableHeatTransferFraction)
@@ -129,7 +124,7 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       const primaryPressure = averageIncomingLinkValue(system, component, 'pressureMPa', context, link => link.service === 'primaryCoolant') ?? 0
       const secondaryPressure = context.readNumber(componentVariablePath(component, 'pressureMPa'))
       const pressureDelta = Math.max(0, primaryPressure - secondaryPressure)
-      const leakCoefficient = optionalParameterNumber(component, 'tubeLeakFlowCoefficientKgPerSPerSqrtMPa', 0)
+      const leakCoefficient = libraryParameterNumber(component, 'tubeLeakFlowCoefficientKgPerSPerSqrtMPa')
       const leakFlow = leakFraction * leakCoefficient * Math.sqrt(pressureDelta)
       // The steam-line monitor reads N-16, which fast neutrons make from the
       // coolant's oxygen in the core and which decays with a 7 s half-life:
@@ -139,7 +134,7 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       // there are no neutrons and no N-16.
       const core = primarySystemReactorCore(system)
       const powerFraction = core === null ? 0 : clamp(context.readNumber(componentVariablePath(core, 'powerMw')) / parameterNumber(core, 'ratedPowerMw'), 0, 1.2)
-      const radiationTarget = 0.02 + leakFlow * optionalParameterNumber(component, 'tubeLeakRadiationGainMSvPerHPerKgS', 0.7) * powerFraction
+      const radiationTarget = 0.02 + leakFlow * libraryParameterNumber(component, 'tubeLeakRadiationGainMSvPerHPerKgS') * powerFraction
       context.write(componentVariablePath(component, 'primaryToSecondaryLeakKgPerS'), leakFlow)
       context.write(
         componentVariablePath(component, 'secondaryRadiationMSvPerH'),
@@ -147,7 +142,7 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
           context.readNumber(componentVariablePath(component, 'secondaryRadiationMSvPerH')),
           radiationTarget,
           context.dtSeconds,
-          optionalParameterNumber(component, 'tubeLeakRadiationTimeConstantS', 5),
+          libraryParameterNumber(component, 'tubeLeakRadiationTimeConstantS'),
         ),
       )
     },
@@ -233,11 +228,11 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       // receiver. A hot-operation 180 C floor prevented the modeled primary
       // from ever reaching shutdown-cooling admission.
       const primaryOutletTarget = Math.min(primaryInletTemperature, liquidTemperatureCFromEnthalpy(primaryPressure, primaryInletEnthalpy - heatTransfer * 1_000 / primaryFlow))
-      const primaryTimeConstantSeconds = optionalParameterNumber(component, 'primaryThermalTimeConstantS', 10)
+      const primaryTimeConstantSeconds = libraryParameterNumber(component, 'primaryThermalTimeConstantS')
       context.write(componentVariablePath(component, 'primaryInletTemperatureC'), relaxToward(context.readNumber(componentVariablePath(component, 'primaryInletTemperatureC')), primaryInletTemperature, context.dtSeconds, primaryTimeConstantSeconds))
       context.write(componentVariablePath(component, 'primaryOutletTemperatureC'), relaxToward(context.readNumber(componentVariablePath(component, 'primaryOutletTemperatureC')), primaryOutletTarget, context.dtSeconds, primaryTimeConstantSeconds))
       const tubeMetalTemperature = context.readNumber(componentVariablePath(component, 'tubeMetalTemperatureC'))
-      const metalCapacity = optionalParameterNumber(component, 'tubeMetalThermalCapacityMjPerK', 8_000)
+      const metalCapacity = libraryParameterNumber(component, 'tubeMetalThermalCapacityMjPerK')
       const storedEnergyRate = heatTransfer - secondaryHeatTransfer
       const nextMetalTemperature = tubeMetalTemperature + storedEnergyRate * context.dtSeconds / metalCapacity
       context.write(componentVariablePath(component, 'tubeMetalTemperatureC'), nextMetalTemperature)
@@ -246,7 +241,7 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
         metalCapacity * (nextMetalTemperature - tubeMetalTemperature) / context.dtSeconds - storedEnergyRate)
 
       const secondaryTemperatureTarget = saturationTemperatureCFromPressureMPa(context.readNumber(pressurePath))
-      context.write(componentVariablePath(component, 'secondaryTemperatureC'), relaxToward(context.readNumber(componentVariablePath(component, 'secondaryTemperatureC')), secondaryTemperatureTarget, context.dtSeconds, optionalParameterNumber(component, 'secondaryThermalTimeConstantS', 25)))
+      context.write(componentVariablePath(component, 'secondaryTemperatureC'), relaxToward(context.readNumber(componentVariablePath(component, 'secondaryTemperatureC')), secondaryTemperatureTarget, context.dtSeconds, libraryParameterNumber(component, 'secondaryThermalTimeConstantS')))
       const currentPressure = context.readNumber(pressurePath)
       const boilingRate = context.readNumber(componentVariablePath(component, 'boilingRateKgPerS'))
       context.write(componentVariablePath(component, 'boilingEnergyResidualMw'), boilingRate * steamGeneratorFeedToSteamEnthalpyMjPerKg(component.parameters as Record<string, unknown>) - secondaryHeatTransfer)
@@ -275,10 +270,10 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
           context.readNumber(componentVariablePath(component, 'steamQualityFraction')),
           steamQualityTarget,
           context.dtSeconds,
-          optionalParameterNumber(component, 'steamQualityTimeConstantS', 8),
+          libraryParameterNumber(component, 'steamQualityTimeConstantS'),
         ),
       )
-      const nominalInventory = optionalParameterNumber(component, 'nominalSecondaryInventoryKg', 56_000)
+      const nominalInventory = libraryParameterNumber(component, 'nominalSecondaryInventoryKg')
       const currentInventory = context.readNumber(componentVariablePath(component, 'secondaryInventoryKg'))
       const nextInventory = inventoryBalanceStep({
         currentInventory,
@@ -296,10 +291,10 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       const collapsedLevel = clamp((nextInventory / nominalInventory) * 100, 0, 100)
       context.write(componentVariablePath(component, 'collapsedLevelPercent'), collapsedLevel)
       const recirculationRatio = optionalParameterNumber(component, 'recirculationRatio', 1)
-      const nominalSteamFlow = optionalParameterNumber(component, 'nominalSteamFlowKgPerS', 760)
+      const nominalSteamFlow = libraryParameterNumber(component, 'nominalSteamFlowKgPerS')
       const recirculationMultiplier = clamp(1 + (recirculationRatio - 1) * 0.06, 1, 1.35)
       const voidTarget = clamp(
-        optionalParameterNumber(component, 'voidFractionAtNominalBoiling', 0.16)
+        libraryParameterNumber(component, 'voidFractionAtNominalBoiling')
         * recirculationMultiplier
         * boilingRate / Math.max(1, nominalSteamFlow),
         0,
@@ -309,10 +304,10 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
         context.readNumber(componentVariablePath(component, 'voidFraction')),
         voidTarget,
         context.dtSeconds,
-        optionalParameterNumber(component, 'voidFractionTimeConstantS', 6),
+        libraryParameterNumber(component, 'voidFractionTimeConstantS'),
       )
       context.write(componentVariablePath(component, 'voidFraction'), voidFraction)
-      const swellLevel = clamp(voidFraction * optionalParameterNumber(component, 'swellLevelGainPercent', 26), 0, 35)
+      const swellLevel = clamp(voidFraction * libraryParameterNumber(component, 'swellLevelGainPercent'), 0, 35)
       context.write(componentVariablePath(component, 'swellLevelPercent'), swellLevel)
       // The indicated narrow-range level reads the mixture over its span: a
       // sudden fall in steaming collapses the voids and the level shrinks.

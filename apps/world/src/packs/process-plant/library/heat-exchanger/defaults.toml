@@ -1,0 +1,20 @@
+# Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
+# The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
+# code returned for the key at commit b554c28f9; nobody has named a source for it.
+
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
+
+[properties]
+bypassFraction = { value = 0, evidence = "Moved from runtime/behaviors/heat-exchanger-behaviors.ts:48 at b554c28f9; no file names a source for it." }
+coldSideDesignFlowKgPerS = { value = 1, evidence = "Moved from runtime/behaviors/heat-exchanger-behaviors.ts:63 and runtime/behaviors/heat-exchanger-behaviors.ts:78 at b554c28f9; no file names a source for it." }
+coldSideNominalPressureDropMPa = { value = 0, evidence = "Moved from runtime/behaviors/heat-exchanger-behaviors.ts:79 at b554c28f9; no file names a source for it." }
+effectivenessLimit = { value = 0.92, evidence = "Moved from runtime/behaviors/heat-exchanger-behaviors.ts:49 at b554c28f9; no file names a source for it." }
+foulingFactor = { value = 0, evidence = "Moved from runtime/behaviors/heat-exchanger-behaviors.ts:47 at b554c28f9; no file names a source for it." }
+hotSideDesignFlowKgPerS = { value = 1, evidence = "Moved from runtime/behaviors/heat-exchanger-behaviors.ts:73 at b554c28f9; no file names a source for it." }
+hotSideNominalPressureDropMPa = { value = 0, evidence = "Moved from runtime/behaviors/heat-exchanger-behaviors.ts:74 at b554c28f9; no file names a source for it." }
+initialColdTemperatureC = { value = 35, evidence = "Moved from runtime/initializers/support-system-initializers.ts:9 at b554c28f9; no file names a source for it." }
+initialHotTemperatureC = { value = 120, evidence = "Moved from runtime/initializers/support-system-initializers.ts:8 at b554c28f9; no file names a source for it." }
+uaMwPerC = { value = 0, evidence = "Moved from runtime/behaviors/heat-exchanger-behaviors.ts:46 at b554c28f9; no file names a source for it." }

@@ -13,13 +13,16 @@ import { processPlantComponentDefinitions } from './graph/index.ts'
 export type Site = { readonly file: string; readonly line: number }
 
 /** A call of optionalParameterNumber, -Boolean or -String: its key, its default as written, and the default's value
- *  where it is a literal. kinds are the kinds the call serves where the scan can tell, by a kind test or as the only
+ *  where it is a literal; or of libraryParameterNumber, whose default its kind's library states (library: true, written
+ *  "library", no value here). kinds are the kinds the call serves where the scan can tell, by a kind test or as the only
  *  kind with the key (by); else kinds is empty and candidates lists every kind whose parameters have the key and every
  *  kind its file names. */
 export interface HelperSite extends Site {
   readonly key: string
   readonly written: string
   readonly value?: number | boolean | string
+  /** The default is the kind's library default (library/<kind>/defaults.toml), not written in code. */
+  readonly library?: true
   readonly kinds: ReadonlyArray<string>
   readonly by?: 'test' | 'sole key'
   readonly candidates: ReadonlyArray<string>
@@ -45,7 +48,8 @@ export interface PackSourceScan {
 const packDir = import.meta.dir
 const helperFile = 'runtime/component-helpers.ts'
 const icFile = /^specs\/reference-ic-[^/]+\.ts$/u
-const helperNames = new Set(['optionalParameterNumber', 'optionalParameterBoolean', 'optionalParameterString'])
+const libraryHelper = 'libraryParameterNumber'
+const helperNames = new Set(['optionalParameterNumber', 'optionalParameterBoolean', 'optionalParameterString', libraryHelper])
 
 const parse = (text: string): ts.SourceFile => ts.createSourceFile('source.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
 const lineOf = (node: ts.Node): number => node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1
@@ -162,7 +166,7 @@ const passesOn = (written: ts.Expression): boolean => {
  *  written as a string, a re-export, a look-up by a string, or a use not as a call (typeof in a type is no use). */
 export const helperCalls = (text: string, kinds: ReadonlySet<string>) => {
   const refused: number[] = [], helpersFile = /component-helpers(?:\.[cm]?[jt]s)?$/u
-  const calls: Array<{ readonly line: number; readonly args: ReadonlyArray<ts.Expression>; readonly nearest: ReadonlyArray<string>; readonly passesOn: boolean }> = []
+  const calls: Array<{ readonly line: number; readonly name: string; readonly args: ReadonlyArray<ts.Expression>; readonly nearest: ReadonlyArray<string>; readonly passesOn: boolean }> = []
   each(parse(text), node => {
     if ((ts.isImportSpecifier(node) && node.propertyName !== undefined && helperNames.has(node.propertyName.getText()))
       || (ts.isNamespaceImport(node) && helpersFile.test((node.parent.parent.moduleSpecifier as ts.StringLiteral).text))
@@ -175,7 +179,7 @@ export const helperCalls = (text: string, kinds: ReadonlySet<string>) => {
       const call = node.parent
       if (!ts.isCallExpression(call) || call.expression !== node) { refused.push(lineOf(node)); return }
       const subject = call.arguments[0]?.getText().replace(/\?/gu, '') ?? ''
-      calls.push({ line: lineOf(node), args: call.arguments, nearest: testedKinds(call, subject, kinds), passesOn: call.arguments[2] !== undefined && passesOn(call.arguments[2]) })
+      calls.push({ line: lineOf(node), name: node.text, args: call.arguments, nearest: testedKinds(call, subject, kinds), passesOn: call.arguments[2] !== undefined && passesOn(call.arguments[2]) })
     }
   })
   return { calls, refused }
@@ -198,16 +202,18 @@ export const packSourceScan = (): PackSourceScan => {
     const { calls, refused } = helperCalls(text, known)
     if (refused.length > 0) throw new Error(`${file}:${refused[0]}: a parameter helper is used under another name, passed on or looked up rather than called by its own name; the read record's scan finds a default only where a helper is called by its name`)
     const named = new Set([...text.matchAll(/'([A-Za-z][A-Za-z0-9]*)'/gu)].map(match => match[1]!).filter(name => known.has(name)))
-    for (const { line, args, nearest, passesOn } of calls) {
+    for (const { line, name, args, nearest, passesOn } of calls) {
       const key = args[1] !== undefined && ts.isStringLiteral(args[1]) ? args[1].text : undefined
-      if (key === undefined || args[2] === undefined) throw new Error(`${file}:${line}: a parameter helper is called with a key that is not written out; the read record cannot name it`)
-      if (passesOn) throw new Error(`${file}:${line}: a parameter helper's default is ${args[2].getText()}, a parameter of the function around it: a wrapper that passes a default on hides it from the read record's scan, so call the helper with the default itself`)
+      const library = name === libraryHelper
+      if (library && (key === undefined || args.length !== 2)) throw new Error(`${file}:${line}: ${libraryHelper} takes a component and a key written out, and no default: its kind's library states it`)
+      if (key === undefined || (!library && args[2] === undefined)) throw new Error(`${file}:${line}: a parameter helper is called with a key that is not written out; the read record cannot name it`)
+      if (!library && passesOn) throw new Error(`${file}:${line}: a parameter helper's default is ${args[2]!.getText()}, a parameter of the function around it: a wrapper that passes a default on hides it from the read record's scan, so call the helper with the default itself`)
       const withKey = kinds.filter(kind => parameterKeys.get(kind)!.has(key))
       const by = nearest.length === 1 ? 'test' : nearest.length === 0 && withKey.length === 1 ? 'sole key' : undefined
       const served = by === 'test' ? nearest : by === 'sole key' ? withKey : []
       const candidates = served.length > 0 ? served : kinds.filter(kind => withKey.includes(kind) || named.has(kind) || nearest.includes(kind))
-      const value = literal(args[2])
-      helpers.push({ file, line, key, written: args[2].getText().replace(/\s+/gu, ' ').trim(), ...(value === undefined ? {} : { value }), kinds: served, ...(by === undefined ? {} : { by }), candidates })
+      const value = library ? undefined : literal(args[2]!)
+      helpers.push({ file, line, key, written: library ? 'library' : args[2]!.getText().replace(/\s+/gu, ' ').trim(), ...(value === undefined ? {} : { value }), ...(library ? { library: true as const } : {}), kinds: served, ...(by === undefined ? {} : { by }), candidates })
     }
     for (const match of text.matchAll(/\b([A-Za-z0-9_]+): z\.[^\n]*?\.default\(/gu)) {
       schemaDefaults.set(match[1]!, [...(schemaDefaults.get(match[1]!) ?? []), { file, line: text.slice(0, match.index).split('\n').length }])

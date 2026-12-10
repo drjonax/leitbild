@@ -2,6 +2,7 @@ import type { CompiledComponent, VariablePath } from '../graph/index.ts'
 import type { CompiledProcessPlant } from '../plant-compiler.ts'
 import { componentVariablePath } from './behavior-contract.ts'
 import { boundedApproach, firstOrderLag } from './physics.ts'
+import { kindDefault } from './kind-defaults.ts'
 
 export type ComponentNumericReadContext = {
   readonly has: (path: VariablePath) => boolean
@@ -37,6 +38,20 @@ export const optionalParameterNumber = (component: CompiledComponent, key: strin
   if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) throw new Error(`component ${component.id} parameters are not an object`)
   const value = (parameters as Record<string, unknown>)[key]
   if (value === undefined) { codeDefaultObserver?.(component, key, defaultValue); return defaultValue }
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`component ${component.id} parameter ${key} must be numeric`)
+  return value
+}
+
+/**
+ * A numeric parameter whose default is its kind's library default (component library programme, step 8): where the
+ * component does not state the key, the value stated for its kind in library/<kind>/defaults.toml, with its class and
+ * evidence there. No default is written in solver code; a kind the library gives no default for the key is refused.
+ */
+export const libraryParameterNumber = (component: CompiledComponent, key: string): number => {
+  const parameters = component.parameters
+  if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) throw new Error(`component ${component.id} parameters are not an object`)
+  const value = (parameters as Record<string, unknown>)[key]
+  if (value === undefined) { const fallback = kindDefault(String(component.kind), key).value; codeDefaultObserver?.(component, key, fallback); return fallback }
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`component ${component.id} parameter ${key} must be numeric`)
   return value
 }

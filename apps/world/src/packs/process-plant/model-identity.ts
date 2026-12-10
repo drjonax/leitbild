@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { CompiledPlantGraph, PlantGraphSpec } from './graph/index.ts'
+import { kindDefaultsOf } from './runtime/kind-defaults.ts'
 
 /**
  * A value as JSON with every object's keys sorted, all the way down; lists keep their order. The model's identity is
@@ -45,13 +46,20 @@ const libraryDigests = new WeakMap<CompiledPlantGraph, string>()
  * component definitions add variables, parsed defaults, ports and semantics.
  * Include their resolved contribution so a changed table cannot retain an old
  * checkpoint/layout/evidence identity. Code revision remains separate provenance.
+ * The library defaults of the kinds present are part of it too (component library programme, step 8): the solver reads
+ * them where a component does not state a key, so a changed default is a changed model. Only their values count, not
+ * their class or evidence; a Plant none of whose kinds has a default (an LD-01 unit) has none in its digest.
  */
 export const processPlantModelDigest = (sourceDigest: string, graph: CompiledPlantGraph): string => {
   let libraryDigest = libraryDigests.get(graph)
   if (libraryDigest === undefined) {
+    const kindDefaults = Object.fromEntries([...new Set(graph.components.map(component => String(component.kind)))].sort()
+      .map(kind => [kind, Object.fromEntries([...kindDefaultsOf(kind)].map(([key, stated]) => [key, stated.value]))])
+      .filter(([, defaults]) => Object.keys(defaults as object).length > 0))
     libraryDigest = hash({
       components: graph.components.map(({ id, kind, parameters, ports, semantics }) => ({ id, kind, parameters, ports, semantics })),
       variables: graph.variables,
+      ...(Object.keys(kindDefaults).length === 0 ? {} : { kindDefaults }),
     })
     libraryDigests.set(graph, libraryDigest)
   }

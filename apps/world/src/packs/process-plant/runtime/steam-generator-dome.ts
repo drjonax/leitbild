@@ -1,6 +1,6 @@
 import { steamGeneratorOperatingLevel } from '../steam-generator-operating-level.ts'
 import type { CompiledComponent } from '../graph/index.ts'
-import { optionalParameterNumber, parameterNumber } from './component-helpers.ts'
+import { optionalParameterNumber, parameterNumber, libraryParameterNumber } from './component-helpers.ts'
 import { compressedWaterState, criticalPressureMPa, minimumTabulatedSaturationPressureMPa, saturatedWaterSteam, saturationPressureMPaFromVapourDensity } from './water-properties.ts'
 
 type Dome = { readonly totalVolumeM3: number }
@@ -9,9 +9,9 @@ const domeFor = (component: CompiledComponent): Dome => {
   const existing = domes.get(component)
   if (existing !== undefined) return existing
   const nominalPressure = parameterNumber(component, 'nominalPressureMPa'), saturation = saturatedWaterSteam(nominalPressure)
-  const liquid = optionalParameterNumber(component, 'nominalSecondaryInventoryKg', 56_000)
+  const liquid = libraryParameterNumber(component, 'nominalSecondaryInventoryKg')
     * steamGeneratorOperatingLevel(component.parameters as Record<string, unknown>).collapsed / 100
-  const steam = optionalParameterNumber(component, 'nominalSteamMassKg', 12_000)
+  const steam = libraryParameterNumber(component, 'nominalSteamMassKg')
   const liquidDensity = compressedWaterState(optionalParameterNumber(component, 'initialSecondaryTemperatureC', saturation.temperatureC), nominalPressure).densityKgPerM3
   const dome = { totalVolumeM3: liquid / liquidDensity + steam / saturation.vapourDensityKgPerM3 }
   domes.set(component, dome)

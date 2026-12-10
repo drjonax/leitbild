@@ -1,0 +1,14 @@
+# Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
+# The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
+# code returned for the key at commit b554c28f9; nobody has named a source for it.
+
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
+
+[properties]
+collapsedLevelReferenceInventoryFraction = { value = 1, evidence = "Moved from runtime/initializers/reactor-initializers.ts:88 at b554c28f9; no file names a source for it." }
+initialBoronConcentrationPpm = { value = 1200, evidence = "Moved from runtime/initializers/reactor-initializers.ts:104 at b554c28f9; no file names a source for it." }
+nominalSteamFlowKgPerS = { value = 760, evidence = "Moved from runtime/links/link-flow-source-strategy.ts:62 at b554c28f9; no file names a source for it." }
+normalLetdownFlowKgPerS = { value = 0, evidence = "Moved from runtime/initializers/reactor-initializers.ts:102 and runtime/initializers/reactor-initializers.ts:98 and runtime/links/link-flow-source-strategy.ts:192 at b554c28f9; no file names a source for it." }

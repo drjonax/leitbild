@@ -9,6 +9,7 @@ import { ld01UnitArtifactEnv } from '../src/packs/process-plant/engine/artifact.
 import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLibraryFiles, processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
 import { helperCalls, packSourceScan, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
+import { kindDefault } from '../src/packs/process-plant/runtime/kind-defaults.ts'
 import { createPwrReferencePlantDefinition } from '../src/packs/process-plant/plant-definitions.ts'
 import { componentBehaviorDefinitions, componentInitialReconciliationDefinitions } from '../src/packs/process-plant/runtime/behaviors/index.ts'
 import { componentInitialValueDefinitions } from '../src/packs/process-plant/runtime/component-initial-values.ts'
@@ -47,7 +48,7 @@ const reference = (loopCount: number, operatingPoint: Record<string, unknown> = 
 describe('the plant library', () => {
   test('the committed files are a fresh generation', () => {
     const files = plantLibraryFiles(builtinScenarioDefinitions)
-    const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].sort()
+    const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].filter(path => !path.endsWith('/defaults.toml')).sort()
     expect(committed).toEqual([...files.keys()])
     for (const [path, text] of files) expect(readFileSync(join(pack, path), 'utf8') === text ? path : `${path} differs; run bun scripts/process-plant/plant-library.ts`).toBe(path)
   }, 120_000)
@@ -74,7 +75,7 @@ describe('the plant library', () => {
 
   test('every row of a fresh record has a known source and a class, and the committed record names no line', () => {
     const record = processPlantReadRecord(reference(4))
-    const sources = /^(graph|operating point|operating point \(equal to the graph\)|scenario override|schema default|code default|decided in code|code|from parameters|entry defined in|stated in)$/u
+    const sources = /^(graph|operating point|operating point \(equal to the graph\)|scenario override|schema default|code default|decided in code|code|from parameters|entry defined in|stated in|library default)$/u
     for (const row of record.rows) {
       expect(row.source).toMatch(sources)
       expect(['unsourced', 'computed', 'decided']).toContain(row.class)
@@ -82,9 +83,10 @@ describe('the plant library', () => {
       expect(row.value).not.toBe('')
       expect(row.class === 'computed').toBe(row.source.startsWith('operating point'))
       expect(row.class === 'decided').toBe(row.source === 'stated in')
-      if (['code default', 'decided in code', 'schema default'].includes(row.source)) expect(row.sites.length).toBeGreaterThan(0)
+      if (['code default', 'decided in code', 'schema default', 'library default'].includes(row.source)) expect(row.sites.length).toBeGreaterThan(0)
+      if (row.source === 'library default') expect(row.sites[0]!.file).toBe(`library/${row.id}/defaults.toml`)
     }
-    for (const source of ['graph', 'operating point', 'code default', 'decided in code', 'code', 'from parameters', 'entry defined in', 'stated in']) expect(record.rows.some(row => row.source === source)).toBe(true)
+    for (const source of ['graph', 'operating point', 'code default', 'library default', 'decided in code', 'code', 'from parameters', 'entry defined in', 'stated in']) expect(record.rows.some(row => row.source === source)).toBe(true)
     expect(readRecordFullText(record)).toMatch(/\.ts:\d+/u)
     expect(readRecordText(record)).not.toMatch(/\.ts:\d+/u)
     expect(rowsOf(readRecordText(record)).length).toBeLessThan(record.rows.length)
@@ -92,8 +94,8 @@ describe('the plant library', () => {
 
   test('code defaults come from the source scan, read or not at full power', () => {
     const record = processPlantReadRecord(reference(4))
-    const defaults = record.rows.filter(row => row.source === 'code default')
-    for (const row of defaults) expect(row.sites.every(site => packSourceScan().helpers.some(found => found.file === site.file && found.line === site.line && found.key === row.key))).toBe(true)
+    const defaults = record.rows.filter(row => row.source === 'code default' || row.source === 'library default')
+    for (const row of defaults) expect(row.sites.filter(site => !site.file.startsWith('library/')).every(site => packSourceScan().helpers.some(found => found.file === site.file && found.line === site.line && found.key === row.key && (found.library === true) === (row.source === 'library default')))).toBe(true)
     expect(defaults.some(row => row.read === 'read')).toBe(true)
     // A default in a branch one step at full power does not take is listed, and marked so.
     expect(defaults.find(row => row.key === 'primaryReleaseRadiationMSvPerH' && row.value === '4')?.read).toBe('not read')
@@ -118,7 +120,7 @@ describe('the plant library', () => {
       const at = `${entry.file}:${entry.line} ${entry.key} for ${entry.kind}`
       const sites = scan.helpers.filter(site => site.file === entry.file && site.line === entry.line && site.key === entry.key)
       expect(sites.length > 0 ? at : `${at}: no site`).toBe(at)
-      const site = sites.find(found => found.value === undefined || Object.is(found.value, entry.value))
+      const site = sites.find(found => found.library === true ? Object.is(kindDefault(entry.kind, entry.key).value, entry.value) : found.value === undefined || Object.is(found.value, entry.value))
       expect(site !== undefined ? at : `${at}: returned ${String(entry.value)}, written ${sites.map(found => found.written).join(', ')}`).toBe(at)
       if (site!.kinds.length > 0) expect(`${at}: ${site!.kinds.join(', ')}`).toBe(`${at}: ${entry.kind}`)
       else expect(site!.candidates).toContain(entry.kind)

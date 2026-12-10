@@ -1,12 +1,12 @@
-import { optionalParameterBoolean, optionalParameterNumber, parameterNumber } from '../component-helpers.ts'
+import { optionalParameterBoolean, optionalParameterNumber, parameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 import type { ComponentInitialValueDefinition } from './model.ts'
 
 export const supportSystemInitialValueDefinitions: ReadonlyArray<ComponentInitialValueDefinition> = [
   {
     componentKind: 'heatExchanger',
     initialValueFor: (component, localPath) => {
-      const hot = optionalParameterNumber(component, 'initialHotTemperatureC', 120)
-      const cold = optionalParameterNumber(component, 'initialColdTemperatureC', 35)
+      const hot = libraryParameterNumber(component, 'initialHotTemperatureC')
+      const cold = libraryParameterNumber(component, 'initialColdTemperatureC')
       if (localPath === 'hotInletTemperatureC') return hot
       if (localPath === 'hotOutletTemperatureC') return hot
       if (localPath === 'coldInletTemperatureC') return cold
@@ -32,16 +32,16 @@ export const supportSystemInitialValueDefinitions: ReadonlyArray<ComponentInitia
       const freeVolume = parameterNumber(component, 'freeVolumeM3')
       const temperatureK = temperatureC + 273.15
       const airMass = pressure * 1_000_000 * freeVolume / (287.05 * temperatureK)
-      const steamMass = airMass * optionalParameterNumber(component, 'initialHumidityFraction', 0.35) * 0.03
+      const steamMass = airMass * libraryParameterNumber(component, 'initialHumidityFraction') * 0.03
       if (localPath === 'atmosphereMassKg') return airMass + steamMass
       if (localPath === 'airMassKg') return airMass
       if (localPath === 'steamMassKg') return steamMass
       if (localPath === 'sumpTemperatureC') return optionalParameterNumber(component, 'initialSumpTemperatureC', temperatureC)
-      if (localPath === 'sumpSoluteConcentrationPpm') return optionalParameterNumber(component, 'initialSumpSoluteConcentrationPpm', 0)
-      if (localPath === 'sumpInventoryKg') return optionalParameterNumber(component, 'initialSumpInventoryKg', 0)
+      if (localPath === 'sumpSoluteConcentrationPpm') return libraryParameterNumber(component, 'initialSumpSoluteConcentrationPpm')
+      if (localPath === 'sumpInventoryKg') return libraryParameterNumber(component, 'initialSumpInventoryKg')
       if (localPath === 'sumpLevelPercent') {
-        const referenceInventory = optionalParameterNumber(component, 'sumpLevelReferenceInventoryKg', 100_000)
-        return optionalParameterNumber(component, 'initialSumpInventoryKg', 0) / referenceInventory * 100
+        const referenceInventory = libraryParameterNumber(component, 'sumpLevelReferenceInventoryKg')
+        return libraryParameterNumber(component, 'initialSumpInventoryKg') / referenceInventory * 100
       }
       if (localPath === 'pressureMPa') return pressure
       if (localPath === 'temperatureC') return temperatureC
@@ -70,7 +70,7 @@ export const supportSystemInitialValueDefinitions: ReadonlyArray<ComponentInitia
     componentKind: 'accumulator',
     initialValueFor: (component, localPath) => {
       const liquidInventory = parameterNumber(component, 'initialLiquidInventoryKg')
-      const density = optionalParameterNumber(component, 'liquidDensityKgPerM3', 950)
+      const density = libraryParameterNumber(component, 'liquidDensityKgPerM3')
       const totalVolume = parameterNumber(component, 'totalVolumeM3')
       const liquidVolume = liquidInventory / density
       const gasVolume = Math.max(0.001, totalVolume - liquidVolume)

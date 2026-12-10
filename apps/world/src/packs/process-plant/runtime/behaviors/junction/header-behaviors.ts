@@ -5,7 +5,7 @@ import {
   outgoingComponentLinks,
   sumProcessLinkValue,
 } from '../../component-link-helpers.ts'
-import { optionalParameterNumber, relaxToward } from '../../component-helpers.ts'
+import { optionalParameterNumber, relaxToward, libraryParameterNumber } from '../../component-helpers.ts'
 import { inventoryBalanceStep } from '../../physics.ts'
 import { headerPressureBalance, isPressureBalancedHeader } from './header-pressure-balance.ts'
 
@@ -71,7 +71,7 @@ const updateHeaderDiagnostics = (
     previousMixedTemperature,
     incomingMixedTemperature,
     context.dtSeconds,
-    optionalParameterNumber(component, 'mixingTimeConstantS', 1),
+    libraryParameterNumber(component, 'mixingTimeConstantS'),
   )
   const previousPressure = context.readNumber(componentVariablePath(component, 'pressureNodeMPa'))
   // With nothing flowing through it the header stands at the pressure of what it is open to (a main steam
@@ -88,10 +88,10 @@ const updateHeaderDiagnostics = (
       previousPressure,
       incomingMixedPressure,
       context.dtSeconds,
-      optionalParameterNumber(component, 'pressureTimeConstantS', 1),
+      libraryParameterNumber(component, 'pressureTimeConstantS'),
     )
   const density = optionalParameterNumber(component, 'nominalDensityKgPerM3', component.kind === 'steamHeader' ? 35 : 950)
-  const maxInventory = optionalParameterNumber(component, 'headerVolumeM3', 1) * density * 1.25
+  const maxInventory = libraryParameterNumber(component, 'headerVolumeM3') * density * 1.25
   const inventory = inventoryBalanceStep({
     currentInventory: context.readNumber(componentVariablePath(component, 'inventoryKg')),
     inflowKgPerS: inletFlow,

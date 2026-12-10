@@ -183,7 +183,7 @@ describe('T03: saved Runs restore', () => {
       const refusal = await registry.load(meta.runId as SimulationRunId).then(() => null, (error: unknown) => error)
       expect(refusal).toBeInstanceOf(Error)
       expect((refusal as Error & { code?: string }).code).toBe('simulation_run_failed')
-      expect((refusal as Error).message).toBe('This Run was saved with an earlier plant model and cannot be restored: plant:engineering-thermal (saved b7d6924f768f, now 78b384fb60d0). Saved plant Runs are not converted to a new model. Start a fresh Run.')
+      expect((refusal as Error).message).toBe('This Run was saved with an earlier plant model and cannot be restored: plant:engineering-thermal (saved b7d6924f768f, now 301349d1a597). Saved plant Runs are not converted to a new model. Start a fresh Run.')
     }
     // Nothing half-restored: no file written, added or removed, and the same Scenario starts fresh beside it.
     expect(await files()).toEqual(before)

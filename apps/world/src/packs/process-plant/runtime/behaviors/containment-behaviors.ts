@@ -1,5 +1,5 @@
 import { componentVariablePath, processLinkVariablePath, type ComponentBehaviorDefinition } from '../behavior-contract.ts'
-import { clamp, optionalParameterNumber } from '../component-helpers.ts'
+import { clamp, optionalParameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 import { saturationTemperatureCFromPressureMPa } from '../thermophysics.ts'
 import { mixedLiquidTemperatureStep } from '../thermal-inventory.ts'
 import { inventoryBalanceStep } from '../physics.ts'
@@ -49,10 +49,10 @@ export const containmentBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefi
       const incomingRadiation = averageIncomingLinkValue(system, component.index, 'radiationMSvPerH', context, link => String(link.toPortName) === 'massEnergyIn' || String(link.toPortName) === 'steamIn') ?? 0.02
       const currentPressure = context.readNumber(componentVariablePath(component, 'pressureMPa'))
       const currentTemperature = context.readNumber(componentVariablePath(component, 'temperatureC'))
-      const heatLoss = Math.max(0, currentTemperature - optionalParameterNumber(component, 'initialTemperatureC', 30)) * optionalParameterNumber(component, 'heatLossMwPerC', 0)
+      const heatLoss = Math.max(0, currentTemperature - optionalParameterNumber(component, 'initialTemperatureC', 30)) * libraryParameterNumber(component, 'heatLossMwPerC')
       const sprayCondensation = Math.min(context.readNumber(componentVariablePath(component, 'steamMassKg')), sprayFlow * 0.5)
       const ventSetpoint = optionalParameterNumber(component, 'ventSetpointMPa', Number.POSITIVE_INFINITY)
-      const ventCapacity = optionalParameterNumber(component, 'ventCapacityKgPerS', 0)
+      const ventCapacity = libraryParameterNumber(component, 'ventCapacityKgPerS')
       const releaseFlow = currentPressure > ventSetpoint ? ventCapacity * clamp((currentPressure - ventSetpoint) / Math.max(0.01, ventSetpoint * 0.05), 0, 1) : 0
       const steamShare = incomingTemperature >= 100 ? 0.9 : clamp((incomingTemperature - 70) / 60, 0, 0.5)
       const incomingSteam = incomingMass * steamShare
@@ -110,13 +110,13 @@ export const containmentBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefi
       const nextSumpSolute = nextSumpInventory > 0
         ? (remainingSumpMass * currentSumpSolute + incomingSoluteRateKgPpmPerS * context.dtSeconds) / nextSumpInventory
         : currentSumpSolute
-      const sumpLevelReferenceInventory = optionalParameterNumber(component, 'sumpLevelReferenceInventoryKg', 100_000)
+      const sumpLevelReferenceInventory = libraryParameterNumber(component, 'sumpLevelReferenceInventoryKg')
       const sumpLevelPercent = clamp(nextSumpInventory / sumpLevelReferenceInventory * 100, 0, 100)
       const airMass = context.readNumber(componentVariablePath(component, 'airMassKg'))
       const pressure = gasPressureMPa({
         airMassKg: airMass,
         steamMassKg: nextSteamMass,
-        volumeM3: optionalParameterNumber(component, 'freeVolumeM3', 1),
+        volumeM3: libraryParameterNumber(component, 'freeVolumeM3'),
         temperatureC: currentTemperature,
       })
       const heatInputMw = incomingMass * 0.00418 * Math.max(0, incomingTemperature - currentTemperature)
