@@ -11,8 +11,8 @@ import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.
 import type { BlockMeta } from '../blocks/reader.ts'
 import { caseReceiptSchema, type CaseReceipt } from '../gates/receipt.ts'
 import { fieldFromPlatforms, type PlatformInstance } from '../kernel/case/field.ts'
-import { rc01Diagnostics, rc01Keys, rc01MassView, type Feed } from '../kernel/case/rc01.ts'
-import { rc02Keys, rc02MassView, rc02Points } from '../kernel/case/rc02.ts'
+import { caseMassView, rc01Diagnostics, rc01Keys, type Feed } from '../kernel/case/rc01.ts'
+import { rc02Keys, rc02Points } from '../kernel/case/rc02.ts'
 import type { FieldEvent } from '../kernel/network/field.ts'
 import type { NetworkFlows } from '../kernel/network/solve.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
@@ -35,8 +35,8 @@ export const trainFeed = (platforms: ReadonlyArray<PlatformInstance>): Feed & { 
   return { plantId: train.plantId, ...train.ports.find(port => port.feed !== undefined)!.feed! }
 }
 /** RC-01's keys and diagnostics over a flow source: the headless truth or the stream-flows query. */
-export const measureRc01 = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry'>, feed: Feed) => {
-  const view = rc01MassView(flows, feed)
+export const measureRc01 = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry' | 'imposed'>, feed: Feed) => {
+  const view = caseMassView(flows, feed)
   return { keys: rc01Keys(view), diagnostics: rc01Diagnostics(view) }
 }
 
@@ -98,8 +98,8 @@ const main = async () => {
   const perf = runs.map(run => ({ fieldLifePoint: run.feed.fieldLifePoint, simulated_s: end_s, wall_s: run.wall_s, cpu_s: run.cpu_s, scans: run.report.scans, restarts: run.report.restarts }))
   const total = (name: 'simulated_s' | 'wall_s' | 'cpu_s' | 'scans' | 'restarts') => perf.reduce((sum, row) => sum + row[name], 0)
   const evidence = (run: (typeof runs)[number]) => ({ alarms: run.truth.alarms, events: run.events })
-  const views = runs.map(run => rc02MassView(run.truth.flows!, run.feed))
   const rc01 = caseId === 'RC-01' ? measureRc01(runs[0]!.truth.flows!, runs[0]!.feed) : undefined
+  const views = rc01 === undefined ? runs.map(run => caseMassView(run.truth.flows!, run.feed)) : []
   const platforms = runs[0]!.platforms.map(p => ({ plantId: p.plantId, process: p.process, ports: p.ports.length }))
   const pages = new Map<string, string>()
   for (const meta of read.values()) {

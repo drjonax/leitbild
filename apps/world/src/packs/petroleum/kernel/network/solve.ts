@@ -1,18 +1,21 @@
 // The F0 network solve (NUM): every split node takes the sum of the outlets routed to it, splits it online, and
-// passes its outlets on; the returned scrubber liquids are the tear streams, iterated to a fixed point. An imposed
-// recycle enters its return node's feed and leaves the outlet it is drawn from: machines carry it, only forward passes.
+// passes its outlets on; the returned scrubber liquids are the tear streams, iterated to a fixed point. An internal
+// edge (a recycle) is drawn from an outlet at its flow source's rate and the tap's composition at the current iterate,
+// and enters its return node's feed: machines carry it, only the outlet past its taps (forward) passes on.
 // Flows are in mol/s: the entry is the boundary stream's mole fractions scaled by the port's rate source.
 import { splitOnline } from '../properties/split.ts'
+import { edgeFlow } from './edges.ts'
 import type { Train } from './topology.ts'
 
 export interface NetworkFlows {
-  /** Component flows per outlet stream id, mol/s. */
+  /** Component flows per outlet stream id and per internal edge id, mol/s. An outlet's flow includes its taps. */
   readonly streams: ReadonlyMap<string, Float64Array>
   /** Component flows leaving at each boundary, mol/s. */
   readonly boundaries: ReadonlyMap<string, Float64Array>
   readonly entry: Float64Array
   readonly sweeps: number
-  // Imposed recycle streams are in `streams` too, under their hot-reference ids (`<valveTag>-recycle`).
+  /** The edges whose flow the kernel imposed (source `imposed`): their ids in `streams` and the outlet they draw from. */
+  readonly imposed: ReadonlyArray<{ readonly streamId: string; readonly drawnFrom: string }>
 }
 
 const tolerance = Math.sqrt(Number.EPSILON)
@@ -25,20 +28,24 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
   const entry = Float64Array.from(train.entry.moleFraction, value => value * entryScale)
   const streams = new Map<string, Float64Array>()
   for (const node of train.nodes) for (const outlet of node.outlets) streams.set(outlet.streamId, Float64Array.from(previous?.streams.get(outlet.streamId) ?? new Float64Array(n)))
-  const drawn = new Map<string, Float64Array>()
-  for (const r of train.recycles) drawn.set(r.drawnFrom, (drawn.get(r.drawnFrom) ?? new Float64Array(n)).map((v, i) => v + r.moles[i]!))
-  const forward = (streamId: string, i: number): number => streams.get(streamId)![i]! - (drawn.get(streamId)?.[i] ?? 0) // past its taps
+  const tapped = new Set(train.edges.map(edge => edge.from))
+  const forward = (id: string): Float64Array => { // the outlet past its taps
+    const flow = streams.get(id)!
+    return tapped.has(id) ? train.edges.filter(edge => edge.from === id).map(edge => edgeFlow(edge, flow)).reduce((passed, taken) => passed.map((value, i) => value - taken[i]!), flow) : flow
+  }
   const maxSweeps = 4 * train.nodes.length * n // xbuild:literal bound on substitution sweeps (4 per node and component), not a plant value
   let sweeps = 0
+  let last = Infinity
   for (; sweeps < maxSweeps; sweeps++) {
     let change = 0
     for (const node of train.nodes) {
       const feed = new Float64Array(n)
       if (train.entry.to === node.id) feed.set(entry)
-      for (const recycle of train.recycles) if (recycle.returnTo === node.id) for (let i = 0; i < n; i++) feed[i]! += recycle.moles[i]!
+      for (const edge of train.edges) if (edge.to === node.id) edgeFlow(edge, streams.get(edge.from)!).forEach((value, i) => { feed[i]! += value })
       for (const other of train.nodes) for (const outlet of other.outlets) {
         if (outlet.to.kind !== 'node' || outlet.to.id !== node.id) continue
-        for (let i = 0; i < n; i++) feed[i]! += forward(outlet.streamId, i)
+        const passed = forward(outlet.streamId)
+        for (let i = 0; i < n; i++) feed[i]! += passed[i]!
       }
       const split = splitOnline(feed, node.kset)
       node.outlets.forEach((outlet, j) => {
@@ -48,17 +55,26 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
         streams.set(outlet.streamId, next)
       })
     }
-    if (change <= tolerance * entryScale) break
+    // A contracting sweep's remaining error is about change / (1 - rate): a recycle drawn at its tap's composition is slow.
+    const rate = Math.min(change / last, 1)
+    last = change
+    if (change <= tolerance * entryScale * (1 - rate)) break
   }
   if (sweeps >= maxSweeps) throw new Error(`validity: the F0 network did not reach a fixed point in ${maxSweeps} sweeps`)
-  for (const id of drawn.keys()) for (let i = 0; i < n; i++) if (forward(id, i) < -tolerance * entryScale) throw new Error(`validity: the imposed recycles draw more of component ${i} than ${id} carries beyond the fixed point's tolerance`)
+  for (const id of tapped) {
+    const carried = streams.get(id)!.reduce((sum, value) => sum + value, 0)
+    const taken = train.edges.filter(edge => edge.from === id).reduce((sum, edge) => sum + edge.flow.rate_mol_per_s, 0)
+    if (!(carried - taken >= -tolerance * entryScale)) throw new Error(`validity: the edges draw ${taken} mol/s from ${id}, which carries ${carried} mol/s`)
+  }
   const boundaries = new Map<string, Float64Array>()
   for (const node of train.nodes) for (const outlet of node.outlets) {
     if (outlet.to.kind !== 'boundary') continue
     const sum = boundaries.get(outlet.to.id) ?? new Float64Array(n)
-    for (let i = 0; i < n; i++) sum[i]! += forward(outlet.streamId, i)
+    const passed = forward(outlet.streamId)
+    for (let i = 0; i < n; i++) sum[i]! += passed[i]!
     boundaries.set(outlet.to.id, sum)
   }
-  for (const recycle of train.recycles) streams.set(recycle.streamId, Float64Array.from(recycle.moles))
-  return { streams, boundaries, entry, sweeps }
+  for (const edge of train.edges) streams.set(edge.id, edgeFlow(edge, streams.get(edge.from)!))
+  const imposed = train.edges.filter(edge => edge.flow.kind === 'imposed').map(edge => ({ streamId: edge.id, drawnFrom: edge.from }))
+  return { streams, boundaries, entry, sweeps, imposed }
 }

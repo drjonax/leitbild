@@ -1,20 +1,13 @@
 // RC-02 field-life points, measured headless on the pack kernel (NUM): RC-01's mass keys at early, plateau and late,
-// one F0 run per point. At early and late the recycle streams are imposed at their hot-reference flows (owner Q7), so
-// their elements are marked imposed and the gate runner reports the key. Energy-free keys only, as RC-01.
+// one F0 run per point, each viewed by caseMassView. At early and late the recycle edges are imposed at their hot-reference
+// totals (owner Q7), so their elements are marked imposed and the gate runner reports the key. Energy-free keys only, as RC-01.
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
-import type { NetworkFlows } from '../network/solve.ts'
 import type { CaseKeyResult } from './keys.ts'
-import { caseMassView, massClosureKey, massRateKey, pressureHeld, propertyTableAbsent, rc01CarriedAs, rc01ClosureSystems, type CaseMassView, type Feed } from './rc01.ts'
+import { massClosureKey, massRateKey, pressureHeld, propertyTableAbsent, type CaseMassView } from './rc01.ts'
 
 /** The case's points: those of op01-hot-reference#systemClosure, in block order. */
 // spec: model/reference-cases.md#rc-02-field-life-points
 export const rc02Points = (): ReadonlyArray<string> => [...new Set(op01HotReference.get('systemClosure').map(item => item.fieldLifePoint))]
-
-/** One point's view: RC-01's closure systems and carried-as map. The recycles stay inside their systems (the booster's
- * in separation, the machines' in gas compression), so every point closes the same three systems. */
-// spec: model/hot-reference.md#closure-per-system
-export const rc02MassView = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry'>, feed: Feed): CaseMassView =>
-  caseMassView(flows, feed, rc01ClosureSystems, rc01CarriedAs)
 
 /** A per-point key over every point: all elements, each with its point; the value is the largest error. */
 const overPoints = (key: string, views: ReadonlyArray<CaseMassView>, perPoint: typeof massClosureKey): CaseKeyResult => {

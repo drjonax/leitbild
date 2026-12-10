@@ -8,7 +8,7 @@ import { referenceLookup } from '../../gates/references.ts'
 import { judgeKey, type Fence } from '../../gates/rules.ts'
 import { fieldFromPlatforms } from './field.ts'
 import { massFlows } from './mass.ts'
-import { boundaryStream, massClosureKey, massRateKey, rc01Keys, rc01MassView, type CaseMassView, type ReferenceStream, type Source } from './rc01.ts'
+import { boundaryStream, massClosureKey, massRateKey, caseMassView, rc01Keys, type CaseMassView, type ReferenceStream, type Source } from './rc01.ts'
 
 // Hand case: H2 (0.002 kg/mol) and CH4 (0.016 kg/mol); feed 10 + 5 mol/s = 0.02 + 0.08 = 0.1 kg/s; tank splits H2 to
 // stream `a` (boundary `top`) and CH4 to stream `b` (boundary `bottom`).
@@ -63,7 +63,7 @@ describe('RC-01 at plateau against the reference outputs', () => {
   const platforms = [{ plantId: 'p', process: 's1-train' as const, ports: [{ portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { streamId: 'wells-inlet', fieldLifePoint: 'plateau', rate: 'hot-reference' as const } }] }]
   const field = fieldFromPlatforms(platforms, { alarmIds: [] })
   field.advance(0.1)
-  const keys = rc01Keys(rc01MassView(field.truth('p').flows!, { streamId: 'wells-inlet', fieldLifePoint: 'plateau' }))
+  const keys = rc01Keys(caseMassView(field.truth('p').flows!, { streamId: 'wells-inlet', fieldLifePoint: 'plateau' }))
   const fence: Fence = { contract: key => key in op01S1Gates.meta.keys, has: key => op01S1Gates.has(key as never), value: key => op01S1Gates.require(key as never, 'test') }
   const refs = referenceLookup(op01RcReferenceOutputs, 'RC-01')
   const parsed = caseReceiptSchema.shape.keys.parse(keys)

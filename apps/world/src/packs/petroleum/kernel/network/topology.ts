@@ -3,7 +3,8 @@
 // hot-reference outlet compositions; headers, coolers, machines and the booster pump pass moles through unchanged.
 import { one } from '../../blocks/reader.ts'
 import { frozenKSet, type KSet } from '../properties/k-set.ts'
-import type { ImposedRecycle, TrainInputs } from './inputs.ts'
+import { recycleEdges, type InternalEdge } from './edges.ts'
+import type { TrainInputs } from './inputs.ts'
 
 export type Target = { readonly kind: 'node'; readonly id: string } | { readonly kind: 'boundary'; readonly id: string }
 
@@ -27,8 +28,8 @@ export interface Train {
   readonly fieldLifePoint: string
   readonly entry: { readonly streamId: string; readonly moleFraction: ReadonlyArray<number>; readonly to: string }
   readonly nodes: ReadonlyArray<SplitNode>
-  /** Recycle streams imposed at their hot-reference flows (F0 has no valve law; owner Q7). */
-  readonly recycles: ReadonlyArray<ImposedRecycle>
+  /** Internal edges (the recycles), each drawn from a node's outlet and returned into a node. */
+  readonly edges: ReadonlyArray<InternalEdge>
 }
 
 const isGas = (vapourFraction: number): boolean => vapourFraction === 1
@@ -47,18 +48,17 @@ export const gasRoute = (inputs: TrainInputs, name: string): Target => {
 const liquidRoute = (inputs: TrainInputs, to: string): Target =>
   inputs.stages.some(stage => stage.vesselTag === to) ? { kind: 'node', id: to } : { kind: 'boundary', id: to }
 
-/** At F0 a shut recycle or minimum-flow valve passes nothing; an open one passes its imposed hot-reference recycle
- * stream (a valve law needs a density no block gives at F0, W-06). Refused: an absent opening (not taken as shut), an
- * open valve without a recycle stream, a recycle stream at a shut or unknown valve. */
+/** At F0 a shut recycle or minimum-flow valve passes nothing; an open one passes its recycle stream as an imposed
+ * edge (a valve law needs a density no block gives at F0, W-06). Refused: an absent opening (not taken as shut), an
+ * open valve without a recycle stream, a recycle stream at a shut valve. */
 // spec: model/hot-reference.md#valve-openings-and-controller-outputs
-export const assertRecycleOpenings = (inputs: TrainInputs): void => {
+export const assertRecycleOpenings = (inputs: TrainInputs, edges: ReadonlyArray<InternalEdge>): void => {
   for (const tag of inputs.recycleValveTags) {
     const opening = one(inputs.equipment, item => item.tag === tag, `hot-reference element ${tag} at ${inputs.fieldLifePoint}`).valveOpening_fraction
     if (opening === undefined) throw new Error(`unsupported: ${tag} opening absent at ${inputs.fieldLifePoint}`)
-    const imposed = inputs.recycles.some(recycle => recycle.valveTag === tag)
+    const imposed = edges.some(edge => edge.valveTag === tag)
     if ((opening > 0) !== imposed) throw new Error(`unsupported at F0: valve ${tag} at opening ${opening} ${imposed ? 'with' : 'without'} a recycle stream at ${inputs.fieldLifePoint}`)
   }
-  for (const recycle of inputs.recycles) if (!inputs.recycleValveTags.includes(recycle.valveTag)) throw new Error(`unsupported: ${recycle.streamId} at ${inputs.fieldLifePoint} names no recycle valve`)
 }
 
 const node = (inputs: TrainInputs, id: string, system: SystemId, route: (gas: boolean, streamId: string) => Target): SplitNode => {
@@ -76,7 +76,8 @@ const node = (inputs: TrainInputs, id: string, system: SystemId, route: (gas: bo
  * train arrangement (gas to the stage's machine, then on to the header it discharges into). */
 // spec: systems/separation/train-overview.md#topology-and-interfaces
 export const assembleTrain = (inputs: TrainInputs): Train => {
-  assertRecycleOpenings(inputs)
+  const edges = recycleEdges(inputs)
+  assertRecycleOpenings(inputs, edges)
   const separators = inputs.stages.map(stage => node(inputs, stage.vesselTag, 'separation', (gas, streamId) => {
     if (gas) {
       if (stage.gasTo === undefined) throw new Error(`stage ${stage.stageId} has a gas outlet ${streamId} but no gasTo`)
@@ -96,11 +97,14 @@ export const assembleTrain = (inputs: TrainInputs): Train => {
   })
   const entryStream = inputs.streams.find(stream => stream.streamId === inputs.entryStreamId)
   if (entryStream === undefined) throw new Error(`boundary stream ${inputs.entryStreamId} is not in the hot reference at ${inputs.fieldLifePoint}`)
+  const nodes = [...separators, ...scrubbers]
+  const bad = edges.find(edge => !nodes.some(item => item.id === edge.to) || !nodes.some(item => item.outlets.some(outlet => outlet.streamId === edge.from)))
+  if (bad !== undefined) throw new Error(`unsupported: edge ${bad.id} draws from ${bad.from} into ${bad.to}, not a node outlet into a node`)
   return {
     components: inputs.components,
     fieldLifePoint: inputs.fieldLifePoint,
     entry: { streamId: entryStream.streamId, moleFraction: entryStream.moleFraction_mol_per_mol, to: entryStream.tag },
-    nodes: [...separators, ...scrubbers],
-    recycles: inputs.recycles,
+    nodes,
+    edges,
   }
 }

@@ -7,8 +7,8 @@ import { caseReceiptSchema } from '../../gates/receipt.ts'
 import { referenceLookup } from '../../gates/references.ts'
 import { judgeKey, type Fence } from '../../gates/rules.ts'
 import { fieldFromPlatforms } from './field.ts'
-import { rc01Keys, rc01MassView } from './rc01.ts'
-import { rc02Keys, rc02MassView, rc02Points } from './rc02.ts'
+import { caseMassView, rc01Keys } from './rc01.ts'
+import { rc02Keys, rc02Points } from './rc02.ts'
 
 const feedAt = (fieldLifePoint: string) => ({ streamId: 'wells-inlet', fieldLifePoint })
 const flowsAt = (fieldLifePoint: string) => {
@@ -16,7 +16,7 @@ const flowsAt = (fieldLifePoint: string) => {
   field.advance(0.1)
   return field.truth('p').flows!
 }
-const views = rc02Points().map(point => rc02MassView(flowsAt(point), feedAt(point)))
+const views = rc02Points().map(point => caseMassView(flowsAt(point), feedAt(point)))
 const keys = rc02Keys(views)
 const parsed = caseReceiptSchema.shape.keys.parse(keys)
 const fence: Fence = { contract: key => key in op01S1Gates.meta.keys, has: key => op01S1Gates.has(key as never), value: key => op01S1Gates.require(key as never, 'test') }
@@ -51,7 +51,7 @@ describe('RC-02 over early, plateau and late', () => {
     expect(judgeKey(fence, refs, 'rc02MassRateError_fraction', solved).status).toBe('green-ref')
   })
   test('at plateau the elements equal RC-01 exactly', () => {
-    const rc01 = rc01Keys(rc01MassView(flowsAt('plateau'), feedAt('plateau')))
+    const rc01 = rc01Keys(caseMassView(flowsAt('plateau'), feedAt('plateau')))
     const at = (key: string) => entry(key).elements.filter(e => e.fieldLifePoint === 'plateau')
     for (const [rc01Key, rc02Key] of [['rc01MassClosureError_fraction', 'rc02MassClosureError_fraction'], ['rc01MassRateError_fraction', 'rc02MassRateError_fraction']] as const) {
       const expected = rc01.find(k => k.key === rc01Key)!

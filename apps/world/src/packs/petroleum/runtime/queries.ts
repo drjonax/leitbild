@@ -68,13 +68,14 @@ const flowsSchema = z.record(z.string(), z.array(finite))
 const streamFlowsSchema = z.object({
   objectId: z.string(), simulationTime: isoTimestampSchema, time_s: finite, componentOrder: z.array(z.string()),
   entry: z.array(finite), streams: flowsSchema, boundaries: flowsSchema,
+  imposed: z.array(z.object({ streamId: z.string(), drawnFrom: z.string() }).strict()),
 }).strict()
 export type StreamFlows = z.output<typeof streamFlowsSchema>
 
 export const streamFlowsCapability = defineSimulationQueryCapability({
   id: streamFlowsQueryId,
   title: 'Read platform stream flows',
-  description: 'A platform\'s process truth as component molar flows, mol/s, in componentOrder (op01-fluid-basis#components): per outlet stream id, per boundary it leaves at, and the entry stream, at its simulation time. A platform without a process is refused. Read-only, never advances the simulation.',
+  description: 'A platform\'s process truth as component molar flows, mol/s, in componentOrder (op01-fluid-basis#components): per outlet stream id and internal edge id, per boundary it leaves at, and the entry stream, at its simulation time; the edges whose flow the kernel imposed. A platform without a process is refused. Read-only, never advances the simulation.',
   readScope: 'object',
   input: inputSchema,
   output: streamFlowsSchema,
@@ -91,5 +92,6 @@ export const answerStreamFlows = (field: Field, time: RunTimeMapping, raw: unkno
   return {
     objectId, simulationTime: time.toRun(truth.time_s), time_s: truth.time_s, componentOrder: [...op01FluidBasis.get('components')],
     entry: [...flows.entry], streams: plain(flows.streams), boundaries: plain(flows.boundaries),
+    imposed: flows.imposed.map(({ streamId, drawnFrom }) => ({ streamId, drawnFrom })),
   }
 }

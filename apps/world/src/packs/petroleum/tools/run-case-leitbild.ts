@@ -119,7 +119,7 @@ export const runRc01InLeitbild = async (scenario: { items: Array<Record<string, 
     const cpu_s = cpuSeconds(cpu0)
     if (flows.time_s !== end_s) throw new Error(`the stream flows are at ${flows.time_s} s, not ${end_s} s`)
     const toMap = (record: Record<string, number[]>) => new Map(Object.entries(record).map(([id, n]) => [id, Float64Array.from(n)]))
-    const leitbild = measureRc01({ streams: toMap(flows.streams), boundaries: toMap(flows.boundaries), entry: Float64Array.from(flows.entry) }, feed)
+    const leitbild = measureRc01({ streams: toMap(flows.streams), boundaries: toMap(flows.boundaries), entry: Float64Array.from(flows.entry), imposed: flows.imposed }, feed)
     const keys = compareKeys(leitbild.keys, headless.keys)
     const diagnosticsAgree = JSON.stringify(leitbild.diagnostics) === JSON.stringify(headless.diagnostics)
     return {

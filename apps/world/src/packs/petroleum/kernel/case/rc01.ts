@@ -2,7 +2,6 @@
 // molar flows, mol/s; the mass keys compare their mass view (mass.ts) with op01-hot-reference#streams at the feed's
 // point. Every key that needs enthalpy or a solved pressure or temperature is absent, with its reason.
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
-import { trainInputsAt } from '../network/inputs.ts'
 import type { NetworkFlows } from '../network/solve.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { CaseKeyElement, CaseKeyResult } from './keys.ts'
@@ -60,7 +59,7 @@ export interface CaseMassView {
   readonly reference: ReadonlyArray<ReferenceStream>
   readonly systems: ReadonlyArray<ClosureSystem>
   readonly carriedAs: Readonly<Record<string, ReadonlyArray<Source>>>
-  /** The recycles the kernel imposed at this point: their streams are inputs, drawn from `drawnFrom`. */
+  /** The edges the kernel imposed at this point (`NetworkFlows.imposed`): their streams are inputs, drawn from `drawnFrom`. */
   readonly imposed: ReadonlyArray<{ readonly streamId: string; readonly drawnFrom: string }>
 }
 
@@ -116,22 +115,18 @@ export const massRateKey = (key: string, view: CaseMassView): CaseKeyResult => {
 }
 export interface Feed { readonly streamId: string; readonly fieldLifePoint: string }
 
-/** A case's view at the feed's point over its closure systems and carried-as map; the systems must be those of
- * op01-hot-reference#systemClosure there, and the imposed recycles those the kernel imposes at that point. */
+/** The view of RC-01 and RC-02 at the feed's point: RC-01's closure systems and carried-as map, which must be the
+ * systems of op01-hot-reference#systemClosure there (the recycles stay inside their systems), and the edges the kernel
+ * reports it imposed. */
 // spec: model/hot-reference.md#closure-per-system
-export const caseMassView = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry'>, feed: Feed, systems: ReadonlyArray<ClosureSystem>, carriedAs: CaseMassView['carriedAs']): CaseMassView => {
+export const caseMassView = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry' | 'imposed'>, feed: Feed): CaseMassView => {
   const atPoint = <T extends { fieldLifePoint: string }>(items: ReadonlyArray<T>) => items.filter(item => item.fieldLifePoint === feed.fieldLifePoint)
   const published = atPoint(op01HotReference.get('systemClosure')).map(item => item.system).sort()
-  const ours = systems.map(system => system.system).sort()
+  const ours = rc01ClosureSystems.map(system => system.system).sort()
   if (published.join() !== ours.join()) throw new Error(`unsupported: op01-hot-reference#systemClosure at ${feed.fieldLifePoint} has systems ${published.join(', ')}; the case closes ${ours.join(', ')}`)
-  const imposed = trainInputsAt(feed.streamId, feed.fieldLifePoint).recycles.map(({ streamId, drawnFrom }) => ({ streamId, drawnFrom }))
-  return { mass: massFlows(flows, molarMassesAtPin()), entryStreamId: feed.streamId, fieldLifePoint: feed.fieldLifePoint, reference: atPoint(op01HotReference.get('streams')), systems, carriedAs, imposed }
+  const imposed = flows.imposed.map(({ streamId, drawnFrom }) => ({ streamId, drawnFrom }))
+  return { mass: massFlows(flows, molarMassesAtPin()), entryStreamId: feed.streamId, fieldLifePoint: feed.fieldLifePoint, reference: atPoint(op01HotReference.get('streams')), systems: rc01ClosureSystems, carriedAs: rc01CarriedAs, imposed }
 }
-
-/** RC-01's view at the feed's point. */
-// spec: model/reference-cases.md#rc-01-hot-reference
-export const rc01MassView = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' | 'entry'>, feed: Feed): CaseMassView =>
-  caseMassView(flows, feed, rc01ClosureSystems, rc01CarriedAs)
 
 export const propertyTableAbsent = 'property table absent (op01-property-method#propertyTableReceipt)'
 export const pressureHeld = 'F0 holds pressures at their loop set points (W-07); measuring them would measure the input; a solved pressure needs F1 and the property table'
