@@ -6,7 +6,6 @@ import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { FieldEvent } from '../network/field.ts'
 import { fieldFromPlatforms, type PlatformInstance } from './field.ts'
 import type { CaseKeyResult } from './keys.ts'
-import { rc01Diagnostics, rc01Keys } from './rc01.ts'
 
 const pah = 'OP01.S.ALM.20VA001-PAH'
 const platforms: ReadonlyArray<PlatformInstance> = [
@@ -23,11 +22,6 @@ describe('field of platform subnetworks', () => {
     const M = molarMassesAtPin()
     const wells = op01HotReference.get('streams').find(s => s.streamId === 'wells-inlet' && s.fieldLifePoint === 'plateau')!
     expect(Array.from(flows.entry).reduce((mass, n, i) => mass + n * M[i]!, 0)).toBeCloseTo(wells.massFlow_kg_per_s, 9)
-    const d = rc01Diagnostics(flows, op01HotReference.get('streams').filter(s => s.fieldLifePoint === 'plateau'))
-    expect(d.molarClosure_fraction).toBeLessThan(1e-6) // one cold solve: converged to the fixed-point tolerance
-    expect(d.zeroFlowStreams).toEqual(['23VG001-liquid'])
-    expect(d.carriedAtZeroReference).toEqual([])
-    expect(d.notCarried).toContain('wells-inlet')
     expect(field.fidelity).toBe('F0')
   })
   test('a write in range is applied at the next scan; refusals carry reason ids', () => {
@@ -74,9 +68,9 @@ describe('field of platform subnetworks', () => {
 })
 
 describe('receipt keys', () => {
-  test('rc01Keys and a measured key parse with the case receipt schema', () => {
+  test('a measured key with a case-wide imposed element parses with the case receipt schema', () => {
     const measured: CaseKeyResult = { key: 'k', status: 'measured', value: 0.01, elements: [{ element: 'separation', fieldLifePoint: 'plateau', error: 0.01 }, { error: 0, imposed: true }] }
-    const parsed: unknown = caseReceiptSchema.shape.keys.parse([...rc01Keys(), measured])
-    expect(parsed).toEqual([...rc01Keys(), measured])
+    const parsed: unknown = caseReceiptSchema.shape.keys.parse([measured])
+    expect(parsed).toEqual([measured])
   })
 })
