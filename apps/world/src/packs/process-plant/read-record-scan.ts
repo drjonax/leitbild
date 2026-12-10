@@ -422,8 +422,9 @@ export const packSourceScan = (): PackSourceScan => {
       const served = by === 'test' || by === 'name' ? nearest : by === 'registration' ? registered : by === 'sole key' ? withKey : []
       const candidates = served.length > 0 ? served : kinds.filter(kind => withKey.includes(kind) || named.has(kind) || nearest.includes(kind))
       const value = library ? undefined : literal(args[2]!)
-      // A default chosen by kind: its value for each kind the call may serve, where every one of them has one.
-      const serves = served.length > 0 ? served : candidates
+      // A default chosen by kind: its value for each kind the call is known to serve, where every one of them has one. A
+      // call whose kinds are not known gets no per-kind values: its candidates are a guess, and a guess gets no value per kind.
+      const serves = served
       const byKind = chosen === undefined || serves.length === 0 ? undefined : 'tested' in chosen
         ? Object.fromEntries(serves.map(kind => [kind, kind === chosen.tested ? chosen.whenTrue : chosen.whenFalse]))
         : serves.every(kind => chosen.flagged.has(kind)) ? Object.fromEntries(serves.map(kind => [kind, chosen.flagged.get(kind) ? chosen.whenTrue : chosen.whenFalse])) : undefined

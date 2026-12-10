@@ -358,7 +358,8 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
     return { ...rest, source: 'stated in', sites: [statedSite(stated.file, `'${found.name}': {`)], class: found.entry.class }
   })
   // A verdict's class is the weakest class of the values it rests on, as their rows give it (a value an override set
-  // keeps its own); "decided" (a choice, not a claim) only where all of them are decided. One it cannot place: unsourced.
+  // keeps its own); "decided" (a choice, not a claim) only where all of them are decided. One it cannot place, and every
+  // "cannot say" (a value missing, or not a number): unsourced.
   const ranked = CLASSES.filter(name => name !== 'decided')
   const classOf = (rests: OrderFinding['rests']): ReadRecordRow['class'] => {
     const classes = rests.map(value => statedRows.find(row => row.owner === value.owner && row.id === value.id && row.key === value.key)?.class ?? 'unsourced')
@@ -367,7 +368,7 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
   }
   const orderRows = stated === undefined ? [] : statedOrderFindings(plant, stated.stated).map((finding): ReadRecordRow => ({
     owner: 'order', id: `${finding.below} < ${finding.above}`, key: 'verdict', value: finding.verdict, source: 'stated in',
-    sites: [statedSite(stated.file, `'${finding.below}', '${finding.above}'`)], note: finding.why, class: classOf(finding.rests), read: '-',
+    sites: [statedSite(stated.file, `'${finding.below}', '${finding.above}'`)], note: finding.why, class: finding.verdict === 'cannot say' ? 'unsourced' : classOf(finding.rests), read: '-',
   }))
   return { plant, rows: [...statedRows, ...orderRows], families }
 }
