@@ -1,5 +1,6 @@
 import { kindDefaultsFile, kindDefaultsOf, libraryName } from './runtime/kind-defaults.ts'
-import { statedOrderFindings, statedValueAt, statedValuesFor } from './stated-values.ts'
+import { CLASSES } from '@shared/components'
+import { statedOrderFindings, statedValueAt, statedValuesFor, type OrderFinding } from './stated-values.ts'
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { z } from 'zod'
@@ -356,9 +357,17 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
     const { either: _either, note: _note, ...rest } = row
     return { ...rest, source: 'stated in', sites: [statedSite(stated.file, `'${found.name}': {`)], class: found.entry.class }
   })
+  // A verdict's class is the weakest class of the values it rests on, as their rows give it (a value an override set
+  // keeps its own); "decided" (a choice, not a claim) only where all of them are decided. One it cannot place: unsourced.
+  const ranked = CLASSES.filter(name => name !== 'decided')
+  const classOf = (rests: OrderFinding['rests']): ReadRecordRow['class'] => {
+    const classes = rests.map(value => statedRows.find(row => row.owner === value.owner && row.id === value.id && row.key === value.key)?.class ?? 'unsourced')
+    const claims = classes.filter(name => name !== 'decided')
+    return classes.length === 0 ? 'unsourced' : claims.length === 0 ? 'decided' : claims.reduce((a, b) => ranked.indexOf(b) > ranked.indexOf(a) ? b : a)
+  }
   const orderRows = stated === undefined ? [] : statedOrderFindings(plant, stated.stated).map((finding): ReadRecordRow => ({
     owner: 'order', id: `${finding.below} < ${finding.above}`, key: 'verdict', value: finding.verdict, source: 'stated in',
-    sites: [statedSite(stated.file, `'${finding.below}', '${finding.above}'`)], note: finding.why, class: 'decided', read: '-',
+    sites: [statedSite(stated.file, `'${finding.below}', '${finding.above}'`)], note: finding.why, class: classOf(finding.rests), read: '-',
   }))
   return { plant, rows: [...statedRows, ...orderRows], families }
 }

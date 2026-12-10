@@ -38,15 +38,16 @@ const leaves = (value: unknown, key: string): ReadonlyArray<{ readonly key: stri
  * Each value in force at an address of a compiled Plant, with the id and key it stands at. A component address reads
  * the graph's components; any other owner names a section of the Plant's automation (rules, safetyFunctions, ...).
  */
-export const valuesAt = (plant: PlantNumbers, address: StatedAddress): ReadonlyArray<{ readonly id: string; readonly key: string; readonly value: unknown }> => {
+export interface ValueInForce { readonly owner: string; readonly id: string; readonly key: string; readonly value: unknown }
+export const valuesAt = (plant: PlantNumbers, address: StatedAddress): ReadonlyArray<ValueInForce> => {
   if (address.owner === 'component') {
     return plant.sourceGraph.components.filter(component => statedIdMatches(address.id, String(component.id)))
-      .flatMap(component => leaves(component.parameters, address.key).map(leaf => ({ id: String(component.id), ...leaf })))
+      .flatMap(component => leaves(component.parameters, address.key).map(leaf => ({ owner: address.owner, id: String(component.id), ...leaf })))
   }
   const section = (plant.automation as unknown as Record<string, unknown>)[address.owner]
   if (!Array.isArray(section)) return []
   return (section as ReadonlyArray<{ readonly id?: unknown }>).filter(entry => typeof entry.id === 'string' && statedIdMatches(address.id, entry.id))
-    .flatMap(entry => leaves(entry, address.key).map(leaf => ({ id: entry.id as string, ...leaf })))
+    .flatMap(entry => leaves(entry, address.key).map(leaf => ({ owner: address.owner, id: entry.id as string, ...leaf })))
 }
 
 /** The stated value at an owner, id and key of a Plant's read record, if one is stated there. */
@@ -70,6 +71,9 @@ export interface OrderFinding {
   readonly verdict: OrderVerdict
   /** The values that decide it: the highest in force at the lower entry and the lowest at the higher, with their ids. */
   readonly why: string
+  /** The values in force it rests on: those two; for "cannot say", every value in force it found. Their weakest class is
+   *  the verdict's (a met verdict names the weakest class it rests on). */
+  readonly rests: ReadonlyArray<ValueInForce>
 }
 
 /**
@@ -89,11 +93,11 @@ export const statedOrderFindings = (plant: PlantNumbers, stated: StatedValues | 
     const numbers = [...low, ...high].every(found => typeof found.value === 'number' && Number.isFinite(found.value))
     if (low.length === 0 || high.length === 0 || !numbers) {
       const missing = low.length === 0 ? below : high.length === 0 ? above : undefined
-      return { below, above, verdict: 'cannot say', why: missing === undefined ? 'a value in force is not a number' : `${missing} has no value in force in this Plant` }
+      return { below, above, verdict: 'cannot say', why: missing === undefined ? 'a value in force is not a number' : `${missing} has no value in force in this Plant`, rests: [...low, ...high] }
     }
-    const top = (low as ReadonlyArray<{ id: string; value: number }>).reduce((a, b) => b.value > a.value ? b : a)
-    const bottom = (high as ReadonlyArray<{ id: string; value: number }>).reduce((a, b) => b.value < a.value ? b : a)
+    const top = (low as ReadonlyArray<ValueInForce & { value: number }>).reduce((a, b) => b.value > a.value ? b : a)
+    const bottom = (high as ReadonlyArray<ValueInForce & { value: number }>).reduce((a, b) => b.value < a.value ? b : a)
     const verdict: OrderVerdict = top.value < bottom.value ? 'met' : top.value === bottom.value ? 'too close to call' : 'not met'
-    return { below, above, verdict, why: `${below} ${top.value} at ${top.id}, ${above} ${bottom.value} at ${bottom.id}` }
+    return { below, above, verdict, why: `${below} ${top.value} at ${top.id}, ${above} ${bottom.value} at ${bottom.id}`, rests: [top, bottom] }
   }))
 }

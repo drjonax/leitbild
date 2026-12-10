@@ -56,20 +56,22 @@ describe('stated trip and relief setpoints', () => {
     const verdict = (compiled: ReturnType<typeof plant>, below: string, above: string) => statedOrderFindings(compiled, referenceSetpoints).find(finding => finding.below === below && finding.above === above)
     expect(verdict(plant(4, { pressurizer: { reliefSetpointMPa: 16.3 } }), 'porv-open', 'pressurizer-relief-opening')).toMatchObject({ verdict: 'met' })
     const inverted = plant(4, { pressurizer: { reliefSetpointMPa: 16.1 } })
-    expect(verdict(inverted, 'porv-open', 'pressurizer-relief-opening')).toEqual({ below: 'porv-open', above: 'pressurizer-relief-opening', verdict: 'not met', why: 'porv-open 16.18 at pzr-pressure-high-relief, pressurizer-relief-opening 16.1 at pressurizer' })
+    expect(verdict(inverted, 'porv-open', 'pressurizer-relief-opening')).toMatchObject({ below: 'porv-open', above: 'pressurizer-relief-opening', verdict: 'not met', why: 'porv-open 16.18 at pzr-pressure-high-relief, pressurizer-relief-opening 16.1 at pressurizer' })
     expect(verdict(plant(4, { pressurizer: { reliefSetpointMPa: 16.18 } }), 'porv-open', 'pressurizer-relief-opening')).toMatchObject({ verdict: 'too close to call' })
     expect(verdict(plant(4, { safetyInjectionBlockLogic: { p11PressureMPa: 12.5 } }), 'safety-injection-low-pressure', 'p-11')).toMatchObject({ verdict: 'not met' })
     const running = createProcessPlantRuntime({ system: inverted })
     running.tick(1_000)
     expect(running.snapshot()).toBeDefined()
     const rows = processPlantReadRecord({ ...createPwrReferencePlantDefinition({ id: 'plant:stated' }), operatingPoint: { ...createPwrReferencePlantDefinition({ id: 'plant:stated' }).operatingPoint, parameterOverrides: { pressurizer: { reliefSetpointMPa: 16.1 } } } }).rows
-    expect(rows.find(row => row.owner === 'order' && row.id === 'porv-open < pressurizer-relief-opening')).toMatchObject({ key: 'verdict', value: 'not met', class: 'decided' })
+    expect(rows.find(row => row.owner === 'order' && row.id === 'porv-open < pressurizer-relief-opening')).toMatchObject({ key: 'verdict', value: 'not met', class: 'unsourced' })
+    // A verdict takes the weakest class of the two values that decide it: here the override's, not the statement's.
+    expect(processPlantReadRecord(createPwrReferencePlantDefinition({ id: 'plant:stated' })).rows.filter(row => row.owner === 'order').every(row => row.value === 'met' && row.class === 'decided')).toBe(true)
   }, 120_000)
 
   test('an automation without an entry the order names cannot say', () => {
     const compiled = plant()
     const without = { ...compiled, automation: { ...compiled.automation, rules: compiled.automation.rules.filter(rule => rule.id !== 'reactor-turbine-trip') } }
-    expect(statedOrderFindings(without, referenceSetpoints).find(finding => finding.above === 'p-9')).toEqual({ below: 'p-8', above: 'p-9', verdict: 'cannot say', why: 'p-9 has no value in force in this Plant' })
+    expect(statedOrderFindings(without, referenceSetpoints).find(finding => finding.above === 'p-9')).toMatchObject({ below: 'p-8', above: 'p-9', verdict: 'cannot say', why: 'p-9 has no value in force in this Plant' })
   })
 
   test('the template states none of them as well, and a template that did is refused', () => {
