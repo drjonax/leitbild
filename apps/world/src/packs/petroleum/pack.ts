@@ -64,7 +64,7 @@ export const petroleumPack: WorldPack = {
           ? [packField('error', 'Error', 'Invalid platform definition')]
           : [
               packField('template', 'Template', data.template),
-              packField('configuration', 'Configuration', data.clusterId),
+              packField('configuration', 'Configuration', data.definition.configuration),
               packField('location-in-command', 'Location in command', data.controlLocation.inCommand),
               ...(data.operatingPoint === undefined ? [] : [packField('operating-point', 'Operating point', `${data.operatingPoint.fieldLifePoint} · ${data.operatingPoint.initialState}`)]),
             ],

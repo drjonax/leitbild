@@ -6,7 +6,7 @@ import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.
 import { createPlatformObject, platformPackData } from './expand.ts'
 import { petroleumScenarioSupport, validatePlatforms } from './index.ts'
 import { readScenarioInputs, type ScenarioInputs } from './inputs.ts'
-import { petroleumConfigSchema, platformPackDataSchema, type PetroleumConfig, type PlatformItem } from './model.ts'
+import { petroleumConfigSchema, platformItemSchema, platformPackDataSchema, type PetroleumConfig, type PlatformItem } from './model.ts'
 
 const at = '2026-12-09T00:00:00.000Z'
 const pin = readScenarioInputs()
@@ -19,7 +19,7 @@ const rf1Waivers = [waiver('AR-01', 'topology_outlet_unconnected'), waiver('AR-1
 const config = (ownerWaivers: PetroleumConfig['ownerWaivers']) => petroleumConfigSchema.parse({ stage: 'S1', ownerWaivers })
 
 const item = (id: string): PlatformItem =>
-  ({ pack: 'petroleum', type: 'platform', id, label: id, location: [1.9, 58.4], configuration: 'RF-1' })
+  platformItemSchema.parse({ pack: 'petroleum', type: 'platform', id, label: id, location: [1.9, 58.4], configuration: 'RF-1' })
 const silvia = item('plant:rf1-silvia')
 const carlGustaf = item('plant:rf1-carl-gustaf')
 
@@ -51,15 +51,13 @@ describe('RF-1 at the pin', () => {
     expect(s!.operatingPoint).toEqual({ fieldLifePoint: 'plateau', initialState: 'producing' })
     expect([s!.process, cg!.process, cg!.operatingPoint]).toEqual(['s1-train', 'none', undefined])
     expect(cg!.ports.every(port => port.usedInS1 === false)).toBe(true)
-    expect([s!.clusterId, cg!.clusterId]).toEqual(['RF-1', 'RF-1'])
     expect(cg!.controlLocation).toEqual({ inCommand: 'onshore-control-centre', state: 'in-command' })
     expect(objects[0]!.kind).toBe('facility')
-    expect(s!.fieldCheck.notEvaluated.map(entry => entry.code)).toContain('tag_prefix_collision')
   })
 
   test('without the whole-field waivers, one error lists every issue', () => {
     const objects = expandAll([silvia, carlGustaf], [ar11])
-    const issues = issuesOf(() => validatePlatforms(objects, config([ar11]), pin))
+    const issues = issuesOf(() => validatePlatforms(objects, config([ar11])))
     expect(issues.map(issue => issue.message)).toEqual([
       'topology_outlet_unconnected: wellhead plant:rf1-carl-gustaf production outlet prod-out is not connected to a hub inlet',
       'no_control_path: platform plant:rf1-carl-gustaf has no communications path to a control location',
@@ -95,8 +93,8 @@ describe('AR-01 and AR-10 (whole field)', () => {
     ['AR-01-out / AR-10-out: unconnected Carl-Gustaf', [silvia, carlGustaf], ['topology_outlet_unconnected', 'no_control_path']],
   ] as const)('%s', (_, items, codes) => {
     const objects = expandAll([...items], [ar11])
-    if (codes.length === 0) expect(() => validatePlatforms(objects, config([ar11]), pin)).not.toThrow()
-    else expect(codesOf(() => validatePlatforms(objects, config([ar11]), pin))).toEqual([...codes])
+    if (codes.length === 0) expect(() => validatePlatforms(objects, config([ar11]))).not.toThrow()
+    else expect(codesOf(() => validatePlatforms(objects, config([ar11])))).toEqual([...codes])
   })
 })
 
@@ -138,9 +136,13 @@ describe('AR-11 V0, V1 and the receipt (item expansion)', () => {
 describe('construction refusals (run codes, not waivable)', () => {
   test.each([
     ['instance_unknown', () => platformPackData(item('plant:rf1-other'), pin, config(rf1Waivers))],
-    ['control_location_ambiguous', () => platformPackData(silvia, { ...pin, controlLocations: [] }, config(rf1Waivers))],
-    ['boundary_stream_unknown', () => platformPackData(silvia, { ...pin, streams: [] }, config(rf1Waivers))],
+    ['initial_state_unsupported', () => platformPackData(silvia,
+      withSilvia(() => ({ operatingPoint: { fieldLifePoint: 'plateau', initialState: 'shut-in-pressurised' } })), config(rf1Waivers))],
   ] as const)('%s', (code, run) => {
     expect(codesOf(run)).toEqual([code])
+  })
+
+  test('a control-location block without exactly one default holder is a block error, not a refusal', () => {
+    expect(() => platformPackData(silvia, { ...pin, controlLocations: [] }, config(rf1Waivers))).toThrow(/expected exactly one default location in command/)
   })
 })

@@ -1,6 +1,7 @@
 // Scenario interface of the petroleum pack (SE, xbuild 2026-12-09-s1, unit `interfaces`).
 // The `platform` item and the pack configuration; bodies live in expand.ts and assembly-rules.ts.
 import { z } from 'zod'
+import { geoJsonPosition2DSchema } from '../../../core/model/geo.ts'
 import { idSchema } from '../../../core/model/ids.ts'
 
 export const petroleumPackId = 'petroleum'
@@ -11,9 +12,9 @@ export const platformItemSchema = z.object({
   pack: z.literal(petroleumPackId),
   type: z.literal('platform'),
   id: idSchema,
-  label: z.string().min(1).max(120),
+  label: z.string().min(1),
   /** Point placement, [longitude, latitude]. Not a block key (reference-configurations: label and location not in S1). */
-  location: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]),
+  location: geoJsonPosition2DSchema,
   /** The reference configuration this instance is read from. */
   configuration: z.literal('RF-1'),
 }).strict()
@@ -23,7 +24,7 @@ export type PlatformItem = z.infer<typeof platformItemSchema>
 export const refusalWaiverSchema = z.object({
   code: z.string().min(1),
   rule: z.string().regex(/^AR-\d\d$/),
-  decision: z.string().min(1).max(300),
+  decision: z.string().min(1),
 }).strict()
 
 /** World requires every Pack configuration to parse from `{}` (assembly, authoring defaults). S1 is the only stage the
@@ -47,16 +48,14 @@ export const portStateSchema = z.object({
 export const fieldCheckSchema = z.object({
   /** Refusals a rule raised that an owner waiver names: evaluated, not silent. */
   waived: z.array(z.object({ code: z.string(), rule: z.string(), message: z.string(), decision: z.string() }).strict()),
-  /** Rules with no numeric limit: not evaluated and not passed (assembly-rules, Rules table). */
-  notEvaluated: z.array(z.object({ rule: z.string(), code: z.string(), reason: z.string() }).strict()),
 }).strict()
 
 export const platformPackDataSchema = z.object({
   definition: platformItemSchema,
   template: z.enum(['silvia', 'carl-gustaf']),
   fluidId: z.string().min(1),
-  clusterId: z.string().min(1),
-  operatingPoint: z.object({ fieldLifePoint: z.string(), initialState: z.string() }).strict().optional(),
+  /** D-11 (LB-14): `producing` is the only start the codec admits until the post-trip start is built (unit 5). */
+  operatingPoint: z.object({ fieldLifePoint: z.string(), initialState: z.literal('producing') }).strict().optional(),
   ports: z.array(portStateSchema),
   controlLocation: z.object({ inCommand: z.string().min(1), state: z.literal('in-command') }).strict(),
   /** Only Silvia carries process in S1 (owner decision 1); Carl-Gustaf has none until S2. */

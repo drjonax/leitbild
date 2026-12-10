@@ -2,6 +2,7 @@
 // with its template ports, its control-location state and the item-expansion rules (AR-03, AR-11 V0/V1).
 import { geoPointFromLonLat, type OperationalObject, type PackId } from '../../../core/model/index.ts'
 import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.ts'
+import { one } from '../blocks/reader.ts'
 import { checkField } from './assembly-rules.ts'
 import type { Rf1Instance, ScenarioInputs } from './inputs.ts'
 import { petroleumPackId, platformPackDataSchema, type PetroleumConfig, type PlatformItem, type PlatformPackData } from './model.ts'
@@ -59,31 +60,17 @@ export const validityRefusals = (element: Rf1Instance, inputs: ScenarioInputs): 
 
 /** Exactly one location holds command of each platform; at placement it is the template's default. */
 // spec: interfaces/control-location-state.md#states
-export const controlLocationOf = (plantId: string, template: Template, inputs: ScenarioInputs): PlatformPackData['controlLocation'] => {
-  const holders = inputs.controlLocations.filter(location => location.defaultInCommandOf.includes(template))
-  if (holders.length !== 1) {
-    throw refusalError([refusal('control_location_ambiguous', undefined, plantId, ['controlLocation'],
-      `template ${template} has ${holders.length} default locations in command in op01-control-location-states#locations; exactly one is required`)])
-  }
-  return { inCommand: holders[0]!.locationId, state: 'in-command' }
+export const controlLocationOf = (template: Template, inputs: ScenarioInputs): PlatformPackData['controlLocation'] => {
+  const holder = one(inputs.controlLocations, location => location.defaultInCommandOf.includes(template), `default location in command of ${template} in op01-control-location-states#locations`)
+  return { inCommand: holder.locationId, state: 'in-command' }
 }
 
 /** Template ports with `usedInS1` as the block holds it; Silvia adds the own-entry inlet of owner decision 1 (W-05). */
 // spec: templates/parameters-and-ports.md#ports-in-s1
-export const portsOf = (element: Rf1Instance, template: Template, inputs: ScenarioInputs): Port[] => {
+export const portsOf = (template: Template, inputs: ScenarioInputs): Port[] => {
   const ports: Port[] = inputs.templatePorts[template].map(({ portId, kind, usedInS1 }) => ({ portId, kind, usedInS1 }))
   if (template !== 'silvia') return ports
-  const fieldLifePoint = inputs.s1FieldLifePoint
-  const streams = inputs.streams.filter(stream => stream.streamId === ownEntry.streamId && stream.fieldLifePoint === fieldLifePoint)
-  if (streams.length !== 1) {
-    throw refusalError([refusal('boundary_stream_unknown', undefined, element.plantId, ['ports', ownEntry.portId],
-      `op01-hot-reference#streams holds ${streams.length} elements with streamId ${ownEntry.streamId} at ${fieldLifePoint}; exactly one is required`)])
-  }
-  if (element.fluidId === undefined || !inputs.boundaryStreamFluidIds.includes(element.fluidId)) {
-    throw refusalError([refusal('boundary_stream_fluid_mismatch', undefined, element.plantId, ['ports', ownEntry.portId],
-      `fluid ${element.fluidId ?? 'none'} is not among op01-hot-reference#boundaryStreamFluidIds (${inputs.boundaryStreamFluidIds.join(', ')})`)])
-  }
-  return [...ports, { portId: ownEntry.portId, kind: ownEntry.kind, usedInS1: true, feed: { streamId: ownEntry.streamId, fieldLifePoint } }]
+  return [...ports, { portId: ownEntry.portId, kind: ownEntry.kind, usedInS1: true, feed: { streamId: ownEntry.streamId, fieldLifePoint: inputs.s1FieldLifePoint } }]
 }
 
 /** The platform's pack data: unwaived item-expansion refusals throw; waived ones and the field check are recorded. */
@@ -94,35 +81,30 @@ export const platformPackData = (item: PlatformItem, inputs: ScenarioInputs, con
   const expansion = applyWaivers([...operatingPointRefusals(element, template, inputs), ...validityRefusals(element, inputs)], config)
   if (expansion.refused.length > 0) throw refusalError(expansion.refused)
   if (element.fluidId === undefined) throw refusalError(validityRefusals(element, inputs).filter(found => found.code === 'fluid_missing'))
+  const point = element.operatingPoint
+  if (point !== undefined && point.initialState !== 'producing') {
+    // D-11 (LB-14): a run code, not waivable; the post-trip start is built in unit 5.
+    throw refusalError([refusal('initial_state_unsupported', undefined, item.id, ['operatingPoint', 'initialState'],
+      `initial state ${point.initialState} is not built in xbuild 2026-12-09-s1; only producing is admitted`)])
+  }
   const base = {
     definition: item,
     template,
     fluidId: element.fluidId,
-    // The run's name: the configuration id, one for both RF-1 instances; the page leaves the clusterId value open.
-    clusterId: item.configuration,
-    ...(element.operatingPoint === undefined ? {} : { operatingPoint: element.operatingPoint }),
-    ports: portsOf(element, template, inputs),
-    controlLocation: controlLocationOf(item.id, template, inputs),
+    ...(point === undefined ? {} : { operatingPoint: { fieldLifePoint: point.fieldLifePoint, initialState: 'producing' as const } }),
+    ports: portsOf(template, inputs),
+    controlLocation: controlLocationOf(template, inputs),
     process: processOf[template],
   }
   // Without connection items every whole-field result of a platform depends on that platform alone
   // (assembly-rules.ts header), so the field check of this one platform is its share of the whole field's.
   // Unwaived whole-field refusals are not thrown here: validateInitialObjects collects them for the field.
-  const field = checkField([base], inputs)
+  const field = checkField([base])
   return platformPackDataSchema.parse({
     ...base,
-    fieldCheck: {
-      waived: [...expansion.waived, ...applyWaivers(field.refusals, config).waived],
-      notEvaluated: [...expansionNotEvaluated(), ...field.notEvaluated.map(({ plantId: _, ...rest }) => rest)],
-    },
+    fieldCheck: { waived: [...expansion.waived, ...applyWaivers(field.refusals, config).waived] },
   })
 }
-
-/** Reached only with property_receipt_missing waived: V2 and V3 need the receipt and are not passed. */
-const expansionNotEvaluated = () => [
-  { rule: 'AR-11', code: 'fluid_not_covered', reason: 'V2 reads the property receipt\'s covered entries; op01-property-method#propertyTableReceipt is absent (property_receipt_missing waived)' },
-  { rule: 'AR-11', code: 'property_receipt_stale', reason: 'V3 reads the property receipt\'s consumed block hashes; op01-property-method#propertyTableReceipt is absent (property_receipt_missing waived)' },
-]
 
 // spec: field/reference-configurations.md#rf-1
 export const createPlatformObject = (item: PlatformItem, context: PackScenarioExpansionContext, inputs: ScenarioInputs, config: PetroleumConfig): OperationalObject => ({
