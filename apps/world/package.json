@@ -36,7 +36,8 @@
     "test": "bun run ../../scripts/test-world.ts",
     "xbuild:check": "bun run src/packs/petroleum/tools/xbuild-check.ts",
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
-    "health": "bun run check && bun run test && bun run build:ui"
+    "health": "bun run check && bun run test && bun run build:ui",
+    "gates": "bun run src/packs/petroleum/tools/gates.ts"
   },
   "dependencies": {
     "@leitbild/knowledge": "workspace:*",
