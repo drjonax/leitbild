@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assembly, body, carried, check, digest, ends, find, follow, read, release, resolve, show, tree, type Kind, type Library, type Offer, type Release } from '../src/index.ts'
+import { assembly, body, carried, check, digest, ends, find, follow, offer, read, release, resolve, show, tree, type Kind, type Library, type Offer, type Release } from '../src/index.ts'
 
 type Case = {
   roots: string[]
@@ -20,17 +20,9 @@ type Case = {
   follow?: { from: At; to: At; names?: [Kind, string][]; values?: Record<string, number | number[]>; renamed?: number; clamped?: number; after?: Record<string, unknown>; renames?: Record<string, string>; refused: string[] }[]
 }
 type At = { roots: string[]; ref: string }
-// What a type offers a document, here from the library: its frames (and whether a joint moves each) and its ports. An app
-// answers from its own source; Synergon from the locked release.
-const offers = (lib: Library) => (is: string): Offer | undefined => {
-  if (!find(lib, is)) return undefined
-  const b = body(lib, is)
-  const moves = (n: string): boolean => { for (let f = b.frames[n], i = 0; f && i < 99; f = b.frames[f.parent], i++) if (f.joint) return true; return false }
-  return {
-    frames: Object.fromEntries(Object.keys(b.frames).map(n => [n, { jointAbove: moves(n) }])),
-    ports: Object.fromEntries(Object.entries(b.ports).map(([n, p]) => [n, { count: p.count ?? 1 }])),
-  }
-}
+// What a type offers a document, here from the library's body (an app answers from its own source; Synergon from the
+// locked release's frozen sections), by the package's one rule.
+const offers = (lib: Library) => (is: string): Offer | undefined => find(lib, is) ? offer(body(lib, is)) : undefined
 const corpus = join(import.meta.dir, '..', 'fixtures', 'corpus')
 
 for (const name of readdirSync(corpus).sort()) {
