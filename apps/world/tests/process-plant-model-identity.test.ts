@@ -8,7 +8,7 @@ import type { CompiledPlantGraph } from '../src/packs/process-plant/graph/index.
 
 const plant = compileProcessPlant(createPwrReferencePlantDefinition({ id: 'plant:identity', loopCount: 4 }))
 const source = processPlantSourceDigest(plant.sourceGraph)
-const digest = (graph: CompiledPlantGraph): string => processPlantModelDigest(source, graph)
+const digest = (graph: CompiledPlantGraph): string => processPlantModelDigest(source, graph, 'ts')
 
 describe('resolved Process Plant model identity', () => {
   test('covers the resolved variable table, including changes without a source graph edit', () => {
@@ -58,7 +58,7 @@ describe('resolved Process Plant model identity', () => {
   })
 
   test('holds the library defaults the graph can read: of kinds present, keys some component of the kind does not state (step 8)', () => {
-    const readable = readableKindDefaults(plant.graph)
+    const readable = readableKindDefaults(plant.graph, 'ts')
     const kinds = new Set(plant.graph.components.map(component => String(component.kind)))
     expect(Object.keys(readable).sort()).toEqual([...kinds].sort())
     for (const kind of kinds) {
@@ -73,7 +73,7 @@ describe('resolved Process Plant model identity', () => {
     // Every component of a kind stating a key takes that key's default out.
     const [kind, key] = Object.entries(readable).flatMap(([kind, defaults]) => Object.keys(defaults).map(key => [kind, key] as const))[0]!
     const stating = { ...plant.graph, components: plant.graph.components.map(component => String(component.kind) === kind ? { ...component, parameters: { ...(component.parameters as object), [key]: 1 } } : component) }
-    expect(readableKindDefaults(stating)[kind]![key]).toBeUndefined()
+    expect(readableKindDefaults(stating, 'ts')[kind]![key]).toBeUndefined()
   })
 
   test('refuses a checkpoint with a changed library identity before assigning its slots', () => {

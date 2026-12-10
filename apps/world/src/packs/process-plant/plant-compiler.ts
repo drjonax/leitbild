@@ -24,6 +24,7 @@ import {
   resolveProcessPlantOperatingPoint,
 } from './plant-definitions.ts'
 import { assertPrimaryLoopTopologyValid } from './graph/index.ts'
+import { runsOnNativeEngine } from './engine/port.ts'
 import { assertDirectedFluidDeliveryValid } from './runtime/directed-fluid-delivery.ts'
 
 export interface ProcessPlantInitialVariableValue {
@@ -146,7 +147,8 @@ export const compileResolvedProcessPlant = (
   )
   const sourceDigest = processPlantSourceDigest(graph)
   const compiledGraph = compiledGraphFor(graph, sourceDigest)
-  const modelDigest = processPlantModelDigest(sourceDigest, compiledGraph)
+  // The engine the Plant's model runs on decides whether the TS library's defaults are part of its model.
+  const modelDigest = processPlantModelDigest(sourceDigest, compiledGraph, runsOnNativeEngine(definition.modelRef) ? 'native' : 'ts')
   definition.validateGraph?.(compiledGraph)
   assertDirectedFluidDeliveryValid(compiledGraph)
   const initialState = parseInitialState(definition.valueOverrides as Record<string, unknown> | undefined)

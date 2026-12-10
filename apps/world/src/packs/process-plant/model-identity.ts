@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../core/model/canonical-json.ts'
 import type { CompiledPlantGraph, PlantGraphSpec } from './graph/index.ts'
+import type { ProcessPlantEngineKind } from './engine/port.ts'
 import { kindDefaultsOf } from './runtime/kind-defaults.ts'
 
 // The model's identity is what it says, not the order its keys were written or built in: the same graph and library
@@ -23,15 +24,17 @@ export const processPlantSourceDigest = (graph: PlantGraphSpec): string => hash(
   connections: graph.connections.map(withoutPresentation),
 })
 
-const libraryDigests = new WeakMap<CompiledPlantGraph, string>()
+const libraryDigests = { ts: new WeakMap<CompiledPlantGraph, string>(), native: new WeakMap<CompiledPlantGraph, string>() }
 
 /**
  * The library defaults a compiled graph can read (component library programme, step 8): for each kind present, each
  * default whose key some component of that kind does not state. A default every component of its kind overrides, or
  * one of a kind the graph does not have, is never read, so it is not part of the model. Only values count, not class
- * or evidence.
+ * or evidence. A Plant on the native engine reads none: its engine solves it, not the TS solver that reads the library,
+ * so its table is empty and the library is not read for it at all (a library that does not read clean cannot refuse it).
  */
-export const readableKindDefaults = (graph: CompiledPlantGraph): Readonly<Record<string, Readonly<Record<string, number>>>> => {
+export const readableKindDefaults = (graph: CompiledPlantGraph, engine: ProcessPlantEngineKind): Readonly<Record<string, Readonly<Record<string, number>>>> => {
+  if (engine !== 'ts') return {}
   const byKind = new Map<string, Array<Readonly<Record<string, unknown>>>>()
   for (const component of graph.components) {
     const kind = String(component.kind)
@@ -49,15 +52,15 @@ export const readableKindDefaults = (graph: CompiledPlantGraph): Readonly<Record
  * The library defaults the graph can read are part of it too (readableKindDefaults): the solver reads them where a
  * component does not state a key, so a changed default it reads is a changed model.
  */
-export const processPlantModelDigest = (sourceDigest: string, graph: CompiledPlantGraph): string => {
-  let libraryDigest = libraryDigests.get(graph)
+export const processPlantModelDigest = (sourceDigest: string, graph: CompiledPlantGraph, engine: ProcessPlantEngineKind): string => {
+  let libraryDigest = libraryDigests[engine].get(graph)
   if (libraryDigest === undefined) {
     libraryDigest = hash({
       components: graph.components.map(({ id, kind, parameters, ports, semantics }) => ({ id, kind, parameters, ports, semantics })),
       variables: graph.variables,
-      kindDefaults: readableKindDefaults(graph),
+      kindDefaults: readableKindDefaults(graph, engine),
     })
-    libraryDigests.set(graph, libraryDigest)
+    libraryDigests[engine].set(graph, libraryDigest)
   }
   return hash({ sourceDigest, libraryDigest })
 }
