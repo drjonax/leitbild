@@ -28,9 +28,10 @@ export const IDENTITY: Pose = Object.freeze({ pos: Object.freeze([0, 0, 0] as co
 
 /** What a type offers, from its frames ({ parent, joint? }, "origin" the root) and ports ({ count? }, one place when
  *  absent): a library body (sections.ts) or a release's frozen sections. */
-export function offer(b: { frames: Record<string, { parent?: string; joint?: unknown }>; ports: Record<string, { count?: number }> }): Offer {
+type Framed = { parent?: string; joint?: unknown }
+export function offer(b: { frames: Record<string, Framed>; ports: Record<string, { count?: number }> }): Offer {
   const moves = (n: string): boolean => {
-    for (let f = b.frames[n], i = 0; f && i <= Object.keys(b.frames).length; f = has(b.frames, f.parent ?? 'origin') ? b.frames[f.parent ?? 'origin'] : undefined, i++) if (f.joint) return true
+    for (let f: Framed | undefined = b.frames[n], i = 0; f && i <= Object.keys(b.frames).length; f = has(b.frames, f.parent ?? 'origin') ? b.frames[f.parent ?? 'origin'] : undefined, i++) if (f.joint) return true
     return false
   }
   return {
