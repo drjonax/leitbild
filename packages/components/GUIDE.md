@@ -185,16 +185,18 @@ again.
 
 A release freezes a compiled component: everything its type digest covers (the type, every type it reaches through a base,
 a local type or a part, and the word lists), a lock with each of those types' own digest, the checksum of every file a
-section names, the release format (`FORMAT` in `src/release.ts`, the one place that says what a release holds), and
-the one further key its app may give it (`build`). Its digest covers all of that, and nothing else: an edit of this
+section names, each property's limits and its unit, the release format, and the one further key its app may give it
+(`build`). The formats are one list (`FORMATS` in `src/release.ts`, the one place that says what a release holds); a release
+is written in the last, and `open` verifies one of any format on the list, so that a new format leaves every pinned document
+readable and `follow` takes it on. Its digest covers all of that, and nothing else: an edit of this
 package that changes neither what a release holds nor the format changes no release. A component with an error is not
 released. A document that uses a release holds a pin, `{ id, digest }`; `open` verifies a pin against the stored record
 (the id, the digest, the record and the lock) and never trusts it. Where releases are kept is the app's affair.
 
 `follow` is the one way from a release to a newer one, and it is explicit: given what a document holds (names of
 properties, frames and ports, and values of properties) it returns the new pin, each name through the new release's
-earlier names, each value set within the new limits, and counts both. It refuses when a held name is gone or retired, or
-when a value's new limit is in another unit than the old one; then nothing may be applied. Nothing follows by itself, and nothing changes when a release is opened.
+earlier names, each value set within the new limits, and counts both. It refuses when a held name is gone, or
+when a held value's property is in another unit in the new release (limits or none); then nothing may be applied. Nothing follows by itself, and nothing changes when a release is opened.
 
 ```
 bun cli.ts release desk-station --lib core     # its digest, its lock and its files; refused on an error

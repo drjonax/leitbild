@@ -10,7 +10,7 @@ const pin = (r: Release) => ({ id: r.id, digest: r.digest })
 
 test('a release records its build key and the format it is in, and nothing of the package that made it', () => {
   const r = made()
-  expect([r.build, r.format, Object.keys(r).sort()]).toEqual(['desk-station@1#b', FORMAT, ['build', 'component', 'digest', 'files', 'format', 'id', 'limits', 'lock', 'names', 'type']])
+  expect([r.build, r.format, Object.keys(r).sort()]).toEqual(['desk-station@1#b', FORMAT, ['build', 'component', 'digest', 'files', 'format', 'id', 'limits', 'lock', 'names', 'type', 'units']])
   expect(Object.keys(release(read([join(corpus, 'core')]), 'seat') as Release)).not.toContain('build')
   expect(releaseDigest(r)).toBe(r.digest)
 })

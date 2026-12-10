@@ -43,4 +43,10 @@ from = { roots = ["v1"], ref = "desk" }
 to = { roots = ["v4"], ref = "desk" }
 names = [["frame", "top"]]
 values = { tilt = 0.1 }
-refused = ['the value of "tilt" is in rad in desk, its limit in desk in deg']
+refused = ['"tilt" is in rad in desk, in deg in desk']
+[[follow]]
+from = { roots = ["v1"], ref = "desk" }
+to = { roots = ["v5"], ref = "desk" }
+names = [["frame", "top"]]
+values = { tilt = 0.1 }
+refused = ['"tilt" is in rad in desk, in deg in desk']
