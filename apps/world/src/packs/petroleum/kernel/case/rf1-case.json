@@ -10,9 +10,9 @@
       { "rule": "AR-01", "code": "topology_outlet_unconnected", "decision": "Owner, 9 Dec 2026: S1 has no connection items; the Silvia outlets end at boundaries (xbuild 2026-12-09-s1, W-04)" },
       { "rule": "AR-10", "code": "no_control_path", "decision": "Owner, 9 Dec 2026: Carl-Gustaf has no process until S2 (owner decision 1)" },
       { "rule": "AR-11", "code": "property_receipt_missing", "decision": "Owner, 9 Dec 2026: the property table is absent in this run (owner decision 4)" }
-    ]
+    ],
+    "alarmIds": ["OP01.S.ALM.20VA001-PAH"]
   },
-  "alarmIds": ["OP01.S.ALM.20VA001-PAH"],
   "runLength_s": 600,
   "runLengthNote": "The computational review's run length is absent (W-08); 600 s of simulated time is a lead choice for the benchmark (D-04), not a plant value."
 }

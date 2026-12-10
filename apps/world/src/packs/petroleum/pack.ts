@@ -9,9 +9,6 @@ import { petroleumConfigSchema, petroleumPackId, platformPackDataSchema } from '
 
 const categoryId = 'petroleum'
 
-/** World requires every Pack configuration to parse from `{}` (assembly, authoring defaults). S1 is the only stage
- * the codec admits, so it is the default here; the codec's own schema still parses the result unchanged. */
-const scenarioConfigSchema = petroleumConfigSchema.extend({ stage: petroleumConfigSchema.shape.stage.default('S1') })
 
 const dataFor = (object: OperationalObject) => {
   const parsed = platformPackDataSchema.safeParse(object.packData)
@@ -27,7 +24,7 @@ export const petroleumPack: WorldPack = {
     description: 'OP-01 offshore platforms placed as an RF-1 field; an L0 kernel holds separator pressures at their loop set points, with pressure alarms and set-point commands.',
     contributions: ['runtime', 'scenario', 'presentation', 'observation'],
   }),
-  scenarioConfigSchema,
+  scenarioConfigSchema: petroleumConfigSchema,
   authoring: {
     configuration: {
       beforeStart: 'Place the RF-1 platforms and list any owner waivers of assembly-rule refusals (rule, code, decision) before start. Stage S1 is the only stage built.',

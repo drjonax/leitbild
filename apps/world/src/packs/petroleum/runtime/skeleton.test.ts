@@ -180,7 +180,8 @@ describe('OP-01 skeleton through a World Run', () => {
     const connect = (load: unknown): Promise<PackRuntimeConnection> => adapter.connect({
       simulationRunId: 'run-petroleum-restored' as SimulationRunId,
       runClock: createSimulationClock(copy.snapshot.clock!),
-      scenario: compiledObjects,
+      // As the runtime hub does: the adapter's own runtime config (the scenario's petroleum pack config).
+      scenario: { ...compiledObjects, runtimeConfig: compiledObjects.runtimeConfigByRuntimeId?.[adapter.id] },
       initialObjects: restoredObjects,
       runtimeStateStore: { load: async () => structuredClone(load), save: async () => undefined },
     })

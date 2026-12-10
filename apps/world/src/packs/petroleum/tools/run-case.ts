@@ -9,7 +9,7 @@ import { fieldFromPlatforms, type PlatformInstance } from '../kernel/case/field.
 import { rc01Diagnostics, rc01Keys } from '../kernel/case/rc01.ts'
 import { trainInputsAtPin } from '../kernel/network/inputs.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
-import { platformPackDataSchema } from '../scenario/model.ts'
+import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
 
 const arg = (name: string, fallback?: string) => {
   const at = process.argv.indexOf(`--${name}`)
@@ -29,7 +29,7 @@ const platforms: PlatformInstance[] = objects.map(object => {
   const data = platformPackDataSchema.parse(object.packData)
   return { plantId: object.id, process: data.process, ports: data.ports }
 })
-const field = fieldFromPlatforms(platforms, { alarmIds: scenario.alarmIds })
+const field = fieldFromPlatforms(platforms, { alarmIds: petroleumConfigSchema.parse(scenario.config).alarmIds })
 const end_s: number = scenario.runLength_s
 const cpu0 = cpuUsage()
 const wall0 = performance.now()

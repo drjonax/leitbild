@@ -14,10 +14,10 @@ import { fieldFromPlatforms, type PlatformInstance } from '../kernel/case/field.
 import { logicInputsAtPin } from '../kernel/logic/inputs.ts'
 import { petroleumObservationDeclarations } from '../observation/declarations.ts'
 import { petroleumObservationRead } from '../observation/read.ts'
-import { petroleumPackId, type PlatformPackData } from '../scenario/model.ts'
+import { petroleumConfigSchema, petroleumPackId, type PlatformPackData } from '../scenario/model.ts'
 import { runClockFor, runTimeMapping } from './clock.ts'
 import { setLoopSetPointCapability, writeLoopSetPoint } from './commands.ts'
-import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, setLoopSetPointCommandId, skeletonAlarmIds } from './ids.ts'
+import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, setLoopSetPointCommandId } from './ids.ts'
 import { assertCheckpointCovers, createFieldJournal } from './journal.ts'
 import { alarmSignal, platformCatalogue, platformDataOf, platformState, type PlatformCatalogue } from './projection.ts'
 import { answerPlatformState, platformStateCapability } from './queries.ts'
@@ -51,11 +51,12 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
       throw new Error('Petroleum kernel checkpoint is missing. Create a new run; the kernel state of this one cannot be reconstructed.')
     }
     if (restored) assertCheckpointCovers(restored, [...objects.keys()])
+    const { alarmIds } = petroleumConfigSchema.parse(config.scenario.runtimeConfig ?? {})
     const field = fieldFromPlatforms([...objects.values()].map(object => instanceOf(object, data.get(object.id)!)), {
-      alarmIds: skeletonAlarmIds,
+      alarmIds,
       checkpoints: restored?.subsystems,
     })
-    const catalogues = new Map<string, PlatformCatalogue>([...data].map(([id, platform]) => [id, platformCatalogue(platform.process, skeletonAlarmIds)]))
+    const catalogues = new Map<string, PlatformCatalogue>([...data].map(([id, platform]) => [id, platformCatalogue(platform.process, alarmIds)]))
     const time = runTimeMapping(config.scenario.world.startsAt)
     const kernelSeconds = (): number => field.subsystems[0]?.truth().time_s ?? time.toKernel(config.scenario.world.startsAt)
     const runClock = runClockFor(config.runClock, time.toRun(kernelSeconds()))

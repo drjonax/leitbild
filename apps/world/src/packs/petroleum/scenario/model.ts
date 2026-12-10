@@ -26,9 +26,13 @@ export const refusalWaiverSchema = z.object({
   decision: z.string().min(1).max(300),
 }).strict()
 
+/** World requires every Pack configuration to parse from `{}` (assembly, authoring defaults). S1 is the only stage the
+ * codec admits, so it is the default. A scenario names the alarms its platforms carry by their op01-alarms ids; the kernel
+ * reads each alarm's limit, priority and volume from the blocks and refuses an unknown id. */
 export const petroleumConfigSchema = z.object({
-  stage: z.literal('S1'),
+  stage: z.literal('S1').default('S1'),
   ownerWaivers: z.array(refusalWaiverSchema).default([]),
+  alarmIds: z.array(z.string().min(1)).default([]),
 }).strict()
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
 

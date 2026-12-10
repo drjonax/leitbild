@@ -12,7 +12,3 @@ export const petroleumObservationIds = {
   declarations: 'world.petroleum.observation.declarations',
   read: 'world.petroleum.observation.read',
 } as const
-
-/** The alarms the S1 skeleton carries: one PAH on the held HP separator pressure (xbuild 2026-12-09-s1 plan, logic row).
- * An id, not a value: its limit, priority and volume are read from op01-alarms and op01-design-basis by the kernel. */
-export const skeletonAlarmIds: ReadonlyArray<string> = ['OP01.S.ALM.20VA001-PAH']
