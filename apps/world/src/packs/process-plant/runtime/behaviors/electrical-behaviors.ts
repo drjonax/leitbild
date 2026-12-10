@@ -155,7 +155,7 @@ const passThroughAvailablePower = (
   component: CompiledComponent,
   context: ProcessPlantBehaviorContext,
   capacityMw: number,
-  efficiencyFraction = 1,
+  efficiencyFraction: number,
 ): { readonly energized: boolean; readonly availablePowerMw: number; readonly voltageFraction: number } => {
   const incoming = incomingElectricalPower(system, component, context)
   const availablePowerMw = incoming.energized ? Math.min(capacityMw, incoming.availablePowerMw * efficiencyFraction) : 0
