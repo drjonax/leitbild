@@ -47,7 +47,7 @@ describe('RC-01 mass keys on a hand case', () => {
     expect(rate.elements.find(e => e.error === rate.value)!.element).toBe(row.worst)
   })
   test('a reference stream the kernel does not carry makes the key absent, naming it', () => {
-    expect(massRateKey('rate', toy([0, 5], ref(0.02, 0.08, [{ streamId: 'ghost', massFlow_kg_per_s: 1 }])))).toEqual({ key: 'rate', status: 'absent', reason: 'the kernel does not carry reference streams ghost' })
+    expect(() => massRateKey('rate', toy([0, 5], ref(0.02, 0.08, [{ streamId: 'ghost', massFlow_kg_per_s: 1 }])))).toThrow('wiring: the kernel does not carry ghost')
   })
   test('a zero-flow stream no stream-holding system releases is refused', () => {
     const view = { ...toy([0, 5], ref(0.02, 0)), systems: [{ system: 'whole', holdsStreams: false, in: [boundaryStream], out: ['a', 'b'] }] }

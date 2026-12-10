@@ -60,13 +60,13 @@ export interface CaseMassView {
   readonly carriedAs: Readonly<Record<string, ReadonlyArray<Source>>>
 }
 
-/** The kernel's mass flow of a reference stream, kg/s; undefined when the kernel does not carry it. */
-const kernelMass = (view: CaseMassView, id: string): number | undefined => {
+/** The kernel's mass flow of a reference stream, kg/s. A stream the kernel does not carry is a wiring error: it throws. */
+const kernelMass = (view: CaseMassView, id: string): number => {
   if (id === boundaryStream || id === view.entryStreamId) return view.mass.entry
   let total = 0
   for (const source of view.carriedAs[id] ?? [{ stream: id }]) {
     const mass = 'stream' in source ? view.mass.streams.get(source.stream) : view.mass.boundaries.get(source.boundary)
-    if (mass === undefined) return undefined
+    if (mass === undefined) throw new Error(`wiring: the kernel does not carry ${id} (${'stream' in source ? source.stream : source.boundary})`)
     total += mass
   }
   return total
@@ -79,17 +79,13 @@ const referenceMass = (view: CaseMassView, id: string): number => {
   return found[0]!.massFlow_kg_per_s
 }
 
-const notCarried = (view: CaseMassView, ids: ReadonlyArray<string>): string[] => [...new Set(ids.filter(id => kernelMass(view, id) === undefined))]
-
 const measured = (key: string, elements: ReadonlyArray<CaseKeyElement>): CaseKeyResult =>
   ({ key, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements })
 
 /** Per system |mass in − mass out| / mass in on the kernel's mass view; the value is the largest. */
 // spec: model/hot-reference.md#closure-per-system
 export const massClosureKey = (key: string, view: CaseMassView): CaseKeyResult => {
-  const missing = notCarried(view, view.systems.flatMap(system => [...system.in, ...system.out]))
-  if (missing.length > 0) return { key, status: 'absent', reason: `the kernel does not carry closure streams ${missing.join(', ')}` }
-  const sum = (ids: ReadonlyArray<string>) => ids.reduce((total, id) => total + kernelMass(view, id)!, 0)
+  const sum = (ids: ReadonlyArray<string>) => ids.reduce((total, id) => total + kernelMass(view, id), 0)
   return measured(key, view.systems.map(system => {
     const inflow = sum(system.in)
     return { element: system.system, fieldLifePoint: view.fieldLifePoint, error: Math.abs(inflow - sum(system.out)) / inflow }
@@ -106,11 +102,9 @@ const zeroFlowDenominator = (view: CaseMassView, id: string): number => {
 /** Per reference stream |ṁ − ṁ_ref| / ṁ_ref, over the holding system's mass in at zero reference flow. */
 // spec: model/reference-cases.md#rc-01-hot-reference
 export const massRateKey = (key: string, view: CaseMassView): CaseKeyResult => {
-  const missing = notCarried(view, view.reference.map(stream => stream.streamId))
-  if (missing.length > 0) return { key, status: 'absent', reason: `the kernel does not carry reference streams ${missing.join(', ')}` }
   return measured(key, view.reference.map(stream => {
     const denominator = stream.massFlow_kg_per_s === 0 ? zeroFlowDenominator(view, stream.streamId) : stream.massFlow_kg_per_s
-    return { element: stream.streamId, fieldLifePoint: view.fieldLifePoint, error: Math.abs(kernelMass(view, stream.streamId)! - stream.massFlow_kg_per_s) / denominator }
+    return { element: stream.streamId, fieldLifePoint: view.fieldLifePoint, error: Math.abs(kernelMass(view, stream.streamId) - stream.massFlow_kg_per_s) / denominator }
   }))
 }
 export interface Feed { readonly streamId: string; readonly fieldLifePoint: string }
@@ -137,14 +131,13 @@ export const rc01Keys = (view: CaseMassView): ReadonlyArray<CaseKeyResult> => [
   { key: 'rc01TemperatureError_K', status: 'absent', reason: propertyTableAbsent },
 ]
 
-/** Per system the kernel's mass in and out, kg/s; the reference streams read through carriedAs; zero-flow streams. */
+/** Per system the kernel's mass in and out, kg/s; the zero-reference-flow streams. */
 // spec: model/reference-cases.md#rc-01-hot-reference
 export const rc01Diagnostics = (view: CaseMassView) => {
-  const sum = (ids: ReadonlyArray<string>) => ids.reduce((total, id) => total + (kernelMass(view, id) ?? Number.NaN), 0)
+  const sum = (ids: ReadonlyArray<string>) => ids.reduce((total, id) => total + kernelMass(view, id), 0)
   return {
     entryMass_kg_per_s: view.mass.entry,
     systems: view.systems.map(system => ({ system: system.system, in_kg_per_s: sum(system.in), out_kg_per_s: sum(system.out) })),
-    carriedAs: view.reference.filter(stream => stream.streamId in view.carriedAs).map(stream => stream.streamId),
     zeroReferenceFlow: view.reference.filter(stream => stream.massFlow_kg_per_s === 0).map(stream => stream.streamId),
   }
 }

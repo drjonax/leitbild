@@ -19,9 +19,9 @@ import { petroleumConfigSchema, petroleumPackId, platformPackDataSchema, type Pl
 import { createCheckpointStore } from './checkpoint.ts'
 import { MS_PER_S, runClockFor, runTimeMapping } from './clock.ts'
 import { setLoopSetPointCapability, writeLoopSetPoint } from './commands.ts'
-import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, setLoopSetPointCommandId } from './ids.ts'
+import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, setLoopSetPointCommandId, streamFlowsQueryId } from './ids.ts'
 import { alarmSignal } from './projection.ts'
-import { answerPlatformState, platformState, platformStateCapability } from './queries.ts'
+import { answerPlatformState, answerStreamFlows, platformState, platformStateCapability, streamFlowsCapability } from './queries.ts'
 
 /** A refusal of the Run's own making, named by its reason id. */
 const refusal = (reasonId: string, message: string): Error & { readonly code: string } =>
@@ -45,7 +45,7 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
   version: petroleumRuntimeVersion,
   packId: petroleumPackId,
   clock: 'simulation',
-  capabilities: [setLoopSetPointCapability, platformStateCapability, petroleumObservationDeclarations.capability, petroleumObservationRead.capability],
+  capabilities: [setLoopSetPointCapability, platformStateCapability, streamFlowsCapability, petroleumObservationDeclarations.capability, petroleumObservationRead.capability],
   connect: async config => {
     const objects = new Map<string, OperationalObject>()
     const data = new Map<string, PlatformPackData>()
@@ -139,6 +139,7 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
       invokeQuery: async request => {
         if (health.state === 'degraded') throw new Error(`Petroleum runtime is degraded: ${health.lastFailure?.message}`)
         if (request.capabilityId === platformStateQueryId) return answerPlatformState(field, time, request.input)
+        if (request.capabilityId === streamFlowsQueryId) return answerStreamFlows(field, time, request.input)
         if (request.capabilityId === petroleumObservationDeclarations.capability.id) return petroleumObservationDeclarations.answer(request.input, states)
         if (request.capabilityId === petroleumObservationRead.capability.id) return petroleumObservationRead.answer(request.input, states)
         throw new Error(`Unknown petroleum query: ${request.capabilityId}`)

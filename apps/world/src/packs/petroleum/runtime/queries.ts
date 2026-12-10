@@ -1,12 +1,13 @@
-// The skeleton's one read-only query: a platform's kernel truth without flows, on the Run clock. Loop set points and
-// ranges are in each loop's unit; held pressures and alarm limits in pascals.
+// The read-only queries: a platform's kernel truth without flows, on the Run clock (loop set points and ranges in each
+// loop's unit; held pressures and alarm limits in pascals), and its component flows in mol/s (LB-10).
 import { z } from 'zod'
 import { isoTimestampSchema, objectIdSchema } from '../../../core/model/index.ts'
 import { rejectCapabilityTarget } from '../../../simulation/capability-rejection.ts'
 import { defineSimulationQueryCapability } from '../../../simulation/capabilities.ts'
+import { op01FluidBasis } from '../blocks/op01-fluid-basis.ts'
 import type { Field } from '../kernel/network/field.ts'
 import type { RunTimeMapping } from './clock.ts'
-import { platformStateQueryId } from './ids.ts'
+import { platformStateQueryId, streamFlowsQueryId } from './ids.ts'
 
 const inputSchema = z.object({ objectId: objectIdSchema }).strict()
 const finite = z.number().finite()
@@ -53,10 +54,42 @@ export const platformState = (field: Field, plantId: string, time: RunTimeMappin
   }
 }
 
-/** The query's answer; a platform the Run lacks is refused as an unknown target. */
-// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
-export const answerPlatformState = (field: Field, time: RunTimeMapping, raw: unknown): PlatformState => {
+/** The queried platform id; a platform the Run lacks is refused as an unknown target. */
+const platformOf = (field: Field, raw: unknown): string => {
   const { objectId } = inputSchema.parse(raw)
-  if (!field.subsystems.some(item => item.plantId === objectId)) return rejectCapabilityTarget(`No platform ${objectId}; platform ids are this Run's objects of the petroleum category.`)
-  return platformState(field, objectId, time)
+  return field.subsystems.some(item => item.plantId === objectId) ? objectId : rejectCapabilityTarget(`No platform ${objectId}; platform ids are this Run's objects of the petroleum category.`)
+}
+
+/** The query's answer. */
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
+export const answerPlatformState = (field: Field, time: RunTimeMapping, raw: unknown): PlatformState => platformState(field, platformOf(field, raw), time)
+
+const flowsSchema = z.record(z.string(), z.array(finite))
+const streamFlowsSchema = z.object({
+  objectId: z.string(), simulationTime: isoTimestampSchema, time_s: finite, componentOrder: z.array(z.string()),
+  entry: z.array(finite), streams: flowsSchema, boundaries: flowsSchema,
+}).strict()
+export type StreamFlows = z.output<typeof streamFlowsSchema>
+
+export const streamFlowsCapability = defineSimulationQueryCapability({
+  id: streamFlowsQueryId,
+  title: 'Read platform stream flows',
+  description: 'A platform\'s process truth as component molar flows, mol/s, in componentOrder (op01-fluid-basis#components): per outlet stream id, per boundary it leaves at, and the entry stream, at its simulation time. A platform without a process is refused. Read-only, never advances the simulation.',
+  readScope: 'object',
+  input: inputSchema,
+  output: streamFlowsSchema,
+  inspectObjectIds: raw => [inputSchema.parse(raw).objectId],
+})
+
+/** The kernel's flows of the last scan as plain arrays; a platform with no process carries none and is refused. */
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
+export const answerStreamFlows = (field: Field, time: RunTimeMapping, raw: unknown): StreamFlows => {
+  const objectId = platformOf(field, raw)
+  const { flows, ...truth } = field.truth(objectId)
+  if (flows === undefined) return rejectCapabilityTarget(`Platform ${objectId} has no process in this stage, so it carries no stream flows.`)
+  const plain = (map: ReadonlyMap<string, Float64Array>) => Object.fromEntries([...map].map(([id, n]) => [id, [...n]]))
+  return {
+    objectId, simulationTime: time.toRun(truth.time_s), time_s: truth.time_s, componentOrder: [...op01FluidBasis.get('components')],
+    entry: [...flows.entry], streams: plain(flows.streams), boundaries: plain(flows.boundaries),
+  }
 }

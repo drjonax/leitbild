@@ -8,6 +8,7 @@ export const petroleumRuntimeVersion = '1.0.0'
 
 export const setLoopSetPointCommandId = 'world.petroleum.set-loop-set-point'
 export const platformStateQueryId = 'world.petroleum.platform-state'
+export const streamFlowsQueryId = 'world.petroleum.stream-flows'
 export const petroleumObservationIds = {
   declarations: 'world.petroleum.observation.declarations',
   read: 'world.petroleum.observation.read',
