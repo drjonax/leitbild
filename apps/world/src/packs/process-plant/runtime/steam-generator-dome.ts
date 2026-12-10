@@ -10,7 +10,7 @@ const domeFor = (component: CompiledComponent): Dome => {
   if (existing !== undefined) return existing
   const nominalPressure = parameterNumber(component, 'nominalPressureMPa'), saturation = saturatedWaterSteam(nominalPressure)
   const liquid = libraryParameterNumber(component, 'nominalSecondaryInventoryKg')
-    * steamGeneratorOperatingLevel(component.parameters as Record<string, unknown>).collapsed / 100
+    * steamGeneratorOperatingLevel(component).collapsed / 100
   const steam = libraryParameterNumber(component, 'nominalSteamMassKg')
   const liquidDensity = compressedWaterState(optionalParameterNumber(component, 'initialSecondaryTemperatureC', saturation.temperatureC), nominalPressure).densityKgPerM3
   const dome = { totalVolumeM3: liquid / liquidDensity + steam / saturation.vapourDensityKgPerM3 }

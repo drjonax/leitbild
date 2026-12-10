@@ -7,11 +7,11 @@ export const steamGeneratorInitialValueDefinitions: ReadonlyArray<ComponentIniti
   {
     componentKind: 'steamGenerator',
     initialValueFor: (component, localPath) => {
-      const level = steamGeneratorOperatingLevel(component.parameters as Record<string, unknown>)
+      const level = steamGeneratorOperatingLevel(component)
       const initialSteamFlow = libraryParameterNumber(component, 'nominalSteamFlowKgPerS')
         * libraryParameterNumber(component, 'initialSteamFlowFraction')
       if (localPath === 'levelPercent') return parameterNumber(component, 'nominalLevelPercent') * 100
-      if (localPath === 'wideRangeLevelPercent') return steamGeneratorLevelOnSpanPercent(steamGeneratorWideRange(component.parameters as Record<string, unknown>), level.collapsed + level.swell)
+      if (localPath === 'wideRangeLevelPercent') return steamGeneratorLevelOnSpanPercent(steamGeneratorWideRange(component), level.collapsed + level.swell)
       if (localPath === 'pressureMPa') return parameterNumber(component, 'nominalPressureMPa')
       if (localPath === 'heatTransferMw' || localPath === 'secondaryHeatTransferMw') return initialSteamFlow * steamGeneratorFeedToSteamEnthalpyMjPerKg(component.parameters as Record<string, unknown>)
       if (localPath === 'metalStoredEnergyRateMw' || localPath === 'metalEnergyBalanceResidualMw') return 0

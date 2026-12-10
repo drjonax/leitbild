@@ -8,7 +8,7 @@ import {
   outgoingComponentLinks,
   sumProcessLinkValue,
 } from '../../component-link-helpers.ts'
-import { approach, clamp, optionalParameterNumber, optionalParameterString, relaxToward, libraryParameterNumber } from '../../component-helpers.ts'
+import { approach, clamp, optionalParameterBoolean, optionalParameterNumber, optionalParameterString, relaxToward, libraryParameterNumber } from '../../component-helpers.ts'
 import { balancedBranchPressures } from './header-pressure-balance.ts'
 import { componentHasElectricalPower } from '../electrical-behaviors.ts'
 
@@ -72,7 +72,7 @@ const updateValveFlowDiagnostics = (
   const leakageFraction = libraryParameterNumber(component, 'leakageFractionClosed')
   const leakageFlow = inletFlow * leakageFraction * (1 - effectivePosition)
   const reverseFlowAllowed = optionalParameterString(component, 'valveMode', 'control', valveModes) !== 'check'
-    && Boolean((component.parameters as Record<string, unknown>).reverseFlowAllowed ?? true)
+    && optionalParameterBoolean(component, 'reverseFlowAllowed', true)
   const reverseFlow = reverseFlowAllowed ? Math.max(0, outletFlow - inletFlow) : 0
   context.write(componentVariablePath(component, 'inletFlowKgPerS'), inletFlow)
   context.write(componentVariablePath(component, 'outletFlowKgPerS'), outletFlow)

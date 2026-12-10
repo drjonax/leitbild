@@ -1,6 +1,6 @@
 # Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
 # The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
-# code returned for the key at commit b554c28f9; nobody has named a source for it.
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
 
 [origin]
 made = "agent"
@@ -8,4 +8,4 @@ class = "unsourced"
 evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
 
 [properties]
-startDelayS = { value = 10, evidence = "Moved from runtime/behaviors/electrical-behaviors.ts:263 and runtime/initializers/electrical-initializers.ts:62 at b554c28f9; no file names a source for it." }
+startDelayS = { value = 10, evidence = "Moved from runtime/behaviors/electrical-behaviors.ts:263 and runtime/initializers/electrical-initializers.ts:62 at b554c28f9, and graph/electrical-component-definitions.ts:192 at a7631b5e6; no file names a source for it." }

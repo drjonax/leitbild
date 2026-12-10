@@ -1,6 +1,6 @@
 # Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
 # The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
-# code returned for the key at commit b554c28f9; nobody has named a source for it.
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
 
 [origin]
 made = "agent"

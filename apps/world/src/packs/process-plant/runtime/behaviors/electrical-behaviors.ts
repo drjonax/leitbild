@@ -391,7 +391,7 @@ const batteryBehavior: ComponentBehaviorDefinition = {
     const capacityMj = nominalPower * dischargeTime
     const batteryConnected = context.readBoolean(componentVariablePath(component, 'batteryConnected'))
     const result = dcSupplyStep({ energyMj: currentCharge * capacityMj, capacityMj, batteryPowerMw: nominalPower, batteryConnected, loadMw: demand,
-      chargerAvailableMw, chargerEfficiency: charger?.efficiencyFraction ?? 1, chargeEfficiency: charger?.chargeEfficiencyFraction ?? 1, dtSeconds: context.dtSeconds })
+      chargerAvailableMw, chargerEfficiency: charger === undefined ? 1 : charger.efficiencyFraction, chargeEfficiency: charger?.chargeEfficiencyFraction ?? 1, dtSeconds: context.dtSeconds })
     const nextCharge = result.energyMj / capacityMj
     context.write(componentVariablePath(component, 'stateOfChargeFraction'), nextCharge)
     context.write(componentVariablePath(component, 'energized'), result.availablePowerMw > 0)

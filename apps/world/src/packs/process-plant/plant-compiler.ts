@@ -2,7 +2,6 @@ import { assertStatedOrderHolds, statedValuesFor } from './stated-values.ts'
 import { processPlantModelDigest, processPlantSourceDigest } from './model-identity.ts'
 import { assertControllerProtectionIsolation } from './controller-protection.ts'
 import {
-  compilePlantGraph,
   plantGraphSpecSchema,
   processVariableValueSchema,
   type CompiledPlantGraph,
@@ -11,7 +10,8 @@ import {
   type ProcessVariableValue,
   type VariablePath,
 } from './graph/index.ts'
-import { processPlantComponentRegistry } from './graph/index.ts'
+import { compilePlantGraph } from './graph/compiler.ts'
+import { processPlantComponentRegistry } from './graph/component-registry.ts'
 import { assertProcessPlantVariableValueValid } from './runtime/variable-validation.ts'
 import { processPlantIcConfigSchema, type ProcessPlantProtectionConfig } from './runtime/ic/control-protection-model.ts'
 import { assertProcessPlantIcAnnunciatorEquipmentValid, assertProcessPlantIcOperatingModesValid, assertProcessPlantIcSafetyFunctionsValid } from './runtime/ic/control-protection-validation.ts'

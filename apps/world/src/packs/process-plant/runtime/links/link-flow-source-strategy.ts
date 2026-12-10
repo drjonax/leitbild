@@ -54,6 +54,7 @@ export interface ProcessLinkFlowSource {
  * budget is spent. No outlet gets its own copy of the stored dome inventory. */
 const generatorSteamRequest = (system: CompiledProcessPlant, link: CompiledProcessLink, context: LinkBehaviorReadContext): ProcessLinkFlowSource => {
   const source = system.graph.components[link.fromComponentIndex]!, target = system.graph.components[link.toComponentIndex]
+  if (source.kind !== 'steamGenerator') throw new Error(`process link ${link.id}: steam generator steam requested from ${source.kind} ${source.id}`)
   const drivenPump = drivenPumpOf(system, target)
   // A steam dump can discharge stored dome steam as well as current boiling.
   // Its reduced rated outlet capacity scales with upstream absolute pressure,

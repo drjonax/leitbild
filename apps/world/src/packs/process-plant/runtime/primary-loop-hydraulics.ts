@@ -79,7 +79,7 @@ export const primaryCircuitHydraulics = (system: CompiledProcessPlant): PrimaryC
     circuitCache.set(system, null)
     return null
   }
-  const design = reactorInitialThermalState(core.parameters as Readonly<Record<string, unknown>>)
+  const design = reactorInitialThermalState(core)
   const designPressure = parameterNumber(core, 'nominalCoolantPressureMPa')
   // The design point's hot leg carries the core outlet; its cold leg the
   // steam generator outlet, the pumps' heat reaching the coolant in the core.

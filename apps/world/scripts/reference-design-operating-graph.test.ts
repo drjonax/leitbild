@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { compilePlantGraph, processPlantComponentRegistry } from '../src/packs/process-plant/graph/index.ts'
+import { compilePlantGraph } from '../src/packs/process-plant/graph/compiler.ts'
+import { processPlantComponentRegistry } from '../src/packs/process-plant/graph/component-registry.ts'
 import { bindLd01TagMap, convertLd01Channel, ld01ChannelIdOf, ld01CommandSchema, type Ld01Channel } from '../src/packs/process-plant/engine/tag-map.ts'
 import { principalCircuits } from '../src/packs/process-plant/equipment/circuits.ts'
 import { compileOperatingGraph } from './reference-design-operating-graph'

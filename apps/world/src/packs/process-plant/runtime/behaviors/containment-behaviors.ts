@@ -49,7 +49,7 @@ export const containmentBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefi
       const incomingRadiation = averageIncomingLinkValue(system, component.index, 'radiationMSvPerH', context, link => String(link.toPortName) === 'massEnergyIn' || String(link.toPortName) === 'steamIn') ?? 0.02
       const currentPressure = context.readNumber(componentVariablePath(component, 'pressureMPa'))
       const currentTemperature = context.readNumber(componentVariablePath(component, 'temperatureC'))
-      const heatLoss = Math.max(0, currentTemperature - optionalParameterNumber(component, 'initialTemperatureC', 30)) * libraryParameterNumber(component, 'heatLossMwPerC')
+      const heatLoss = Math.max(0, currentTemperature - libraryParameterNumber(component, 'initialTemperatureC')) * libraryParameterNumber(component, 'heatLossMwPerC')
       const sprayCondensation = Math.min(context.readNumber(componentVariablePath(component, 'steamMassKg')), sprayFlow * 0.5)
       const ventSetpoint = optionalParameterNumber(component, 'ventSetpointMPa', Number.POSITIVE_INFINITY)
       const ventCapacity = libraryParameterNumber(component, 'ventCapacityKgPerS')

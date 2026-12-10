@@ -27,8 +27,8 @@ export const supportSystemInitialValueDefinitions: ReadonlyArray<ComponentInitia
   {
     componentKind: 'containmentVolume',
     initialValueFor: (component, localPath) => {
-      const pressure = optionalParameterNumber(component, 'initialPressureMPa', 0.101325)
-      const temperatureC = optionalParameterNumber(component, 'initialTemperatureC', 30)
+      const pressure = libraryParameterNumber(component, 'initialPressureMPa')
+      const temperatureC = libraryParameterNumber(component, 'initialTemperatureC')
       const freeVolume = parameterNumber(component, 'freeVolumeM3')
       const temperatureK = temperatureC + 273.15
       const airMass = pressure * 1_000_000 * freeVolume / (287.05 * temperatureK)
@@ -83,7 +83,7 @@ export const supportSystemInitialValueDefinitions: ReadonlyArray<ComponentInitia
       if (localPath === 'availableInjectionHeadMPa') return 0
       if (localPath === 'depletedFraction') return 0
       if (localPath === 'checkValveOpenFraction') return 0
-      if (localPath === 'temperatureC') return optionalParameterNumber(component, 'initialTemperatureC', 35)
+      if (localPath === 'temperatureC') return libraryParameterNumber(component, 'initialTemperatureC')
       return undefined
     },
   },

@@ -313,8 +313,8 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       // sudden fall in steaming collapses the voids and the level shrinks.
       // Below its span it reads 0 %; the wide range, from about the tube sheet,
       // reads the same mixture on.
-      context.write(levelPath, steamGeneratorLevelOnSpanPercent(steamGeneratorNarrowRange(component.parameters as Record<string, unknown>), collapsedLevel + swellLevel))
-      context.write(componentVariablePath(component, 'wideRangeLevelPercent'), steamGeneratorLevelOnSpanPercent(steamGeneratorWideRange(component.parameters as Record<string, unknown>), collapsedLevel + swellLevel))
+      context.write(levelPath, steamGeneratorLevelOnSpanPercent(steamGeneratorNarrowRange(component), collapsedLevel + swellLevel))
+      context.write(componentVariablePath(component, 'wideRangeLevelPercent'), steamGeneratorLevelOnSpanPercent(steamGeneratorWideRange(component), collapsedLevel + swellLevel))
       const dome = steamGeneratorDomeState(component, { liquidInventoryKg: nextInventory, liquidTemperatureC: secondaryTemperature,
         steamMassKg: nextSteamMass, pressureMPa: currentPressure })
       context.write(componentVariablePath(component, 'steamSpaceVolumeM3'), dome.steamSpaceVolumeM3)

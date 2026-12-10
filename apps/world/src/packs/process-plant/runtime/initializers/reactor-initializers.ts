@@ -14,7 +14,7 @@ export const reactorInitialValueDefinitions: ReadonlyArray<ComponentInitialValue
       const ratedPowerMw = parameterNumber(component, 'ratedPowerMw')
       const initialPowerFraction = parameterNumber(component, 'initialPowerFraction')
       const initialFissionPower = ratedPowerMw * initialPowerFraction
-      const { inlet: initialCoolantInlet, outlet: initialCoolantOutlet, coreExit: initialCoreExit, pumpHeatMw: initialPumpHeat, lower: initialFuelLower, mid: initialFuelMid, upper: initialFuelUpper, average: initialFuelAverage } = reactorInitialThermalState(component.parameters as Record<string, unknown>)
+      const { inlet: initialCoolantInlet, outlet: initialCoolantOutlet, coreExit: initialCoreExit, pumpHeatMw: initialPumpHeat, lower: initialFuelLower, mid: initialFuelMid, upper: initialFuelUpper, average: initialFuelAverage } = reactorInitialThermalState(component)
       // At equilibrium each precursor group sustains the fission power, each
       // decay heat group holds its share of it, and the two parts of core
       // thermal power add up to the fission power.

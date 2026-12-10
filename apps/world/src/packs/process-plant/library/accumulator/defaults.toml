@@ -1,6 +1,6 @@
 # Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
 # The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
-# code returned for the key at commit b554c28f9; nobody has named a source for it.
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
 
 [origin]
 made = "agent"
@@ -9,6 +9,6 @@ evidence = "A default the process-plant solver code returned where a component d
 
 [properties]
 gasPolytropicExponent = { value = 1.2, evidence = "Moved from runtime/behaviors/accumulator-behaviors.ts:48 at b554c28f9; no file names a source for it." }
-liquidDensityKgPerM3 = { value = 950, evidence = "Moved from runtime/behaviors/accumulator-behaviors.ts:40 and runtime/initializers/support-system-initializers.ts:73 at b554c28f9; no file names a source for it." }
+initialTemperatureC = { value = 35, evidence = "Moved from runtime/initializers/support-system-initializers.ts:86 at a7631b5e6; no file names a source for it." }
+liquidDensityKgPerM3 = { value = 950, evidence = "Moved from runtime/behaviors/accumulator-behaviors.ts:40 and runtime/initializers/support-system-initializers.ts:73 at b554c28f9, and graph/compiler.ts:692 at a7631b5e6; no file names a source for it." }
 minimumUsableInventoryKg = { value = 0, evidence = "Moved from runtime/behaviors/accumulator-behaviors.ts:42 at b554c28f9; no file names a source for it." }
-nominalSteamFlowKgPerS = { value = 760, evidence = "Moved from runtime/links/link-flow-source-strategy.ts:62 at b554c28f9; no file names a source for it." }

@@ -4,11 +4,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assembly, check, digest, read, show } from '@shared/components'
-import { processPlantComponentDefinitions } from '../src/packs/process-plant/graph/index.ts'
+import { processPlantComponentDefinitions } from '../src/packs/process-plant/graph/component-registry.ts'
 import { ld01UnitArtifactEnv } from '../src/packs/process-plant/engine/artifact.ts'
 import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLibraryFiles, processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
-import { helperCalls, packSourceScan, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
+import { helperCalls, packSourceScan, renamedHelperUses, unseenDefaults } from '../src/packs/process-plant/read-record-scan.ts'
 import { kindDefault, kindDefaultsOf } from '../src/packs/process-plant/runtime/kind-defaults.ts'
 import { compileResolvedProcessPlant } from '../src/packs/process-plant/plant-compiler.ts'
 import { createPwrReferencePlantDefinition } from '../src/packs/process-plant/plant-definitions.ts'
@@ -123,7 +123,7 @@ describe('the plant library', () => {
       expect(sites.length > 0 ? at : `${at}: no site`).toBe(at)
       const site = sites.find(found => found.library === true ? Object.is(kindDefault(entry.kind, entry.key).value, entry.value) : found.value === undefined || Object.is(found.value, entry.value))
       expect(site !== undefined ? at : `${at}: returned ${String(entry.value)}, written ${sites.map(found => found.written).join(', ')}`).toBe(at)
-      if (site!.kinds.length > 0) expect(`${at}: ${site!.kinds.join(', ')}`).toBe(`${at}: ${entry.kind}`)
+      if (site!.kinds.length > 0) expect(site!.kinds.includes(entry.kind) ? at : `${at}: the scan names ${site!.kinds.join(', ')}`).toBe(at)
       else expect(site!.candidates).toContain(entry.kind)
     }
   }, 120_000)
@@ -203,8 +203,20 @@ describe('the plant library', () => {
     expect(kinds(`const behavior = { ...base, componentKind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
     expect(kinds(`const behavior = { [phase]: 1, componentKind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
     expect(kinds(`const behavior = { kind: 'inverter', update: ({ component }) => ${call} }`)).toEqual([''])
-    // A definition object made inside a function (a factory): a copy may be spread into another kind's definition.
+    // A kind written out in a definition object made inside a function (a factory) gives none.
     expect(kinds(`const pumpBehavior = (phase) => ({ componentKind: 'inverter', phase, update: ({ component }) => ${call} })`)).toEqual([''])
+    // A factory's componentKind that is its own parameter, typed as kinds written out, or mapped from a list of them.
+    const two = (text: string) => helperCalls(text, new Set(['inverter', 'battery'])).calls.map(call => call.nearest.join(','))
+    expect(two(`const f = (componentKind: 'inverter' | 'battery') => ({ componentKind, update: ({ component }) => ${call} })`)).toEqual(['inverter,battery'])
+    expect(two(`const f = (k: 'inverter') => { return { componentKind: k, update: ({ component }) => ${call} } }`)).toEqual(['inverter'])
+    expect(two(`const list = (['inverter', 'battery'] as const).map(componentKind => ({ componentKind, update: ({ component }) => ${call} }))`)).toEqual(['inverter,battery'])
+    // Untyped, typed as a string, typed with an unknown kind, assigned, or not the object the factory returns: none.
+    expect(two(`const f = (componentKind) => ({ componentKind, update: ({ component }) => ${call} })`)).toEqual([''])
+    expect(two(`const f = (componentKind: string) => ({ componentKind, update: ({ component }) => ${call} })`)).toEqual([''])
+    expect(two(`const f = (componentKind: 'inverter' | 'pump') => ({ componentKind, update: ({ component }) => ${call} })`)).toEqual([''])
+    expect(two(`const f = (componentKind: 'inverter') => { componentKind = other\n return { componentKind, update: ({ component }) => ${call} } }`)).toEqual([''])
+    expect(two(`const f = (componentKind: 'inverter') => [{ componentKind, update: ({ component }) => ${call} }]`)).toEqual([''])
+    expect(two(`const list = names.map(componentKind => ({ componentKind, update: ({ component }) => ${call} }))`)).toEqual([''])
     // A class field or a static block in a handler.
     expect(kinds(inside(`update: ({ component }) => { class A { x = ${call} } }`))).toEqual([''])
     expect(kinds(inside(`update: ({ component }) => { class A { static { ${call} } } }`))).toEqual([''])
@@ -221,6 +233,49 @@ describe('the plant library', () => {
     expect(kinds(inside(`update: ({ component }) => component.kind === 'inverter' ? list.map(component => ${call}) : 0`))).toEqual([''])
     expect(kinds("const e = target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95) : 1")).toEqual(['inverter'])
     expect(kinds("const e = a || target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95) : 1")).toEqual([''])
+    // A guard at the top of the function that refuses any other kind, on a name declared once and never assigned.
+    const guarded = (body: string) => kinds(`const f = (system, i) => { const target = system.at(i)\n ${body} }`)
+    expect(guarded("if (target.kind !== 'inverter') throw new Error('no')\n return optionalParameterNumber(target, 'efficiencyFraction', .95)")).toEqual(['inverter'])
+    expect(guarded("if (target.kind !== 'inverter') { throw new Error('no') }\n return optionalParameterNumber(target, 'efficiencyFraction', .95)")).toEqual(['inverter'])
+    expect(guarded("return optionalParameterNumber(target, 'efficiencyFraction', .95)\n if (target.kind !== 'inverter') throw new Error('no')")).toEqual([''])
+    expect(guarded("if (target.kind !== 'inverter') return 0\n return optionalParameterNumber(target, 'efficiencyFraction', .95)")).toEqual([''])
+    expect(guarded("if (target.kind !== 'inverter') console.log('odd')\n return optionalParameterNumber(target, 'efficiencyFraction', .95)")).toEqual([''])
+    expect(guarded("if (ok) { if (target.kind !== 'inverter') throw new Error('no') }\n return optionalParameterNumber(target, 'efficiencyFraction', .95)")).toEqual([''])
+    expect(kinds("const f = (system, i) => { let target = system.at(i)\n if (target.kind !== 'inverter') throw new Error('no')\n target = system.at(0)\n return optionalParameterNumber(target, 'efficiencyFraction', .95) }")).toEqual([''])
+  })
+
+  test('a function gets the kinds of the components its callers give it, where every use of it is known', () => {
+    const registered = (text: string) => helperCalls(text, new Set(['inverter', 'battery'])).calls.map(call => call.registered.join(','))
+    const read = (subject: string) => `optionalParameterNumber(${subject}, 'efficiencyFraction', .95)`
+    // A helper called with a definition handler's component, or a named handler of definitions.
+    expect(registered(`const eff = (c, x) => ${read('c')}\nconst d = { componentKind: 'inverter', update: ({ component }) => eff(component, 1) }`)).toEqual(['inverter'])
+    expect(registered(`function eff(c) { return ${read('c')} }\nconst a = { componentKind: 'inverter', update: ({ component }) => eff(component) }\nconst b = { componentKind: 'battery', update: ({ component }) => eff(component) }`)).toEqual(['battery,inverter'])
+    expect(registered(`const update = (input) => { const { component } = input\n return ${read('component')} }\nconst a = { componentKind: 'inverter', update }`)).toEqual([''])
+    expect(registered(`const run = (input) => { const { component } = input\n return ${read('component')} }\nconst a = { componentKind: 'inverter', update: run }`)).toEqual(['inverter'])
+    // Through a kind test, and through another such function.
+    expect(registered(`const eff = (c) => ${read('c')}\nconst x = t.kind === 'battery' ? eff(t) : 0`)).toEqual(['battery'])
+    expect(registered(`const eff = (c) => ${read('c')}\nconst mid = (d) => eff(d)\nconst a = { componentKind: 'inverter', update: ({ component }) => mid(component) }`)).toEqual(['inverter'])
+    // Any use not known, an export, a component that is not the parameter, or one assigned: none.
+    expect(registered(`const eff = (c) => ${read('c')}\nconst a = { componentKind: 'inverter', update: ({ component }) => eff(component) }\nlist.map(eff)`)).toEqual([''])
+    expect(registered(`const eff = (c) => ${read('c')}\nconst a = { componentKind: 'inverter', update: ({ component }) => eff(component) }\nconst y = eff(other)`)).toEqual([''])
+    expect(registered(`export const eff = (c) => ${read('c')}\nconst a = { componentKind: 'inverter', update: ({ component }) => eff(component) }`)).toEqual([''])
+    expect(registered(`const eff = (c) => ${read('c')}\nexport { eff }\nconst a = { componentKind: 'inverter', update: ({ component }) => eff(component) }`)).toEqual([''])
+    expect(registered(`const eff = (c) => { const d = c.next\n return ${read('d')} }\nconst a = { componentKind: 'inverter', update: ({ component }) => eff(component) }`)).toEqual([''])
+    expect(registered(`const eff = (c) => { c = c.next\n return ${read('c')} }\nconst a = { componentKind: 'inverter', update: ({ component }) => eff(component) }`)).toEqual([''])
+    expect(registered(`const eff = (c) => ${read('c')}\nconst a = { componentKind: 'inverter', update: ({ component }) => eff(component.next) }`)).toEqual([''])
+    expect(registered(`const eff = (c) => ${read('c')}`)).toEqual([''])
+    // kindDefault names its kind: written out, or a parameter typed as kinds.
+    const named = (text: string) => helperCalls(text, new Set(['inverter', 'battery'])).calls.map(call => call.nearest.join(','))
+    expect(named("const v = kindDefault('inverter', 'efficiencyFraction').value")).toEqual(['inverter'])
+    expect(named("const f = (kind: 'inverter' | 'battery') => (p) => p.x ?? kindDefault(kind, 'efficiencyFraction').value")).toEqual(['inverter,battery'])
+    expect(named("const f = (kind: string) => kindDefault(kind, 'efficiencyFraction').value")).toEqual([''])
+  })
+
+  test('a parameter read with ?? or || and a literal, and a definition with a spread, are refused', () => {
+    const lines = (text: string) => unseenDefaults(text, new Set(['efficiencyFraction'])).map(found => found.line)
+    expect(lines("const e = Number(p.efficiencyFraction ?? 0.95)\nconst f = p['efficiencyFraction'] || 1\nconst g = (p.efficiencyFraction as number) ?? -1")).toEqual([1, 2, 3])
+    expect(lines("const e = p.efficiencyFraction ?? other\nconst f = p.ports ?? 0\nconst g = p.efficiencyFraction ?? []")).toEqual([])
+    expect(lines("const d = { ...base, componentKind: 'inverter' }\nconst e = { ...base, kind: 'inverter' }")).toEqual([1])
   })
 
   test('a handler that definitions of several kinds share is not written inline in a definition', () => {
@@ -241,10 +296,10 @@ describe('the plant library', () => {
     for (const [handler, held] of shared) expect(held.keys.has((handler as { name: string }).name) ? `${[...held.kinds]} share an inline handler` : 'named').toBe('named')
   })
 
-  test('the Pack\'s helper calls: 145 get their kind from a kind test, 14 as the only kind with the key, 24 none', () => {
+  test('the Pack\'s helper calls: 155 get their kind from a kind test, guard or handler, 18 by registration, 2 by name, 29 as the only kind with the key, 1 none', () => {
     // A guard on how kinds are found: a change in the tests cannot hide behind the sole-key fallback.
     const helpers = packSourceScan().helpers
-    expect([helpers.filter(site => site.by === 'test').length, helpers.filter(site => site.by === 'sole key').length, helpers.filter(site => site.by === undefined).length]).toEqual([145, 14, 24])
+    expect((['test', 'registration', 'name', 'sole key', undefined] as const).map(by => helpers.filter(site => site.by === by).length)).toEqual([155, 18, 2, 29, 1])
     for (const site of helpers.filter(found => found.file === 'runtime/behaviors/heat-exchanger-behaviors.ts')) expect(site.by).toBe('test')
   })
 

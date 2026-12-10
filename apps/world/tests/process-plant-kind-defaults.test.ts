@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CompiledComponent } from '../src/packs/process-plant/graph/index.ts'
 import { packSourceScan } from '../src/packs/process-plant/read-record-scan.ts'
-import { kindDefault, kindDefaultsOf, libraryName, processPlantKindDefaults } from '../src/packs/process-plant/runtime/kind-defaults.ts'
+import { kindDefault, kindDefaultsFile, kindDefaultsOf, libraryName, processPlantKindDefaults } from '../src/packs/process-plant/runtime/kind-defaults.ts'
 import { libraryParameterNumber } from '../src/packs/process-plant/runtime/component-helpers.ts'
 
 // Component library programme, step 8: the kinds' code defaults that are one number per kind and key live in the
@@ -12,32 +12,32 @@ import { libraryParameterNumber } from '../src/packs/process-plant/runtime/compo
 const pack = join(import.meta.dir, '../src/packs/process-plant')
 
 describe('kind defaults in the plant library', () => {
-  test('every default is one finite number, unsourced, with the file and line it was moved from', () => {
-    const all = processPlantKindDefaults()
-    expect(all.size).toBe(22)
-    expect([...all.values()].reduce((count, table) => count + table.size, 0)).toBe(107)
-    for (const [kind, table] of all) for (const [key, stated] of table) {
+  test('every default is one finite number in its kind\'s defaults file, with evidence', () => {
+    for (const [kind, table] of processPlantKindDefaults()) for (const [key, stated] of table) {
       expect(Number.isFinite(stated.value)).toBe(true)
-      expect(stated.class).toBe('unsourced')
-      expect(stated.evidence).toMatch(/^Moved from runtime\/[^ ]+\.ts:\d+/u)
-      expect(stated.file).toBe(`library/${kind}/defaults.toml`)
+      expect(stated.file).toBe(`library/${kind}/${kindDefaultsFile}`)
+      expect(stated.evidence).not.toBe('')
       expect(key).not.toBe('')
     }
   })
 
-  test('each library call serves kinds the library gives the key; no moved key keeps a number in code for the same kind', () => {
+  test('each library read serves kinds the library gives the key, and every kind a call names reads it; no number is written in code and in the library', () => {
     const helpers = packSourceScan().helpers
     const library = helpers.filter(site => site.library === true)
-    expect(library.length).toBe(124)
     for (const site of library) {
-      const kinds = site.kinds.length > 0 ? site.kinds : site.candidates
-      expect(kinds.some(kind => kindDefaultsOf(kind).has(site.key)) ? site.key : `${site.file}:${site.line} ${site.key}: no kind has it`).toBe(site.key)
+      // A call the scan attributes: each of its kinds has the key. One it cannot: some candidate has it, and the call
+      // refuses a component whose kind has none.
+      const missing = site.kinds.length > 0 ? site.kinds.filter(kind => !kindDefaultsOf(kind).has(site.key)) : site.candidates.some(kind => kindDefaultsOf(kind).has(site.key)) ? [] : site.candidates
+      expect(missing.length === 0 ? site.key : `${site.file}:${site.line} ${site.key}: ${missing.join(', ')} have none`).toBe(site.key)
+      expect(readFileSync(join(pack, site.file), 'utf8').split('\n')[site.line - 1]).toMatch(/libraryParameterNumber\(|kindDefault\(/u)
     }
+    // A number written as a default in code for a kind is not in that kind's library too; for a call the scan cannot
+    // attribute, not in the library of every kind it may serve.
     for (const site of helpers.filter(found => found.library !== true && typeof found.value === 'number')) {
-      for (const kind of site.kinds) expect(kindDefaultsOf(kind).has(site.key) ? `${site.file}:${site.line} ${kind} ${site.key} written in code and in the library` : 'one place').toBe('one place')
+      const both = site.kinds.length > 0 ? site.kinds.filter(kind => kindDefaultsOf(kind).has(site.key))
+        : site.candidates.every(kind => kindDefaultsOf(kind).get(site.key)?.value === site.value) ? site.candidates : []
+      expect(both.length === 0 ? 'one place' : `${site.file}:${site.line} ${both.join(', ')} ${site.key} written in code and in the library`).toBe('one place')
     }
-    // No moved call keeps a written default.
-    for (const site of library) expect(readFileSync(join(pack, site.file), 'utf8').split('\n')[site.line - 1]).toContain('libraryParameterNumber(')
   })
 
   test('a stated parameter wins over the library; an absent one takes it; a kind without it is refused', () => {

@@ -4,6 +4,7 @@ import { reactorInitialThermalState } from '../reactor-initial-conditions.ts'
 import { condenserThermalBalance } from '../runtime/condenser-thermodynamics.ts'
 import { saturationTemperatureCFromPressureMPa, specificHeatWaterKjPerKgK } from '../runtime/thermophysics.ts'
 import { compressedWaterState } from '../runtime/water-properties.ts'
+import { optionalParameterNumber, libraryParameterNumber } from '../runtime/component-helpers.ts'
 import { steamGeneratorFeedToSteamEnthalpyMjPerKg } from '../steam-generator-operating-level.ts'
 
 /** Fixed total Plant rating, divided over the selected loops. These are model
@@ -12,6 +13,8 @@ export const pwrFullPowerParameters = (graph: PlantGraphSpec, authored: Readonly
   const overrides = Object.fromEntries(Object.entries(authored).map(([id, value]) => [id, z.record(z.string(), z.unknown()).parse(value)]))
   const result: Record<string, Record<string, unknown>> = { ...overrides }
   const effective = (component: ComponentInstanceSpec) => ({ ...component.parameters as Record<string, unknown>, ...result[component.id] })
+  // A component as sized so far: its own parameters with this function's results over them, for the parameter helpers.
+  const sized = (component: ComponentInstanceSpec) => ({ id: component.id, kind: component.kind, parameters: effective(component) })
   const set = (component: ComponentInstanceSpec, values: Record<string, unknown>) => { result[component.id] = { ...values, ...overrides[component.id] } }
   const core = graph.components.find(component => component.kind === 'reactorCore')
   const turbine = graph.components.find(component => component.kind === 'turbineLoadSink')
@@ -26,10 +29,10 @@ export const pwrFullPowerParameters = (graph: PlantGraphSpec, authored: Readonly
     const pumps = pumpsFor(service)
     if (pumps.length === 0) throw new Error(`PWR operating point has no ${service} pump`)
     for (const pump of pumps) {
-      const p = effective(pump)
-      const loopId = p.primaryLoopId
+      const p = sized(pump)
+      const loopId = p.parameters.primaryLoopId
       const loopResistance = service === 'primaryCoolant' ? graph.connections.filter(link => link.service === 'primaryCoolant' && link.metadata?.loopId === loopId).reduce((sum, link) => sum + Number(link.physical?.nominalResistance ?? 0), 0) / 0.5 : 0
-      const resistanceFactor = 1 + loopResistance + Number(p.loopResistanceCoefficient ?? 0)
+      const resistanceFactor = 1 + loopResistance + libraryParameterNumber(p, 'loopResistanceCoefficient')
       set(pump, { nominalFlowKgPerS: flow / pumps.length * Math.sqrt(resistanceFactor) })
     }
   }
@@ -38,11 +41,11 @@ export const pwrFullPowerParameters = (graph: PlantGraphSpec, authored: Readonly
   // times head over density and hydraulic efficiency, the pump model's own
   // defaults), so the steam generators carry the core's heat and theirs.
   const pumpHeatMw = pumpsFor('primaryCoolant').reduce((sum, pump) => {
-    const p = effective(pump)
-    return p.initialRunning === false ? sum : sum + Number(p.nominalFlowKgPerS) * Number(p.nominalHeadPa) / Number(p.fluidDensityKgPerM3 ?? 800) / Number(p.hydraulicEfficiencyFraction ?? 0.82) / 1_000_000
+    const p = sized(pump)
+    return p.parameters.initialRunning === false ? sum : sum + Number(p.parameters.nominalFlowKgPerS) * Number(p.parameters.nominalHeadPa) / libraryParameterNumber(p, 'fluidDensityKgPerM3') / libraryParameterNumber(p, 'hydraulicEfficiencyFraction') / 1_000_000
   }, 0)
   set(core, { ...result[core.id], reactorCoolantPumpHeatMw: pumpHeatMw })
-  const thermal = reactorInitialThermalState(effective(core))
+  const thermal = reactorInitialThermalState(sized(core))
   const thermalMw = thermal.coreHeatMw + thermal.pumpHeatMw
   // Each generator boils its share of the heat at its feedwater-to-steam enthalpy rise.
   const generatorSteamFlow = (generator: ComponentInstanceSpec): number =>
@@ -50,9 +53,9 @@ export const pwrFullPowerParameters = (graph: PlantGraphSpec, authored: Readonly
   const steamFlow = generators.reduce((sum, generator) => sum + generatorSteamFlow(generator), 0)
   set(core, { ...result[core.id], referenceCoolantOutletTemperatureC: thermal.outlet, referenceFuelTemperatureC: thermal.average })
   for (const generator of generators) {
-    const p = effective(generator)
-    const secondary = saturationTemperatureCFromPressureMPa(Number(p.nominalPressureMPa))
-    const recirculation = Math.max(0.8, Math.min(1.35, 0.65 + Number(p.recirculationRatio ?? 4) * 0.09))
+    const p = sized(generator)
+    const secondary = saturationTemperatureCFromPressureMPa(Number(p.parameters.nominalPressureMPa))
+    const recirculation = Math.max(0.8, Math.min(1.35, 0.65 + optionalParameterNumber(p, 'recirculationRatio', 4) * 0.09))
     // The lumped tube equation limits primary heat by the coolant's enthalpy
     // drop from hot leg to tube. At design balance the tube is the cold-end
     // datum, the steam generator outlet, not the hot/secondary mean.
@@ -66,8 +69,8 @@ export const pwrFullPowerParameters = (graph: PlantGraphSpec, authored: Readonly
     })
   }
   const c = effective(condenser)
-  const t = effective(turbine)
-  const exhaustTemperature = Number(t.exhaustTemperatureAtFullLoadC ?? 145)
+  const t = sized(turbine)
+  const exhaustTemperature = libraryParameterNumber(t, 'exhaustTemperatureAtFullLoadC')
   const baseline = {
     steamFlow, steamTemperature: exhaustTemperature, nominalSteamFlow: steamFlow,
     coolingWaterInletTemperature: Number(c.coolingWaterTemperatureC),
@@ -82,7 +85,7 @@ export const pwrFullPowerParameters = (graph: PlantGraphSpec, authored: Readonly
   // gross efficiency.
   set(turbine, {
     initialLoadFraction: 1, nominalSteamFlowKgPerS: steamFlow, nominalSteamPressureMPa: Number(effective(generators[0]!).nominalPressureMPa), nominalBackPressurePa: balancedCondenser.targetBackPressure,
-    nominalElectricMw: thermalMw * Number(t.grossCycleEfficiencyFraction),
+    nominalElectricMw: thermalMw * Number(t.parameters.grossCycleEfficiencyFraction),
   })
   // The feed regulating valves stand at the opening they declare (their
   // initialPositionFraction) at full power, with margin to pick up load: the
