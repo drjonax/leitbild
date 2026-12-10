@@ -3,19 +3,214 @@
   "run": "2026-12-09-s1",
   "pin": "c1cca2d25c21dc6dbdfe3720d36965ee17656e2a",
   "modules": {
-    "scenario/": { "estimate": 450, "keys": ["skeleton"], "headings": ["field/reference-configurations.md", "field/assembly-rules.md#how-a-placed-field-is-checked-in-leitbild", "templates/parameters-and-ports.md#ports"] },
-    "kernel/properties/molar-mass.ts": { "estimate": 60, "keys": ["rc01MassClosureError_fraction", "rc01MassRateError_fraction"], "headings": ["basis/fluid-characterisation.md#selected-values", "basis/fluid-characterisation.md#component-set-and-index-order"] },
-    "kernel/properties/": { "estimate": 200, "keys": ["RC-01"], "headings": ["model/phase-properties.md#k-value-method", "model/phase-properties.md#online-phase-split"] },
-    "kernel/network/": { "estimate": 350, "keys": ["RC-01", "benchmark"], "headings": ["model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume", "model/hot-reference.md#valve-openings-and-controller-outputs", "systems/separation/train-overview.md#topology-and-interfaces", "systems/gas-compression/train-overview.md#topology-and-interfaces", "model/computational-design-review.md#integrator", "templates/parameters-and-ports.md#what-crossing-a-port-means", "model/operating-equations.md#logic-scans-and-the-discrete-control-law"] },
-    "kernel/logic/": { "estimate": 150, "keys": ["skeleton"], "headings": ["model/hot-reference.md#how-the-balance-is-built", "control/master-alarm-database.md#selected-values", "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"] },
-    "kernel/case/rc01.ts": { "estimate": 150, "keys": ["rc01MassClosureError_fraction", "rc01MassRateError_fraction"], "headings": ["model/reference-cases.md#rc-01-hot-reference", "model/hot-reference.md#closure-per-system", "model/reference-cases.md#reference-outputs"] },
-    "kernel/case/": { "estimate": 150, "keys": ["RC-01"], "headings": ["model/reference-cases.md#rc-01-hot-reference", "templates/parameters-and-ports.md#what-crossing-a-port-means"] },
-    "runtime/": { "estimate": 400, "keys": ["skeleton"], "shareEstimateWith": ["observation/", "pack.ts"], "headings": ["interfaces/io-pack-contract.md", "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"] },
-    "observation/": { "estimate": 400, "keys": ["skeleton"], "shareEstimateWith": ["runtime/", "pack.ts"], "headings": ["interfaces/io-pack-contract.md", "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"] },
-    "pack.ts": { "estimate": 400, "keys": ["skeleton"], "shareEstimateWith": ["runtime/", "observation/"], "headings": ["interfaces/io-pack-contract.md", "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"] },
-    "gates/": { "estimate": 300, "keys": ["every case key"], "headings": ["model/build-readiness.md#keys-per-gate", "model/reference-cases.md#reference-outputs", "model/reference-cases.md#how-every-case-runs"] },
-    "tools/xbuild-check.ts": { "estimate": 280, "plumbing": true, "keys": ["traceability"], "headings": [] },
-    "tools/": { "estimate": 200, "plumbing": true, "keys": ["codegen", "headless case"], "headings": [] },
-    "blocks/": { "generated": true, "estimate": 0, "keys": [], "headings": [] }
+    "scenario/": {
+      "estimate": 450,
+      "keys": [
+        "skeleton"
+      ],
+      "headings": [
+        "field/reference-configurations.md",
+        "field/assembly-rules.md#how-a-placed-field-is-checked-in-leitbild",
+        "field/assembly-rules.md#ar-01-topology",
+        "field/assembly-rules.md#ar-03-instance-parameters-and-operating-point",
+        "field/assembly-rules.md#ar-10-communications",
+        "field/assembly-rules.md#ar-11-validity",
+        "field/assembly-rules.md#refusal-register",
+        "interfaces/control-location-state.md#states",
+        "templates/parameters-and-ports.md#ports-in-s1"
+      ]
+    },
+    "kernel/properties/molar-mass.ts": {
+      "estimate": 60,
+      "keys": [
+        "rc01MassClosureError_fraction",
+        "rc01MassRateError_fraction"
+      ],
+      "headings": [
+        "basis/fluid-characterisation.md#selected-values",
+        "basis/fluid-characterisation.md#component-set-and-index-order"
+      ]
+    },
+    "kernel/properties/": {
+      "estimate": 200,
+      "keys": [
+        "RC-01"
+      ],
+      "headings": [
+        "model/phase-properties.md#k-value-method",
+        "model/phase-properties.md#online-phase-split"
+      ]
+    },
+    "kernel/network/": {
+      "estimate": 350,
+      "keys": [
+        "RC-01",
+        "benchmark"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/computational-design-review.md#integrator",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "basis/fluid-characterisation.md#component-set-and-index-order"
+      ]
+    },
+    "kernel/logic/": {
+      "estimate": 150,
+      "keys": [
+        "skeleton"
+      ],
+      "headings": [
+        "model/hot-reference.md#how-the-balance-is-built",
+        "control/master-alarm-database.md#selected-values",
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+      ]
+    },
+    "kernel/case/rc01.ts": {
+      "estimate": 150,
+      "keys": [
+        "rc01MassClosureError_fraction",
+        "rc01MassRateError_fraction"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-01-hot-reference",
+        "model/hot-reference.md#closure-per-system",
+        "model/reference-cases.md#reference-outputs"
+      ]
+    },
+    "kernel/case/": {
+      "estimate": 150,
+      "keys": [
+        "RC-01"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-01-hot-reference",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means"
+      ]
+    },
+    "runtime/": {
+      "estimate": 450,
+      "keys": [
+        "skeleton"
+      ],
+      "shareEstimateWith": [
+        "observation/",
+        "pack.ts"
+      ],
+      "headings": [
+        "interfaces/io-pack-contract.md",
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+      ]
+    },
+    "observation/": {
+      "estimate": 450,
+      "keys": [
+        "skeleton"
+      ],
+      "shareEstimateWith": [
+        "runtime/",
+        "pack.ts"
+      ],
+      "headings": [
+        "interfaces/io-pack-contract.md",
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+      ]
+    },
+    "pack.ts": {
+      "estimate": 450,
+      "keys": [
+        "skeleton"
+      ],
+      "shareEstimateWith": [
+        "runtime/",
+        "observation/"
+      ],
+      "headings": [
+        "interfaces/io-pack-contract.md",
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+      ]
+    },
+    "gates/": {
+      "estimate": 300,
+      "keys": [
+        "every case key"
+      ],
+      "headings": [
+        "model/build-readiness.md#keys-per-gate",
+        "model/reference-cases.md#reference-outputs",
+        "model/reference-cases.md#how-every-case-runs",
+        "model/reference-cases.md#gate-keys-per-case"
+      ]
+    },
+    "tools/xbuild-check.ts": {
+      "estimate": 280,
+      "plumbing": true,
+      "keys": [
+        "traceability"
+      ],
+      "headings": []
+    },
+    "tools/": {
+      "estimate": 200,
+      "plumbing": true,
+      "keys": [
+        "codegen",
+        "headless case"
+      ],
+      "headings": []
+    },
+    "blocks/": {
+      "generated": true,
+      "estimate": 0,
+      "keys": [],
+      "headings": []
+    },
+    "kernel/network/inputs.ts": {
+      "estimate": 120,
+      "plumbing": true,
+      "keys": [
+        "block reader"
+      ],
+      "headings": []
+    },
+    "kernel/logic/inputs.ts": {
+      "estimate": 80,
+      "plumbing": true,
+      "keys": [
+        "block reader"
+      ],
+      "headings": []
+    },
+    "scenario/inputs.ts": {
+      "estimate": 80,
+      "plumbing": true,
+      "keys": [
+        "block reader"
+      ],
+      "headings": []
+    },
+    "kernel/case/rc02.ts": {
+      "estimate": 120,
+      "keys": [
+        "rc02MassClosureError_fraction",
+        "rc02MassRateError_fraction"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-02-field-life-points",
+        "model/reference-cases.md#reference-outputs",
+        "model/hot-reference.md#closure-per-system"
+      ]
+    },
+    "kernel/": {
+      "estimate": 0,
+      "keys": [
+        "tests"
+      ],
+      "headings": [],
+      "plumbing": true
+    }
   }
 }
