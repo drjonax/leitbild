@@ -24,12 +24,12 @@ export interface ConnectedProcessPlants {
 
 /**
  * A restored Run whose TS Plant was saved under another model identity (component library programme, step 8: the
- * digest's sorted keys, or any changed model or library default) is refused whole, here, before any engine starts or
- * any slot is read: the saved values belong to another variable table, and there is no migration (AGENTS.md). The
- * refusal carries simulation_run_failed, so the Run is answered as failed (409) with this message, and no file of it
- * is written.
+ * digest's sorted keys, or any changed model or library default) is refused whole, before any engine starts or any
+ * slot is read: the saved values belong to another variable table, and there is no migration (AGENTS.md). The
+ * refusal carries simulation_run_failed, so the Run is answered as failed (409) with this message. The adapter's
+ * refuseRestore asks it before any Pack of the Run connects, so no file of the Run is written; connect asks again.
  */
-const refuseCheckpointsOfAnotherModel = (compiled: ReadonlyArray<CompiledProcessPlant>, runtimeState: ProcessPlantRuntimeState | null): void => {
+export const refuseCheckpointsOfAnotherModel = (compiled: ReadonlyArray<CompiledProcessPlant>, runtimeState: ProcessPlantRuntimeState | null): void => {
   const changed = compiled.flatMap(plant => {
     if (runsOnNativeEngine(plant.modelRef)) return []
     const saved = restoredRuntimeCheckpointFor(runtimeState, plant.id)
