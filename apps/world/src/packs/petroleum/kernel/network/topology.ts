@@ -1,6 +1,7 @@
 // The S1 train as split nodes and their routes (NUM), assembled from the blocks at the pin.
-// L0 (owner decision 4): every vessel and scrubber is a zero-holdup split node whose K-value set is frozen at its
+// F0 (owner decision 4): every vessel and scrubber is a zero-holdup split node whose K-value set is frozen at its
 // hot-reference outlet compositions; headers, coolers, machines and the booster pump pass moles through unchanged.
+import { one } from '../../blocks/reader.ts'
 import { frozenKSet, type KSet } from '../properties/k-set.ts'
 import type { TrainInputs } from './inputs.ts'
 
@@ -44,15 +45,15 @@ export const gasRoute = (inputs: TrainInputs, name: string): Target => {
 const liquidRoute = (inputs: TrainInputs, to: string): Target =>
   inputs.stages.some(stage => stage.vesselTag === to) ? { kind: 'node', id: to } : { kind: 'boundary', id: to }
 
-/** A recycle or minimum-flow valve passes nothing at L0 only when the hot reference has it shut;
- * an open one needs a valve law, which needs a density no block gives at L0 (wiki issue W-06). */
+/** A recycle or minimum-flow valve passes nothing at F0 only when the hot reference has it shut; an open one needs
+ * a valve law, which needs a density no block gives at F0 (wiki issue W-06). An absent opening is refused, not
+ * taken as shut. */
 // spec: model/hot-reference.md#valve-openings-and-controller-outputs
 export const assertRecyclesShut = (inputs: TrainInputs): void => {
-  const valveTags = new Set(inputs.equipment.filter(item => item.valveOpening_fraction !== undefined).map(item => item.tag))
-  for (const stream of inputs.streams) {
-    if (!valveTags.has(stream.tag)) continue
-    const valve = inputs.equipment.find(item => item.tag === stream.tag)!
-    if (valve.valveOpening_fraction !== 0) throw new Error(`unsupported at L0: valve ${stream.tag} is open (${valve.valveOpening_fraction}) at ${inputs.fieldLifePoint}; its flow needs a phase density`)
+  for (const tag of inputs.recycleValveTags) {
+    const opening = one(inputs.equipment, item => item.tag === tag, `hot-reference element ${tag} at ${inputs.fieldLifePoint}`).valveOpening_fraction
+    if (opening === undefined) throw new Error(`unsupported: ${tag} opening absent at ${inputs.fieldLifePoint}`)
+    if (opening !== 0) throw new Error(`unsupported at F0: valve ${tag} is open (${opening}) at ${inputs.fieldLifePoint}; its flow needs a phase density`)
   }
 }
 

@@ -2,7 +2,7 @@
 // can feed a changed element; production reads it from blocks/ only.
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
-import { op01ReferenceConfigurations } from '../../blocks/op01-reference-configurations.ts'
+import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SScrubbersCoolers } from '../../blocks/op01-s-scrubbers-coolers.ts'
 import { op01SSeparation } from '../../blocks/op01-s-separation.ts'
@@ -38,21 +38,27 @@ export interface TrainInputs {
   readonly trainArrangement: ReadonlyArray<{ stageId: string; machineTag: string; suctionScrubberTag: string; suctionFrom: ReadonlyArray<string>; dischargeTo: ReadonlyArray<string> }>
   readonly headers: ReadonlyArray<{ headerId: string; connects: ReadonlyArray<string> }>
   readonly scrubbers: ReadonlyArray<{ tag: string; liquidTo: string }>
+  /** Valves that return flow upstream: the manipulated valves of the minimum-flow loops. */
+  readonly recycleValveTags: ReadonlyArray<string>
 }
 
-/** The S1 train at op01-reference-configurations#s1FieldLifePoint, entered by the own-entry boundary stream. */
-export const trainInputsAtPin = (entryStreamId: string): TrainInputs => {
-  const fieldLifePoint = op01ReferenceConfigurations.get('s1FieldLifePoint')
+// A loop whose set point is a machine's minimum continuous flow manipulates a recycle (minimum-flow) valve.
+const minimumFlowRef = /\.minimumContinuousFlow_m3_per_s$/
+
+/** The S1 train at a field-life point (the port feed's), entered by the own-entry boundary stream. */
+export const trainInputsAt = (entryStreamId: string, fieldLifePoint: string): TrainInputs => {
+  const equipment: ReadonlyArray<EquipmentElement> = op01HotReference.get('equipment')
   const atPoint = <T extends { fieldLifePoint: string }>(items: ReadonlyArray<T>) => items.filter(item => item.fieldLifePoint === fieldLifePoint)
   return {
     components: op01FluidBasis.get('components'),
     fieldLifePoint,
     entryStreamId,
     streams: atPoint(op01HotReference.get('streams')),
-    equipment: atPoint(op01HotReference.get('equipment') as ReadonlyArray<EquipmentElement>),
+    equipment: atPoint(equipment),
     stages: op01SSeparation.get('stages'),
     trainArrangement: op01SCompression.get('trainArrangement'),
     headers: op01SCompression.get('headers'),
     scrubbers: op01SScrubbersCoolers.get('scrubbers'),
+    recycleValveTags: op01LoopsSeparation.get('loops').flatMap(loop => (minimumFlowRef.test(loop.setPointRef) ? loop.manipulatedTags : [])),
   }
 }

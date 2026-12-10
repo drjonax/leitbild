@@ -5,7 +5,7 @@ import { rejectCapabilityTarget } from '../../../simulation/capability-rejection
 import { defineSimulationQueryCapability } from '../../../simulation/capabilities.ts'
 import type { Field } from '../kernel/network/field.ts'
 import { platformStateQueryId } from './ids.ts'
-import { platformState, type PlatformCatalogue } from './projection.ts'
+import { platformState } from './projection.ts'
 import type { RunTimeMapping } from './clock.ts'
 
 const inputSchema = z.object({ objectId: objectIdSchema }).strict()
@@ -36,13 +36,10 @@ export const platformStateCapability = defineSimulationQueryCapability({
 
 export const answerPlatformState = (
   field: Field,
-  catalogues: ReadonlyMap<string, PlatformCatalogue>,
   time: RunTimeMapping,
   raw: unknown,
 ): unknown => {
   const { objectId } = inputSchema.parse(raw)
-  const catalogue = catalogues.get(objectId)
-  const subsystem = field.subsystems.find(item => item.plantId === objectId)
-  if (catalogue === undefined || subsystem === undefined) return rejectCapabilityTarget(`No platform ${objectId}; platform ids are this Run's objects of the petroleum category.`)
-  return platformState(subsystem, catalogue, time)
+  if (!field.subsystems.some(item => item.plantId === objectId)) return rejectCapabilityTarget(`No platform ${objectId}; platform ids are this Run's objects of the petroleum category.`)
+  return platformState(field, objectId, time)
 }

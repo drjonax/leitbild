@@ -2,35 +2,14 @@
 // the loops' set-point ranges and each alarm's volume), and alarm transitions as Run interaction signals.
 import type { IsoTimestamp, OperationalObject, SignalId, SimulationRunId } from '../../../core/model/index.ts'
 import type { PackRuntimeEvent } from '../../../simulation/protocol.ts'
-import { pressureAlarm, type AlarmTransition } from '../kernel/logic/alarms.ts'
-import { logicInputsAtPin } from '../kernel/logic/inputs.ts'
-import { pressureHolds } from '../kernel/logic/pressure-holds.ts'
-import type { PlatformSubsystem } from '../kernel/network/subsystem.ts'
+import type { AlarmTransition } from '../kernel/logic/alarms.ts'
+import type { Field } from '../kernel/network/field.ts'
 import { petroleumPackId, platformPackDataSchema, type PlatformPackData } from '../scenario/model.ts'
 import type { RunTimeMapping } from './clock.ts'
 import { petroleumAdapterId, petroleumRuntimeId } from './ids.ts'
 
 export interface LoopRange { readonly loopTag: string; readonly volumeId: string; readonly rangeLow_Pa: number; readonly rangeHigh_Pa: number }
 export interface AlarmMeta { readonly alarmId: string; readonly tag: string; readonly volumeId: string; readonly direction: 'high' | 'low' }
-
-/** The static facts a platform's state carries beside its truth, read once from the kernel's own rules and blocks. */
-export interface PlatformCatalogue {
-  readonly loops: ReadonlyArray<LoopRange>
-  readonly alarms: ReadonlyArray<AlarmMeta>
-}
-
-export const platformCatalogue = (process: PlatformPackData['process'], alarmIds: ReadonlyArray<string>): PlatformCatalogue => {
-  if (process === 'none') return { loops: [], alarms: [] }
-  const logic = logicInputsAtPin()
-  return {
-    loops: pressureHolds(logic.pressureLoops, logic.startSetPoint)
-      .map(hold => ({ loopTag: hold.loopTag, volumeId: hold.volumeId, rangeLow_Pa: hold.rangeLow, rangeHigh_Pa: hold.rangeHigh })),
-    alarms: alarmIds.map(alarmId => {
-      const point = pressureAlarm(logic.alarm(alarmId), logic.stackValue)
-      return { alarmId, tag: point.tag, volumeId: point.volumeId, direction: point.direction }
-    }),
-  }
-}
 
 export interface PlatformState {
   readonly objectId: string
@@ -48,27 +27,24 @@ export interface PlatformState {
   }>
 }
 
-export const platformState = (subsystem: PlatformSubsystem, catalogue: PlatformCatalogue, time: RunTimeMapping): PlatformState => {
-  const truth = subsystem.truth()
+/** A platform's state from the kernel's truth; its loops are the pressure holds, whose unit is Pa. */
+export const platformState = (field: Field, plantId: string, time: RunTimeMapping): PlatformState => {
+  const truth = field.truth(plantId)
   return {
-    objectId: subsystem.plantId,
-    process: subsystem.process,
+    objectId: plantId,
+    process: field.get(plantId).process,
     simulationTime: time.toRun(truth.time_s),
     time_s: truth.time_s,
     pressures_Pa: { ...truth.pressures_Pa },
-    setPoints_Pa: { ...truth.setPoints_Pa },
-    loops: catalogue.loops.filter(loop => loop.loopTag in truth.setPoints_Pa),
-    alarms: truth.alarms.map(alarm => {
-      const meta = catalogue.alarms.find(entry => entry.alarmId === alarm.alarmId)
-      if (meta === undefined) throw new Error(`petroleum: alarm ${alarm.alarmId} on ${subsystem.plantId} is not in its catalogue`)
-      return {
-        ...meta,
-        active: alarm.active,
-        ...(alarm.since_s === undefined ? {} : { since: time.toRun(alarm.since_s) }),
-        limit_Pa: alarm.limit,
-        priority: alarm.priority,
-      }
-    }),
+    setPoints_Pa: Object.fromEntries(truth.loops.map(loop => [loop.loopTag, loop.setPoint])),
+    loops: truth.loops.map(loop => ({ loopTag: loop.loopTag, volumeId: loop.volumeId, rangeLow_Pa: loop.rangeLow, rangeHigh_Pa: loop.rangeHigh })),
+    alarms: truth.alarms.map(alarm => ({
+      alarmId: alarm.alarmId, tag: alarm.tag, volumeId: alarm.volumeId, direction: alarm.direction,
+      active: alarm.active,
+      ...(alarm.since_s === undefined ? {} : { since: time.toRun(alarm.since_s) }),
+      limit_Pa: alarm.limit,
+      priority: alarm.priority,
+    })),
   }
 }
 

@@ -1,11 +1,11 @@
-// One platform instance as its own kernel subsystem (NUM, owner decision 1). Silvia carries the S1 train; Carl-Gustaf
-// carries its ports and control-location state and no process until S2. Subsystems couple only through ports (field.ts).
+// One platform instance as its own kernel subnetwork (NUM, owner decision 1). Silvia carries the S1 train; Carl-Gustaf
+// carries its ports and no process until S2. A subnetwork contributes state, evaluation and scans to the field's one
+// system (field.ts); it never steps itself. Subnetworks couple only through ports.
 import { evaluateAlarm, pressureAlarm, type AlarmPoint, type AlarmTransition } from '../logic/alarms.ts'
 import type { LogicInputs } from '../logic/inputs.ts'
-import { pressureHolds, type PressureHold } from '../logic/pressure-holds.ts'
-import { createScanGridIntegrator, type AdvanceReport, type KernelSystem } from './integrator.ts'
+import { pressureHolds, type LoopState } from '../logic/pressure-holds.ts'
 import { solveNetwork, type NetworkFlows } from './solve.ts'
-import type { Train } from './topology.ts'
+import type { Target, Train } from './topology.ts'
 
 export interface PortState {
   readonly portId: string
@@ -13,107 +13,154 @@ export interface PortState {
   readonly usedInS1: boolean
 }
 
+/** A subnetwork's port; `at` is the node a fed port enters, where a connection edge will bind (S2). */
+export interface SubnetworkPort extends PortState {
+  readonly at?: Target | undefined
+}
+
+/** The read port of process truth (SE-04). Variable ids: `pressure.<volumeId>`. Logic reads through it; measurement
+ * attaches here when it is built (RC-03). An unknown id raises. */
+export interface ProcessValues {
+  readonly read: (variableId: string) => number
+}
+
+/** A write in the target's own unit (a loop's `unit`). */
+export type WriteCommand = { readonly kind: 'set-point'; readonly value: number }
+export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range'
+export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: string; readonly message: string }
+
+export interface LoopTruth { readonly loopTag: string; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number }
+export interface AlarmTruth {
+  readonly alarmId: string; readonly tag: string; readonly volumeId: string; readonly direction: 'high' | 'low'
+  readonly active: boolean; readonly since_s?: number | undefined; readonly limit: number; readonly priority: string
+}
+
 export interface SubsystemTruth {
-  readonly time_s: number
   readonly pressures_Pa: Readonly<Record<string, number>>
-  readonly setPoints_Pa: Readonly<Record<string, number>>
-  readonly alarms: ReadonlyArray<{ readonly alarmId: string; readonly active: boolean; readonly since_s?: number | undefined; readonly limit: number; readonly priority: string }>
+  readonly loops: ReadonlyArray<LoopTruth>
+  readonly alarms: ReadonlyArray<AlarmTruth>
   readonly flows?: NetworkFlows | undefined
 }
 
-export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reason: string }
-
+/** A subnetwork's part of the field checkpoint: its inventories (F0: held pressures) and its logic. */
 export interface SubsystemCheckpoint {
-  readonly time_s: number
-  readonly setPoints_Pa: Readonly<Record<string, number>>
-  readonly alarms: ReadonlyArray<{ readonly alarmId: string; readonly active: boolean; readonly since_s?: number | undefined }>
+  readonly inventories: Readonly<Record<string, { readonly pressure_Pa: number }>>
+  readonly logic: {
+    readonly setPoints: Readonly<Record<string, number>>
+    readonly alarms: ReadonlyArray<{ readonly alarmId: string; readonly active: boolean; readonly since_s?: number | undefined }>
+    readonly queued: ReadonlyArray<{ readonly target: string; readonly command: WriteCommand }>
+  }
 }
 
 export interface PlatformSubsystem {
   readonly plantId: string
   readonly process: 's1-train' | 'none'
-  readonly ports: ReadonlyArray<PortState>
-  readonly advance: (to_s: number) => AdvanceReport
-  readonly writeSetPoint: (loopTag: string, value_Pa: number) => WriteResult
+  readonly ports: ReadonlyArray<SubnetworkPort>
+  /** Length of this subnetwork's slice of the field's differential state. */
+  readonly size: number
+  readonly state: () => Float64Array
+  readonly setState: (y: Float64Array) => void
+  readonly derivative: (t_s: number, y: Float64Array, dy: Float64Array) => void
+  readonly evaluate: (t_s: number, y: Float64Array) => void
+  readonly scan: (t_s: number, emit: (transition: AlarmTransition) => void) => void
+  readonly values: ProcessValues
+  readonly write: (target: string, command: WriteCommand) => WriteResult
   readonly truth: () => SubsystemTruth
-  readonly drainTransitions: () => ReadonlyArray<AlarmTransition>
   readonly checkpoint: () => SubsystemCheckpoint
 }
 
-/** A wellhead platform in S1: ports and time only, no process (owner decision 1). */
-export const createIdleSubsystem = (plantId: string, ports: ReadonlyArray<PortState>, start?: SubsystemCheckpoint): PlatformSubsystem => {
-  let time_s = start?.time_s ?? 0
-  return {
-    plantId, process: 'none', ports,
-    advance: to_s => { time_s = Math.max(time_s, to_s); return { steps: 0, restarts: 0, scans: 0 } },
-    writeSetPoint: loopTag => ({ ok: false, reason: `${plantId} has no process in S1; no loop ${loopTag}` }),
-    truth: () => ({ time_s, pressures_Pa: {}, setPoints_Pa: {}, alarms: [] }),
-    drainTransitions: () => [],
-    checkpoint: () => ({ time_s, setPoints_Pa: {}, alarms: [] }),
-  }
+const refuse = (reasonId: WriteRefusalId, message: string): WriteResult => ({ ok: false, reasonId, message })
+
+/** F0: every volume is a zero-holdup split node, so a subnetwork has no differential state. */
+const noDifferentialState = {
+  size: 0,
+  state: () => new Float64Array(0),
+  setState: (y: Float64Array) => { if (y.length !== 0) throw new Error('unsupported at F0: a subnetwork has no differential state') },
+  derivative: () => {},
 }
 
-/** Writes are validated, queued and applied at the next control-node scan, never mid-solve. */
+/** A wellhead platform in S1: ports only, no process (owner decision 1). */
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+export const createIdleSubsystem = (plantId: string, ports: ReadonlyArray<SubnetworkPort>): PlatformSubsystem => ({
+  plantId, process: 'none', ports, ...noDifferentialState,
+  evaluate: () => {},
+  scan: () => {},
+  values: { read: variableId => { throw new Error(`${plantId} has no process in S1; no variable ${variableId}`) } },
+  write: target => refuse('no-process', `${plantId} has no process in S1; no loop ${target}`),
+  truth: () => ({ pressures_Pa: {}, loops: [], alarms: [] }),
+  checkpoint: () => ({ inventories: {}, logic: { setPoints: {}, alarms: [], queued: [] } }),
+})
+
+const required = <T>(record: Readonly<Record<string, T>>, key: string, what: string): T => {
+  const value = record[key]
+  if (value === undefined) throw new Error(`unsupported: the checkpoint lacks ${what} ${key}`)
+  return value
+}
+
+/** Writes are validated, queued and applied at the next control-node scan, never mid-solve. At F0 each volume's
+ * pressure is held at its loop's set point at the scan; alarms read it through the read port. */
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
 export const createTrainSubsystem = (config: {
   readonly plantId: string
-  readonly ports: ReadonlyArray<PortState>
+  readonly ports: ReadonlyArray<SubnetworkPort>
   readonly train: Train
   readonly logic: LogicInputs
   readonly alarmIds: ReadonlyArray<string>
+  /** Multiplies the entry stream's mole fractions into component flows, mol/s (the port's rate source). */
+  readonly entryScale: number
   readonly start?: SubsystemCheckpoint | undefined
 }): PlatformSubsystem => {
-  const holds: ReadonlyArray<PressureHold> = pressureHolds(config.logic.pressureLoops, config.logic.startSetPoint)
+  const { start } = config
+  const holds: ReadonlyArray<LoopState> = pressureHolds(config.logic.pressureLoops, config.logic.startSetPoint)
   const alarms: ReadonlyArray<AlarmPoint> = config.alarmIds.map(id => pressureAlarm(config.logic.alarm(id), config.logic.stackValue))
-  for (const alarm of alarms) if (!holds.some(hold => hold.volumeId === alarm.volumeId)) throw new Error(`unsupported at L0: no pressure hold for ${alarm.volumeId} (alarm ${alarm.alarmId})`)
-  for (const hold of holds) hold.setPoint_Pa = config.start?.setPoints_Pa[hold.loopTag] ?? hold.setPoint_Pa
+  for (const alarm of alarms) if (!holds.some(hold => hold.volumeId === alarm.volumeId)) throw new Error(`unsupported at F0: no pressure hold for ${alarm.volumeId} (alarm ${alarm.alarmId})`)
+  const queued: Array<{ target: string; command: WriteCommand }> = start === undefined ? [] : start.logic.queued.map(item => ({ ...item }))
+  if (start !== undefined) for (const hold of holds) hold.setPoint = required(start.logic.setPoints, hold.loopTag, 'set point')
   for (const alarm of alarms) {
-    const saved = config.start?.alarms.find(item => item.alarmId === alarm.alarmId)
+    const saved = start?.logic.alarms.find(item => item.alarmId === alarm.alarmId)
+    if (start !== undefined && saved === undefined) throw new Error(`unsupported: the checkpoint lacks alarm ${alarm.alarmId}`)
     if (saved) { alarm.active = saved.active; alarm.since_s = saved.since_s }
   }
-  const integrator = createScanGridIntegrator(config.logic.controlNodeScanPeriod_s)
-  const queued: Array<{ loopTag: string; value: number }> = []
-  const transitions: AlarmTransition[] = []
-  let time_s = config.start?.time_s ?? 0
-  let flows: NetworkFlows | undefined
-  const pressureOf = (volumeId: string) => holds.find(hold => hold.volumeId === volumeId)!.setPoint_Pa
-  const system: KernelSystem = {
-    differentialSize: 0,
-    evaluate: () => { flows = solveNetwork(config.train, 1, flows) },
-    scan: t_s => {
-      for (const write of queued.splice(0)) holds.find(hold => hold.loopTag === write.loopTag)!.setPoint_Pa = write.value
-      for (const alarm of alarms) {
-        const transition = evaluateAlarm(alarm, pressureOf(alarm.volumeId), t_s)
-        if (transition) transitions.push(transition)
-      }
+  const pressures = new Map(holds.map(hold => [hold.volumeId, start === undefined ? hold.setPoint : required(start.inventories, hold.volumeId, 'inventory').pressure_Pa]))
+  const values: ProcessValues = {
+    read: variableId => {
+      const value = variableId.startsWith('pressure.') ? pressures.get(variableId.slice('pressure.'.length)) : undefined
+      if (value === undefined) throw new Error(`no process variable ${variableId} on ${config.plantId}`)
+      return value
     },
   }
+  let flows: NetworkFlows | undefined
   return {
-    plantId: config.plantId, process: 's1-train', ports: config.ports,
-    advance: to_s => {
-      const report = integrator.advance(system, time_s, to_s)
-      time_s = Math.max(time_s, to_s)
-      return report
+    plantId: config.plantId, process: 's1-train', ports: config.ports, ...noDifferentialState, values,
+    evaluate: () => { flows = solveNetwork(config.train, config.entryScale, flows) },
+    scan: (t_s, emit) => {
+      for (const write of queued.splice(0)) holds.find(hold => hold.loopTag === write.target)!.setPoint = write.command.value
+      for (const hold of holds) pressures.set(hold.volumeId, hold.setPoint)
+      for (const alarm of alarms) {
+        const transition = evaluateAlarm(alarm, values.read(`pressure.${alarm.volumeId}`), t_s)
+        if (transition) emit(transition)
+      }
     },
-    writeSetPoint: (loopTag, value) => {
-      const hold = holds.find(item => item.loopTag === loopTag)
-      if (hold === undefined) return { ok: false, reason: `no pressure loop ${loopTag} on ${config.plantId}` }
-      if (!(value >= hold.rangeLow && value <= hold.rangeHigh)) return { ok: false, reason: `${loopTag} set point ${value} Pa is outside its range ${hold.rangeLow}–${hold.rangeHigh} Pa` }
-      queued.push({ loopTag, value })
+    write: (target, command) => {
+      const hold = holds.find(item => item.loopTag === target)
+      if (hold === undefined) return refuse('unknown-target', `no pressure loop ${target} on ${config.plantId}`)
+      if (!(command.value >= hold.rangeLow && command.value <= hold.rangeHigh)) return refuse('out-of-range', `${target} set point ${command.value} ${hold.unit} is outside its range ${hold.rangeLow}–${hold.rangeHigh} ${hold.unit}`)
+      queued.push({ target, command })
       return { ok: true }
     },
     truth: () => ({
-      time_s,
-      pressures_Pa: Object.fromEntries(holds.map(hold => [hold.volumeId, hold.setPoint_Pa])),
-      setPoints_Pa: Object.fromEntries(holds.map(hold => [hold.loopTag, hold.setPoint_Pa])),
-      alarms: alarms.map(alarm => ({ alarmId: alarm.alarmId, active: alarm.active, since_s: alarm.since_s, limit: alarm.limit, priority: alarm.priority })),
+      pressures_Pa: Object.fromEntries(pressures),
+      loops: holds.map(hold => ({ loopTag: hold.loopTag, volumeId: hold.volumeId, unit: hold.unit, rangeLow: hold.rangeLow, rangeHigh: hold.rangeHigh, setPoint: hold.setPoint })),
+      alarms: alarms.map(alarm => ({ alarmId: alarm.alarmId, tag: alarm.tag, volumeId: alarm.volumeId, direction: alarm.direction, active: alarm.active, since_s: alarm.since_s, limit: alarm.limit, priority: alarm.priority })),
       flows,
     }),
-    drainTransitions: () => transitions.splice(0),
     checkpoint: () => ({
-      time_s,
-      setPoints_Pa: Object.fromEntries(holds.map(hold => [hold.loopTag, hold.setPoint_Pa])),
-      alarms: alarms.map(alarm => ({ alarmId: alarm.alarmId, active: alarm.active, since_s: alarm.since_s })),
+      inventories: Object.fromEntries([...pressures].map(([volumeId, pressure_Pa]) => [volumeId, { pressure_Pa }])),
+      logic: {
+        setPoints: Object.fromEntries(holds.map(hold => [hold.loopTag, hold.setPoint])),
+        alarms: alarms.map(alarm => ({ alarmId: alarm.alarmId, active: alarm.active, ...(alarm.since_s === undefined ? {} : { since_s: alarm.since_s }) })),
+        queued: queued.map(item => ({ target: item.target, command: { ...item.command } })),
+      },
     }),
   }
 }

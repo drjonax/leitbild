@@ -1,4 +1,4 @@
-// K-value sets against one reference phase (NUM). L0 fidelity (xbuild 2026-12-09-s1, owner decision 4):
+// K-value sets against one reference phase (NUM). F0 fidelity (xbuild 2026-12-09-s1, owner decision 4):
 // the set is frozen at a volume's hot-reference phase compositions; the split itself stays online (split.ts).
 
 export interface PhaseComposition {

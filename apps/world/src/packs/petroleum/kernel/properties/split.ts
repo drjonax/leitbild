@@ -19,9 +19,9 @@ export class SplitNotConvergedError extends Error {
   }
 }
 
-const maxIterations = 4 * 64 // numeric: Newton on a convex function converges quadratically; a bound, not a plant value
-const fractionToBoundary = 0.99 // numeric: interior-point step rule, not a plant value
-const armijo = 1e-4 // numeric: line-search sufficient-decrease constant (Nocedal and Wright, 2nd ed., section 3.1)
+const maxIterations = 256 // xbuild:literal bound on Newton steps; Newton on a convex function converges quadratically, not a plant value
+const fractionToBoundary = 0.99 // xbuild:literal fraction-to-boundary step rule (Nocedal and Wright, 2nd ed., section 16.6), not a plant value
+const armijo = 1e-4 // xbuild:literal line-search sufficient-decrease constant (Nocedal and Wright, 2nd ed., section 3.1)
 
 const solveLinear = (H: number[][], g: number[]): number[] => {
   const n = g.length

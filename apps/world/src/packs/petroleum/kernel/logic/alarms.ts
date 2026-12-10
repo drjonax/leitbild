@@ -29,7 +29,8 @@ export interface AlarmTransition {
 }
 
 const stackLimit = /^op01-design-basis#pressureStacks\[volumeId=([^\]]+)\]\.([A-Za-z]+_Pa)$/
-const directions: Readonly<Record<string, 'high' | 'low'>> = { PAH: 'high', PAHH: 'high', PAL: 'low', PALL: 'low' }
+// Pressure-low conditions (PAL, PALL) are parked to RC-03/RC-05: no pressure-low alarm is in scope.
+const directions: Readonly<Record<string, 'high' | 'low'>> = { PAH: 'high', PAHH: 'high' }
 
 /** An alarm record whose limit references a pressure stack, resolved to its number and volume. */
 // spec: control/master-alarm-database.md#selected-values

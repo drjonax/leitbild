@@ -1,38 +1,41 @@
-// The block values the logic of the skeleton reads (IC), gathered once.
+// The block values the logic of the skeleton reads (IC), gathered once at the platform's field-life point, which
+// the caller takes from the port feed (one point source).
 import { one } from '../../blocks/reader.ts'
 import { op01Alarms } from '../../blocks/op01-alarms.ts'
 import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { op01Icss } from '../../blocks/op01-icss.ts'
 import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
-import { op01ReferenceConfigurations } from '../../blocks/op01-reference-configurations.ts'
 import type { AlarmRecord } from './alarms.ts'
 import type { PressureLoop } from './pressure-holds.ts'
 
 export interface LogicInputs {
-  readonly controlNodeScanPeriod_s: number
   readonly pressureLoops: ReadonlyArray<PressureLoop>
   readonly startSetPoint: (loopTag: string) => number
   readonly alarm: (alarmId: string) => AlarmRecord
   readonly stackValue: (volumeId: string, key: string) => number
 }
 
-export const logicInputsAtPin = (): LogicInputs => {
-  const point = op01ReferenceConfigurations.get('s1FieldLifePoint')
-  const equipment = op01HotReference.get('equipment') as ReadonlyArray<{ tag: string; fieldLifePoint: string; setPoint_si?: number }>
+/** The control-node scan period, the grid of every logic scan (D-08). */
+export const controlNodeScanPeriodAtPin = (): number => op01Icss.get('controlNodeScanPeriod_s')
+
+export const logicInputsAt = (fieldLifePoint: string): LogicInputs => {
+  const equipment: ReadonlyArray<{ readonly tag: string; readonly fieldLifePoint: string; readonly setPoint_si?: number | undefined }> = op01HotReference.get('equipment')
+  const loops: ReadonlyArray<PressureLoop> = op01LoopsSeparation.get('loops')
+  const alarms: ReadonlyArray<AlarmRecord> = op01Alarms.get('alarms')
+  const stacks: ReadonlyArray<{ readonly volumeId: string }> = op01DesignBasis.get('pressureStacks')
   return {
-    controlNodeScanPeriod_s: op01Icss.get('controlNodeScanPeriod_s'),
-    pressureLoops: op01LoopsSeparation.get('loops') as ReadonlyArray<PressureLoop>,
+    pressureLoops: loops,
     startSetPoint: loopTag => {
-      const value = one(equipment, item => item.tag === loopTag && item.fieldLifePoint === point, `hot-reference element ${loopTag} at ${point}`).setPoint_si
-      if (value === undefined) throw new Error(`unsupported: ${loopTag} has no hot-reference set point at ${point}`)
+      const value = one(equipment, item => item.tag === loopTag && item.fieldLifePoint === fieldLifePoint, `hot-reference element ${loopTag} at ${fieldLifePoint}`).setPoint_si
+      if (value === undefined) throw new Error(`unsupported: ${loopTag} has no hot-reference set point at ${fieldLifePoint}`)
       return value
     },
-    alarm: alarmId => one(op01Alarms.get('alarms') as ReadonlyArray<AlarmRecord>, record => record.alarmId === alarmId, `alarm ${alarmId}`),
+    alarm: alarmId => one(alarms, record => record.alarmId === alarmId, `alarm ${alarmId}`),
     stackValue: (volumeId, key) => {
-      const stack = one(op01DesignBasis.get('pressureStacks') as ReadonlyArray<Record<string, unknown>>, item => item.volumeId === volumeId, `pressure stack ${volumeId}`)
+      const stack: Readonly<Record<string, unknown>> = one(stacks, item => item.volumeId === volumeId, `pressure stack ${volumeId}`)
       const value = stack[key]
-      if (typeof value !== 'number') throw new Error(`unsupported: op01-design-basis#pressureStacks[volumeId=${volumeId}].${key} is not a number`)
+      if (typeof value !== 'number') throw new Error(`unsupported: op01-design-basis#pressureStacks[volumeId=${volumeId}].${key} is absent or not a number`)
       return value
     },
   }

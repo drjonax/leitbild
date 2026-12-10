@@ -33,8 +33,8 @@ export const setLoopSetPointCapability = defineSimulationCommandCapability({
 /** Parses the payload and hands it to the platform's kernel write path; a platform the field lacks is refused. */
 export const writeLoopSetPoint = (field: Field, payload: unknown): WriteResult => {
   const parsed = setLoopSetPointInputSchema.safeParse(payload)
-  if (!parsed.success) return { ok: false, reason: `invalid set-point command: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}` }
+  if (!parsed.success) return { ok: false, reasonId: 'invalid-command', message: `invalid set-point command: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}` }
   const subsystem = field.subsystems.find(item => item.plantId === parsed.data.objectId)
-  if (subsystem === undefined) return { ok: false, reason: `no platform ${parsed.data.objectId} in this Run` }
-  return subsystem.writeSetPoint(parsed.data.loopTag, parsed.data.value_Pa)
+  if (subsystem === undefined) return { ok: false, reasonId: 'unknown-platform', message: `no platform ${parsed.data.objectId} in this Run` }
+  return subsystem.write(parsed.data.loopTag, { kind: 'set-point', value: parsed.data.value_Pa })
 }

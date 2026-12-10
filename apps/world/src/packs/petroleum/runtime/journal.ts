@@ -1,37 +1,36 @@
-// The kernel's private checkpoint through the Run's runtime state store: every platform subsystem's time, set points
-// and alarm state, saved at the Run's checkpoint boundaries and validated when a restored Run loads it.
+// The kernel's private checkpoint through the Run's runtime state store: the field's time, integrator state and every
+// platform's inventories and logic, saved at the Run's checkpoint boundaries and validated when a restored Run loads it.
 import { z } from 'zod'
 import type { PackRuntimeStateStore } from '../../../simulation/protocol.ts'
-import type { Field } from '../kernel/network/field.ts'
-import type { SubsystemCheckpoint } from '../kernel/network/subsystem.ts'
+import type { Field, FieldCheckpoint as KernelFieldCheckpoint } from '../kernel/network/field.ts'
 
+const finite = z.number().finite()
 const subsystemCheckpointSchema = z.object({
-  time_s: z.number().finite().nonnegative(),
-  setPoints_Pa: z.record(z.string().min(1), z.number().finite()),
-  alarms: z.array(z.object({
-    alarmId: z.string().min(1),
-    active: z.boolean(),
-    since_s: z.number().finite().nonnegative().optional(),
-  }).strict()),
+  inventories: z.record(z.string().min(1), z.object({ pressure_Pa: finite }).strict()),
+  logic: z.object({
+    setPoints: z.record(z.string().min(1), finite),
+    alarms: z.array(z.object({
+      alarmId: z.string().min(1),
+      active: z.boolean(),
+      since_s: finite.nonnegative().optional(),
+    }).strict()),
+    queued: z.array(z.object({ target: z.string().min(1), command: z.object({ kind: z.literal('set-point'), value: finite }).strict() }).strict()),
+  }).strict(),
 }).strict()
 
+/** The kernel's field checkpoint (Field.checkpoint()), validated when a restored Run loads it. */
 export const fieldCheckpointSchema = z.object({
   kind: z.literal('petroleum.field-checkpoint'),
+  version: z.literal(1),
+  fidelity: z.enum(['F0', 'F1']),
+  time_s: finite.nonnegative(),
+  integrator: z.object({ id: z.string().min(1), state: z.array(finite) }).strict(),
   subsystems: z.record(z.string().min(1), subsystemCheckpointSchema),
 }).strict()
 export type FieldCheckpoint = z.output<typeof fieldCheckpointSchema>
 
-/** JSON drops an undefined `since_s`; the stored form omits it, so a restored checkpoint equals the saved one. */
-const stored = (checkpoint: SubsystemCheckpoint): z.input<typeof subsystemCheckpointSchema> => ({
-  time_s: checkpoint.time_s,
-  setPoints_Pa: { ...checkpoint.setPoints_Pa },
-  alarms: checkpoint.alarms.map(alarm => ({ alarmId: alarm.alarmId, active: alarm.active, ...(alarm.since_s === undefined ? {} : { since_s: alarm.since_s }) })),
-})
-
-export const checkpointOf = (field: Field): FieldCheckpoint => ({
-  kind: 'petroleum.field-checkpoint',
-  subsystems: Object.fromEntries(field.subsystems.map(subsystem => [subsystem.plantId, stored(subsystem.checkpoint())])),
-})
+// The kernel's checkpoint omits an undefined since_s, so the stored form equals the saved one.
+const checkpointOf = (field: Field): KernelFieldCheckpoint => field.checkpoint()
 
 export interface FieldJournal {
   /** The stored checkpoint, validated, or null where the store holds none (or there is no store). */

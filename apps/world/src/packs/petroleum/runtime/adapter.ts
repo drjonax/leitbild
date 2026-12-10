@@ -11,7 +11,7 @@ import type {
   PackRuntimeHealth,
 } from '../../../simulation/protocol.ts'
 import { fieldFromPlatforms, type PlatformInstance } from '../kernel/case/field.ts'
-import { logicInputsAtPin } from '../kernel/logic/inputs.ts'
+import type { FieldEvent } from '../kernel/network/field.ts'
 import { petroleumObservationDeclarations } from '../observation/declarations.ts'
 import { petroleumObservationRead } from '../observation/read.ts'
 import { petroleumConfigSchema, petroleumPackId, type PlatformPackData } from '../scenario/model.ts'
@@ -19,7 +19,7 @@ import { runClockFor, runTimeMapping } from './clock.ts'
 import { setLoopSetPointCapability, writeLoopSetPoint } from './commands.ts'
 import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, setLoopSetPointCommandId } from './ids.ts'
 import { assertCheckpointCovers, createFieldJournal } from './journal.ts'
-import { alarmSignal, platformCatalogue, platformDataOf, platformState, type PlatformCatalogue } from './projection.ts'
+import { alarmSignal, platformDataOf, platformState } from './projection.ts'
 import { answerPlatformState, platformStateCapability } from './queries.ts'
 
 // numeric: wall milliseconds between checkpoint saves while the Run plays (the weather pack's cadence); not a plant value.
@@ -27,7 +27,11 @@ const SAVE_INTERVAL_MS = 10_000
 // numeric: milliseconds per second, to tick the wall-paced clock once per control-node scan.
 const MS_PER_S = 1000
 
-const instanceOf = (object: OperationalObject, data: PlatformPackData): PlatformInstance => ({ plantId: object.id, process: data.process, ports: data.ports })
+// S1 boundary streams run at their hot-reference rate; the scenario names no other rate source yet.
+const instanceOf = (object: OperationalObject, data: PlatformPackData): PlatformInstance => ({
+  plantId: object.id, process: data.process,
+  ports: data.ports.map(({ feed, ...port }) => (feed === undefined ? port : { ...port, feed: { ...feed, rate: 'hot-reference' as const } })),
+})
 const sameInstance = (left: PlatformPackData, right: PlatformPackData): boolean =>
   left.process === right.process && JSON.stringify(left.ports) === JSON.stringify(right.ports)
 
@@ -54,11 +58,13 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
     const { alarmIds } = petroleumConfigSchema.parse(config.scenario.runtimeConfig ?? {})
     const field = fieldFromPlatforms([...objects.values()].map(object => instanceOf(object, data.get(object.id)!)), {
       alarmIds,
-      checkpoints: restored?.subsystems,
+      start: restored ?? undefined,
     })
-    const catalogues = new Map<string, PlatformCatalogue>([...data].map(([id, platform]) => [id, platformCatalogue(platform.process, alarmIds)]))
+    // The adapter is one subscriber of the field's events; it emits those of each advance after it.
+    const pending: FieldEvent[] = []
+    field.subscribe(event => { pending.push(event) })
     const time = runTimeMapping(config.scenario.world.startsAt)
-    const kernelSeconds = (): number => field.subsystems[0]?.truth().time_s ?? time.toKernel(config.scenario.world.startsAt)
+    const kernelSeconds = (): number => field.time_s()
     const runClock = runClockFor(config.runClock, time.toRun(kernelSeconds()))
     let clock: SimulationClockState = runClock.reader.read()
     const handlers = new Set<PackRuntimeEventHandler>()
@@ -78,13 +84,13 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
       const to_s = time.toKernel(at)
       if (to_s < kernelSeconds()) throw new Error(`unsupported: the petroleum kernel is at ${time.toRun(kernelSeconds())} and cannot move back to ${at}`)
       field.advance(to_s)
-      emit(field.subsystems.flatMap(subsystem => subsystem.drainTransitions().map(transition => alarmSignal({
+      emit(pending.splice(0).map(({ plantId, transition }) => alarmSignal({
         simulationRunId: config.simulationRunId,
-        plantId: subsystem.plantId,
-        locationId: data.get(subsystem.plantId)!.controlLocation.inCommand,
+        plantId,
+        locationId: data.get(plantId)!.controlLocation.inCommand,
         transition,
         time,
-      }))))
+      })))
     }
     const save = async (): Promise<void> => {
       await journal.save(field)
@@ -102,7 +108,7 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
         fail('advance', error)
       }
     }
-    const interval = setInterval(tick, logicInputsAtPin().controlNodeScanPeriod_s * MS_PER_S)
+    const interval = setInterval(tick, field.scanPeriod_s * MS_PER_S)
     const moveTo = (next: SimulationClockState): void => {
       advance(next.currentTime)
       clock = next
@@ -120,13 +126,9 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
         return refuse(error instanceof Error ? error.message : String(error))
       }
       const result = writeLoopSetPoint(field, command.payload)
-      return result.ok ? { ok: true, commandId: command.id, acceptedAt: at } : refuse(result.reason)
+      return result.ok ? { ok: true, commandId: command.id, acceptedAt: at } : refuse(result.message)
     }
-    const states = (objectId: string) => {
-      const catalogue = catalogues.get(objectId)
-      const subsystem = field.subsystems.find(item => item.plantId === objectId)
-      return catalogue === undefined || subsystem === undefined ? undefined : platformState(subsystem, catalogue, time)
-    }
+    const states = (objectId: string) => (field.subsystems.some(item => item.plantId === objectId) ? platformState(field, objectId, time) : undefined)
     const connection: PackRuntimeConnection = {
       getSnapshot: async () => ({ simulationRunId: config.simulationRunId, objects: [...objects.values()], capturedAt: nowIso() }),
       subscribe: handler => {
@@ -136,7 +138,7 @@ export const createPetroleumPackRuntimeAdapter = (): PackRuntimeAdapter => ({
       sendCommand,
       invokeQuery: async request => {
         if (health.state === 'degraded') throw new Error(`Petroleum runtime is degraded: ${health.lastFailure?.message}`)
-        if (request.capabilityId === platformStateQueryId) return answerPlatformState(field, catalogues, time, request.input)
+        if (request.capabilityId === platformStateQueryId) return answerPlatformState(field, time, request.input)
         if (request.capabilityId === petroleumObservationDeclarations.capability.id) return petroleumObservationDeclarations.answer(request.input, states)
         if (request.capabilityId === petroleumObservationRead.capability.id) return petroleumObservationRead.answer(request.input, states)
         throw new Error(`Unknown petroleum query: ${request.capabilityId}`)
