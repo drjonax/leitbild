@@ -7,6 +7,8 @@ import { libraryName, processPlantReadRecord, readRecordText, type ReadRecord } 
 import { packSourceScan } from './read-record-scan.ts'
 import { statedValuesFor, valuesAt } from './stated-values.ts'
 import { processPlantLibraryRoot } from './runtime/kind-defaults.ts'
+import { runsOnNativeEngine } from './engine/port.ts'
+import { resolveLd01UnitArtifact } from './engine/artifact.ts'
 import { processPlantComponentBehaviorSourcePathByKind } from './runtime/behaviors/index.ts'
 
 export { libraryName }
@@ -122,6 +124,19 @@ const statedCarried = (properties: Table, definition: ProcessPlantDefinition): T
   }
 }
 
+/**
+ * An LD-01 Plant's identity beside its model digest (step 8): the artifact its unit runs, by the SHA-256 of the
+ * artifact's manifest. The model digest names its graph (keys sorted; no kind defaults, since no TS solver reads it);
+ * the artifact pins its state, which a restore on another artifact refuses. Nothing from outside the artifact enters
+ * either: the model takes no parameters and the operating point no overrides.
+ */
+const nativeIdentity = (definition: ProcessPlantDefinition): Table => {
+  if (!runsOnNativeEngine(definition.model.ref)) return {}
+  const resolution = resolveLd01UnitArtifact()
+  if (!resolution.ok) throw new Error(`an LD-01 Plant is refused: ${resolution.reason}`)
+  return { 'artifact-sha256': resolution.artifact.manifestSha256 }
+}
+
 /** A Plant's composite: each component a part of its kind, each connection, its selections and model digest, and the
  *  values its model states, with the orders the Pack checks between them. */
 const plantComposite = (record: ReadRecord, definition: ProcessPlantDefinition, folder: string): Table => {
@@ -150,6 +165,7 @@ const plantComposite = (record: ReadRecord, definition: ProcessPlantDefinition, 
         ...(overrides === '' ? {} : { 'overrides-digest': overrides }),
         automation: definition.automation.ref,
         'model-digest': plant.modelDigest,
+        ...nativeIdentity(definition),
         ...statedCarried(properties, definition),
       },
     },

@@ -9,7 +9,8 @@ import { ld01UnitArtifactEnv } from '../src/packs/process-plant/engine/artifact.
 import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLibraryFiles, processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
 import { helperCalls, packSourceScan, renamedHelperUses } from '../src/packs/process-plant/read-record-scan.ts'
-import { kindDefault } from '../src/packs/process-plant/runtime/kind-defaults.ts'
+import { kindDefault, kindDefaultsOf } from '../src/packs/process-plant/runtime/kind-defaults.ts'
+import { compileResolvedProcessPlant } from '../src/packs/process-plant/plant-compiler.ts'
 import { createPwrReferencePlantDefinition } from '../src/packs/process-plant/plant-definitions.ts'
 import { componentBehaviorDefinitions, componentInitialReconciliationDefinitions } from '../src/packs/process-plant/runtime/behaviors/index.ts'
 import { componentInitialValueDefinitions } from '../src/packs/process-plant/runtime/component-initial-values.ts'
@@ -358,6 +359,15 @@ describe('an LD-01 Plant in the plant library', () => {
     expect(automation.length).toBeGreaterThan(0)
     for (const row of automation) expect(row.source).toBe(`automation ${ld01.automation.ref}`)
     expect(plantFiles(ld01, record).get(`library/${plantFolder(record, ld01)}/component.toml`)).toContain('model = "process-plant.ld01"')
+    // Its identity (step 8): its graph's model digest, keys sorted and with no kind default, and its artifact's manifest.
+    const composite = plantFiles(ld01, record).get(`library/${plantFolder(record, ld01)}/component.toml`)!
+    const manifest = sha256(await Bun.file(join(process.env[ld01UnitArtifactEnv]!, 'MANIFEST.sha256')).text())
+    expect(composite).toContain(`model-digest = "${record.plant.modelDigest}"`)
+    expect(composite).toContain(`artifact-sha256 = "${manifest}"`)
+    expect(record.plant.graph.components.every(component => kindDefaultsOf(String(component.kind)).size === 0)).toBe(true)
+    const reversed = (value: unknown): unknown => Array.isArray(value) ? value.map(reversed) : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).reverse().map(([key, inner]) => [key, reversed(inner)])) : value
+    const again = compileResolvedProcessPlant({ id: record.plant.id, modelRef: record.plant.modelRef, operatingPointRef: record.plant.operatingPointRef, automationRef: record.plant.automationRef, graph: reversed(record.plant.sourceGraph) as never, automationForGraph: () => record.plant.automation })
+    expect(again.modelDigest).toBe(record.plant.modelDigest)
     expect(() => processPlantReadRecord({ ...ld01, operatingPoint: { ...ld01.operatingPoint, parameterOverrides: { PROTECTION: { x: 1 } } } })).toThrow('takes no overrides')
     expect(() => processPlantReadRecord({ ...ld01, model: { ...ld01.model, parameters: { loopCount: 4 } } })).toThrow('takes no parameters')
   }, 120_000)
