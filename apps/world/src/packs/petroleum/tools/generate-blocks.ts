@@ -12,7 +12,7 @@ export const pinnedFences = [
   'op01-hot-reference', 'op01-fluid-basis', 'op01-reference-configurations', 'op01-template-parameters',
   'op01-control-location-states', 'op01-icss', 'op01-s-separation', 'op01-s-compression', 'op01-s-scrubbers-coolers',
   'op01-alarms', 'op01-design-basis', 'op01-loops-separation', 'op01-property-method', 'op01-fluid-catalogue', 'op01-s1-gates',
-  'op01-rc-reference-outputs', 'op01-fluid-molar-masses',
+  'op01-rc-reference-outputs', 'op01-s-anti-surge', 'op01-fluid-molar-masses',
 ] as const
 
 const args = process.argv.slice(2)
