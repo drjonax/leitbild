@@ -1,5 +1,5 @@
 import { kindDefaultsFile, kindDefaultsOf, libraryName } from './runtime/kind-defaults.ts'
-import { statedValueAt, statedValuesFile, statedValuesFor } from './stated-values.ts'
+import { statedOrderFindings, statedValueAt, statedValuesFor } from './stated-values.ts'
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { z } from 'zod'
@@ -68,7 +68,6 @@ export interface ReadRecord {
   readonly families: ReadonlyMap<string, ReadonlyArray<string>>
 }
 
-export { libraryName }
 
 const packDir = import.meta.dir
 const helpers = 'runtime/component-helpers.ts'
@@ -344,15 +343,20 @@ export const processPlantReadRecord = (definition: ProcessPlantDefinition): Read
     }
   }
   // Stated values (step 8): a row the model states, with the value in force as stated, takes the statement's class and
-  // file. A value an operating point or the Scenario overrides keeps its own source and class.
+  // file. A value an operating point or the Scenario overrides keeps its own source and class. Each order the model
+  // states between two of them is a row of its own, owner "order", its value the verdict on the values in force.
   const stated = statedValuesFor(definition.model.ref)
   const statedRows = rows.map(row => {
-    const found = statedValueAt(stated, row.owner, row.id, row.key)
-    if (found === undefined || row.value !== text(found.entry.value) || !(row.source === 'graph' || row.source === 'entry defined in')) return row
+    const found = statedValueAt(stated?.stated, row.owner, row.id, row.key)
+    if (stated === undefined || found === undefined || row.value !== text(found.entry.value) || !(row.source === 'graph' || row.source === 'entry defined in')) return row
     const { either: _either, note: _note, ...rest } = row
-    return { ...rest, source: 'stated in', sites: [statedSite(found.name)], class: found.entry.class }
+    return { ...rest, source: 'stated in', sites: [statedSite(stated.file, `'${found.name}': {`)], class: found.entry.class }
   })
-  return { plant, rows: statedRows, families }
+  const orderRows = stated === undefined ? [] : statedOrderFindings(plant, stated.stated).map((finding): ReadRecordRow => ({
+    owner: 'order', id: `${finding.below} < ${finding.above}`, key: 'verdict', value: finding.verdict, source: 'stated in',
+    sites: [statedSite(stated.file, `'${finding.below}', '${finding.above}'`)], note: finding.why, class: 'decided', read: '-',
+  }))
+  return { plant, rows: [...statedRows, ...orderRows], families }
 }
 
 /** Where a kind's library default is stated: its line in the kind's defaults file, under the Pack. */
@@ -363,12 +367,11 @@ const kindDefaultSite = (kind: string, key: string): Site => {
   return { file, line }
 }
 
-/** Where a stated value is written: its entry's line in the stating file. */
-const statedSite = (name: string): Site => {
-  const lines = readFileSync(join(packDir, statedValuesFile), 'utf8').split('\n')
-  const line = lines.findIndex(text => text.trimStart().startsWith(`'${name}': {`)) + 1
-  if (line === 0) throw new Error(`stated value ${name} is not written in ${statedValuesFile}`)
-  return { file: statedValuesFile, line }
+/** Where a stated value or order is written: the first line of the stating file that holds its words. */
+const statedSite = (file: string, words: string): Site => {
+  const line = readFileSync(join(packDir, file), 'utf8').split('\n').findIndex(text => text.includes(words)) + 1
+  if (line === 0) throw new Error(`${words} is not written in ${file}`)
+  return { file, line }
 }
 
 const sourceText = (row: ReadRecordRow, lines: boolean): string => {

@@ -1,67 +1,99 @@
 import { processPlantPwrReferenceModelRef } from './plant-definitions.ts'
 import type { PlantGraphSpec } from './graph/index.ts'
 import type { ProcessPlantProtectionConfig } from './runtime/ic/control-protection-model.ts'
-import { referenceSetpoints, statedIdMatches, type StatedAddress, type StatedValue, type StatedValues } from './specs/reference-setpoints.ts'
+import { referenceSetpoints, statedIdMatches, statedKeyMatches, type StatedAddress, type StatedValue, type StatedValues } from './specs/reference-setpoints.ts'
 
 /**
  * Stated values (component library programme, step 8): the numbers of a model that are stated once, with a class and
- * evidence, and the order requirements between them. One mechanism for every model; the reference PWR states its trip
- * and relief setpoints (specs/reference-setpoints.ts). A model that states none has none.
+ * evidence, and the order requirements between them. One mechanism for every model: a model states its values in the
+ * file this table names for its ref; the reference PWR states its trip, relief and actuation setpoints
+ * (specs/reference-setpoints.ts). A model the table does not name states none.
  */
-export const statedValuesFor = (modelRef: string): StatedValues | undefined =>
-  modelRef === processPlantPwrReferenceModelRef ? referenceSetpoints : undefined
+const statedByModel: Readonly<Record<string, { readonly stated: StatedValues; readonly file: string }>> = {
+  [processPlantPwrReferenceModelRef]: { stated: referenceSetpoints, file: 'specs/reference-setpoints.ts' },
+}
 
-/** The file that states a model's values, under the Pack. */
-export const statedValuesFile = 'specs/reference-setpoints.ts'
+/** The values a model states and the file, under the Pack, that states them; none for a model that states none. */
+export const statedValuesFor = (modelRef: string): { readonly stated: StatedValues; readonly file: string } | undefined => statedByModel[modelRef]
 
 interface PlantNumbers {
   readonly sourceGraph: PlantGraphSpec
   readonly automation: ProcessPlantProtectionConfig
 }
 
-const leaf = (value: unknown, path: string): unknown =>
-  path.split('.').reduce<unknown>((at, step) => at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[step] : undefined, value)
+/** Each leaf under a dotted key, `*` standing for any one step, with the key it stands at; a wildcard key names only the numbers it reaches. */
+const leaves = (value: unknown, key: string): ReadonlyArray<{ readonly key: string; readonly value: unknown }> => {
+  let found: Array<{ key: string; value: unknown }> = [{ key: '', value }]
+  for (const step of key.split('.')) {
+    found = found.flatMap(({ key: at, value: inner }) => {
+      if (inner === null || typeof inner !== 'object') return []
+      const steps = step === '*' ? Object.keys(inner) : step in inner ? [step] : []
+      return steps.map(name => ({ key: at === '' ? name : `${at}.${name}`, value: (inner as Record<string, unknown>)[name] }))
+    })
+  }
+  return found.filter(leaf => !key.includes('*') || typeof leaf.value === 'number')
+}
 
-/** Each value in force at an address of a compiled Plant, with the id it stands at. */
-export const valuesAt = (plant: PlantNumbers, address: StatedAddress): ReadonlyArray<{ readonly id: string; readonly value: unknown }> => {
+/**
+ * Each value in force at an address of a compiled Plant, with the id and key it stands at. A component address reads
+ * the graph's components; any other owner names a section of the Plant's automation (rules, safetyFunctions, ...).
+ */
+export const valuesAt = (plant: PlantNumbers, address: StatedAddress): ReadonlyArray<{ readonly id: string; readonly key: string; readonly value: unknown }> => {
   if (address.owner === 'component') {
     return plant.sourceGraph.components.filter(component => statedIdMatches(address.id, String(component.id)))
-      .map(component => ({ id: String(component.id), value: leaf(component.parameters, address.key) }))
+      .flatMap(component => leaves(component.parameters, address.key).map(leaf => ({ id: String(component.id), ...leaf })))
   }
-  return (plant.automation.rules as ReadonlyArray<{ readonly id: string }>).filter(rule => statedIdMatches(address.id, rule.id))
-    .map(rule => ({ id: rule.id, value: leaf(rule, address.key) }))
+  const section = (plant.automation as unknown as Record<string, unknown>)[address.owner]
+  if (!Array.isArray(section)) return []
+  return (section as ReadonlyArray<{ readonly id?: unknown }>).filter(entry => typeof entry.id === 'string' && statedIdMatches(address.id, entry.id))
+    .flatMap(entry => leaves(entry, address.key).map(leaf => ({ id: entry.id as string, ...leaf })))
 }
 
 /** The stated value at an owner, id and key of a Plant's read record, if one is stated there. */
 export const statedValueAt = (stated: StatedValues | undefined, owner: string, id: string, key: string): { readonly name: string; readonly entry: StatedValue } | undefined => {
   for (const [name, entry] of Object.entries(stated?.values ?? {})) {
-    if (entry.at.some(address => address.owner === owner && address.key === key && statedIdMatches(address.id, id))) return { name, entry }
+    if (entry.at.some(address => address.owner === owner && statedKeyMatches(address.key, key) && statedIdMatches(address.id, id))) return { name, entry }
   }
   return undefined
 }
 
 /**
- * Refuses a Plant whose values in force break an order its model states: every value at one entry of an ordered list
- * must stand below every value at the next. Whatever set the values (the graph, an operating point, an override), the
- * order holds or the Plant is not compiled. An entry the Plant does not have (its automation has no such rule) is
- * left out of the comparison; a value there that is not a number is refused.
+ * Whether an order requirement holds in a Plant: "met" where every value in force at the lower entry stands below every
+ * value at the higher; "too close to call" where none stands above but one is equal, so which acts first cannot be
+ * told; "not met" where one stands above; "cannot say" where either entry has no value in force in this Plant (its
+ * automation lacks the rule) or one that is not a number.
  */
-export const assertStatedOrderHolds = (plant: PlantNumbers, stated: StatedValues | undefined): void => {
-  if (stated === undefined) return
-  for (const list of stated.ordered) {
-    const found = list.map(name => {
-      const entry = stated.values[name]
-      if (entry === undefined) throw new Error(`stated order names ${name}, which is not stated`)
-      const values = entry.at.flatMap(address => valuesAt(plant, address))
-      for (const { id, value } of values) if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`stated value ${name} at ${id}: ${String(value)} is not a number`)
-      return { name, values: values as ReadonlyArray<{ readonly id: string; readonly value: number }> }
-    }).filter(entry => entry.values.length > 0)
-    for (let index = 1; index < found.length; index++) {
-      const below = found[index - 1]!, above = found[index]!
-      const high = below.values.reduce((a, b) => b.value > a.value ? b : a), low = above.values.reduce((a, b) => b.value < a.value ? b : a)
-      if (!(high.value < low.value)) {
-        throw new Error(`process plant stated order broken: ${below.name} (${high.id}, ${high.value}) must stand below ${above.name} (${low.id}, ${low.value})`)
-      }
-    }
+export type OrderVerdict = 'met' | 'too close to call' | 'not met' | 'cannot say'
+export interface OrderFinding {
+  readonly below: string
+  readonly above: string
+  readonly verdict: OrderVerdict
+  /** The values that decide it: the highest in force at the lower entry and the lowest at the higher, with their ids. */
+  readonly why: string
+}
+
+/**
+ * Each order requirement a model states, between neighbours of an ordered list, as a verdict on the values in force,
+ * whatever set them (the graph, an operating point, an override). A finding never refuses the Plant: it compiles and
+ * runs, and the read record says which order is not met.
+ */
+export const statedOrderFindings = (plant: PlantNumbers, stated: StatedValues | undefined): ReadonlyArray<OrderFinding> => {
+  if (stated === undefined) return []
+  const inForce = (name: string) => {
+    const entry = stated.values[name]
+    if (entry === undefined) throw new Error(`stated order names ${name}, which is not stated`)
+    return entry.at.flatMap(address => valuesAt(plant, address))
   }
+  return stated.ordered.flatMap(list => list.slice(1).map((above, index): OrderFinding => {
+    const below = list[index]!, low = inForce(below), high = inForce(above)
+    const numbers = [...low, ...high].every(found => typeof found.value === 'number' && Number.isFinite(found.value))
+    if (low.length === 0 || high.length === 0 || !numbers) {
+      const missing = low.length === 0 ? below : high.length === 0 ? above : undefined
+      return { below, above, verdict: 'cannot say', why: missing === undefined ? 'a value in force is not a number' : `${missing} has no value in force in this Plant` }
+    }
+    const top = (low as ReadonlyArray<{ id: string; value: number }>).reduce((a, b) => b.value > a.value ? b : a)
+    const bottom = (high as ReadonlyArray<{ id: string; value: number }>).reduce((a, b) => b.value < a.value ? b : a)
+    const verdict: OrderVerdict = top.value < bottom.value ? 'met' : top.value === bottom.value ? 'too close to call' : 'not met'
+    return { below, above, verdict, why: `${below} ${top.value} at ${top.id}, ${above} ${bottom.value} at ${bottom.id}` }
+  }))
 }

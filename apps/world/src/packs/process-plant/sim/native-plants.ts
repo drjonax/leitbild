@@ -29,7 +29,7 @@ export interface ConnectedProcessPlants {
  * refusal carries simulation_run_failed, so the Run is answered as failed (409) with this message, and no file of it
  * is written.
  */
-export const refuseCheckpointsOfAnotherModel = (compiled: ReadonlyArray<CompiledProcessPlant>, runtimeState: ProcessPlantRuntimeState | null): void => {
+const refuseCheckpointsOfAnotherModel = (compiled: ReadonlyArray<CompiledProcessPlant>, runtimeState: ProcessPlantRuntimeState | null): void => {
   const changed = compiled.flatMap(plant => {
     if (runsOnNativeEngine(plant.modelRef)) return []
     const saved = restoredRuntimeCheckpointFor(runtimeState, plant.id)

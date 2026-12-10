@@ -59,8 +59,8 @@ component	core	coreBypassFlowFraction	0.05	graph	unsourced	read
 component	core	reactorCoolantPumpHeatMw	18.14209485330374	operating point	computed	read
 component	core	nominalSourceRangeCountRateCps	25000	graph	unsourced	read
 component	core	nominalIntermediateRangeCurrentAmps	0.0005	graph	unsourced	read
-component	core	p6IntermediateRangeCurrentAmps	1e-10	graph	unsourced	read
-component	core	p10PowerRangePercent	10	graph	unsourced	read
+component	core	p6IntermediateRangeCurrentAmps	1e-10	stated in specs/reference-setpoints.ts	decided	read
+component	core	p10PowerRangePercent	10	stated in specs/reference-setpoints.ts	decided	read
 component	core	minimumNaturalCirculationCoolingFraction	0.08	graph	unsourced	read
 component	core	variables.powerMw.limits.hardRange.min	0	graph	unsourced	-
 component	core	variables.powerMw.limits.hardRange.max	4500	graph	unsourced	-
@@ -133,7 +133,7 @@ component	pressurizer	safetyValveSetpointMPa	17.24	stated in specs/reference-set
 component	pressurizer	safetyValvesCapacityKgPerS	158.8	graph	unsourced	read
 component	pressurizer	safetyValveAccumulationFraction	0.03	graph	unsourced	read
 component	pressurizer	safetyValveBlowdownFraction	0.05	graph	unsourced	read
-component	pressurizer	heaterCutoffLevelPercent	17	graph	unsourced	read
+component	pressurizer	heaterCutoffLevelPercent	17	stated in specs/reference-setpoints.ts	decided	read
 component	pressurizer	backupHeaterCapacityMw	1.4	graph	unsourced	not read
 component	pressurizer	reliefFlowMonitorThresholdKgPerS	0.5	graph	unsourced	read
 component	pressurizer	levelControl.noLoadAverageTemperatureC	291.7	operating point (equal to the graph)	computed	not read
@@ -465,7 +465,7 @@ component	steamGeneratorReliefValveA	strokeOpenTimeS	3	graph	unsourced	read
 component	steamGeneratorReliefValveA	strokeCloseTimeS	5	graph	unsourced	not read
 component	steamGeneratorReliefValveA	cvKgPerSPerSqrtMPa	21	graph	unsourced	read
 component	steamGeneratorReliefValveA	reverseFlowAllowed	false	graph	unsourced	read
-component	steamGeneratorReliefValveA	controller.setpoint	7.86	graph	unsourced	not read
+component	steamGeneratorReliefValveA	controller.setpoint	7.86	stated in specs/reference-setpoints.ts	decided	not read
 component	steamGeneratorReliefValveA	controller.biasPositionFraction	0	graph	unsourced	not read
 component	steamGeneratorReliefValveA	controller.gainPerUnit	10	graph	unsourced	not read
 component	steamGeneratorReliefValveA	controller.deadband	0.02	graph	unsourced	not read
@@ -484,7 +484,7 @@ component	steamGeneratorReliefValveB	strokeOpenTimeS	3	graph	unsourced	read
 component	steamGeneratorReliefValveB	strokeCloseTimeS	5	graph	unsourced	not read
 component	steamGeneratorReliefValveB	cvKgPerSPerSqrtMPa	21	graph	unsourced	read
 component	steamGeneratorReliefValveB	reverseFlowAllowed	false	graph	unsourced	read
-component	steamGeneratorReliefValveB	controller.setpoint	7.86	graph	unsourced	not read
+component	steamGeneratorReliefValveB	controller.setpoint	7.86	stated in specs/reference-setpoints.ts	decided	not read
 component	steamGeneratorReliefValveB	controller.biasPositionFraction	0	graph	unsourced	not read
 component	steamGeneratorReliefValveB	controller.gainPerUnit	10	graph	unsourced	not read
 component	steamGeneratorReliefValveB	controller.deadband	0.02	graph	unsourced	not read
@@ -503,7 +503,7 @@ component	steamGeneratorReliefValveC	strokeOpenTimeS	3	graph	unsourced	read
 component	steamGeneratorReliefValveC	strokeCloseTimeS	5	graph	unsourced	not read
 component	steamGeneratorReliefValveC	cvKgPerSPerSqrtMPa	21	graph	unsourced	read
 component	steamGeneratorReliefValveC	reverseFlowAllowed	false	graph	unsourced	read
-component	steamGeneratorReliefValveC	controller.setpoint	7.86	graph	unsourced	not read
+component	steamGeneratorReliefValveC	controller.setpoint	7.86	stated in specs/reference-setpoints.ts	decided	not read
 component	steamGeneratorReliefValveC	controller.biasPositionFraction	0	graph	unsourced	not read
 component	steamGeneratorReliefValveC	controller.gainPerUnit	10	graph	unsourced	not read
 component	steamGeneratorReliefValveC	controller.deadband	0.02	graph	unsourced	not read
@@ -522,7 +522,7 @@ component	steamGeneratorReliefValveD	strokeOpenTimeS	3	graph	unsourced	read
 component	steamGeneratorReliefValveD	strokeCloseTimeS	5	graph	unsourced	not read
 component	steamGeneratorReliefValveD	cvKgPerSPerSqrtMPa	21	graph	unsourced	read
 component	steamGeneratorReliefValveD	reverseFlowAllowed	false	graph	unsourced	read
-component	steamGeneratorReliefValveD	controller.setpoint	7.86	graph	unsourced	not read
+component	steamGeneratorReliefValveD	controller.setpoint	7.86	stated in specs/reference-setpoints.ts	decided	not read
 component	steamGeneratorReliefValveD	controller.biasPositionFraction	0	graph	unsourced	not read
 component	steamGeneratorReliefValveD	controller.gainPerUnit	10	graph	unsourced	not read
 component	steamGeneratorReliefValveD	controller.deadband	0.02	graph	unsourced	not read
@@ -2015,14 +2015,14 @@ safetyFunctions	heat-sink	tree.condition.conditions.0.value	10	entry defined in 
 safetyFunctions	heat-sink	tree.condition.conditions.1.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.condition.conditions.2.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.condition.conditions.3.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.condition.conditions.0.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.condition.conditions.1.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.condition.conditions.2.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.condition.conditions.3.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.0.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.1.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.2.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.3.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
+safetyFunctions	heat-sink	tree.yes.condition.conditions.0.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.condition.conditions.1.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.condition.conditions.2.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.condition.conditions.3.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.0.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.1.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.2.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.3.value	82	stated in specs/reference-setpoints.ts	decided	-
 safetyFunctions	heat-sink	tree.yes.yes.yes.condition.conditions.0.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.yes.yes.yes.condition.conditions.1.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.yes.yes.yes.condition.conditions.2.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
@@ -2032,14 +2032,14 @@ safetyFunctions	heat-sink	tree.yes.yes.yes.yes.condition.conditions.1.value	10	e
 safetyFunctions	heat-sink	tree.yes.yes.yes.yes.condition.conditions.2.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.yes.yes.yes.yes.condition.conditions.3.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.no.condition.value	27.8	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.condition.conditions.0.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.condition.conditions.1.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.condition.conditions.2.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.condition.conditions.3.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.0.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.1.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.2.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.3.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
+safetyFunctions	heat-sink	tree.no.yes.condition.conditions.0.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.condition.conditions.1.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.condition.conditions.2.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.condition.conditions.3.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.0.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.1.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.2.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.3.value	82	stated in specs/reference-setpoints.ts	decided	-
 safetyFunctions	heat-sink	tree.no.yes.yes.yes.condition.conditions.0.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.no.yes.yes.yes.condition.conditions.1.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.no.yes.yes.yes.condition.conditions.2.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
@@ -2054,10 +2054,10 @@ safetyFunctions	rcs-integrity	tree.condition.conditions.1.value	141	entry define
 safetyFunctions	rcs-integrity	tree.condition.conditions.2.value	141	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	rcs-integrity	tree.condition.conditions.3.value	141	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	containment	tree.condition.value	0.42	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	containment	tree.yes.condition.value	0.186	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
+safetyFunctions	containment	tree.yes.condition.value	0.186	stated in specs/reference-setpoints.ts	decided	-
 safetyFunctions	containment	tree.yes.yes.condition.value	0.5	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	rcs-inventory	tree.condition.value	92	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	rcs-inventory	tree.yes.condition.value	17	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
+safetyFunctions	rcs-inventory	tree.yes.condition.value	17	stated in specs/reference-setpoints.ts	decided	-
 safetyFunctions	rcs-inventory	tree.yes.yes.condition.value	99.5	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	rcs-inventory	checks.0.condition.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 rules	delta-t-channel-*-supply-lost	delayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
@@ -2089,30 +2089,30 @@ rules	reactor-overpower-delta-t-trip	delayMs	1000	entry defined in specs/referen
 rules	reactor-overpower-delta-t-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-overpower-delta-t-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-overpower-delta-t-trip	effects.3.value	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-primary-flow-trip	condition.value	-250	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-low-primary-flow-trip	condition.value	-250	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-low-primary-flow-trip	delayMs	2000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-primary-flow-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-primary-flow-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-primary-flow-trip	effects.3.value	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-turbine-trip	condition.conditions.0.value	0.05	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-turbine-trip	condition.conditions.1.value	50	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-turbine-trip	condition.conditions.1.value	50	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-turbine-trip	delayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-turbine-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-turbine-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-turbine-trip	effects.3.value	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-rcp-breaker-open-trip	condition.conditions.0.conditions.0.value	48	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-rcp-breaker-open-trip	condition.conditions.0.conditions.0.value	48	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-rcp-breaker-open-trip	condition.conditions.0.conditions.1.required	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-rcp-breaker-open-trip	condition.conditions.1.conditions.0.value	10	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-rcp-breaker-open-trip	condition.conditions.1.conditions.0.value	10	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-rcp-breaker-open-trip	condition.conditions.1.conditions.1.required	2	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-rcp-breaker-open-trip	delayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-rcp-breaker-open-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-rcp-breaker-open-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-rcp-breaker-open-trip	effects.3.value	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-rcp-flow-trip	condition.required	3	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-rcp-flow-trip	condition.conditions.0.value	3000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-rcp-flow-trip	condition.conditions.1.value	3000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-rcp-flow-trip	condition.conditions.2.value	3000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-rcp-flow-trip	condition.conditions.3.value	3000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-low-rcp-flow-trip	condition.conditions.0.value	3000	stated in specs/reference-setpoints.ts	decided	-
+rules	reactor-low-rcp-flow-trip	condition.conditions.1.value	3000	stated in specs/reference-setpoints.ts	decided	-
+rules	reactor-low-rcp-flow-trip	condition.conditions.2.value	3000	stated in specs/reference-setpoints.ts	decided	-
+rules	reactor-low-rcp-flow-trip	condition.conditions.3.value	3000	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-low-rcp-flow-trip	delayMs	2000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-rcp-flow-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-rcp-flow-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
@@ -2194,13 +2194,13 @@ rules	pzr-level-deviation-low	condition.value	-5	entry defined in specs/referenc
 rules	pzr-level-deviation-low	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-deviation-low	clearCondition.value	-4	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-deviation-low	clearDelayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-level-low-letdown-isolation	condition.value	17	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-level-low-letdown-isolation	condition.value	17	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-level-low-letdown-isolation	delayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-low-letdown-isolation	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-low-letdown-isolation	effects.0.value	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-level-low-heaters-off	condition.value	17	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-level-low-heaters-off	condition.value	17	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-level-low-heaters-off	delayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-level-low-heaters-off	clearCondition.value	17	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-level-low-heaters-off	clearCondition.value	17	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-level-low-heaters-off	clearDelayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-high	condition.value	75	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-high	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
@@ -2241,7 +2241,7 @@ rules	sg-*-level-low	delayMs	1000	entry defined in specs/reference-ic-steam-gene
 rules	sg-*-level-low	clearCondition.value	35	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low	clearDelayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-*-level-low-low-afw-actuation	condition.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
+rules	sg-*-level-low-low-afw-actuation	condition.value	20	stated in specs/reference-setpoints.ts	decided	-
 rules	sg-*-level-low-low-afw-actuation	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-afw-actuation	clearDelayMs	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-afw-actuation	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
@@ -2259,7 +2259,7 @@ rules	sg-*-level-high	condition.value	75	entry defined in specs/reference-ic-ste
 rules	sg-*-level-high	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-high	clearCondition.value	72	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-high	clearDelayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-*-level-high-high-feedwater-isolation	condition.value	82	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
+rules	sg-*-level-high-high-feedwater-isolation	condition.value	82	stated in specs/reference-setpoints.ts	decided	-
 rules	sg-*-level-high-high-feedwater-isolation	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-high-high-feedwater-isolation	clearDelayMs	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-high-high-feedwater-isolation	effects.8.value	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
@@ -2289,10 +2289,10 @@ rules	sg-*-feedwater-flow-low	delayMs	3000	entry defined in specs/reference-ic-s
 rules	sg-*-feedwater-flow-low	clearCondition.value	225	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-feedwater-flow-low	clearDelayMs	2000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-level-low-low-turbine-afw-start	condition.required	2	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-level-low-low-turbine-afw-start	condition.conditions.0.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-level-low-low-turbine-afw-start	condition.conditions.1.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-level-low-low-turbine-afw-start	condition.conditions.2.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-level-low-low-turbine-afw-start	condition.conditions.3.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
+rules	sg-level-low-low-turbine-afw-start	condition.conditions.0.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	sg-level-low-low-turbine-afw-start	condition.conditions.1.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	sg-level-low-low-turbine-afw-start	condition.conditions.2.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	sg-level-low-low-turbine-afw-start	condition.conditions.3.value	20	stated in specs/reference-setpoints.ts	decided	-
 rules	sg-level-low-low-turbine-afw-start	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-level-low-low-turbine-afw-start	clearDelayMs	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-level-low-low-turbine-afw-start	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
@@ -2322,7 +2322,7 @@ rules	safety-injection-low-pzr-pressure	effects.19.value	1	entry defined in spec
 rules	safety-injection-low-pzr-pressure	effects.20.value	1	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-low-pzr-pressure	throttleFloor.value	0.2	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-low-pzr-pressure	resetAfterMs	60000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
-rules	safety-injection-containment-pressure-high-1	condition.value	0.128	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
+rules	safety-injection-containment-pressure-high-1	condition.value	0.128	stated in specs/reference-setpoints.ts	decided	-
 rules	safety-injection-containment-pressure-high-1	delayMs	1000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-containment-pressure-high-1	clearDelayMs	0	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-containment-pressure-high-1	effects.1.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
@@ -2356,14 +2356,14 @@ rules	containment-pressure-high	clearDelayMs	2000	entry defined in specs/referen
 rules	containment-radiation-high	condition.value	0.5	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-radiation-high	delayMs	2000	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-radiation-high	clearDelayMs	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
-rules	containment-pressure-high-2-steam-line-isolation	condition.value	0.147	entry defined in specs/reference-ic-containment.ts	unsourced	-
+rules	containment-pressure-high-2-steam-line-isolation	condition.value	0.147	stated in specs/reference-setpoints.ts	decided	-
 rules	containment-pressure-high-2-steam-line-isolation	delayMs	1000	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	clearDelayMs	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	effects.1.value	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	effects.2.value	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	effects.3.value	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	effects.4.value	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
-rules	containment-pressure-high-3-spray	condition.value	0.186	entry defined in specs/reference-ic-containment.ts	unsourced	-
+rules	containment-pressure-high-3-spray	condition.value	0.186	stated in specs/reference-setpoints.ts	decided	-
 rules	containment-pressure-high-3-spray	delayMs	1000	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-3-spray	clearDelayMs	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-sump-inventory-high	condition.value	20000	entry defined in specs/reference-ic-containment.ts	unsourced	-
@@ -2430,10 +2430,10 @@ rules	reactor-trip-low-tavg-feedwater-isolation	condition.conditions.1.value	295
 rules	reactor-trip-low-tavg-feedwater-isolation	delayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	reactor-trip-low-tavg-feedwater-isolation	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	reactor-trip-low-tavg-feedwater-isolation	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	feedwater-isolation-release	condition.conditions.2.value	82	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	feedwater-isolation-release	condition.conditions.3.value	82	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	feedwater-isolation-release	condition.conditions.4.value	82	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	feedwater-isolation-release	condition.conditions.5.value	82	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	feedwater-isolation-release	condition.conditions.2.value	82	stated in specs/reference-setpoints.ts	decided	-
+rules	feedwater-isolation-release	condition.conditions.3.value	82	stated in specs/reference-setpoints.ts	decided	-
+rules	feedwater-isolation-release	condition.conditions.4.value	82	stated in specs/reference-setpoints.ts	decided	-
+rules	feedwater-isolation-release	condition.conditions.5.value	82	stated in specs/reference-setpoints.ts	decided	-
 rules	feedwater-isolation-release	delayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	feedwater-isolation-release	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	main-feedwater-pumps-tripped-afw-start	delayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
@@ -2448,10 +2448,10 @@ rules	condensate-storage-tank-level-low	delayMs	2000	entry defined in specs/refe
 rules	condensate-storage-tank-level-low	clearCondition.value	64	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	condensate-storage-tank-level-low	clearDelayMs	2000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.required	1	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.0.value	20	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.1.value	20	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.2.value	20	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.3.value	20	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.0.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.1.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.2.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.3.value	20	stated in specs/reference-setpoints.ts	decided	-
 rules	motor-driven-afw-pump-*-dead-bus-hold	delayMs	1000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	motor-driven-afw-pump-*-dead-bus-hold	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	motor-driven-afw-pump-*-fails-to-start	delayMs	5000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
@@ -2462,22 +2462,22 @@ rules	turbine-trip-on-loss-of-load	delayMs	0	entry defined in specs/reference-ic
 rules	turbine-trip-on-loss-of-load	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-loss-of-load	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-loss-of-load	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	turbine-trip-on-grid-underfrequency	condition.conditions.1.value	47.5	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	turbine-trip-on-grid-underfrequency	condition.conditions.1.value	47.5	stated in specs/reference-setpoints.ts	decided	-
 rules	turbine-trip-on-grid-underfrequency	delayMs	500	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-underfrequency	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-underfrequency	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-underfrequency	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	turbine-trip-on-grid-overfrequency	condition.conditions.1.value	51.5	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	turbine-trip-on-grid-overfrequency	condition.conditions.1.value	51.5	stated in specs/reference-setpoints.ts	decided	-
 rules	turbine-trip-on-grid-overfrequency	delayMs	500	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-overfrequency	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-overfrequency	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-overfrequency	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	turbine-trip-on-sustained-low-grid-frequency	condition.conditions.1.value	49	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	turbine-trip-on-sustained-low-grid-frequency	condition.conditions.1.value	49	stated in specs/reference-setpoints.ts	decided	-
 rules	turbine-trip-on-sustained-low-grid-frequency	delayMs	1800000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-low-grid-frequency	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-low-grid-frequency	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-low-grid-frequency	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	turbine-trip-on-sustained-high-grid-frequency	condition.conditions.1.value	51	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	turbine-trip-on-sustained-high-grid-frequency	condition.conditions.1.value	51	stated in specs/reference-setpoints.ts	decided	-
 rules	turbine-trip-on-sustained-high-grid-frequency	delayMs	1800000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-high-grid-frequency	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-high-grid-frequency	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
@@ -2502,3 +2502,19 @@ rules	turbine-manual-trip	delayMs	0	entry defined in specs/reference-ic-balance-
 rules	turbine-manual-trip	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-manual-trip	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-manual-trip	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+order	safety-injection-low-pressure < p-11	verdict	met	stated in specs/reference-setpoints.ts; safety-injection-low-pressure 12.7 at safety-injection-low-pzr-pressure, p-11 13.3 at safetyInjectionBlockLogic	decided	-
+order	p-11 < low-pressure-reactor-trip	verdict	met	stated in specs/reference-setpoints.ts; p-11 13.3 at safetyInjectionBlockLogic, low-pressure-reactor-trip 13.8 at pzr-pressure-low-reactor-trip	decided	-
+order	low-pressure-reactor-trip < porv-reseat	verdict	met	stated in specs/reference-setpoints.ts; low-pressure-reactor-trip 13.8 at pzr-pressure-low-reactor-trip, porv-reseat 15.85 at pzr-pressure-relief-reset	decided	-
+order	porv-reseat < porv-open	verdict	met	stated in specs/reference-setpoints.ts; porv-reseat 15.85 at pzr-pressure-relief-reset, porv-open 16.18 at pzr-pressure-high-relief	decided	-
+order	porv-open < pressurizer-relief-opening	verdict	met	stated in specs/reference-setpoints.ts; porv-open 16.18 at pzr-pressure-high-relief, pressurizer-relief-opening 16.2 at pressurizer	decided	-
+order	pressurizer-relief-opening < high-pressure-reactor-trip	verdict	met	stated in specs/reference-setpoints.ts; pressurizer-relief-opening 16.2 at pressurizer, high-pressure-reactor-trip 16.55 at pzr-pressure-high-reactor-trip	decided	-
+order	high-pressure-reactor-trip < pressurizer-safety-valves-opening	verdict	met	stated in specs/reference-setpoints.ts; high-pressure-reactor-trip 16.55 at pzr-pressure-high-reactor-trip, pressurizer-safety-valves-opening 17.24 at pressurizer	decided	-
+order	steam-generator-relief-valve-opening < main-steam-safety-valves-opening	verdict	met	stated in specs/reference-setpoints.ts; steam-generator-relief-valve-opening 7.86 at steamGeneratorReliefValveA, main-steam-safety-valves-opening 8.27 at mainSteamSafetyValveA	decided	-
+order	steam-generator-low-low-level-reactor-trip < steam-generator-high-high-level	verdict	met	stated in specs/reference-setpoints.ts; steam-generator-low-low-level-reactor-trip 20 at sg-a-level-low-low-reactor-trip, steam-generator-high-high-level 82 at sg-a-level-high-high-feedwater-isolation	decided	-
+order	p-7 < p-8	verdict	met	stated in specs/reference-setpoints.ts; p-7 10 at reactor-rcp-breaker-open-trip, p-8 48 at reactor-rcp-breaker-open-trip	decided	-
+order	p-8 < p-9	verdict	met	stated in specs/reference-setpoints.ts; p-8 48 at reactor-rcp-breaker-open-trip, p-9 50 at reactor-turbine-trip	decided	-
+order	containment-pressure-hi-1 < containment-pressure-hi-2	verdict	met	stated in specs/reference-setpoints.ts; containment-pressure-hi-1 0.128 at safety-injection-containment-pressure-high-1, containment-pressure-hi-2 0.147 at containment-pressure-high-2-steam-line-isolation	decided	-
+order	containment-pressure-hi-2 < containment-pressure-hi-3	verdict	met	stated in specs/reference-setpoints.ts; containment-pressure-hi-2 0.147 at containment-pressure-high-2-steam-line-isolation, containment-pressure-hi-3 0.186 at containment-pressure-high-3-spray	decided	-
+order	grid-underfrequency-turbine-trip < grid-sustained-low-frequency-turbine-trip	verdict	met	stated in specs/reference-setpoints.ts; grid-underfrequency-turbine-trip 47.5 at turbine-trip-on-grid-underfrequency, grid-sustained-low-frequency-turbine-trip 49 at turbine-trip-on-sustained-low-grid-frequency	decided	-
+order	grid-sustained-low-frequency-turbine-trip < grid-sustained-high-frequency-turbine-trip	verdict	met	stated in specs/reference-setpoints.ts; grid-sustained-low-frequency-turbine-trip 49 at turbine-trip-on-sustained-low-grid-frequency, grid-sustained-high-frequency-turbine-trip 51 at turbine-trip-on-sustained-high-grid-frequency	decided	-
+order	grid-sustained-high-frequency-turbine-trip < grid-overfrequency-turbine-trip	verdict	met	stated in specs/reference-setpoints.ts; grid-sustained-high-frequency-turbine-trip 51 at turbine-trip-on-sustained-high-grid-frequency, grid-overfrequency-turbine-trip 51.5 at turbine-trip-on-grid-overfrequency	decided	-

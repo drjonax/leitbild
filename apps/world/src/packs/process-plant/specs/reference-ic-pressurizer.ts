@@ -50,7 +50,7 @@ const levelDeviationAlarmPercent = 5
  * (heaterCutoffLevelPercent), on the level it reads, so a display draws it on
  * the level beside the alarm it raises.
  */
-const lowLevelCutoffPercent = 17
+const lowLevelCutoffPercent = setpoint('pressurizer-low-level-cutoff')
 
 // What tells an operator the relief path passes steam: the PORV's acoustic
 // flow monitor, its tailpipe thermocouple and the relief tank's pressure,

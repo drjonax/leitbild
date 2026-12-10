@@ -51,19 +51,23 @@ const withGeneratedLinkLabels = (template: RawTemplate): RawTemplate => ({
 })
 
 /**
- * The stated values a template's components read (reference-setpoints.ts), filled into their parameters. A value is
- * stated in one place: a template that states one of them as well is refused, and so is an address that names no
- * component of the template.
+ * The stated values a template's components read (reference-setpoints.ts), filled into their parameters at the dotted
+ * key the address names (`controller.setpoint` inside a valve's controller). A value is stated in one place: a template
+ * that states one of them as well is refused, and so is an address that names no component of the template, or a key
+ * whose enclosing object the template does not have.
  */
 export const withStatedComponentValues = <T extends RawTemplate>(template: T, stated: StatedValues): T => {
-  const components = template.components.map(component => ({ ...component, parameters: { ...(component as { parameters?: Record<string, unknown> }).parameters } }))
+  const components = template.components.map(component => ({ ...component, parameters: structuredClone((component as { parameters?: Record<string, unknown> }).parameters ?? {}) }))
   for (const [name, entry] of Object.entries(stated.values)) for (const address of entry.at) {
     if (address.owner !== 'component') continue
     const named = components.filter(component => statedIdMatches(address.id, component.id))
     if (named.length === 0) throw new Error(`stated value ${name}: no template component is ${address.id}`)
+    const steps = address.key.split('.'), last = steps.pop()!
     for (const component of named) {
-      if (address.key in component.parameters) throw new Error(`stated value ${name}: the template states ${component.id}.${address.key} as well; state it once, in reference-setpoints.ts`)
-      component.parameters[address.key] = entry.value
+      const holder = steps.reduce<unknown>((at, step) => at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[step] : undefined, component.parameters)
+      if (holder === null || typeof holder !== 'object') throw new Error(`stated value ${name}: template component ${component.id} has no ${steps.join('.')} to hold ${last}`)
+      if (last in holder) throw new Error(`stated value ${name}: the template states ${component.id}.${address.key} as well; state it once, in reference-setpoints.ts`)
+      ;(holder as Record<string, unknown>)[last] = entry.value
     }
   }
   return { ...template, components }

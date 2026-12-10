@@ -27,7 +27,7 @@ const tubeLeakRadiationMSvPerH = 0.03
 // regulating valve shuts) and trips the turbine (and so, above P-9, the
 // reactor) before water reaches the steam lines.
 const levelHighPercent = 75
-export const levelHighHighPercent = 82
+export const levelHighHighPercent = setpoint('steam-generator-high-high-level')
 
 // Low-low narrow-range level in any one steam generator starts the
 // motor-driven auxiliary feedwater pumps and trips the reactor: a generator

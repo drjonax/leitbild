@@ -1,0 +1,7 @@
+# Units the plant library states that the shared package's table has not (component library programme, step 8).
+# Hz: the grid-frequency turbine trips; A: the P-6 intermediate range permissive (both of the reference PWR,
+# specs/reference-setpoints.ts).
+
+[units]
+Hz = { of = "frequency", factor = 1 }
+A = { of = "electric current", factor = 1 }

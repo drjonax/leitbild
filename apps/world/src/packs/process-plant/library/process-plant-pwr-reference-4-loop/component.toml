@@ -61,14 +61,116 @@ label = "High power range reactor trip"
 [properties.steam-generator-low-low-level-reactor-trip]
 value = "20 %"
 class = "decided"
-evidence = "Narrow-range level, one channel per generator in this model where a real plant votes two of three or four."
-label = "Steam generator low-low narrow-range level reactor trip"
+evidence = "Narrow-range level, one channel per generator in this model where a real plant votes two of three or four; it trips the reactor and starts auxiliary feedwater."
+label = "Steam generator low-low narrow-range level (reactor trip, auxiliary feedwater start)"
+
+[properties.steam-generator-high-high-level]
+value = "82 %"
+class = "decided"
+evidence = "Above the 55 % level program, before water reaches the steam lines; 82.4 % in NUREG-1431's generic Table 3.3.2-1. It isolates main feedwater and trips the turbine, and feedwater is released below it."
+label = "P-14, steam generator high-high narrow-range level (feedwater isolation, turbine trip)"
 
 [properties.main-steam-safety-valves-opening]
 value = "8.27 MPa"
 class = "decided"
 evidence = "The lowest safety valve set pressure of each steam line, the 1,185 psig design pressure; the model stands one valve for the line's five, lifting in proportion up to 8.62 MPa, above the high-pressure alarm and the atmospheric relief valves."
 label = "Main steam safety valves set pressure"
+
+[properties.steam-generator-relief-valve-opening]
+value = "7.86 MPa"
+class = "decided"
+evidence = "1,125 psig, the reference main steam system's pressure ladder: above the steam dumps' no-load 7.6 MPa and below the lowest safety valve; the valve's controller opens it above this pressure when the condenser cannot take the steam."
+label = "Steam generator atmospheric relief valve opening pressure"
+
+[properties.pressurizer-low-level-cutoff]
+value = "17 %"
+class = "decided"
+evidence = "The level below which every heater is cut off, so that none runs uncovered, and letdown isolates (ERG F-0.6 reads the same level)."
+label = "Pressurizer low level: heaters off, letdown isolated"
+
+[properties.p-6]
+value = "1e-10 A"
+class = "decided"
+evidence = "The intermediate range current, 1E-10 A as at Westinghouse plants, above which the source range may be blocked; in this model the source range detectors are energized only below P-6 and P-10."
+label = "P-6, intermediate range permissive"
+
+[properties.p-10]
+value = "10 %"
+class = "decided"
+evidence = "Power range, 10 % of rated power as P-7: above it the nuclear instrumentation reads the core at power; in this model the source range detectors are energized only below P-6 and P-10."
+label = "P-10, power range permissive"
+
+[properties.p-7]
+value = "10 %"
+class = "decided"
+evidence = "Power range: between P-7 and P-8 the loss of two loops' forced flow trips the reactor (NUREG-1431 Table 3.3.1-1, functions 10, 11 and 16)."
+label = "P-7, low power reactor trips block permissive"
+
+[properties.p-8]
+value = "48 %"
+class = "decided"
+evidence = "Power range: above P-8 the loss of one loop's forced flow trips the reactor (NUREG-1431 Table 3.3.1-1, functions 10, 11 and 16)."
+label = "P-8, power range above which one loop's loss of flow trips the reactor"
+
+[properties.p-9]
+value = "50 %"
+class = "decided"
+evidence = "Half of rated power: above it the steam dumps cannot take the whole load a turbine trip rejects; below it the reactor rides the trip out."
+label = "P-9, power range above which a turbine trip trips the reactor"
+
+[properties.low-rcp-flow-reactor-trip]
+value = "3000 kg/s"
+class = "decided"
+evidence = "This model's choice: about two thirds of a running pump's loop flow (some 4,580 kg/s at the four-loop operating point), below which the trip counts the pump lost; no file names a source for it."
+label = "Reactor coolant pump low loop flow reactor trip"
+
+[properties.rcs-inventory-loss-reactor-trip]
+value = "-250 kg/s"
+class = "decided"
+evidence = "A net loss of the model's own RCS inventory faster than 250 kg/s, a value no plant instrument measures: a simulator trip, not a plant setpoint; no file names a source for it."
+label = "RCS inventory loss reactor trip (simulator trip)"
+
+[properties.containment-pressure-hi-1]
+value = "0.128 MPa"
+class = "decided"
+evidence = "3.86 psig (the containment pressure ladder, written absolute, at the gauge set points of the standard technical specifications (NUREG-1431 Table 3.3.2-1, bracketed allowable values), function 1.c)."
+label = "Containment pressure Hi-1, safety injection"
+
+[properties.containment-pressure-hi-2]
+value = "0.147 MPa"
+class = "decided"
+evidence = "6.61 psig (the containment pressure ladder, written absolute, at the gauge set points of the standard technical specifications (NUREG-1431 Table 3.3.2-1, bracketed allowable values))."
+label = "Containment pressure Hi-2, main steam line isolation"
+
+[properties.containment-pressure-hi-3]
+value = "0.186 MPa"
+class = "decided"
+evidence = "12.31 psig (the containment pressure ladder, written absolute, at the gauge set points of the standard technical specifications (NUREG-1431 Table 3.3.2-1, bracketed allowable values)); ERG F-0.5 reads the same pressure."
+label = "Containment pressure Hi-3, containment spray"
+
+[properties.grid-underfrequency-turbine-trip]
+value = "47.5 Hz"
+class = "decided"
+evidence = "Below it the code asks nothing of the unit; the relay trips the turbine after 0.5 s (NC RfG Article 13 (Commission Regulation (EU) 2016/631, Table 2), Nordic values for a 50 Hz grid, the reference plant's nominal frequency)."
+label = "Turbine trip on grid frequency below the ride-through band"
+
+[properties.grid-sustained-low-frequency-turbine-trip]
+value = "49 Hz"
+class = "decided"
+evidence = "Between 47.5 and 49.0 Hz the unit stays connected for at least 30 min (NC RfG Article 13 (Commission Regulation (EU) 2016/631, Table 2), Nordic values for a 50 Hz grid, the reference plant's nominal frequency)."
+label = "Turbine trip on 30 min of grid frequency below the unlimited band"
+
+[properties.grid-sustained-high-frequency-turbine-trip]
+value = "51 Hz"
+class = "decided"
+evidence = "Between 51.0 and 51.5 Hz the unit stays connected for at least 30 min (NC RfG Article 13 (Commission Regulation (EU) 2016/631, Table 2), Nordic values for a 50 Hz grid, the reference plant's nominal frequency)."
+label = "Turbine trip on 30 min of grid frequency above the unlimited band"
+
+[properties.grid-overfrequency-turbine-trip]
+value = "51.5 Hz"
+class = "decided"
+evidence = "Above it the code asks nothing of the unit; the relay trips the turbine after 0.5 s (NC RfG Article 13 (Commission Regulation (EU) 2016/631, Table 2), Nordic values for a 50 Hz grid, the reference plant's nominal frequency)."
+label = "Turbine trip on grid frequency above the ride-through band"
 
 [parts]
 core = { is = "reactor-core", label = "Reactor Core" }
@@ -991,17 +1093,4 @@ model-parameters = { loopCount = 4 }
 operating-point = "process-plant.pwr.full-power"
 automation = "process-plant.pwr.standard"
 model-digest = "4ef5c68de505acd101eaddacf9046e13e8ae042b06f762a2586c7fc9f46b0fde"
-ordered = [["safety-injection-low-pressure", "p-11", "low-pressure-reactor-trip", "porv-reseat", "porv-open", "pressurizer-relief-opening", "high-pressure-reactor-trip", "pressurizer-safety-valves-opening"]]
-
-[carried.process-plant.stated-at]
-pressurizer-relief-opening = ["component pressurizer reliefSetpointMPa"]
-porv-open = ["rules pzr-pressure-high-relief condition.value"]
-porv-reseat = ["rules pzr-pressure-relief-reset condition.value"]
-high-pressure-reactor-trip = ["rules pzr-pressure-high-reactor-trip condition.value"]
-pressurizer-safety-valves-opening = ["component pressurizer safetyValveSetpointMPa"]
-low-pressure-reactor-trip = ["rules pzr-pressure-low-reactor-trip condition.value"]
-p-11 = ["component safetyInjectionBlockLogic p11PressureMPa"]
-safety-injection-low-pressure = ["rules safety-injection-low-pzr-pressure condition.conditions.0.value"]
-high-power-reactor-trip = ["rules reactor-high-power-trip condition.value"]
-steam-generator-low-low-level-reactor-trip = ["rules sg-*-level-low-low-reactor-trip condition.value"]
-main-steam-safety-valves-opening = ["component mainSteamSafetyValve* setpointMPa"]
+ordered = [["safety-injection-low-pressure", "p-11", "low-pressure-reactor-trip", "porv-reseat", "porv-open", "pressurizer-relief-opening", "high-pressure-reactor-trip", "pressurizer-safety-valves-opening"], ["steam-generator-relief-valve-opening", "main-steam-safety-valves-opening"], ["steam-generator-low-low-level-reactor-trip", "steam-generator-high-high-level"], ["p-7", "p-8", "p-9"], ["containment-pressure-hi-1", "containment-pressure-hi-2", "containment-pressure-hi-3"], ["grid-underfrequency-turbine-trip", "grid-sustained-low-frequency-turbine-trip", "grid-sustained-high-frequency-turbine-trip", "grid-overfrequency-turbine-trip"]]

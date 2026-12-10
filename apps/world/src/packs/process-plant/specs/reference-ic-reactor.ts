@@ -27,7 +27,7 @@ const reactorAction = annunciator({
 const lowRcpFlowVoteThresholdFor = (loops: ReadonlyArray<ProcessPlantReferenceLoop>): number =>
   Math.max(1, Math.ceil(loops.length * 0.75))
 
-const lowRcpFlowTripThresholdKgPerS = 3_000
+const lowRcpFlowTripThresholdKgPerS = setpoint('low-rcp-flow-reactor-trip')
 
 // Overtemperature and overpower delta-T: each loop's channel
 // (deltaTProtectionChannel) computes its setpoint from its own Tavg and the
@@ -49,13 +49,13 @@ const powerHighTripPercent = setpoint('high-power-reactor-trip')
 // P-7 and P-8, on the power-range channels: above P-8 (48 % of rated power)
 // the loss of one loop's forced flow trips the reactor; between P-7 (10 %)
 // and P-8 the loss of two (NUREG-1431 Table 3.3.1-1, functions 10, 11 and 16).
-const p7PowerRangePercent = 10
-const p8PowerRangePercent = 48
+const p7PowerRangePercent = setpoint('p-7')
+const p8PowerRangePercent = setpoint('p-8')
 
 // P-9: above half of rated power the steam dumps cannot take the whole load
 // a turbine trip rejects, so the turbine trip trips the reactor. Below it the
 // reactor rides the trip out.
-const p9PowerRangePercent = 50
+const p9PowerRangePercent = setpoint('p-9')
 
 // Rod control's temperature error, Tavg minus the Tref turbine load programs:
 // in power operation it alarms outside 1.7 °C (3 °F) either way for 2 s and
@@ -202,7 +202,7 @@ export const reactorReferenceIcRules = (
     label: 'RCS inventory loss (simulator trip)',
     ruleClass: 'protection',
     modes: ['powerOperation'],
-    condition: comparison({ path: 'vessel.netInventoryFlowKgPerS' }, '<', -250),
+    condition: comparison({ path: 'vessel.netInventoryFlowKgPerS' }, '<', setpoint('rcs-inventory-loss-reactor-trip')),
     delayMs: 2_000,
     effects: [
       trip({

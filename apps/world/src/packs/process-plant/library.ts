@@ -4,15 +4,14 @@ import type { ScenarioDefinition } from '../../core/scenarios/definition.ts'
 import { processPlantDefinitionSchema, type ProcessPlantDefinition } from './config.ts'
 import type { ComponentDefinition } from './graph/index.ts'
 import { processPlantComponentDefinitions } from './graph/component-registry.ts'
-import { libraryName, processPlantReadRecord, readRecordText, type ReadRecord } from './read-record.ts'
+import { processPlantReadRecord, readRecordText, type ReadRecord } from './read-record.ts'
 import { packSourceScan } from './read-record-scan.ts'
 import { statedValuesFor, valuesAt } from './stated-values.ts'
-import { processPlantLibraryRoot } from './runtime/kind-defaults.ts'
+import { kindDefaultsFile, libraryName } from './runtime/kind-defaults.ts'
 import { runsOnNativeEngine } from './engine/port.ts'
 import { resolveLd01UnitArtifact } from './engine/artifact.ts'
 import { processPlantComponentBehaviorSourcePathByKind } from './runtime/behaviors/index.ts'
 
-export { libraryName }
 
 /**
  * The Pack's plant components (component library programme, step 7), generated from the code and committed:
@@ -27,8 +26,11 @@ export { libraryName }
  * names them in a second root, in a file of the kind's folder there, only where a study needs them.
  */
 
-export { processPlantLibraryRoot }
 export const processPlantReadRecordDirectory = join(import.meta.dir, 'read-records')
+
+/** The library files written by hand, not generated (step 8): each kind's defaults, which the solver reads, and the
+ *  root's units file, under the Pack. */
+export const handWrittenLibraryFile = (path: string): boolean => path === 'library/library.toml' || path.endsWith(`/${kindDefaultsFile}`)
 
 type Table = { [key: string]: unknown }
 const isTable = (value: unknown): value is Table => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -107,7 +109,7 @@ export const plantFolder = (record: ReadRecord, definition: ProcessPlantDefiniti
 /** The values a Plant's model states (stated-values.ts) that are in force as stated, as properties of its composite with
  *  their class and evidence; a value an override changed is left to the read record. */
 const statedProperties = (record: ReadRecord, definition: ProcessPlantDefinition): Table => {
-  const stated = statedValuesFor(definition.model.ref)
+  const stated = statedValuesFor(definition.model.ref)?.stated
   return Object.fromEntries(Object.entries(stated?.values ?? {}).flatMap(([name, entry]) => {
     const values = entry.at.flatMap(address => valuesAt(record.plant, address))
     if (values.length === 0 || values.some(({ value }) => value !== entry.value)) return []
@@ -115,14 +117,12 @@ const statedProperties = (record: ReadRecord, definition: ProcessPlantDefinition
   }))
 }
 
-/** Where each stated property is read and the orders between them, for the process-plant Pack (stated-values.ts). */
+/** The orders the model states between the stated properties, for the process-plant Pack (stated-values.ts); where
+ *  each is read, and each order's verdict, are in the read record. */
 const statedCarried = (properties: Table, definition: ProcessPlantDefinition): Table => {
-  const stated = statedValuesFor(definition.model.ref)
+  const stated = statedValuesFor(definition.model.ref)?.stated
   if (stated === undefined || Object.keys(properties).length === 0) return {}
-  return {
-    'stated-at': Object.fromEntries(Object.keys(properties).map(name => [name, stated.values[name]!.at.map(address => `${address.owner} ${address.id} ${address.key}`)])),
-    ordered: stated.ordered.map(list => list.filter(name => name in properties)).filter(list => list.length > 1),
-  }
+  return { ordered: stated.ordered.map(list => list.filter(name => name in properties)).filter(list => list.length > 1) }
 }
 
 /**

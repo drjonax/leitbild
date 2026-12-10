@@ -73,8 +73,6 @@
         "coreBypassFlowFraction": 0.05,
         "nominalSourceRangeCountRateCps": 25000,
         "nominalIntermediateRangeCurrentAmps": 0.0005,
-        "p6IntermediateRangeCurrentAmps": 1e-10,
-        "p10PowerRangePercent": 10,
         "minimumNaturalCirculationCoolingFraction": 0.08
       },
       "variables": [
@@ -394,7 +392,6 @@
         "safetyValvesCapacityKgPerS": 158.8,
         "safetyValveAccumulationFraction": 0.03,
         "safetyValveBlowdownFraction": 0.05,
-        "heaterCutoffLevelPercent": 17,
         "backupHeaterCapacityMw": 1.4,
         "reliefFlowMonitorThresholdKgPerS": 0.5,
         "levelControl": {
@@ -2508,7 +2505,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgA.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2574,7 +2570,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgB.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2640,7 +2635,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgC.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2706,7 +2700,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgD.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2772,7 +2765,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgE.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2838,7 +2830,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgF.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",

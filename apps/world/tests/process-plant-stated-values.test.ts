@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { read, show } from '@shared/components'
-import { compileProcessPlant, createPwrReferencePlantDefinition } from '../src/packs/process-plant/index.ts'
-import { processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
+import { compileProcessPlant, createProcessPlantRuntime, createPwrReferencePlantDefinition } from '../src/packs/process-plant/index.ts'
+import { processPlantLibraryRoot } from '../src/packs/process-plant/runtime/kind-defaults.ts'
 import { processPlantReadRecord } from '../src/packs/process-plant/read-record.ts'
-import { assertStatedOrderHolds, valuesAt } from '../src/packs/process-plant/stated-values.ts'
+import { statedOrderFindings, statedValuesFor, valuesAt } from '../src/packs/process-plant/stated-values.ts'
 import { referenceSetpoints, setpoint } from '../src/packs/process-plant/specs/reference-setpoints.ts'
 import { pwrReferenceTemplate, withStatedComponentValues } from '../src/packs/process-plant/specs/pwr-reference-template.ts'
 import rawTemplate from '../src/packs/process-plant/specs/pwr-reference-template.graph.json'
 
-// Component library programme, step 8: the reference PWR's trip and relief setpoints are stated once each, with the
-// class "decided" and evidence, read from there by the graph and the I&C, and ordered; the Pack refuses a Plant whose
-// values in force break the order.
+// Component library programme, step 8: the reference PWR's trip, relief and actuation setpoints are stated once each,
+// with the class "decided" and evidence, read from there by the graph and the automation, and ordered; the read record
+// gives each order a verdict on the values in force, and a Plant that breaks one still compiles and runs.
 
 const plant = (loopCount = 4, parameterOverrides?: Record<string, unknown>) => {
   const definition = createPwrReferencePlantDefinition({ id: 'plant:stated', loopCount })
@@ -26,10 +26,19 @@ describe('stated trip and relief setpoints', () => {
     expect(at('porv-reseat')).toEqual([15.85])
     expect(setpoint('porv-reseat')).toBeLessThan(setpoint('porv-open'))
     expect(setpoint('porv-open')).toBeLessThan(setpoint('pressurizer-relief-opening'))
-    expect(at('main-steam-safety-valves-opening')).toEqual([8.27, 8.27, 8.27, 8.27])
-    expect(at('steam-generator-low-low-level-reactor-trip')).toEqual([20, 20, 20, 20])
+    expect(at('main-steam-safety-valves-opening')).toEqual(Array(12).fill(8.27))
+    expect(at('steam-generator-low-low-level-reactor-trip')).toEqual(Array(20).fill(20)) // four trips, four actuations, the turbine-driven pump's vote of four, two motor-driven pumps' holds of four
+    expect(at('steam-generator-high-high-level')).toEqual([82, 82, 82, 82, 82, 82, 82, 82, 82, 82, 82, 82, 82, 82, 82, 82])
+    expect(at('steam-generator-relief-valve-opening')).toEqual([7.86, 7.86, 7.86, 7.86])
+    expect(at('pressurizer-low-level-cutoff')).toEqual([17, 17, 17, 17, 17])
+    expect(at('grid-sustained-low-frequency-turbine-trip')).toEqual([49])
     for (const entry of Object.values(referenceSetpoints.values)) expect(entry.class).toBe('decided')
-    expect(() => assertStatedOrderHolds(compiled, referenceSetpoints)).not.toThrow()
+    expect(statedOrderFindings(compiled, referenceSetpoints).map(finding => finding.verdict)).toEqual(Array(16).fill('met'))
+  })
+
+  test('a model ref names its stated values and their file; another ref states none', () => {
+    expect(statedValuesFor('process-plant.pwr.reference')).toEqual({ stated: referenceSetpoints, file: 'specs/reference-setpoints.ts' })
+    expect(statedValuesFor('process-plant.ld01.unit')).toBeUndefined()
   })
 
   test('every loop count reads every stated value', () => {
@@ -43,17 +52,34 @@ describe('stated trip and relief setpoints', () => {
     }
   })
 
-  test('a value in force that breaks the order refuses the Plant; one that keeps it does not', () => {
-    expect(() => plant(4, { pressurizer: { reliefSetpointMPa: 16.1 } })).toThrow('process plant stated order broken: porv-open (pzr-pressure-high-relief, 16.18) must stand below pressurizer-relief-opening (pressurizer, 16.1)')
-    expect(() => plant(4, { pressurizer: { safetyValveSetpointMPa: 16.5 } })).toThrow('high-pressure-reactor-trip (pzr-pressure-high-reactor-trip, 16.55) must stand below pressurizer-safety-valves-opening (pressurizer, 16.5)')
-    expect(() => plant(4, { safetyInjectionBlockLogic: { p11PressureMPa: 12.5 } })).toThrow('safety-injection-low-pressure')
-    expect(plant(4, { pressurizer: { reliefSetpointMPa: 16.3 } }).id).toBe('plant:stated')
+  test('an order is a verdict, never a refusal: an inverted override reads not met and the Plant still runs', () => {
+    const verdict = (compiled: ReturnType<typeof plant>, below: string, above: string) => statedOrderFindings(compiled, referenceSetpoints).find(finding => finding.below === below && finding.above === above)
+    expect(verdict(plant(4, { pressurizer: { reliefSetpointMPa: 16.3 } }), 'porv-open', 'pressurizer-relief-opening')).toMatchObject({ verdict: 'met' })
+    const inverted = plant(4, { pressurizer: { reliefSetpointMPa: 16.1 } })
+    expect(verdict(inverted, 'porv-open', 'pressurizer-relief-opening')).toEqual({ below: 'porv-open', above: 'pressurizer-relief-opening', verdict: 'not met', why: 'porv-open 16.18 at pzr-pressure-high-relief, pressurizer-relief-opening 16.1 at pressurizer' })
+    expect(verdict(plant(4, { pressurizer: { reliefSetpointMPa: 16.18 } }), 'porv-open', 'pressurizer-relief-opening')).toMatchObject({ verdict: 'too close to call' })
+    expect(verdict(plant(4, { safetyInjectionBlockLogic: { p11PressureMPa: 12.5 } }), 'safety-injection-low-pressure', 'p-11')).toMatchObject({ verdict: 'not met' })
+    const running = createProcessPlantRuntime({ system: inverted })
+    running.tick(1_000)
+    expect(running.snapshot()).toBeDefined()
+    const rows = processPlantReadRecord({ ...createPwrReferencePlantDefinition({ id: 'plant:stated' }), operatingPoint: { ...createPwrReferencePlantDefinition({ id: 'plant:stated' }).operatingPoint, parameterOverrides: { pressurizer: { reliefSetpointMPa: 16.1 } } } }).rows
+    expect(rows.find(row => row.owner === 'order' && row.id === 'porv-open < pressurizer-relief-opening')).toMatchObject({ key: 'verdict', value: 'not met', class: 'decided' })
+  }, 120_000)
+
+  test('an automation without an entry the order names cannot say', () => {
+    const compiled = plant()
+    const without = { ...compiled, automation: { ...compiled.automation, rules: compiled.automation.rules.filter(rule => rule.id !== 'reactor-turbine-trip') } }
+    expect(statedOrderFindings(without, referenceSetpoints).find(finding => finding.above === 'p-9')).toEqual({ below: 'p-8', above: 'p-9', verdict: 'cannot say', why: 'p-9 has no value in force in this Plant' })
   })
 
   test('the template states none of them as well, and a template that did is refused', () => {
     const raw = rawTemplate as { components: Array<{ id: string; parameters?: Record<string, unknown> }> }
     expect(raw.components.find(component => component.id === 'pressurizer')!.parameters!.reliefSetpointMPa).toBeUndefined()
-    expect(pwrReferenceTemplate.components.find(component => component.id === 'pressurizer')!.parameters).toMatchObject({ reliefSetpointMPa: 16.2, safetyValveSetpointMPa: 17.24, reliefRatedPressureMPa: 16.2 })
+    expect(pwrReferenceTemplate.components.find(component => component.id === 'pressurizer')!.parameters).toMatchObject({ reliefSetpointMPa: 16.2, safetyValveSetpointMPa: 17.24, reliefRatedPressureMPa: 16.2, heaterCutoffLevelPercent: 17 })
+    // A dotted key fills the object the template has: the relief valve's controller.
+    const reliefValve = raw.components.find(component => component.id === 'steamGeneratorReliefValveA')!
+    expect((reliefValve.parameters!.controller as Record<string, unknown>).setpoint).toBeUndefined()
+    expect(pwrReferenceTemplate.components.find(component => component.id === 'steamGeneratorReliefValveA')!.parameters).toMatchObject({ controller: { setpoint: 7.86, measuredPath: 'sgA.pressureMPa' } })
     const twice = { ...raw, components: raw.components.map(component => component.id === 'pressurizer' ? { ...component, parameters: { ...component.parameters, reliefSetpointMPa: 16.2 } } : component) }
     expect(() => withStatedComponentValues(twice as never, referenceSetpoints)).toThrow('the template states pressurizer.reliefSetpointMPa as well')
   })

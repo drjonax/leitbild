@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { assembly, check, digest, read, show } from '@shared/components'
 import { processPlantComponentDefinitions } from '../src/packs/process-plant/graph/component-registry.ts'
 import { ld01UnitArtifactEnv } from '../src/packs/process-plant/engine/artifact.ts'
-import { builtinPlantDefinitions, libraryName, plantFiles, plantFolder, plantLibraryFiles, processPlantLibraryRoot } from '../src/packs/process-plant/library.ts'
+import { builtinPlantDefinitions, handWrittenLibraryFile, plantFiles, plantFolder, plantLibraryFiles } from '../src/packs/process-plant/library.ts'
+import { kindDefaultsFile, libraryName, processPlantLibraryRoot } from '../src/packs/process-plant/runtime/kind-defaults.ts'
 import { processPlantReadRecord, readRecordFullText, readRecordText } from '../src/packs/process-plant/read-record.ts'
 import { helperCalls, packSourceScan, renamedHelperUses, unseenDefaults } from '../src/packs/process-plant/read-record-scan.ts'
 import { kindDefault, kindDefaultsOf } from '../src/packs/process-plant/runtime/kind-defaults.ts'
@@ -49,7 +50,7 @@ const reference = (loopCount: number, operatingPoint: Record<string, unknown> = 
 describe('the plant library', () => {
   test('the committed files are a fresh generation', () => {
     const files = plantLibraryFiles(builtinScenarioDefinitions)
-    const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].filter(path => !path.endsWith('/defaults.toml')).sort()
+    const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].filter(path => !handWrittenLibraryFile(path)).sort()
     expect(committed).toEqual([...files.keys()])
     for (const [path, text] of files) expect(readFileSync(join(pack, path), 'utf8') === text ? path : `${path} differs; run bun scripts/process-plant/plant-library.ts`).toBe(path)
   }, 120_000)
@@ -85,7 +86,7 @@ describe('the plant library', () => {
       expect(row.class === 'computed').toBe(row.source.startsWith('operating point'))
       expect(row.class === 'decided').toBe(row.source === 'stated in')
       if (['code default', 'decided in code', 'schema default', 'library default'].includes(row.source)) expect(row.sites.length).toBeGreaterThan(0)
-      if (row.source === 'library default') expect(row.sites[0]!.file).toBe(`library/${row.id}/defaults.toml`)
+      if (row.source === 'library default') expect(row.sites[0]!.file).toBe(`library/${row.id}/${kindDefaultsFile}`)
     }
     for (const source of ['graph', 'operating point', 'code default', 'library default', 'decided in code', 'code', 'from parameters', 'entry defined in', 'stated in']) expect(record.rows.some(row => row.source === source)).toBe(true)
     expect(readRecordFullText(record)).toMatch(/\.ts:\d+/u)

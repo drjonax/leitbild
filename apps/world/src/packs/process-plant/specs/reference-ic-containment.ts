@@ -1,3 +1,4 @@
+import { setpoint } from './reference-setpoints.ts'
 import type { ProcessPlantIcRule } from '../runtime/index.ts'
 import { alarm, annunciator, comparison, rule, trip, write } from './reference-ic-helpers.ts'
 import type { ProcessPlantReferenceLoop } from './reference-loop.ts'
@@ -12,9 +13,9 @@ import type { ProcessPlantReferenceLoop } from './reference-loop.ts'
 // (12.31 psig) starts containment spray. Each actuation seals in: what it
 // starts runs and what it shuts stays shut until operators act.
 const highPressureAlarmMPa = 0.110
-export const containmentPressureHigh1MPa = 0.128
-const containmentPressureHigh2MPa = 0.147
-const containmentPressureHigh3MPa = 0.186
+export const containmentPressureHigh1MPa = setpoint('containment-pressure-hi-1')
+const containmentPressureHigh2MPa = setpoint('containment-pressure-hi-2')
+const containmentPressureHigh3MPa = setpoint('containment-pressure-hi-3')
 
 const containmentAlarm = annunciator({
   system: 'containment',
