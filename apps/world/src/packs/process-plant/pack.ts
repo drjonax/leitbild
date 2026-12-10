@@ -12,8 +12,7 @@ import {
 import { processPlantElectricalPortDefinitions } from './electrical-ports.ts'
 import { emptyProcessPlantProjection,processPlantPackId,processPlantUnitPackDataSchema,type ProcessPlantUnitPackData } from './model.ts'
 import { compileProcessPlant } from './plant-compiler.ts'
-import { createPwrReferencePlantDefinition } from './plant-definitions.ts'
-import { processPlantAutomationDigest } from './evidence-frame.ts'
+import { pwrReferenceProcedureIdentities } from './procedure-applicability.ts'
 import {
   processPlantDefinitionCatalog,
   processPlantPwrFullPowerOperatingPointRef,
@@ -168,11 +167,8 @@ export const processPlantPack: WorldPack = {
   },
   knowledge: {
     wikiRefs: [{ name: 'Process plant knowledge', url: '/wiki?path=world%2Fpacks%2Fprocess-plant%2Findex.md' }],
-    // The procedures apply to the four-loop reference PWR with its standard automation, as the Pack compiles it now.
-    pinnedIdentities: () => {
-      const plant = compileProcessPlant(createPwrReferencePlantDefinition({ id: 'plant:published-procedures', loopCount: 4 }))
-      return [{ ref: plant.modelRef, digest: plant.modelDigest }, { ref: plant.automationRef, digest: processPlantAutomationDigest(plant.automation) }]
-    },
+    // The identities of the one Plant the reference procedures apply to (procedure-applicability.ts).
+    pinnedIdentities: pwrReferenceProcedureIdentities,
   },
   observation: {
     categories: ['process-plants'],
