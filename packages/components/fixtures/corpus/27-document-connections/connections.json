@@ -1,0 +1,9 @@
+{
+  "W001": {"a": {"part": "panel-1", "port": "D_net#2"}, "b": {"part": "panel-2", "port": "D_in"}, "carrier": "cord", "via": ["T1"]},
+  "W002": {"a": {"part": "panel-1", "port": "D_net"}, "b": {"part": "loose", "port": "D_net#4"}},
+  "W003": {"a": {"part": "panel-2", "port": "D_net#1"}, "b": {"part": "panel-1", "port": "D_in#1"}},
+  "W004": {"a": {"part": "panel-2", "port": "D_net#5"}, "b": {"part": "panel-1", "port": "D_net#01"}},
+  "W005": {"a": {"part": "ghost", "port": "D_in"}, "b": {"part": "panel-1", "port": "D_net#3"}},
+  "W006": {"a": {"part": "ws", "port": "D_in"}, "b": {"part": "panel-2", "port": "D_power"}},
+  "W007": {"a": {"part": "panel-1"}, "b": {"part": "panel-2", "port": "D_in"}}
+}

@@ -160,6 +160,36 @@ A second root may add parts to a component of the first, in a file of its own: i
 motor, flywheel and seals) beside a generated kind. A type with a base may not state parts yet, and the digest locks
 each part's type.
 
+## Placement: a document's parts
+
+An app's document (Synergon's scene) is a tree of parts placed in one another, and joined by connections. The package
+reads only a part's `is`, `kind`, `label`, `at` and `parts`, and a connection's `a` and `b`; every other key is the
+app's (src/place.ts). Nothing here enters a release or a digest.
+
+```json
+"workstation-a": {"kind": "workstation", "at": {"pos": [2.58, 7.0, 0], "turn": 75}, "parts": {
+  "desk-a": {"is": "operator-desk@1", "at": {"pos": [0, 0, 0], "frame": "D_floor"}}}}
+```
+
+- `at = { pos = [x, y, z], turn, frame }` puts the part's frame `frame` (default `origin`) at `pos` in its parent's
+  frame, turned `turn` degrees about +z, counter-clockwise seen from above. The frame a part is placed by is also the
+  frame its own parts are placed in. A tilt lives inside a type, never in `at`.
+- A part is a type (`is`, the app's name for a release) or an untyped part of the app (`kind`, a word the app defines,
+  such as `room` or `person`), never both. This `kind` is not a port's `kind`, its connector class.
+- `tree(parts, typesOf)` gives each part's path, parent and place in the root, depth-first in key order. A part without
+  `at` is placed by the app, and so are its parts; they are still checked. Its faults: `same-name`, `bad-at`,
+  `is-and-kind`, `bad-shape`, `no-frame` (a frame its type lacks, or any frame but `origin` on an untyped part) and
+  `moving-frame` (a frame a joint moves). `typesOf(is)` is the app's answer, `{ frames: { <name>: { jointAbove } },
+  ports: { <name>: { count } } }`; without it frames and ports are not checked.
+- `compose(parent, child)` and its inverse `relative` do the arithmetic. Turns add up and are never wrapped; a parent at
+  z = 0 keeps the child's z as it is.
+- A document's connection end names a **socket**: `<port>` when the port has one place, `<port>#<k>` (k from 1) exactly
+  when it has more (`socket`). A composite's connection above names a bare port. `ends(tree, connections, typesOf)`
+  reports `no-part`, `no-port` (an untyped part has none), `bad-socket` and `bad-connection`.
+
+Leitbild's documents do not use it yet; adopting it converts Leitbild's yaw from radians and nests its hosts, a store
+conversion of its own.
+
 ## Renames and retired names
 
 A name is an id: rename only with `was`, which lists the earlier names.

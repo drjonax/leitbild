@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assembly, body, carried, check, digest, follow, read, release, resolve, show, type Kind, type Release } from '../src/index.ts'
+import { assembly, body, carried, check, digest, ends, find, follow, read, release, resolve, show, tree, type Kind, type Library, type Offer, type Release } from '../src/index.ts'
 
 type Case = {
   roots: string[]
@@ -15,9 +15,22 @@ type Case = {
   body?: { ref: string; frames: number; joints: number; ports: number; shape: number; carried: Record<string, number> }[]
   assembly?: { ref: string; parts: number; connections: number }[]
   release?: { ref: string; roots?: string[]; id?: string; lock?: string[]; files?: string[]; limits?: string[]; names?: string[]; refused?: string[] }[]
+  place?: { doc: string; codes: string[]; texts?: string[]; order?: string[]; parents?: Record<string, string>; unplaced?: string[]; poses?: Record<string, number[]> }[]
+  ends?: { doc: string; connections: string; codes: string[]; texts?: string[] }[]
   follow?: { from: At; to: At; names?: [Kind, string][]; values?: Record<string, number | number[]>; renamed?: number; clamped?: number; after?: Record<string, unknown>; renames?: Record<string, string>; refused: string[] }[]
 }
 type At = { roots: string[]; ref: string }
+// What a type offers a document, here from the library: its frames (and whether a joint moves each) and its ports. An app
+// answers from its own source; Synergon from the locked release.
+const offers = (lib: Library) => (is: string): Offer | undefined => {
+  if (!find(lib, is)) return undefined
+  const b = body(lib, is)
+  const moves = (n: string): boolean => { for (let f = b.frames[n], i = 0; f && i < 99; f = b.frames[f.parent], i++) if (f.joint) return true; return false }
+  return {
+    frames: Object.fromEntries(Object.keys(b.frames).map(n => [n, { jointAbove: moves(n) }])),
+    ports: Object.fromEntries(Object.entries(b.ports).map(([n, p]) => [n, { count: p.count ?? 1 }])),
+  }
+}
 const corpus = join(import.meta.dir, '..', 'fixtures', 'corpus')
 
 for (const name of readdirSync(corpus).sort()) {
@@ -80,6 +93,28 @@ for (const name of readdirSync(corpus).sort()) {
       if (k.clamped !== undefined) expect(x.counts.clamped).toBe(k.clamped)
       if (k.after) expect(x.values).toEqual(k.after as never)
       if (k.renames) expect(x.renamed).toEqual(k.renames)
+    })
+    const json = (file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
+    for (const p of c.place ?? []) test(`place ${p.doc}`, () => {
+      const x = tree(json(p.doc), offers(lib))
+      expect(x.findings.map(f => f.code)).toEqual(p.codes)
+      for (const f of x.findings) expect(f.text.length).toBeGreaterThan(10)
+      for (const s of p.texts ?? []) expect(x.findings.map(f => f.text).join('\n')).toContain(s)
+      if (p.order) expect([...x.parts.keys()]).toEqual(p.order)
+      for (const [id, parent] of Object.entries(p.parents ?? {})) expect(x.parts.get(id)?.parent).toBe(parent || undefined)
+      for (const id of p.unplaced ?? []) expect(x.parts.get(id)?.pose).toBeUndefined()
+      for (const [id, want] of Object.entries(p.poses ?? {})) {
+        const at = x.parts.get(id)?.pose
+        if (!at) throw new Error(`${id} has no pose`)
+        for (const i of [0, 1, 2]) expect(at.pos[i]!).toBeCloseTo(want[i]!, 12)
+        expect(at.turn).toBe(want[3]!)
+      }
+    })
+    for (const e of c.ends ?? []) test(`ends ${e.connections}`, () => {
+      const x = ends(tree(json(e.doc), offers(lib)), json(e.connections), offers(lib))
+      expect(x.map(f => f.code)).toEqual(e.codes)
+      for (const f of x) expect(f.text.length).toBeGreaterThan(10)
+      for (const s of e.texts ?? []) expect(x.map(f => f.text).join('\n')).toContain(s)
     })
     if (c.show) test(`show ${c.show.ref}`, () => {
       const page = show(lib, c.show!.ref)
