@@ -40,11 +40,11 @@ test('the parts touch no file, clock or runtime, and import only the model and t
 test('the parts stay small (6 KB, a mark set by step 7)', () => {
   expect(statSync(join(src, 'parts.ts')).size).toBeLessThanOrEqual(6 * 1024)
 })
-// Step 4's renames, releases and store, each with its own mark. Names and releases touch no file; the store does, beside the reader.
-for (const [file, from, kb] of [['names.ts', ['./model.ts', './sections.ts'], 6], ['release.ts', ['./digest.ts', './model.ts', './names.ts', './parts.ts'], 10], ['store.ts', ['node:fs', 'node:path', './digest.ts', './release.ts'], 3]] as const) {
+// Step 4's renames and releases, each with its own mark. Neither touches a file.
+for (const [file, from, kb] of [['names.ts', ['./model.ts', './sections.ts'], 6], ['release.ts', ['./digest.ts', './model.ts', './names.ts', './parts.ts'], 10]] as const) {
   test(`${file} imports only ${from.join(', ')} and stays under ${kb} KB (marks set by step 4)`, () => {
     const text = readFileSync(join(src, file), 'utf8')
-    if (file !== 'store.ts') expect(text).not.toMatch(/\bnode:|\bDate\b|\bprocess\b/)
+    expect(text).not.toMatch(/\bnode:|\bDate\b|\bprocess\b/)
     expect([...text.matchAll(/\bfrom '([^']+)'/g)].map(m => m[1])).toEqual([...from])
     expect(statSync(join(src, file)).size).toBeLessThanOrEqual(kb * 1024)
   })

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assembly, body, carried, check, compare, digest, follow, read, release, resolve, show, type Kind, type Release } from '../src/index.ts'
+import { assembly, body, carried, check, digest, follow, read, release, resolve, show, type Kind, type Release } from '../src/index.ts'
 
 type Case = {
   roots: string[]
@@ -15,7 +15,6 @@ type Case = {
   body?: { ref: string; frames: number; joints: number; ports: number; shape: number; carried: Record<string, number> }[]
   assembly?: { ref: string; parts: number; connections: number }[]
   release?: { ref: string; roots?: string[]; id?: string; lock?: string[]; files?: string[]; limits?: string[]; names?: string[]; refused?: string[] }[]
-  compare?: { ref: string; a: string[]; b: string[]; same: string[]; changed: string[]; digests_same: boolean }[]
   follow?: { from: At; to: At; names?: [Kind, string][]; values?: Record<string, number | number[]>; renamed?: number; clamped?: number; after?: Record<string, unknown>; renames?: Record<string, string>; refused: string[] }[]
 }
 type At = { roots: string[]; ref: string }
@@ -71,11 +70,6 @@ for (const name of readdirSync(corpus).sort()) {
       if (r.files) expect(Object.keys(x.files).sort()).toEqual([...r.files].sort())
       if (r.limits) expect(Object.keys(x.limits).sort()).toEqual([...r.limits].sort())
       for (const n of r.names ?? []) { const [k, rest] = n.split(':') as [Kind, string], [name, old] = rest.split('<'); expect(x.names[k][name!]).toContain(old!) }
-    })
-    for (const k of c.compare ?? []) test(`compare ${k.ref} ${k.a.join('+')} with ${k.b.join('+')}`, () => {
-      const [a, b] = [made(k.a, k.ref), made(k.b, k.ref)] as Release[], d = compare(a!, b!)
-      expect([d.same, d.changed, d.added, d.removed]).toEqual([[...k.same].sort(), [...k.changed].sort(), [], []])
-      expect(a!.digest === b!.digest).toBe(k.digests_same)
     })
     for (const [i, k] of (c.follow ?? []).entries()) test(`follow ${i + 1}: ${k.from.ref} ${k.from.roots.join('+')} to ${k.to.ref} ${k.to.roots.join('+')}`, () => {
       const [a, b] = [made(k.from.roots, k.from.ref), made(k.to.roots, k.to.ref)] as Release[]

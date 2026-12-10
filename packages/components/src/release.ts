@@ -1,11 +1,14 @@
 // Releases: a compiled component frozen, with its digest and a lock of every type it reaches; opened again by its pin, which
 // is verified; and followed to a newer release by an explicit conversion that counts what it changed. Parsed answers in,
-// records out: no file, clock or runtime (src/store.ts keeps releases on a disk).
+// records out: no file, clock or runtime. Where releases are kept is the app's affair.
 import { canonical, digestInput } from './digest.ts'
 import { declOf, find, isObj, num, str, type Finding, type Library } from './model.ts'
 import { KINDS, names, type Kind, type Names } from './names.ts'
 import { check } from './parts.ts'
 
+/** The format of a release, in every release and so in its digest: the one place that says what a release holds and how its
+ *  digest is made. Change it only when that changes; then every release changes with it. An edit of the package that changes
+ *  neither (a comment, a faster way to the same answer) changes no release. */
 export const FORMAT = 'components-release/1'
 /** What a document holds of a release: its id and its digest. */
 export type Pin = { id: string; digest: string }
@@ -21,12 +24,10 @@ export type Release = {
   lock: Record<string, string>
   /** Every file a section names (a mesh, code), "<type>/<file>": its checksum as stated ("" when none is). */
   files: Record<string, string>
-  /** The digest of the package that compiled it (src/store.ts packageDigest), and further keys its owner gives it. */
-  package: string
-  keys: string[]
-  /** What a document may hold of it, with each name's earlier names (src/names.ts), and the retired names. */
+  /** The one further name its owner looks it up by (Synergon: the build's own pin), when it gives one. */
+  build?: string
+  /** What a document may hold of it, with each name's earlier names (src/names.ts). A retired name is never in it. */
   names: Names
-  retired: string[]
   /** Each property with limits: [low, high] in its unit. */
   limits: Record<string, { allowed: [number, number]; unit?: string }>
   /** sha256 over all of the above. */
@@ -52,8 +53,8 @@ function filesOf(id: string, x: unknown, out: Record<string, string>) {
 }
 
 /** Freezes a component: refused (its faults returned) when it has an error. `id` names the release (the component's name
- *  when absent); `keys` are further names its owner looks it up by; `package` is the package's digest. */
-export function release(lib: Library, ref: string, o: { id?: string; keys?: string[]; package?: string } = {}): Release | Finding[] {
+ *  when absent); `build` is a further name its owner looks it up by. */
+export function release(lib: Library, ref: string, o: { id?: string; build?: string } = {}): Release | Finding[] {
   const c = find(lib, ref), faults = check(lib, ref).filter(f => f.level === 'error')
   if (!c || faults.length) return faults
   const component = JSON.parse(digestInput(lib, ref)), lock: Record<string, string> = {}, files: Record<string, string> = {}
@@ -63,7 +64,7 @@ export function release(lib: Library, ref: string, o: { id?: string; keys?: stri
     const d = declOf(lib, c, n)
     if (d?.allowed) limits[n] = { allowed: d.allowed, ...(d.unit ? { unit: d.unit } : {}) }
   }
-  const r = { format: FORMAT, id: o.id ?? c.id, type: c.id, component, lock, files, package: o.package ?? '', keys: [...new Set(o.keys ?? [])].sort(), names: held, retired: lib.words.retired ?? [], limits }
+  const r = { format: FORMAT, id: o.id ?? c.id, type: c.id, component, lock, files, ...(o.build !== undefined ? { build: o.build } : {}), names: held, limits }
   return { ...r, digest: releaseDigest(r) }
 }
 
@@ -71,7 +72,7 @@ export function release(lib: Library, ref: string, o: { id?: string; keys?: stri
  *  and every type of its lock must be the type frozen in it. */
 export function open(stored: unknown, pin: Pin): { release: Release } | { problem: string } {
   const r = stored as Release
-  if (!isObj(r) || r.format !== FORMAT || !str(r.id) || !str(r.type) || !HEX.test(String(r.digest)) || !isObj(r.lock) || !isObj(r.names) || !isObj(r.limits) || !Array.isArray(r.keys) || !Array.isArray(r.retired))
+  if (!isObj(r) || r.format !== FORMAT || !str(r.id) || !str(r.type) || !HEX.test(String(r.digest)) || !isObj(r.lock) || !isObj(r.names) || !isObj(r.limits) || (r.build !== undefined && !str(r.build)))
     return { problem: `what is stored for ${pin.id} is not a release of the format ${FORMAT}` }
   if (r.id !== pin.id) return { problem: `the release is of ${r.id}, not of ${pin.id}` }
   if (r.digest !== pin.digest) return { problem: `${pin.id}: the pin names ${pin.digest.slice(0, 12)}, the release is ${r.digest.slice(0, 12)}` }
@@ -79,13 +80,6 @@ export function open(stored: unknown, pin: Pin): { release: Release } | { proble
   const types = entries(r.component)
   if (types.length !== Object.keys(r.lock).length || types.some(([id, t]) => r.lock[id] !== sha(canonical(t)))) return { problem: `${pin.id} ${r.digest.slice(0, 12)}: its lock does not match the types frozen in it` }
   return { release: r }
-}
-
-/** Two releases type by type, by their locks: which types are the same, which changed, which came and went. */
-export function compare(a: Release, b: Release) {
-  const ids = [...new Set([...Object.keys(a.lock), ...Object.keys(b.lock)])].sort(), out = { same: [] as string[], changed: [] as string[], added: [] as string[], removed: [] as string[] }
-  for (const id of ids) out[!(id in a.lock) ? 'added' : !(id in b.lock) ? 'removed' : a.lock[id] === b.lock[id] ? 'same' : 'changed'].push(id)
-  return out
 }
 
 /** What a document holds of a release: names by kind, and stated values of its properties (a number or a list of numbers). */
@@ -97,12 +91,14 @@ export type Followed = {
   values: Record<string, number | number[]>
   /** How many held names changed, how many values were set to a limit. */
   counts: { renamed: number; clamped: number }
-  /** Why it cannot follow: a held name that is gone or retired. When it is not empty nothing else may be applied. */
+  /** Why it cannot follow: a held name that is gone, a held value in another unit than the new limit's. When it is not empty
+   *  nothing else may be applied. */
   refused: string[]
 }
 
 /** The explicit conversion of what a document holds from one release to another: each held name through the new release's
- *  earlier names, each held value set within the new limits. It refuses when a held name is gone. Nothing is changed in place. */
+ *  earlier names, each held value set within the new limits. It refuses when a held name is gone, or when a new limit is in
+ *  another unit than the held value (its unit is the old release's limit's, none when it has none). Nothing is changed in place. */
 export function follow(from: Release, to: Release, held: Held = {}): Followed {
   const out: Followed = { pin: { id: to.id, digest: to.digest }, renamed: {}, values: {}, counts: { renamed: 0, clamped: 0 }, refused: [] }
   const name = (kind: Kind, n: string): string | undefined => {
@@ -113,13 +109,15 @@ export function follow(from: Release, to: Release, held: Held = {}): Followed {
       if (out.renamed[`${kind}:${n}`] === undefined) { out.renamed[`${kind}:${n}`] = next[0]!; out.counts.renamed++ }
       return next[0]
     }
-    out.refused.push(to.retired.includes(n) ? `the ${kind} "${n}" is retired in ${to.id}` : `${to.id} has no ${kind} "${n}"${next.length ? `; ${next.join(' and ')} each name it as an earlier name` : ''}`)
+    out.refused.push(`${to.id} has no ${kind} "${n}"${next.length ? `; ${next.join(' and ')} each name it as an earlier name` : ''}`)
   }
   name('type', from.type)
   for (const h of held.names ?? []) if (KINDS.includes(h.kind)) name(h.kind, h.name); else out.refused.push(`"${h.kind}" is not a kind of name a release holds`)
   for (const [n, v] of Object.entries(held.values ?? {})) {
     const m = name('property', n), lim = m === undefined ? undefined : to.limits[m]?.allowed
     if (m === undefined) continue
+    const was = from.limits[n]?.unit ?? '', now = to.limits[m]?.unit ?? was
+    if (was !== now) { out.refused.push(`the value of "${n}" is in ${was || 'no unit'} in ${from.id}, its limit in ${to.id} in ${now}`); continue }
     const [lo, hi] = lim ?? [-Infinity, Infinity], eps = 1e-9 * Math.max(1, Math.abs(lo), Math.abs(hi))
     const fit = (x: number) => x < lo - eps ? lo : x > hi + eps ? hi : x
     if (!(num(v) || (Array.isArray(v) && v.every(num)))) { out.refused.push(`the value of "${n}" is not a number or a list of numbers`); continue }

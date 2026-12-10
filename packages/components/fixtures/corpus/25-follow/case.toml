@@ -1,6 +1,7 @@
 # Follow: the explicit conversion of what a document holds from one release to a newer one. Held names pass through the
 # new release's earlier names (was) and are counted; held values are set within the new limits and counted; a held name
-# that is gone or retired refuses the whole conversion. The type itself may have been renamed.
+# that is gone or retired, or a held value whose new limit is in another unit, refuses the whole conversion. The type itself
+# may have been renamed.
 roots = ["v1"]
 [[follow]]
 from = { roots = ["v1"], ref = "desk" }
@@ -16,7 +17,7 @@ refused = []
 from = { roots = ["v1"], ref = "desk" }
 to = { roots = ["v2"], ref = "desk" }
 names = [["frame", "lamp"], ["frame", "top"]]
-refused = ['the frame "lamp" is retired in desk']
+refused = ['desk has no frame "lamp"']
 [[follow]]
 from = { roots = ["v1"], ref = "desk" }
 to = { roots = ["v2"], ref = "desk" }
@@ -37,3 +38,9 @@ from = { roots = ["v2"], ref = "desk" }
 to = { roots = ["v1"], ref = "desk" }
 names = [["frame", "worktop"]]
 refused = ['desk has no frame "worktop"']
+[[follow]]
+from = { roots = ["v1"], ref = "desk" }
+to = { roots = ["v4"], ref = "desk" }
+names = [["frame", "top"]]
+values = { tilt = 0.1 }
+refused = ['the value of "tilt" is in rad in desk, its limit in desk in deg']

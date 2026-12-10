@@ -2,7 +2,7 @@
 // bun cli.ts show <name> --lib <root> ...                  the plain page
 // bun cli.ts resolve <name> <property> --lib <root> ...    the value in force and its trail
 // bun cli.ts release <name> --lib <root> ...               its release: digest, lock and files; refused on an error
-import { carried, check, digest, packageDigest, read, release, resolve, show, type Finding } from './src/index.ts'
+import { carried, check, digest, read, release, resolve, show, type Finding } from './src/index.ts'
 
 const args = process.argv.slice(2), roots: string[] = [], words: string[] = []
 const usage = () => { console.log('usage: bun cli.ts check <name> [--complete] | show <name> | resolve <name> <property> | release <name>, then --lib <root> ...'); process.exit(2) }
@@ -16,7 +16,7 @@ const [cmd, ref, prop] = words
 if (!ref || !roots.length || !(cmd === 'check' || cmd === 'show' || cmd === 'release' || (cmd === 'resolve' && prop))) usage()
 const lib = read(roots)
 if (cmd === 'release') {
-  const r = release(lib, ref!, { package: packageDigest() })
+  const r = release(lib, ref!)
   if (Array.isArray(r)) { for (const x of r) console.log(`${x.level}  ${x.where}  ${x.text}`); console.log('not released: fix the errors first'); process.exit(1) }
   console.log(`${r.id} ${r.digest}`)
   for (const [t, d] of Object.entries(r.lock)) console.log(`  lock  ${t} ${d}`)

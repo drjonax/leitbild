@@ -1,18 +1,17 @@
-// Releases opened by pin, and the store: a pin is verified, never trusted. The corpus (fixtures/corpus/23-25) holds the
+// Releases opened by pin: a pin is verified, never trusted. The corpus (fixtures/corpus/23-25) holds the
 // answers that both apps share; these are the ones a record has to be altered for.
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { canonical, keepRelease, open, openRelease, packageDigest, read, release, releaseDigest, storedReleases, type Release } from '../src/index.ts'
+import { canonical, FORMAT, open, read, release, releaseDigest, type Release } from '../src/index.ts'
 
 const corpus = join(import.meta.dir, '..', 'fixtures', 'corpus', '23-release')
-const made = (root = 'core') => release(read([join(corpus, root)]), 'desk-station', { id: 'desk-station@1', keys: ['b', 'a', 'b'], package: packageDigest() }) as Release
+const made = (root = 'core') => release(read([join(corpus, root)]), 'desk-station', { id: 'desk-station@1', build: 'desk-station@1#b' }) as Release
 const pin = (r: Release) => ({ id: r.id, digest: r.digest })
 
-test('a release records its keys once each, sorted, and the package that made it', () => {
+test('a release records its build key and the format it is in, and nothing of the package that made it', () => {
   const r = made()
-  expect([r.keys, r.package, r.package === packageDigest()]).toEqual([['a', 'b'], expect.stringMatching(/^[0-9a-f]{64}$/), true])
+  expect([r.build, r.format, Object.keys(r).sort()]).toEqual(['desk-station@1#b', FORMAT, ['build', 'component', 'digest', 'files', 'format', 'id', 'limits', 'lock', 'names', 'type']])
+  expect(Object.keys(release(read([join(corpus, 'core')]), 'seat') as Release)).not.toContain('build')
   expect(releaseDigest(r)).toBe(r.digest)
 })
 test('open verifies the pin: the id, the digest, the record and its lock', () => {
@@ -27,18 +26,6 @@ test('open verifies the pin: the id, the digest, the record and its lock', () =>
   expect(open(relocked, pin(relocked))).toEqual({ problem: `desk-station@1 ${relocked.digest.slice(0, 12)}: its lock does not match the types frozen in it` })
   expect('problem' in open({ format: 'x' }, pin(r))).toBe(true)
   expect('problem' in open(null, pin(r))).toBe(true)
-})
-test('the store keeps a release whole, once, under its digest, and opens it by pin', () => {
-  const dir = join(mkdtempSync(join(tmpdir(), 'components-store-')), 'releases'), r = made()
-  const path = keepRelease(dir, r)
-  expect(storedReleases(dir)).toEqual([r.digest])
-  expect(keepRelease(dir, r)).toBe(path)
-  expect(openRelease(dir, pin(r))).toEqual({ release: r })
-  expect(openRelease(dir, { ...pin(r), digest: '0'.repeat(64) })).toEqual({ problem: `desk-station@1 000000000000 is not in the store` })
-  writeFileSync(path, readFileSync(path, 'utf8').replace('0.72', '0.73'))
-  expect('problem' in openRelease(dir, pin(r))).toBe(true)
-  writeFileSync(path, '{')
-  expect(openRelease(dir, pin(r))).toMatchObject({ problem: expect.stringContaining('cannot be read') })
 })
 test('a release is the same from any copy of the same files, and another root changes only what it reaches', () => {
   expect(made().digest).toBe(made('moved').digest)
