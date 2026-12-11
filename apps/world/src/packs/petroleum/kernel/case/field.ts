@@ -1,0 +1,110 @@
+// Builds the kernel field from the compiled scenario's platform data (NUM, owner decision 1): one subnetwork per
+// platform instance; the S1 train on the instance whose process is 's1-train', fed at its own-entry port. The port
+// feed is the one source of the field-life point and of the boundary rate.
+import { one } from '../../blocks/reader.ts'
+import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
+import { heldDropValve } from '../equipment/valve.ts'
+import { vesselGeometry } from '../equipment/vessel.ts'
+import { f1StateLayout } from '../inventory/inventory.ts'
+import { levelLoop } from '../logic/controllers.ts'
+import { controlNodeScanPeriodAtPin, logicInputsAt, processControlScanOrderAtPin } from '../logic/inputs.ts'
+import { bindingOf } from '../measurement/measurement.ts'
+import { createScanRk4Integrator, type KernelEvent } from '../network/integrator-f1.ts'
+import { createField, type Field, type FieldCheckpoint } from '../network/field.ts'
+import type { PropertyTable } from '../properties/table-reader.ts'
+import { trainInputsAt } from '../network/inputs.ts'
+import { createScanGridIntegrator } from '../network/integrator.ts'
+import { createIdleSubsystem, createTrainSubsystem, type PortState } from '../network/subsystem.ts'
+import { createF1TrainSubsystem, type BoundarySource } from '../network/subsystem-f1.ts'
+import { assembleTrain, type Train } from '../network/train/topology.ts'
+import type { TrainInputs } from '../network/inputs.ts'
+import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
+
+/** The boundary rate at a fed port: the hot-reference stream's mass flow at the feed's point through the molar
+ * masses, or a stated molar flow (a rate source, RC-03). */
+export type RateSource = 'hot-reference' | { readonly molarFlow_mol_per_s: number }
+
+export interface BoundaryFeed {
+  readonly streamId: string
+  readonly fieldLifePoint: string
+  readonly rate: RateSource
+}
+
+/** What the kernel needs of a compiled platform instance; the scenario codec's packData carries these fields. */
+export interface PlatformInstance {
+  readonly plantId: string
+  readonly process: 's1-train' | 'none'
+  readonly ports: ReadonlyArray<PortState & { readonly feed?: BoundaryFeed | undefined }>
+}
+
+export interface FieldOptions {
+  readonly alarmIds: ReadonlyArray<string>
+  /** The property table every split node reads (loadPropertyTable(), once per caller; SE-27). */
+  readonly propertyTable: PropertyTable
+  /** A field checkpoint to continue from (Field.checkpoint()). */
+  readonly start?: FieldCheckpoint | undefined
+  /** Model fidelity (plan-RC-03). Omitted: the F0 path, unchanged. */
+  readonly fidelity?: 'F0' | 'F1' | undefined
+  /** F1 only: component flows added to the fed port's rate, and their steps on the scan grid (rc03Surge). */
+  readonly boundary?: { readonly source: BoundarySource; readonly steps: ReadonlyArray<Extract<KernelEvent, { kind: 'boundary-step' }>> } | undefined
+  /** F1 only: RK4 steps per scan, 1 unless `run-case --substeps 2` (the convergence diagnostic). */
+  readonly substeps?: number | undefined
+}
+
+const portOf = ({ portId, kind, usedInS1 }: PortState) => ({ portId, kind, usedInS1 })
+
+/** The F1 subsystem of a train fed at its entry vessel: 20VA001's inventory from the hot reference, its CA loops, their
+ * valves and the vessel's level alarms plus `alarmIds`; the fed rate plus `options.boundary`. */
+const f1Train = (base: { readonly plantId: string; readonly ports: ReadonlyArray<PortState>; readonly train: Train; readonly inputs: TrainInputs; readonly entryScale: number }, options: FieldOptions) => {
+  const { train, inputs } = base
+  const volumeId = train.entry.to
+  if (op01SHpSeparator.get('vesselTag') !== volumeId) throw new Error(`unsupported: no vessel block with level loops for ${volumeId} at F1-RC03`)
+  const fence = op01SHpSeparator.meta.fence
+  const logic = logicInputsAt(train.fieldLifePoint)
+  const loops = logic.levelLoops(fence).map(element => levelLoop(element, bindingOf(String(element.controlledVariableTag), String(element.setPointRef)).variableId))
+  const valveTags = loops.flatMap(loop => loop.legs.map(leg => leg.valveTag))
+  const node = one(train.nodes, item => item.id === volumeId, `train node ${volumeId}`)
+  const gasOutlet = one(inputs.streams, s => s.streamId === one(node.outlets, o => o.gas, `gas outlet of ${volumeId}`).streamId, `gas outlet stream of ${volumeId}`)
+  const element = one(inputs.equipment, e => e.tag === volumeId, `hot-reference element ${volumeId}`) as unknown as Readonly<Record<string, unknown>>
+  const level = (key: string): number => {
+    if (typeof element[key] !== 'number') throw new Error(`unsupported: op01-hot-reference#equipment[tag=${volumeId}].${key} is absent at ${train.fieldLifePoint}`)
+    return element[key]
+  }
+  const fed = Float64Array.from(train.entry.moleFraction, x => x * base.entryScale)
+  return createF1TrainSubsystem({
+    ...base, logic, loops, grid: options.propertyTable.layout.grid, scanOrder: processControlScanOrderAtPin(), scanPeriod_s: controlNodeScanPeriodAtPin(), substeps: options.substeps ?? 1,
+    layout: f1StateLayout([{ volumeId, partition: true }], train.components.length, valveTags),
+    vessel: { face: node, geometry: vesselGeometry(volumeId), temperature_K: gasOutlet.temperature_K, levels_m: { level: level('liquidLevel_m'), interfaceLevel: level('interfaceLevel_m'), oilBayLevel: level('oilBayLevel_m') }, feed_mol_per_mol: train.entry.moleFraction },
+    valves: valveTags.map(tag => heldDropValve(volumeId, tag, train.fieldLifePoint, options.propertyTable)),
+    alarms: [...new Set([...options.alarmIds, ...logic.levelAlarms(fence).map(record => record.alarmId)])].map(logic.alarm),
+    boundary: options.boundary === undefined ? () => fed : t_s => fed.map((v, i) => v + options.boundary!.source(t_s)[i]!),
+  })
+}
+
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+export const fieldFromPlatforms = (platforms: ReadonlyArray<PlatformInstance>, options: FieldOptions): Field => {
+  const f1 = options.fidelity === 'F1'
+  if (!f1 && (options.boundary !== undefined || options.substeps !== undefined)) throw new Error('unsupported at F0: a boundary source and substeps need F1 inventories')
+  const subnetworks = platforms.map(platform => {
+    if (platform.process === 'none') return createIdleSubsystem(platform.plantId, platform.ports.map(portOf))
+    const entries = platform.ports.filter(port => port.usedInS1 && port.feed !== undefined)
+    if (entries.length !== 1) throw new Error(`unsupported: ${platform.plantId} needs exactly one fed inlet port in S1, found ${entries.length}`)
+    const feed = entries[0]!.feed!
+    const inputs = trainInputsAt(feed.streamId, feed.fieldLifePoint, options.propertyTable)
+    const train = assembleTrain(inputs)
+    const stream = one(inputs.streams, item => item.streamId === feed.streamId, `boundary stream ${feed.streamId} at ${feed.fieldLifePoint}`)
+    const molarFlow = feed.rate === 'hot-reference'
+      ? molarFlowOf(stream.massFlow_kg_per_s, stream.moleFraction_mol_per_mol, molarMassesAtPin())
+      : feed.rate.molarFlow_mol_per_s
+    const start = options.start?.subsystems[platform.plantId]
+    if (options.start !== undefined && start === undefined) throw new Error(`unsupported: the checkpoint lacks platform ${platform.plantId}`)
+    const ports = platform.ports.map(port => (port === entries[0] ? { ...portOf(port), at: { kind: 'node' as const, id: train.entry.to } } : portOf(port)))
+    const entryScale = molarFlow / stream.moleFraction_mol_per_mol.reduce((sum, x) => sum + x, 0)
+    if (f1) return f1Train({ plantId: platform.plantId, ports, train, inputs, entryScale }, options)
+    return createTrainSubsystem({ plantId: platform.plantId, ports, train, logic: logicInputsAt(feed.fieldLifePoint), alarmIds: options.alarmIds, entryScale, start })
+  })
+  const scanPeriod_s = controlNodeScanPeriodAtPin()
+  const integrator = f1 ? createScanRk4Integrator({ scanPeriod_s, substeps: options.substeps ?? 1, boundarySteps: options.boundary?.steps ?? [] }) : createScanGridIntegrator(scanPeriod_s)
+  const properties = { tableId: options.propertyTable.id, tableSha256: options.propertyTable.sha256, kset: 'table-per-state' as const }
+  return createField(subnetworks, [], { integrator, properties, start: options.start })
+}

@@ -6,6 +6,7 @@ import { electricGridReferenceDatasetBuilders } from './packs/electric-grid/refe
 import { processPlantPack } from './packs/process-plant/pack.ts'
 import { physicalLayoutPack } from './packs/physical-layout/pack.ts'
 import { weatherPack } from './packs/weather/pack.ts'
+import { petroleumPack } from './packs/petroleum/pack.ts'
 import { situationMonitorPack } from './packs/situation-monitor/pack.ts'
 import { createSituationMonitorRuntimeAdapter } from './packs/situation-monitor/runtime.ts'
 import type { RoutingAdapter } from './routing/protocol.ts'
@@ -16,6 +17,7 @@ import { createDroneNativePackRuntimeAdapter } from './packs/drone/native/adapte
 import { createEinsatzPackRuntimeAdapter } from './packs/einsatz/runtime/adapter.ts'
 import { createLocalProcessPlantPackRuntimeAdapter } from './packs/process-plant/sim/adapter.ts'
 import { createLocalWeatherPackRuntimeAdapter } from './packs/weather/sim/adapter.ts'
+import { createPetroleumPackRuntimeAdapter } from './packs/petroleum/runtime/adapter.ts'
 
 const withReferenceDatasetBuilders = (
   pack: WorldPack,
@@ -36,6 +38,7 @@ export const worldPacks: ReadonlyArray<WorldPack> = [
   processPlantPack,
   physicalLayoutPack,
   withReferenceDatasetBuilders(electricGridPack, electricGridReferenceDatasetBuilders),
+  petroleumPack,
 ]
 
 export interface WorldApplicationAssembly {
@@ -53,6 +56,7 @@ export const createWorldApplicationAssembly = (config: {
       createDroneNativePackRuntimeAdapter(),
       createLocalProcessPlantPackRuntimeAdapter(),
       createLocalElectricGridPackRuntimeAdapter(),
+      createPetroleumPackRuntimeAdapter(),
     ]
   return validateWorldAssembly({ packs: worldPacks, runtimeAdapters })
 }

@@ -1,0 +1,49 @@
+// Alarm transitions, validity events and applied owner waivers as Run interaction signals: the alarm-log entries,
+// the reason a Run stopped advancing, and the waivers it started under, as the operator surface and the Run journal read them.
+import type { IsoTimestamp, SignalId, SimulationRunId } from '../../../core/model/index.ts'
+import type { PackRuntimeEvent } from '../../../simulation/protocol.ts'
+import type { AlarmTransition } from '../kernel/logic/alarms.ts'
+import type { ValidityEvent } from '../kernel/properties/validity.ts'
+import { petroleumPackId, type PlatformPackData } from '../scenario/model.ts'
+import type { RunTimeMapping } from './clock.ts'
+import { petroleumAdapterId, petroleumRuntimeId } from './ids.ts'
+
+const signal = (simulationRunId: SimulationRunId, at: IsoTimestamp, id: string, type: string, payload: Record<string, unknown>, causationId?: string): PackRuntimeEvent => ({
+  type: 'interaction.signal',
+  at,
+  provenance: { source: 'simulator', adapterId: petroleumAdapterId },
+  signal: {
+    id: id as SignalId, simulationRunId, at, source: { kind: 'simulation', id: petroleumRuntimeId }, targets: [{ kind: 'broadcast' }], type, payload,
+    ...(causationId === undefined ? {} : { causationId }),
+  },
+})
+
+/** An alarm-log entry: the alarm id, the platform, its location in command, the watched variable with its unit (value and
+ * limit in it) and the scan's simulation time; where a command's write or acknowledgement moved the alarm, `causationId`
+ * names that command (its origin is read from `command.issued`). The signal type is the kernel's `change` (LB-22); at
+ * F1 the entry carries the AS-1 phase. */
+// spec: interfaces/io-pack-contract.md#alarm-log-plant--io
+export const alarmSignal = (config: { readonly simulationRunId: SimulationRunId; readonly plantId: string; readonly locationId: string; readonly transition: AlarmTransition; readonly time: RunTimeMapping }): PackRuntimeEvent => {
+  const { transition, plantId } = config
+  const at = config.time.toRun(transition.at_s)
+  const { change } = transition
+  return signal(config.simulationRunId, at, `${plantId}:${transition.alarmId}:${change}:${at}`, `${petroleumPackId}.alarm.${change}`, {
+    alarmId: transition.alarmId, plantId, locationId: config.locationId, variableId: transition.variableId, unit: transition.unit,
+    active: transition.active, value: transition.value, limit: transition.limit, time_s: transition.at_s,
+    ...(transition.phase === undefined ? {} : { phase: transition.phase }),
+  }, transition.causationId)
+}
+
+/** AR-11 V6 (LB-19): the validity event that stopped the kernel's step, at its last completed scan, with its reason id. */
+// spec: interfaces/io-pack-contract.md#events-plant--io
+export const validitySignal = (simulationRunId: SimulationRunId, time: RunTimeMapping, event: ValidityEvent, time_s: number): PackRuntimeEvent => {
+  const at = time.toRun(time_s)
+  return signal(simulationRunId, at, `validity:${event.reasonId}:${at}`, `${petroleumPackId}.validity.event`, {
+    reasonId: event.reasonId, message: event.detail, time_s, ...(event.volumeId === undefined ? {} : { volumeId: event.volumeId }),
+  })
+}
+
+/** D-19 (LB-21): a refusal the scenario's owner waiver turned into a recorded breach, journaled at the Run's start. */
+// spec: interfaces/io-pack-contract.md#events-plant--io
+export const waiverSignal = (simulationRunId: SimulationRunId, at: IsoTimestamp, waived: PlatformPackData['fieldCheck']['waived'][number]): PackRuntimeEvent =>
+  signal(simulationRunId, at, `${waived.plantId}:${waived.rule}:${waived.code}:waived:${at}`, `${petroleumPackId}.waiver.applied`, { ...waived })

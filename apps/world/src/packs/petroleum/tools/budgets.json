@@ -1,0 +1,384 @@
+{
+  "note": "Machine form of the module budgets in petroKB xbuild/runs/2026-12-09-s1/plan.md, written by the lead. A module is a path prefix under the pack; the longest matching prefix wins. `headings` are the only `spec:` targets the module may name; an entry without `#` admits every heading of that page. `estimate` is lines of non-test code; the check fails past 1.5x. Plumbing modules have no headings and may export without spec lines.",
+  "run": "2026-12-09-s1",
+  "pin": "82f685a529728da3df7cd0e32c964f57f25f2df2",
+  "modules": {
+    "scenario/": {
+      "estimate": 450,
+      "keys": [
+        "skeleton"
+      ],
+      "headings": [
+        "field/reference-configurations.md",
+        "field/assembly-rules.md#how-a-placed-field-is-checked-in-leitbild",
+        "field/assembly-rules.md#ar-01-topology",
+        "field/assembly-rules.md#ar-03-instance-parameters-and-operating-point",
+        "field/assembly-rules.md#ar-10-communications",
+        "field/assembly-rules.md#ar-11-validity",
+        "field/assembly-rules.md#refusal-register",
+        "interfaces/control-location-state.md#states",
+        "templates/parameters-and-ports.md#ports-in-s1"
+      ]
+    },
+    "kernel/properties/molar-mass.ts": {
+      "estimate": 60,
+      "keys": [
+        "rc01MassClosureError_fraction",
+        "rc01MassRateError_fraction"
+      ],
+      "headings": [
+        "basis/fluid-characterisation.md#selected-values",
+        "basis/fluid-characterisation.md#component-set-and-index-order"
+      ]
+    },
+    "kernel/properties/": {
+      "estimate": 420,
+      "keys": [
+        "RC-01"
+      ],
+      "headings": [
+        "model/phase-properties.md#k-value-method",
+        "model/phase-properties.md#online-phase-split",
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "model/phase-properties.md#phase-presence",
+        "model/phase-properties.md#stream-families"
+      ],
+      "reason": "repin-3: per-state K-value set from the S1 table (owner 11 Dec 2026), +220"
+    },
+    "kernel/network/": {
+      "estimate": 400,
+      "keys": [
+        "RC-01",
+        "benchmark"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/computational-design-review.md#integrator",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
+        "model/phase-properties.md#stream-families",
+        "model/phase-properties.md#phase-properties-at-runtime"
+      ],
+      "note": "400 from 350 (lead, RC-02): recycle routing at early and late life; split into inventory modules at plan-RC-03"
+    },
+    "kernel/logic/": {
+      "estimate": 150,
+      "keys": [
+        "skeleton"
+      ],
+      "headings": [
+        "model/hot-reference.md#how-the-balance-is-built",
+        "control/master-alarm-database.md#selected-values",
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+      ]
+    },
+    "kernel/case/rc01.ts": {
+      "estimate": 150,
+      "keys": [
+        "rc01MassClosureError_fraction",
+        "rc01MassRateError_fraction"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-01-hot-reference",
+        "model/hot-reference.md#closure-per-system",
+        "model/reference-cases.md#reference-outputs"
+      ]
+    },
+    "kernel/case/": {
+      "estimate": 180,
+      "keys": [
+        "RC-01"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-01-hot-reference",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/reference-cases.md#rc-03-hp-separator-inlet-surge",
+        "systems/separation/hp-separator.md#selected-values"
+      ],
+      "reason": "plan-RC-03: fidelity option and boundary source (+60) | serves RC-01, RC-03 | REL plan-rc03 applied"
+    },
+    "runtime/": {
+      "estimate": 520,
+      "keys": [
+        "skeleton"
+      ],
+      "shareEstimateWith": [
+        "observation/",
+        "pack.ts"
+      ],
+      "headings": [
+        "interfaces/io-pack-contract.md",
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "model/computational-design-review.md#restore-rc-45",
+        "basis/fluid-characterisation.md#component-set-and-index-order"
+      ],
+      "reason": "plan-RC-03: acknowledge and loop-mode commands, alarm phase in platform-state; was at the 1.5x cap of 480 | serves skeleton, alarm emission path | REL plan-rc03 applied"
+    },
+    "observation/": {
+      "estimate": 480,
+      "keys": [
+        "skeleton"
+      ],
+      "shareEstimateWith": [
+        "runtime/",
+        "pack.ts"
+      ],
+      "headings": [
+        "interfaces/io-pack-contract.md",
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "model/computational-design-review.md#restore-rc-45",
+        "basis/fluid-characterisation.md#component-set-and-index-order"
+      ]
+    },
+    "pack.ts": {
+      "estimate": 480,
+      "keys": [
+        "skeleton"
+      ],
+      "shareEstimateWith": [
+        "runtime/",
+        "observation/"
+      ],
+      "headings": [
+        "interfaces/io-pack-contract.md",
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "model/computational-design-review.md#restore-rc-45",
+        "basis/fluid-characterisation.md#component-set-and-index-order"
+      ]
+    },
+    "gates/": {
+      "estimate": 300,
+      "keys": [
+        "every case key"
+      ],
+      "headings": [
+        "model/build-readiness.md#keys-per-gate",
+        "model/reference-cases.md#reference-outputs-6",
+        "model/reference-cases.md#how-every-case-runs",
+        "model/reference-cases.md#gate-keys-per-case"
+      ],
+      "reason": "plan-RC-03: #reference-outputs is RC-01's subsection; the block's section is #reference-outputs-6 | serves every case key | REL plan-rc03 applied"
+    },
+    "tools/xbuild-check.ts": {
+      "estimate": 280,
+      "plumbing": true,
+      "keys": [
+        "traceability"
+      ],
+      "headings": []
+    },
+    "tools/": {
+      "estimate": 375,
+      "plumbing": true,
+      "keys": [
+        "codegen",
+        "headless case"
+      ],
+      "headings": [],
+      "note": "260 from 200 (lead, RC-02): run-case serves RC-01 and RC-02; split per case at plan-RC-03",
+      "reason": "plan-RC-03: receipt-input codegen (D-28), RC-03 and the F1 envelope run (+60) | serves codegen, headless case | REL plan-rc03 applied"
+    },
+    "blocks/": {
+      "generated": true,
+      "estimate": 0,
+      "keys": [],
+      "headings": []
+    },
+    "kernel/network/inputs.ts": {
+      "estimate": 120,
+      "plumbing": true,
+      "keys": [
+        "block reader"
+      ],
+      "headings": []
+    },
+    "kernel/logic/inputs.ts": {
+      "estimate": 80,
+      "plumbing": true,
+      "keys": [
+        "block reader"
+      ],
+      "headings": []
+    },
+    "scenario/inputs.ts": {
+      "estimate": 80,
+      "plumbing": true,
+      "keys": [
+        "block reader"
+      ],
+      "headings": []
+    },
+    "kernel/case/rc02.ts": {
+      "estimate": 150,
+      "keys": [
+        "rc02MassClosureError_fraction",
+        "rc02MassRateError_fraction"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-02-field-life-points",
+        "model/reference-cases.md#reference-outputs",
+        "model/hot-reference.md#closure-per-system",
+        "model/reference-cases.md#reference-outputs-1",
+        "model/reference-cases.md#how-every-case-runs",
+        "control/master-alarm-database.md#selected-values",
+        "systems/separation/hp-separator.md#selected-values",
+        "systems/separation/coalescer-and-stabilisation.md#selected-values",
+        "systems/separation/mp-lp-separators.md#operating-envelope",
+        "systems/separation/coalescer-and-stabilisation.md#operating-envelope",
+        "systems/separation/hp-separator.md#operating-envelope",
+        "systems/gas-compression/scrubbers-and-coolers.md#operating-envelope",
+        "basis/design-basis.md#selected-values",
+        "systems/separation/train-overview.md#topology-and-interfaces"
+      ],
+      "reason": "plan-RC-03 | serves rc02MassClosureError_fraction, rc02MassRateError_fraction, rc02EnvelopeError_count | REL plan-rc03 applied"
+    },
+    "kernel/": {
+      "estimate": 0,
+      "keys": [
+        "tests"
+      ],
+      "headings": [],
+      "plumbing": true
+    },
+    "tools/run-case-leitbild.ts": {
+      "estimate": 150,
+      "plumbing": true,
+      "keys": [
+        "RC-01 inside Leitbild"
+      ],
+      "headings": []
+    },
+    "kernel/properties/table-reader.ts": {
+      "estimate": 140,
+      "plumbing": true,
+      "headings": [],
+      "reason": "repin-3 (owner 11 Dec 2026): the table.json reader checked by its receipt hash, moved out of blocks/ (owner, 11 Dec 2026); plumbing"
+    },
+    "kernel/network/train/": {
+      "estimate": 250,
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life"
+      ],
+      "reason": "D-26 (owner, 11 Dec 2026): split of kernel/network before plan-RC-03; topology, edges, solve; F1 valve flow sources and inventories grow here"
+    },
+    "kernel/properties/phase-volume.ts": {
+      "estimate": 70,
+      "headings": [
+        "model/phase-properties.md#phase-properties-at-runtime"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+    },
+    "kernel/equipment/vessel.ts": {
+      "estimate": 150,
+      "headings": [
+        "model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel",
+        "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
+        "model/operating-equations.md#validity-limits",
+        "systems/separation/hp-separator.md#equipment-and-sizing-basis",
+        "systems/separation/hp-separator.md#selected-values"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+    },
+    "kernel/equipment/valve.ts": {
+      "estimate": 60,
+      "headings": [
+        "model/valves-and-actuators.md#control-valves",
+        "model/valves-and-actuators.md#valve-opening",
+        "model/valves-and-actuators.md#inherent-characteristics",
+        "model/valves-and-actuators.md#liquid-flow",
+        "model/valves-and-actuators.md#validity-and-events",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/hp-separator.md#selected-values"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | lane A: held-drop reference flow reads the hot-reference opening | reads the vessel valve list of op01-s-hp-separator"
+    },
+    "kernel/inventory/": {
+      "estimate": 120,
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
+        "model/operating-equations.md#initialisation-from-the-hot-reference",
+        "model/operating-equations.md#events-and-restart-from-the-conserved-state",
+        "model/phase-properties.md#online-phase-split",
+        "model/phase-properties.md#phase-properties-at-runtime"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | generic inventories; S2 line pack and slug catcher join here | REL plan-rc03 applied"
+    },
+    "kernel/network/integrator-f1.ts": {
+      "estimate": 70,
+      "headings": [
+        "model/computational-design-review.md#integrator",
+        "model/computational-design-review.md#events-and-re-initialisation",
+        "model/operating-equations.md#stiffness-and-integration",
+        "model/operating-equations.md#events-and-restart-from-the-conserved-state"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, integratorBudget_cpu_s_per_s | REL plan-rc03 applied"
+    },
+    "kernel/network/subsystem-f1.ts": {
+      "estimate": 150,
+      "headings": [
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "model/computational-design-review.md#grid-rule-evaluation-order-and-scanorder",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied | join: 120 → 150 (lead; the F1 scan, surge source, acknowledgement and refusals in one join)"
+    },
+    "kernel/measurement/": {
+      "estimate": 40,
+      "headings": [
+        "systems/separation/hp-separator.md#instrumentation-and-visibility",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law"
+      ],
+      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied"
+    },
+    "kernel/logic/controllers.ts": {
+      "estimate": 100,
+      "headings": [
+        "control/loops-separation.md#level-and-interface-loops",
+        "control/loops-separation.md#split-ranges-of-the-water-valves",
+        "control/loops-separation.md#selected-values",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "systems/separation/hp-separator.md#control"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied"
+    },
+    "kernel/logic/alarms.ts": {
+      "estimate": 100,
+      "headings": [
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "control/master-alarm-database.md#selected-values"
+      ],
+      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied"
+    },
+    "kernel/case/sampler.ts": {
+      "estimate": 80,
+      "headings": [
+        "model/reference-cases.md#how-every-case-runs"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+    },
+    "kernel/case/rc03.ts": {
+      "estimate": 110,
+      "headings": [
+        "model/reference-cases.md#rc-03-hp-separator-inlet-surge",
+        "model/reference-cases.md#reference-outputs-2",
+        "model/reference-cases.md#how-every-case-runs",
+        "control/loops-separation.md#selected-values",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "systems/separation/hp-separator.md#selected-values"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count | REL plan-rc03 applied"
+    }
+  }
+}

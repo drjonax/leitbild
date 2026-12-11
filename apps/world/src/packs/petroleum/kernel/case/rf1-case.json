@@ -1,0 +1,18 @@
+{
+  "note": "Case scenario for the headless runner: RF-1 as two platform items with point placement (owner decision 1). Locations are scenario authoring data, not plant values; the waivers are the owner's for the S1 skeleton (xbuild 2026-12-09-s1 brief, W-04).",
+  "items": [
+    { "pack": "petroleum", "type": "platform", "id": "plant:rf1-silvia", "label": "Silvia", "location": [1.9, 58.4], "configuration": "RF-1" },
+    { "pack": "petroleum", "type": "platform", "id": "plant:rf1-carl-gustaf", "label": "Carl-Gustaf", "location": [1.95, 58.45], "configuration": "RF-1" }
+  ],
+  "config": {
+    "stage": "S1",
+    "ownerWaivers": [
+      { "rule": "AR-01", "code": "topology_outlet_unconnected", "decision": "Owner, 9 Dec 2026: S1 has no connection items; the Silvia outlets end at boundaries (xbuild 2026-12-09-s1, W-04)" },
+      { "rule": "AR-10", "code": "no_control_path", "decision": "Owner, 9 Dec 2026: Carl-Gustaf has no process until S2 (owner decision 1)" },
+      { "rule": "AR-11", "code": "fluid_not_covered", "plantId": "plant:rf1-carl-gustaf", "decision": "Owner, 11 Dec 2026 (D-19): S1 sends no stream into Carl-Gustaf, so FL-CG-A outside the S1 property table is waived for Carl-Gustaf only; run-scoped, removed when the S2 table covers FL-CG-A. Silvia keeps the full AR-11 check" }
+    ],
+    "alarmIds": ["OP01.S.ALM.20VA001-PAH"]
+  },
+  "runLength_s": 600,
+  "runLengthNote": "The computational review's run length is absent (W-08); 600 s of simulated time is a lead choice for the benchmark (D-04), not a plant value."
+}
