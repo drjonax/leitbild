@@ -286,9 +286,11 @@
         "model/valves-and-actuators.md#valve-opening",
         "model/valves-and-actuators.md#inherent-characteristics",
         "model/valves-and-actuators.md#liquid-flow",
-        "model/valves-and-actuators.md#validity-and-events"
+        "model/valves-and-actuators.md#validity-and-events",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/hp-separator.md#selected-values"
       ],
-      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied"
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | lane A: held-drop reference flow reads the hot-reference opening | reads the vessel valve list of op01-s-hp-separator"
     },
     "kernel/inventory/": {
       "estimate": 120,

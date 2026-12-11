@@ -1,11 +1,13 @@
 // A horizontal separator's levels from its phase volumes (PRC; interface by SE at plan-RC-03, body in code-vessel-hp).
 // OE-05 per compartment with the half-head rule, OE-07 weir and oil-bay partition, no boot. Geometry comes from the
 // vessel's block (op01-s-hp-separator at F1-RC03); any other head type or a boot is refused. Level is never a state.
+import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
+import { ValidityEvent } from '../properties/validity.ts'
 
 /** The two compartments of a weir vessel: the separation section (upstream of the weir) and the oil bay. */
 export type Compartment = 'separation' | 'oilBay'
 
-/** What OE-05 and OE-07 read of a vessel block. `headType` is `1-semi-elliptical` at F1-RC03; others are refused. */
+/** What OE-05 and OE-07 read of a vessel block. `headType` is `2:1-semi-elliptical` at F1-RC03; others are refused. */
 export interface VesselGeometry {
   readonly vesselTag: string
   readonly internalDiameter_m: number
@@ -30,23 +32,70 @@ export interface VesselLevels {
   readonly oilBayLevel_m: number
 }
 
+const builtHead = '2:1-semi-elliptical'
+/** Standard acceleration of gravity g_n, m/s2: exact by definition (3rd CGPM, 1901; SI Brochure, 9th edition, 2019).
+ * No block carries g (OE-07 uses it unnamed); the reference receipt rc03-reference-s1 uses the same value. */
+const standardGravity_m_per_s2 = 9.80665 // xbuild:literal g_n, exact SI conventional value (3rd CGPM 1901; SI Brochure 9th ed.)
+
 /** The geometry of `volumeId` from its vessel block; refuses a boot (`bootPresent`) and an unbuilt head type. */
 // spec: systems/separation/hp-separator.md#equipment-and-sizing-basis
 // spec: systems/separation/hp-separator.md#selected-values
 export const vesselGeometry = (volumeId: string): VesselGeometry => {
-  throw new Error('unsupported: vesselGeometry is built in code-vessel-hp')
+  const block = op01SHpSeparator
+  if (block.get('vesselTag') !== volumeId) throw new Error(`unsupported: no vessel block is built for ${volumeId} at F1-RC03 (op01-s-hp-separator only)`)
+  if (block.get('orientation') !== 'horizontal') throw new Error(`unsupported: ${volumeId} orientation ${block.get('orientation')}; only horizontal is built`)
+  if (block.get('bootPresent') !== false) throw new Error(`unsupported: ${volumeId} has a boot (OE-06 is not built at F1-RC03)`)
+  if (block.get('headType') !== builtHead) throw new Error(`unsupported: ${volumeId} head type ${block.get('headType')}; only ${builtHead} is built`)
+  return {
+    vesselTag: block.get('vesselTag'), internalDiameter_m: block.get('internalDiameter_m'), tangentLength_m: block.get('tangentLength_m'), headType: block.get('headType'),
+    weirHeight_m: block.get('weirHeight_m'), weirDistanceFromInletTangent_m: block.get('weirDistanceFromInletTangent_m'), weirDischargeCoefficient_fraction: block.get('weirDischargeCoefficient_fraction'),
+  }
+}
+
+/** Shell length of a compartment: the separation section to the weir, the oil bay the rest of the tangent length. */
+const lengthOf = (g: VesselGeometry, compartment: Compartment): number => {
+  if (g.headType !== builtHead) throw new Error(`unsupported: head type ${g.headType}; only ${builtHead} is built`)
+  return compartment === 'separation' ? g.weirDistanceFromInletTangent_m : g.tangentLength_m - g.weirDistanceFromInletTangent_m
 }
 
 /** V(h) and dV/dh of one compartment, with the half-head rule. */
 // spec: model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel
 export const compartmentVolume = (geometry: VesselGeometry, compartment: Compartment, level_m: number): { readonly volume_m3: number; readonly dVdh_m2: number } => {
-  throw new Error('unsupported: compartmentVolume is built in code-vessel-hp')
+  const D = geometry.internalDiameter_m
+  if (!(level_m >= 0 && level_m <= D)) throw new Error(`unsupported: level ${level_m} m outside [0, ${D}] in ${geometry.vesselTag}`)
+  const R = D / 2
+  const a = D / 4 // xbuild:literal 2:1 semi-elliptical head depth a = D/4 (OE-05)
+  const L = lengthOf(geometry, compartment)
+  const h = level_m
+  const area = R * R * Math.acos((R - h) / R) - (R - h) * Math.sqrt(Math.max(2 * R * h - h * h, 0))
+  const heads = Math.PI * a * h * h * (3 * R - h) / (3 * R) // xbuild:literal OE-05 V_heads = π a h²(3R − h)/(3R)
+  return {
+    volume_m3: L * area + heads / 2,
+    dVdh_m2: 2 * L * Math.sqrt(h * (D - h)) + Math.PI * a * h * (2 * R - h) / R / 2,
+  }
 }
 
 /** h from V by safeguarded Newton with bisection; a volume outside [0, full] is a validity event. */
 // spec: model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel
 export const compartmentLevel = (geometry: VesselGeometry, compartment: Compartment, volume_m3: number): number => {
-  throw new Error('unsupported: compartmentLevel is built in code-vessel-hp')
+  const D = geometry.internalDiameter_m
+  const full = compartmentVolume(geometry, compartment, D).volume_m3
+  if (!(volume_m3 > 0)) throw new ValidityEvent('layer-lost', `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} is not above 0`)
+  if (!(volume_m3 < full)) throw new ValidityEvent('gas-space-lost', `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} fills the compartment (${full} m3)`)
+  let lo = 0
+  let hi = D
+  let h = D / 2
+  for (let iteration = 0; iteration < 200; iteration++) { // xbuild:literal iteration cap; bisection alone reaches 2^-200 D
+    const { volume_m3: v, dVdh_m2: slope } = compartmentVolume(geometry, compartment, h)
+    if (v === volume_m3) return h
+    if (v < volume_m3) lo = h
+    else hi = h
+    const newton = h - (v - volume_m3) / slope
+    const next = slope > 0 && newton > lo && newton < hi ? newton : (lo + hi) / 2
+    if (Math.abs(next - h) <= Number.EPSILON * D || hi - lo <= Number.EPSILON * D) return next
+    h = next
+  }
+  throw new Error(`level of ${geometry.vesselTag} ${compartment} at ${volume_m3} m3 did not converge`)
 }
 
 /** Levels and weir overflow (m3/s of oil into the bay) from the liquid volumes. Raises a `ValidityEvent` for E-5
@@ -54,5 +103,15 @@ export const compartmentLevel = (geometry: VesselGeometry, compartment: Compartm
 // spec: model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition
 // spec: model/operating-equations.md#validity-limits
 export const vesselLevels = (geometry: VesselGeometry, liquids: VesselLiquids): VesselLevels & { readonly weirFlow_m3_per_s: number } => {
-  throw new Error('unsupported: vesselLevels is built in code-vessel-hp')
+  if (!(liquids.separationOil_m3 >= 0)) throw new ValidityEvent('layer-lost', `separation-section oil volume ${liquids.separationOil_m3} m3 of ${geometry.vesselTag} is negative`)
+  const interfaceLevel_m = compartmentLevel(geometry, 'separation', liquids.separationAqueous_m3)
+  const level_m = compartmentLevel(geometry, 'separation', liquids.separationAqueous_m3 + liquids.separationOil_m3)
+  const oilBayLevel_m = compartmentLevel(geometry, 'oilBay', liquids.oilBay_m3)
+  const { weirHeight_m: hw, internalDiameter_m: D } = geometry
+  if (interfaceLevel_m >= hw) throw new ValidityEvent('water-over-weir', `interface ${interfaceLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
+  if (oilBayLevel_m >= hw) throw new ValidityEvent('weir-not-free', `oil bay ${oilBayLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
+  const crest = 2 * Math.sqrt(hw * (D - hw))
+  const head = Math.max(level_m - hw, 0)
+  const weirFlow_m3_per_s = geometry.weirDischargeCoefficient_fraction * (2 / 3) * Math.sqrt(2 * standardGravity_m_per_s2) * crest * head ** 1.5 // xbuild:literal OE-07 sharp-crested weir, 2/3 and the 3/2 power
+  return { level_m, interfaceLevel_m, oilBayLevel_m, weirFlow_m3_per_s }
 }
