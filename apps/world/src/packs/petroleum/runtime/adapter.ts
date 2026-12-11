@@ -1,6 +1,7 @@
-// The petroleum Pack Runtime (weather-pack pattern): on connect it reads the Run's platform objects, builds the F0
-// kernel field from them (or restores it from the Run's checkpoint), advances it with the Run clock, emits alarm
-// transitions as interaction signals and answers the skeleton's command, query and observation Capabilities.
+// The petroleum Pack Runtime (weather-pack pattern): on connect it reads the Run's platform objects, builds the kernel
+// field from them at the scenario's fidelity (or restores an F0 field from the Run's checkpoint; an F1 checkpoint is
+// parked, RC-40), advances it with the Run clock, emits alarm transitions as interaction signals and answers the
+// command, query and observation Capabilities.
 // AR-11 V6 (LB-19): World's runtime protocol gives an adapter no way to pause the Run, so on a validity event the
 // kernel stops advancing, publishes it as a signal with its reason id and refuses commands with that id.
 import { z } from 'zod'
@@ -22,8 +23,8 @@ import { petroleumObservationRead } from '../observation/read.ts'
 import { petroleumConfigSchema, petroleumPackId, platformPackDataSchema, type PlatformPackData } from '../scenario/model.ts'
 import { createCheckpointStore } from './checkpoint.ts'
 import { MS_PER_S, runClockFor, runTimeMapping } from './clock.ts'
-import { setLoopSetPointCapability, writeLoopSetPoint } from './commands.ts'
-import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, setLoopSetPointCommandId, streamFlowsQueryId } from './ids.ts'
+import { petroleumCommandCapabilities, petroleumWrites } from './commands.ts'
+import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, streamFlowsQueryId } from './ids.ts'
 import { alarmSignal, validitySignal, waiverSignal } from './projection.ts'
 import { answerPlatformState, answerStreamFlows, platformState, platformStateCapability, streamFlowsCapability } from './queries.ts'
 
@@ -52,7 +53,7 @@ export const createPetroleumPackRuntimeAdapter = (
   version: petroleumRuntimeVersion,
   packId: petroleumPackId,
   clock: 'simulation',
-  capabilities: [setLoopSetPointCapability, platformStateCapability, streamFlowsCapability, petroleumObservationDeclarations.capability, petroleumObservationRead.capability],
+  capabilities: [...petroleumCommandCapabilities, platformStateCapability, streamFlowsCapability, petroleumObservationDeclarations.capability, petroleumObservationRead.capability],
   connect: async config => {
     const objects = new Map<string, OperationalObject>()
     const data = new Map<string, PlatformPackData>()
@@ -67,14 +68,16 @@ export const createPetroleumPackRuntimeAdapter = (
       throw new Error('Petroleum kernel checkpoint is missing. Create a new run; the kernel state of this one cannot be reconstructed.')
     }
     if (config.scenario.runtimeConfig === undefined) throw new Error('petroleum: the runtime hub passed no runtime config (LB-18)')
-    const { alarmIds } = petroleumConfigSchema.parse(config.scenario.runtimeConfig)
+    const { alarmIds, fidelity } = petroleumConfigSchema.parse(config.scenario.runtimeConfig)
     const platforms = [...data].map(([plantId, { process, ports }]) => ({ plantId, process, ports }))
     // LB-20: at F0 the K set is read at assembly, so a start outside the table is refused with the event's reason id.
     let field: Field
-    try { field = (options.buildField ?? fieldFromPlatforms)(platforms, { alarmIds, propertyTable: loadPropertyTable(), start: restored ?? undefined }) }
+    try { field = (options.buildField ?? fieldFromPlatforms)(platforms, { alarmIds, fidelity, propertyTable: loadPropertyTable(), start: restored ?? undefined }) }
     catch (error) { throw error instanceof ValidityEvent ? refusal(error.reasonId, error.message) : error }
     // The adapter is one subscriber of the field's events; it emits those of each advance after it.
     const pending: FieldEvent[] = []
+    /** Whether each alarm was active at its last transition: a transition that leaves it unchanged is an acknowledgement. */
+    const active = new Map<string, boolean>()
     field.subscribe(event => { pending.push(event) })
     const time = runTimeMapping(config.scenario.world.startsAt)
     // LB-21: a fresh Run journals every waived refusal of its platforms with its first emission (no handler listens at connect).
@@ -108,14 +111,20 @@ export const createPetroleumPackRuntimeAdapter = (
       // The kernel's own validity field event is published once, below, from the event it raised.
       emit([
         ...starting.splice(0),
-        ...pending.splice(0).flatMap(event => event.kind === 'validity' ? [] : [alarmSignal({
-          simulationRunId: config.simulationRunId, plantId: event.plantId, locationId: data.get(event.plantId)!.controlLocation.inCommand, transition: event.transition, time,
-        })]),
+        ...pending.splice(0).flatMap(event => {
+          if (event.kind === 'validity') return []
+          const key = `${event.plantId}:${event.transition.alarmId}`
+          const acknowledged = (active.get(key) ?? false) === event.transition.active
+          active.set(key, event.transition.active)
+          return [alarmSignal({ simulationRunId: config.simulationRunId, plantId: event.plantId, locationId: data.get(event.plantId)!.controlLocation.inCommand, transition: event.transition, time, acknowledged })]
+        }),
         ...(stopped === undefined ? [] : [validitySignal(config.simulationRunId, time, stopped, kernelSeconds())]),
       ])
     }
-    const save = (): Promise<void> => store.save(field)
-    // A fresh kernel is saved before the Run can become restorable; later saves are the Run's checkpoints.
+    // A fresh kernel is saved before the Run can become restorable; later saves are the Run's checkpoints. An F1 field
+    // has no checkpoint (RC-40): World asks at every maximum-pace stop, so it saves none, and a restore or copy of the
+    // Run finds none and is refused.
+    const save = async (): Promise<void> => { if (field.fidelity === 'F0') await store.save(field) }
     if (!restored) await save()
     const tick = (): void => {
       if (clock.paused || health.state === 'degraded') return
@@ -135,7 +144,8 @@ export const createPetroleumPackRuntimeAdapter = (
     const sendCommand = async (command: CommandEnvelope): Promise<CommandResult> => {
       const at = nowIso()
       const refuse = (code: string, reason: string): CommandResult => ({ ok: false, commandId: command.id, rejectedAt: at, reason, code })
-      if (command.kind !== setLoopSetPointCommandId) return refuse('unknown-command', `unknown petroleum command ${command.kind}`)
+      const write = petroleumWrites[command.kind]
+      if (write === undefined) return refuse('unknown-command', `unknown petroleum command ${command.kind}`)
       try {
         advance(runClock.reader.read().currentTime)
       } catch (error) {
@@ -143,7 +153,7 @@ export const createPetroleumPackRuntimeAdapter = (
         return refuse('kernel-advance-failed', error instanceof Error ? error.message : String(error))
       }
       if (stopped !== undefined) return refuse(stopped.reasonId, `the petroleum kernel stopped at a validity event: ${stopped.message}`)
-      const result = writeLoopSetPoint(field, command.payload, command.id)
+      const result = write(field, command.payload, command.id)
       return result.ok ? { ok: true, commandId: command.id, acceptedAt: at } : refuse(result.reasonId, result.message)
     }
     const states = (objectId: string) => (field.subsystems.some(item => item.plantId === objectId) ? platformState(field, objectId, time) : undefined)

@@ -22,6 +22,8 @@ const outputSchema = z.object({
   alarms: z.array(z.object({
     alarmId: z.string(), tag: z.string(), volumeId: z.string(), direction: z.enum(['high', 'low']),
     active: z.boolean(), since: isoTimestampSchema.optional(), limit_Pa: finite, priority: z.string(),
+    /** F1: the AS-1 phase (`clearedAcknowledged` is `normal`); F0 alarms have none. */
+    phase: z.enum(['normal', 'activeUnacknowledged', 'activeAcknowledged', 'clearedUnacknowledged']).optional(),
   }).strict()),
 }).strict()
 export type PlatformState = z.output<typeof outputSchema>
@@ -29,7 +31,7 @@ export type PlatformState = z.output<typeof outputSchema>
 export const platformStateCapability = defineSimulationQueryCapability({
   id: platformStateQueryId,
   title: 'Read platform state',
-  description: 'A platform\'s kernel state at its simulation time: held pressures by volume (Pa), loop set points with their unit and range, and alarms with limit (Pa), priority and since when active. Read-only, never advances the simulation.',
+  description: 'A platform\'s kernel state at its simulation time: held pressures by volume (Pa), loop set points with their unit and range, and alarms with limit, priority, since when active and (F1) their phase. Read-only, never advances the simulation.',
   readScope: 'object',
   input: inputSchema,
   output: outputSchema,
@@ -48,8 +50,8 @@ export const platformState = (field: Field, plantId: string, time: RunTimeMappin
     pressures_Pa: { ...truth.pressures_Pa },
     setPoints: Object.fromEntries(truth.loops.map(loop => [loop.loopTag, loop.setPoint])),
     loops: truth.loops.map(({ loopTag, volumeId, unit, rangeLow, rangeHigh }) => ({ loopTag, volumeId, unit, rangeLow, rangeHigh })),
-    alarms: truth.alarms.map(({ alarmId, tag, volumeId, direction, active, since_s, limit, priority }) => ({
-      alarmId, tag, volumeId, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit_Pa: limit, priority,
+    alarms: truth.alarms.map(({ alarmId, tag, volumeId, direction, active, since_s, limit, priority, phase }) => ({
+      alarmId, tag, volumeId, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit_Pa: limit, priority, ...(phase === undefined ? {} : { phase }),
     })),
   }
 }

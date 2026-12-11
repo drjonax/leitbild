@@ -7,6 +7,8 @@ export const petroleumAdapterId = 'adapter:petroleum.local' as AdapterId
 export const petroleumRuntimeVersion = '1.0.0'
 
 export const setLoopSetPointCommandId = 'world.petroleum.set-loop-set-point'
+export const setLoopModeCommandId = 'world.petroleum.set-loop-mode'
+export const acknowledgeAlarmCommandId = 'world.petroleum.acknowledge-alarm'
 export const platformStateQueryId = 'world.petroleum.platform-state'
 export const streamFlowsQueryId = 'world.petroleum.stream-flows'
 export const petroleumObservationIds = {

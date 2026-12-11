@@ -26,8 +26,8 @@ export const petroleumPack: WorldPack = {
   scenarioConfigSchema: petroleumConfigSchema,
   authoring: {
     configuration: {
-      beforeStart: 'Place the RF-1 platforms and list any owner waivers of assembly-rule refusals (rule, code, decision) before start. Stage S1 is the only stage built.',
-      liveChanges: 'world.petroleum.set-loop-set-point writes a loop set point, in the loop\'s unit, within its range; it applies at the next control-node scan. Platforms cannot be added or removed during a Run.',
+      beforeStart: 'Place the RF-1 platforms, choose the fidelity (F0 or F1) and list any owner waivers of assembly-rule refusals (rule, code, decision) before start. Stage S1 is the only stage built.',
+      liveChanges: 'world.petroleum.set-loop-set-point writes a loop set point, in the loop\'s unit, within its range; it applies at the next control-node scan. At F1 (config `fidelity`), world.petroleum.set-loop-mode puts a level loop in auto or manual and world.petroleum.acknowledge-alarm acknowledges an alarm, both at the next scan. Platforms cannot be added or removed during a Run.',
       requiresNewRevision: 'Changing platforms, their configuration, the stage or the waivers requires a new Scenario Revision and Run.',
     },
     itemTypes: [

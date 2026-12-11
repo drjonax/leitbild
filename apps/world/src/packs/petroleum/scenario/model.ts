@@ -43,6 +43,8 @@ export const petroleumConfigSchema = z.object({
   stage: z.literal('S1').default('S1'),
   ownerWaivers: z.array(scopedWaiverSchema).default([]),
   alarmIds: z.array(z.string().min(1)).default([]),
+  /** Model fidelity of the kernel (plan-RC-03): F0 holds pressures; F1 adds 20VA001's inventory, its level loops and alarms. */
+  fidelity: z.enum(['F0', 'F1']).default('F0'),
 }).strict()
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
 

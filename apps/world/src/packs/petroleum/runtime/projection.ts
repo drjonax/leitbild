@@ -19,14 +19,16 @@ const signal = (simulationRunId: SimulationRunId, at: IsoTimestamp, id: string, 
 })
 
 /** An alarm-log entry: the alarm id, the platform, its location in command and the scan's simulation time; where a
- * command's write moved the alarm, `causationId` names that command (its origin is read from `command.issued`). */
+ * command's write or acknowledgement moved the alarm, `causationId` names that command (its origin is read from
+ * `command.issued`). At F1 the entry carries the AS-1 phase; `acknowledged`: the transition left `active` unchanged (AS-2). */
 // spec: interfaces/io-pack-contract.md#alarm-log-plant--io
-export const alarmSignal = (config: { readonly simulationRunId: SimulationRunId; readonly plantId: string; readonly locationId: string; readonly transition: AlarmTransition; readonly time: RunTimeMapping }): PackRuntimeEvent => {
+export const alarmSignal = (config: { readonly simulationRunId: SimulationRunId; readonly plantId: string; readonly locationId: string; readonly transition: AlarmTransition; readonly time: RunTimeMapping; readonly acknowledged?: boolean }): PackRuntimeEvent => {
   const { transition, plantId } = config
   const at = config.time.toRun(transition.at_s)
-  const change = transition.active ? 'annunciated' : 'returned'
+  const change = config.acknowledged ? 'acknowledged' : transition.active ? 'annunciated' : 'returned'
   return signal(config.simulationRunId, at, `${plantId}:${transition.alarmId}:${change}:${at}`, `${petroleumPackId}.alarm.${change}`, {
     alarmId: transition.alarmId, plantId, locationId: config.locationId, active: transition.active, value_Pa: transition.value, limit_Pa: transition.limit, time_s: transition.at_s,
+    ...(transition.phase === undefined ? {} : { phase: transition.phase }),
   }, transition.causationId)
 }
 
