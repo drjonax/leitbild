@@ -103,11 +103,25 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
   const activeTotal = active.reduce((sum, i) => sum + feed[i]!, 0)
   const z = (i: number) => feed[i]! / activeTotal
   const t = (beta: number[], i: number) => 1 + free.reduce((sum, j, n) => sum + beta[n]! * (kset.K[j]![i]! - 1), 0)
-  const F = (beta: number[]) => active.reduce((sum, i) => {
-    const ti = t(beta, i)
-    return ti <= 0 ? Number.POSITIVE_INFINITY : sum - z(i) * Math.log(ti)
-  }, 0)
-  let beta = free.map(() => 0)
+  // F with a bound on its rounding error: a sum of active.length logarithm terms is exact to within
+  // (active.length + 1) ε Σ |z_i ln t_i| (Higham, Accuracy and Stability of Numerical Algorithms, 2nd ed., 4.2).
+  const F = (beta: number[]): { value: number; rounding: number } => {
+    let value = 0
+    let size = 0
+    for (const i of active) {
+      const ti = t(beta, i)
+      if (ti <= 0) return { value: Number.POSITIVE_INFINITY, rounding: 0 }
+      value -= z(i) * Math.log(ti)
+      size += Math.abs(z(i) * Math.log(ti))
+    }
+    return { value, rounding: (active.length + 1) * Number.EPSILON * size }
+  }
+  // Start at the centre of the phase simplex (every β = 1/phases), not at β = 0. β = 0 puts the whole feed in the
+  // reference phase, where t_i = 1: with the gas as reference and absent, and K against it spanning many decades, each
+  // full Newton step from there only about doubles a liquid's β (t_i ≈ 1 + β K_i), so it takes some log2(β* K_max)
+  // steps to reach the region where Newton converges quadratically. At the centre t_i = Σ_j K_ij / phases ≥ 1/phases
+  // > 0 for every component, inside the domain, and every phase starts at a share the size of its amount.
+  let beta = free.map(() => 1 / phases)
   let iterations = 0
   for (; iterations < maxIterations; iterations++) {
     const g = free.map(() => 0)
@@ -123,14 +137,18 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
     const slope = g.reduce((sum, value, a) => sum + value * step[a]!, 0)
     const f0 = F(beta)
     // Newton decrement: below rounding of F, the minimum is reached (Boyd and Vandenberghe, 9.5.1).
-    if (-slope <= Number.EPSILON * (1 + Math.abs(f0))) break
+    if (-slope <= Number.EPSILON * (1 + Math.abs(f0.value))) break
     // Largest step that keeps every t_i > 0, shortened by the fraction-to-boundary rule (Nocedal and Wright, 16.6).
     let alpha = 1
     for (const i of active) {
       const d = free.reduce((sum, j, a) => sum + step[a]! * (kset.K[j]![i]! - 1), 0)
       if (d < 0) alpha = Math.min(alpha, fractionToBoundary * t(beta, i) / -d)
     }
-    while (F(beta.map((value, a) => value + alpha * step[a]!)) > f0 + armijo * alpha * slope) {
+    // Armijo, up to the rounding of the two evaluations of F: near the minimum the decrease a Newton step promises
+    // (λ²/2, still above the stopping test) can lie below the rounding of F, where the test without it halves an exact
+    // step for ever and the solve stalls (20VA004 at F1, fix-split-f1).
+    const armijoHolds = (next: { value: number; rounding: number }) => next.value <= f0.value + armijo * alpha * slope + f0.rounding + next.rounding
+    while (!armijoHolds(F(beta.map((value, a) => value + alpha * step[a]!)))) {
       alpha /= 2
       if (alpha < Number.EPSILON) throw new SplitNotConvergedError('line search found no feasible decrease')
     }

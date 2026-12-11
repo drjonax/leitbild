@@ -58,6 +58,20 @@ describe('F0 network', () => {
     expect(Math.abs(sum(flows.entry) - out) / sum(flows.entry)).toBeLessThan(1e-6)
     expect(sum(Array.from(flows.entry, (n, i) => n * M[i]!)) / scale).toBeCloseTo(sum(inputs.streams.find(s => s.streamId === 'wells-inlet')!.moleFraction_mol_per_mol.map((x, i) => x * M[i]!)), 12)
   })
+  // fix-split-f1: warm-started from the plateau fixed point, the recycles' residue used to decay through the splits
+  // until one of an odd, small feed did not converge (split-not-converged at 20VA002).
+  test.each([
+    ['no entry flow', (train: Train) => [0, undefined] as const],
+    ['an F1 cut at the entry vessel whose outlets carry nothing', (train: Train) => [1, new Map([[train.entry.to, train.nodes[0]!.outlets.map(() => new Float64Array(train.components.length))]])] as const],
+  ] as const)('a zero-fed network (%s) is a valid state: every stream zero, from a warm start too', (_, at) => {
+    const train = assembleTrain(inputs)
+    const hot = solveNetwork(train, 1)
+    const [scale, cuts] = at(train)
+    for (const previous of [undefined, hot]) {
+      const flows = solveNetwork(train, scale, previous, cuts)
+      expect([...flows.streams.values()].every(stream => stream.every(n => n === 0))).toBe(true)
+    }
+  })
 })
 
 describe('F0 recycle edges at early and late life (imposed total, composition from the tap; owner Q7)', () => {

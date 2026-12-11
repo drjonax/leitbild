@@ -19,6 +19,24 @@ export interface NetworkFlows {
   readonly imposed: ReadonlyArray<{ readonly streamId: string; readonly drawnFrom: string }>
 }
 const tolerance = Math.sqrt(Number.EPSILON)
+/** The nodes a source reaches along outlets and edges: the entry node if the entry carries flow, and each cut through
+ * its outlets that carry flow. A node no source reaches takes no feed at the fixed point. */
+const reached = (train: Train, entry: Float64Array, cuts?: ReadonlyMap<string, ReadonlyArray<Float64Array>>): ReadonlySet<string> => {
+  const live = new Set<string>()
+  const visit = (id: string): void => {
+    if (live.has(id)) return
+    live.add(id)
+    const cut = cuts?.get(id)
+    train.nodes.find(node => node.id === id)?.outlets.forEach((outlet, j) => {
+      if (cut !== undefined && !cut[j]!.some(value => value > 0)) return
+      if (outlet.to.kind === 'node') visit(outlet.to.id)
+      for (const edge of train.edges) if (edge.from === outlet.streamId) visit(edge.to)
+    })
+  }
+  for (const id of cuts?.keys() ?? []) visit(id)
+  if (entry.some(value => value > 0)) visit(train.entry.to)
+  return live
+}
 /** The steady component balance of each zero-holdup volume: what enters leaves by its phases. */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 /** `entryScale` multiplies the entry stream's mole fractions into component flows, mol/s. `cuts` (F1): an inventory
@@ -29,7 +47,10 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
   if (fedCut !== undefined) throw new Error(`unsupported: ${fedCut} is an inventory fed by the train; only the boundary entry may feed a cut at F1-RC03`)
   const entry = Float64Array.from(train.entry.moleFraction, value => value * entryScale)
   const streams = new Map<string, Float64Array>()
-  for (const node of train.nodes) for (const outlet of node.outlets) streams.set(outlet.streamId, Float64Array.from(previous?.streams.get(outlet.streamId) ?? new Float64Array(n)))
+  // A node no source reaches is zero-fed, a valid state: its outlets are zero, not a warm start's residue decaying
+  // through the recycles (a split of such a residue need not converge), and it is not split.
+  const live = reached(train, entry, cuts)
+  for (const node of train.nodes) for (const outlet of node.outlets) streams.set(outlet.streamId, Float64Array.from((live.has(node.id) ? previous?.streams.get(outlet.streamId) : undefined) ?? new Float64Array(n)))
   const tapped = new Set(train.edges.map(edge => edge.from))
   // Edges whose return node has taken their flow (on a warm start, every edge whose tap carried flow): only those are drawn
   // from their tap. Drawing a recycle its return node has not yet taken sends negative component flows downstream.
@@ -49,6 +70,7 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
         node.outlets.forEach((outlet, j) => { change = Math.max(change, ...cut[j]!.map((value, i) => Math.abs(value - streams.get(outlet.streamId)![i]!))); streams.set(outlet.streamId, Float64Array.from(cut[j]!)) })
         continue
       }
+      if (!live.has(node.id)) continue
       const feed = new Float64Array(n)
       if (train.entry.to === node.id) feed.set(entry)
       for (const edge of train.edges) if (edge.to === node.id) edgeFlow(edge, streams.get(edge.from)!).forEach((value, i) => { feed[i]! += value; if (value > 0) fed.add(edge.id) })

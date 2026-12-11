@@ -1,8 +1,9 @@
 // The F1 train subsystem (NUM, join): wires inventory, valves, measurement, controllers and alarms behind
 // `PlatformSubsystem`. Only the entry vessel (20VA001) holds inventory, p held at its pressure hold's set point and T at
 // the hot-reference gas outlet; the inflow's gas leaves in the same evaluation (no gas holdup) and only its liquid
-// enters N. The other volumes stay F0 split nodes behind the inventory's cut (train/solve.ts), solved on demand by
-// `flows()` at the last scan's state, not in the step: no RC-03 key reads them (REL plan-rc03). Scan order is
+// enters N. The other volumes stay F0 split nodes behind the inventory's cut (train/solve.ts), solved at every scan
+// instant from the scanned state, warm-started from the last scan's flows, so that a validity event downstream stops
+// the field in the scan where it occurs (D-24); they feed nothing back into the step. Scan order is
 // op01-icss#logicNodes[PCS-1].scanOrder: measurement samples, then `sequence-writes` (the queued writes and
 // acknowledgements), `loops`, `alarms`; the unbuilt members are listed. F1 checkpoints are refused (RC-40).
 import { one } from '../../blocks/reader.ts'
@@ -36,8 +37,8 @@ export interface F1TrainConfig {
 }
 
 /** `PlatformSubsystem` with `acknowledge`, the start residual f(y₀) and the inventory's split gas β (receipt lines);
- * `truth().flows` is undefined at F1: `flows()` solves the network behind the cut at the last scan (a validity event
- * of a downstream node raises there). */
+ * `truth().flows` is undefined at F1: `flows()` gives the network behind the cut as solved at the last scan (before
+ * the first scan, solved at the start state). */
 export interface F1TrainSubsystem extends PlatformSubsystem {
   readonly acknowledge: NonNullable<PlatformSubsystem['acknowledge']>
   readonly flows: () => NetworkFlows
@@ -104,7 +105,14 @@ export const createF1TrainSubsystem = (config: F1TrainConfig): F1TrainSubsystem 
   type Queued = { readonly target: string; readonly command: WriteCommand } | { readonly alarmId: string; readonly commandId?: string | undefined }
   const queued: Queued[] = []
   let last: NetworkFlows | undefined
-  let scanned: { t_s: number; y: Float64Array; flows?: NetworkFlows } = { t_s: 0, y: Float64Array.from(y) }
+  // The network behind the cut at (t_s, state): the gas outlet takes the inflow's gas; each liquid outlet its draws at
+  // the inventory's phase composition. Warm-started from the last solve.
+  const solveAt = (t_s: number, state: Float64Array, at: InventoryView): NetworkFlows => {
+    const drawn = draws(state).map(d => { const n = at.split.moles[phaseIndex(at.split, d.phase)]!; return { phase: d.phase, moles: n.map(v => v * d.flow_m3_per_s / at.molarVolume_m3_per_mol[d.phase] / sum(n)) } })
+    const cut = node.outlets.map((outlet, j) => outlet.gas ? inflowAt(t_s).gas : drawn.filter(o => node.outletPhases[j]!.includes(o.phase)).reduce((total, o) => total.map((v, i) => v + o.moles[i]!), new Float64Array(train.components.length)))
+    return (last = solveNetwork(train, sum(inflowAt(t_s).feed) / sum(train.entry.moleFraction), last, new Map([[node.id, cut]])))
+  }
+  let scanned: NetworkFlows | undefined
   const derivative = (t_s: number, state: Float64Array, dy: Float64Array) => {
     const at = view(state)
     layout.valves.forEach(({ valveTag, offset }, k) => {
@@ -118,15 +126,9 @@ export const createF1TrainSubsystem = (config: F1TrainConfig): F1TrainSubsystem 
     plantId: config.plantId, process: 's1-train', ports: config.ports, size: layout.size, values, unbuiltScanMembers: unbuilt, derivative,
     state: () => Float64Array.from(y),
     setState: state => { if (state.length !== y.length) throw new Error(`unsupported: a state of ${state.length} for ${y.length}`); y.set(state) },
-    evaluate: (t_s, state) => { current = view(state); scanned = { t_s, y: Float64Array.from(state) } },
-    flows: () => {
-      if (scanned.flows !== undefined) return scanned.flows
-      // The cut: the gas outlet takes the inflow's gas; each liquid outlet its draws at the inventory's phase composition.
-      const at = view(scanned.y)
-      const drawn = draws(scanned.y).map(d => { const n = at.split.moles[phaseIndex(at.split, d.phase)]!; return { phase: d.phase, moles: n.map(v => v * d.flow_m3_per_s / at.molarVolume_m3_per_mol[d.phase] / sum(n)) } })
-      const cut = node.outlets.map((outlet, j) => outlet.gas ? inflowAt(scanned.t_s).gas : drawn.filter(o => node.outletPhases[j]!.includes(o.phase)).reduce((total, o) => total.map((v, i) => v + o.moles[i]!), new Float64Array(train.components.length)))
-      return (scanned.flows = last = solveNetwork(train, sum(inflowAt(scanned.t_s).feed) / sum(train.entry.moleFraction), last, new Map([[node.id, cut]])))
-    },
+    // A validity event of the downstream solve raises here, at the scan instant (the field stops at the last scan).
+    evaluate: (t_s, state) => { current = view(state); scanned = solveAt(t_s, state, current) },
+    flows: () => (scanned ??= solveAt(0, y0, view(y0))),
     scan: (t_s, emit: (transition: AlarmTransition) => void) => {
       measurement.sample(t_s, values)
       const causes = new Map<string, string>()

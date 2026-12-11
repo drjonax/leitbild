@@ -1,9 +1,11 @@
 // Boundary test of kernel/network/subsystem-f1 through the field (fieldFromPlatforms, fidelity F1, plateau): the start at
-// the hot reference holds without a surge; the RC-03 surge raises the levels; the alarm emission path (manual output 0
-// → oil-bay LAH → acknowledged → auto → returned → normal) and the write and acknowledgement refusals.
+// the hot reference holds without a surge; the RC-03 surge raises the levels; the alarm emission path (manual output
+// 0.1 → oil-bay LAH → acknowledged → auto → returned → normal); at output 0 the downstream network's validity event in
+// its scan; the write and acknowledgement refusals.
 import { describe, expect, test } from 'bun:test'
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
 import { fieldFromPlatforms, type PlatformInstance } from '../case/field.ts'
+import type { FieldEvent } from './field.ts'
 import { rc03CaseInputsAtPin, rc03Surge } from '../case/rc03.ts'
 import type { AlarmTransition } from '../logic/alarms.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
@@ -61,13 +63,27 @@ describe('the F1 train at plateau', () => {
     expect(interfaceLevel!).toBeGreaterThan(start[1]!)
   }, 30_000)
 
-  test('manual output 0 on 20LIC1001 raises the oil-bay LAH; acknowledged, back in auto it returns to normal', () => {
+  // The downstream F0 network is solved at every scan (fix-split-f1). With 20LV1001 shut the LP loop 20VA003 → 23VG001
+  // → 23VG002 → 20VA003 has no steady state: the water 23VG002 condenses returns to 20VA003, whose split at its fixed
+  // (p, T) sends it back to the gas, and only the 20VA002 oil leaves. The event stops the field in that scan (D-24).
+  test('manual output 0 on 20LIC1001: the downstream network has no fixed point, and its event stops the field in the scan', () => {
+    const { field, train } = f1()
+    const seen: FieldEvent[] = []
+    field.subscribe(event => seen.push(event))
+    expect(train.write('20LIC1001', { kind: 'mode', mode: 'manual', output: 0 })).toEqual({ ok: true })
+    expect(() => field.advance(60)).toThrow(/network-not-converged/)
+    const event = seen.find(e => e.kind === 'validity')
+    expect(event).toMatchObject({ kind: 'validity', reasonId: 'network-not-converged', plantId: plant })
+    expect(field.time_s()).toBeCloseTo((event as { t_s: number }).t_s - field.scanPeriod_s, 9)
+  }, 30_000)
+
+  test('manual output 0.1 on 20LIC1001 raises the oil-bay LAH; acknowledged, back in auto it returns to normal', () => {
     const { field, train } = f1()
     const seen: AlarmTransition[] = []
     field.subscribe(event => { if (event.kind === 'alarm') seen.push(event.transition) })
     const lah = 'OP01.S.ALM.20VA001-oil-bay-LAH'
     expect(train.acknowledge(lah)).toMatchObject({ ok: false, reasonId: 'not-unacknowledged' })
-    expect(train.write('20LIC1001', { kind: 'mode', mode: 'manual', output: 0, commandId: 'c-manual' })).toEqual({ ok: true })
+    expect(train.write('20LIC1001', { kind: 'mode', mode: 'manual', output: 0.1, commandId: 'c-manual' })).toEqual({ ok: true })
     let t = 0
     while (!seen.some(s => s.alarmId === lah) && t < 120) field.advance((t += 1))
     expect(seen.find(s => s.alarmId === lah)).toMatchObject({ active: true, phase: 'activeUnacknowledged' })

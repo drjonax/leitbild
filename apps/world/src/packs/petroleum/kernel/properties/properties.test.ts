@@ -214,6 +214,21 @@ describe('online split (hand case)', () => {
     expect(split.amounts[0]!).toBeCloseTo(a, 9)
     expect(split.amounts[1]!).toBeCloseTo(b + 0.1, 9)
   })
+  // Gas absent (20VA004 at F1, fix-split-f1): oil and water in equilibrium, the gas at its unnormalised incipient point W
+  // (Σ W = 0.9 < 1, stable), so K = x / W against the gas spans 1e-4 to 4e9. The negative flash finds the gas negative,
+  // and the two liquids split back. Started at β = 0 (all gas) it took 46 to 48 Newton steps; a convex Newton solve
+  // started inside its region needs about ten over both solves (3-phase, then without the gas).
+  const oil = [0.05, 0.1, 0.45, 0.399, 0.001]
+  const aq = [1e-4, 5e-5, 1e-7, 1e-12, 1 - 1e-4 - 5e-5 - 1e-7 - 1e-12]
+  const W = [0.7, 0.12, 0.03, 1e-10, 0.05]
+  const absentGas = { outletIds: ['gas', 'oil', 'aqueous'], reference: 0, K: [Float64Array.from(W, () => 1), Float64Array.from(oil, (x, i) => x / W[i]!), Float64Array.from(aq, (x, i) => x / W[i]!)], carried: new Map<number, number>() }
+  test.each([[0.2, 0.8], [0.5, 0.5], [0.9, 0.1]] as const)('gas absent, K over 13 decades: %d oil and %d water split back in few Newton steps', (a, b) => {
+    const split = splitOnline(Float64Array.from(oil, (x, i) => a * x + b * aq[i]!), absentGas)
+    expect(split.amounts[0]!).toBeLessThan(0)
+    expect(split.amounts[1]!).toBeCloseTo(a, 9)
+    expect(split.amounts[2]!).toBeCloseTo(b, 9)
+    expect(split.iterations).toBeLessThanOrEqual(12)
+  })
 })
 
 describe('the S1 table at the pin', () => {
@@ -246,6 +261,19 @@ describe('the S1 table at the pin', () => {
     const split = splitToOutlets(feed, { volumeId: '20VA001', kset, outletPhases: [['gas'], ['oil'], ['aqueous']] })
     expect([...split.amounts].every(amount => amount > 0)).toBe(true)
     expect(split.moles[2]![inputs.components.indexOf('Na+')]).toBe(feed[inputs.components.indexOf('Na+')]!)
+  })
+  // fix-split-f1: a feed 20VA002 took at F1 (plateau, 20LIC1001 back in auto after manual 0.1), mol/s. Near the minimum the
+  // Newton decrement (1.9e-15) was above the stopping test but the decrease it promises below the rounding of F, so
+  // the Armijo test halved the exact step for ever (256 steps, split-not-converged). Converged: 8 steps.
+  test('20VA002 at its F0 set: the last Newton steps are not lost below the rounding of F', () => {
+    const outlets = inputs.streams.filter(s => s.tag === '20VA002')
+    const state = hotReferenceState(outlets)
+    const kset = tableKSet(familyOfVolume(table, '20VA002'), table.layout.grid, inputs.components, state.pressure_Pa, state.temperature_K)
+    const feed = Float64Array.from([0.2541559521121752, 3.3054867374767247, 48.96126364064624, 23.398140452484757, 29.300060247551176, 9.38230547324795, 18.70774283169887, 10.551715685909963, 13.269899761804501, 95.70290567119045, 58.174192061151174, 44.23785608877663, 33.609449340884105, 35.922743198645556, 29.799559466494216, 29.69452717547103, 12.52744800524009, 8.858659371537525, 0, 0, 0, 0])
+    const split = splitPhases(feed, kset)
+    expect(split.phases).toEqual(['gas', 'oil', 'aqueous'])
+    expect([...split.amounts].every(amount => amount > 0)).toBe(true)
+    expect(split.iterations).toBeLessThanOrEqual(12)
   })
 })
 
