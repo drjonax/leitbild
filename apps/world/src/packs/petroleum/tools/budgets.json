@@ -91,17 +91,19 @@
       ]
     },
     "kernel/case/": {
-      "estimate": 150,
+      "estimate": 180,
       "keys": [
         "RC-01"
       ],
       "headings": [
         "model/reference-cases.md#rc-01-hot-reference",
-        "templates/parameters-and-ports.md#what-crossing-a-port-means"
-      ]
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/reference-cases.md#rc-03-hp-separator-inlet-surge"
+      ],
+      "reason": "plan-RC-03: fidelity option and boundary source (+60) | serves RC-01, RC-03 | REL plan-rc03 applied"
     },
     "runtime/": {
-      "estimate": 480,
+      "estimate": 520,
       "keys": [
         "skeleton"
       ],
@@ -114,7 +116,8 @@
         "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
         "model/computational-design-review.md#restore-rc-45",
         "basis/fluid-characterisation.md#component-set-and-index-order"
-      ]
+      ],
+      "reason": "plan-RC-03: acknowledge and loop-mode commands, alarm phase in platform-state; was at the 1.5x cap of 480 | serves skeleton, alarm emission path | REL plan-rc03 applied"
     },
     "observation/": {
       "estimate": 480,
@@ -155,10 +158,12 @@
       ],
       "headings": [
         "model/build-readiness.md#keys-per-gate",
-        "model/reference-cases.md#reference-outputs",
+        "model/reference-cases.md#reference-outputs-6",
         "model/reference-cases.md#how-every-case-runs",
-        "model/reference-cases.md#gate-keys-per-case"
-      ]
+        "model/reference-cases.md#gate-keys-per-case",
+        "model/reference-cases.md#reference-outputs"
+      ],
+      "reason": "plan-RC-03: #reference-outputs is RC-01's subsection; the block's section is #reference-outputs-6 | serves every case key | REL plan-rc03 applied | #reference-outputs kept until gates/references.ts spec lines move to #reference-outputs-6 (codegen-rc03)"
     },
     "tools/xbuild-check.ts": {
       "estimate": 280,
@@ -169,7 +174,7 @@
       "headings": []
     },
     "tools/": {
-      "estimate": 340,
+      "estimate": 375,
       "plumbing": true,
       "keys": [
         "codegen",
@@ -177,7 +182,7 @@
       ],
       "headings": [],
       "note": "260 from 200 (lead, RC-02): run-case serves RC-01 and RC-02; split per case at plan-RC-03",
-      "reason": "repin-3: tools/generate-table.ts (+80)"
+      "reason": "plan-RC-03: receipt-input codegen (D-28), RC-03 and the F1 envelope run (+60) | serves codegen, headless case | REL plan-rc03 applied"
     },
     "blocks/": {
       "generated": true,
@@ -210,7 +215,7 @@
       "headings": []
     },
     "kernel/case/rc02.ts": {
-      "estimate": 120,
+      "estimate": 150,
       "keys": [
         "rc02MassClosureError_fraction",
         "rc02MassRateError_fraction"
@@ -218,8 +223,11 @@
       "headings": [
         "model/reference-cases.md#rc-02-field-life-points",
         "model/reference-cases.md#reference-outputs",
-        "model/hot-reference.md#closure-per-system"
-      ]
+        "model/hot-reference.md#closure-per-system",
+        "model/reference-cases.md#reference-outputs-1",
+        "model/reference-cases.md#how-every-case-runs"
+      ],
+      "reason": "plan-RC-03 | serves rc02MassClosureError_fraction, rc02MassRateError_fraction, rc02EnvelopeError_count | REL plan-rc03 applied"
     },
     "kernel/": {
       "estimate": 0,
@@ -253,6 +261,109 @@
         "model/hot-reference.md#continuous-recycle-at-early-and-late-life"
       ],
       "reason": "D-26 (owner, 11 Dec 2026): split of kernel/network before plan-RC-03; topology, edges, solve; F1 valve flow sources and inventories grow here"
+    },
+    "kernel/properties/phase-volume.ts": {
+      "estimate": 70,
+      "headings": [
+        "model/phase-properties.md#phase-properties-at-runtime"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+    },
+    "kernel/equipment/vessel.ts": {
+      "estimate": 150,
+      "headings": [
+        "model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel",
+        "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
+        "model/operating-equations.md#validity-limits",
+        "systems/separation/hp-separator.md#equipment-and-sizing-basis",
+        "systems/separation/hp-separator.md#selected-values"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+    },
+    "kernel/equipment/valve.ts": {
+      "estimate": 60,
+      "headings": [
+        "model/valves-and-actuators.md#control-valves",
+        "model/valves-and-actuators.md#valve-opening",
+        "model/valves-and-actuators.md#inherent-characteristics",
+        "model/valves-and-actuators.md#liquid-flow",
+        "model/valves-and-actuators.md#validity-and-events"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied"
+    },
+    "kernel/inventory/": {
+      "estimate": 120,
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
+        "model/operating-equations.md#initialisation-from-the-hot-reference",
+        "model/operating-equations.md#events-and-restart-from-the-conserved-state",
+        "model/phase-properties.md#online-phase-split",
+        "model/phase-properties.md#phase-properties-at-runtime"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | generic inventories; S2 line pack and slug catcher join here | REL plan-rc03 applied"
+    },
+    "kernel/network/integrator-f1.ts": {
+      "estimate": 70,
+      "headings": [
+        "model/computational-design-review.md#integrator",
+        "model/computational-design-review.md#events-and-re-initialisation",
+        "model/operating-equations.md#stiffness-and-integration",
+        "model/operating-equations.md#events-and-restart-from-the-conserved-state"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, integratorBudget_cpu_s_per_s | REL plan-rc03 applied"
+    },
+    "kernel/network/subsystem-f1.ts": {
+      "estimate": 120,
+      "headings": [
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "model/computational-design-review.md#grid-rule-evaluation-order-and-scanorder",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+    },
+    "kernel/measurement/": {
+      "estimate": 40,
+      "headings": [
+        "systems/separation/hp-separator.md#instrumentation-and-visibility",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law"
+      ],
+      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied"
+    },
+    "kernel/logic/controllers.ts": {
+      "estimate": 100,
+      "headings": [
+        "control/loops-separation.md#level-and-interface-loops",
+        "control/loops-separation.md#split-ranges-of-the-water-valves",
+        "control/loops-separation.md#selected-values",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "systems/separation/hp-separator.md#control"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied"
+    },
+    "kernel/logic/alarms.ts": {
+      "estimate": 100,
+      "headings": [
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "control/master-alarm-database.md#selected-values"
+      ],
+      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied"
+    },
+    "kernel/case/sampler.ts": {
+      "estimate": 80,
+      "headings": [
+        "model/reference-cases.md#how-every-case-runs"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+    },
+    "kernel/case/rc03.ts": {
+      "estimate": 110,
+      "headings": [
+        "model/reference-cases.md#rc-03-hp-separator-inlet-surge",
+        "model/reference-cases.md#reference-outputs-2",
+        "model/reference-cases.md#how-every-case-runs"
+      ],
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count | REL plan-rc03 applied"
     }
   }
 }
