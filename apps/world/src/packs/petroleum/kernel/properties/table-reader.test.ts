@@ -22,7 +22,7 @@ describe('sha256Hex (FIPS 180-4)', () => {
 
   test('the generated table text hashes to the receipt', () => {
     expect(sha256Hex(phasePropertiesTableS1Text)).toBe(propertyReceiptRecord().tableSha256)
-    expect(propertyReceiptRecord().tableSha256).toBe('f9b26e24f98ce6abdc4575e331aacf9d906059663a1b609b9d6d89c250368355')
+    expect(propertyReceiptRecord().tableSha256).toBe('a884647d91a9715890eea15240111e4abd63e8f71eef37605e73dad0069b3b7d')
   })
 })
 
@@ -64,18 +64,24 @@ describe('property table at the pin', () => {
   })
 })
 
-describe('boundaryRecord (D-20, W-14)', () => {
+describe('boundaryRecord (D-20, D-23)', () => {
   const table = loadPropertyTable()
 
-  test('the live wells-inlet late record carries NaN and is refused, naming the fields', () => {
+  test('the live wells-inlet late record holds no NaN and is returned as the table holds it', () => {
+    const record = boundaryRecord(table, 'wells-inlet', 'late')
+    expect(record).toBe(table.layout.boundaryDataRecords.find(r => r.streamId === 'wells-inlet' && r.fieldLifePoint === 'late')!)
+  })
+
+  test('a synthetic record holding NaN is still refused, naming the fields', () => {
+    const nan = { streamId: 's', fieldLifePoint: 'p', pressure_Pa: 1, temperature_K: 1, phases: { gas: { enthalpy_J_per_kg: Number.NaN, x: [0, 1] } } }
+    const withNan = { ...table, layout: { ...table.layout, boundaryDataRecords: [nan] as unknown as PropertyTable['layout']['boundaryDataRecords'] } }
     let refused: unknown
-    try { boundaryRecord(table, 'wells-inlet', 'late') } catch (error) { refused = error }
+    try { boundaryRecord(withNan, 's', 'p') } catch (error) { refused = error }
     expect(refused).toBeInstanceOf(TableValueRefused)
     expect(refused).toBeInstanceOf(ValidityEvent)
     const error = refused as TableValueRefused
     expect(error.reasonId).toBe('table-value-refused')
-    expect([...error.fields].sort()).toEqual(['phases.gas.enthalpy_J_per_kg', 'phases.gas.heatCapacityCp_J_per_kg_K', 'phases.gas.heatCapacityRatio_fraction'])
-    expect(error.message).toMatch(/W-14/)
+    expect([...error.fields]).toEqual(['phases.gas.enthalpy_J_per_kg'])
   })
 
   test('a clean record is returned as the table holds it', () => {

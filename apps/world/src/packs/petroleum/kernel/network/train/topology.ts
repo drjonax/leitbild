@@ -1,11 +1,11 @@
 // The S1 train as split nodes and their routes (NUM), assembled from the blocks at the pin.
 // F0 (D-17): every vessel and scrubber is a zero-holdup split node whose K-value set is the S1 table's on its family's
 // face at its hot-reference outlets' (p, T); headers, coolers, machines and the booster pump pass moles through unchanged.
-import type { TablePhase } from '../properties/table-reader.ts'
-import { one } from '../../blocks/reader.ts'
-import { liquidRoutes, routeOutlets, volumeFace, type OutletRoute, type VolumeFace } from '../properties/node-split.ts'
+import type { TablePhase } from '../../properties/table-reader.ts'
+import { one } from '../../../blocks/reader.ts'
+import { liquidRoutes, routeOutlets, volumeFace, type OutletRoute, type VolumeFace } from '../../properties/node-split.ts'
 import { recycleEdges, type InternalEdge } from './edges.ts'
-import type { TrainInputs } from './inputs.ts'
+import type { TrainInputs } from '../inputs.ts'
 
 export type Target = { readonly kind: 'node'; readonly id: string } | { readonly kind: 'boundary'; readonly id: string }
 export interface Outlet {

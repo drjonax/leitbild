@@ -8,7 +8,7 @@ import type { PropertyTable } from '../properties/table-reader.ts'
 import { trainInputsAt } from '../network/inputs.ts'
 import { createScanGridIntegrator } from '../network/integrator.ts'
 import { createIdleSubsystem, createTrainSubsystem, type PortState } from '../network/subsystem.ts'
-import { assembleTrain } from '../network/topology.ts'
+import { assembleTrain } from '../network/train/topology.ts'
 import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
 
 /** The boundary rate at a fed port: the hot-reference stream's mass flow at the feed's point through the molar

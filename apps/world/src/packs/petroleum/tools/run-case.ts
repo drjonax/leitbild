@@ -16,7 +16,7 @@ import { fieldFromPlatforms, type PlatformInstance } from '../kernel/case/field.
 import { caseMassView, rc01Diagnostics, rc01Keys, type Feed } from '../kernel/case/rc01.ts'
 import { rc02Keys, rc02Points } from '../kernel/case/rc02.ts'
 import type { FieldEvent } from '../kernel/network/field.ts'
-import type { NetworkFlows } from '../kernel/network/solve.ts'
+import type { NetworkFlows } from '../kernel/network/train/solve.ts'
 import { loadPropertyTable } from '../kernel/properties/table-reader.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'

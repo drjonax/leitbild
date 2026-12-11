@@ -67,7 +67,6 @@ describe('per-state K-value set on a family face', () => {
     ['temperature above the grid', p, 501, 'validity outside-table'],
     ['a pressure that is not a number', Number.NaN, T, 'validity outside-table'],
     ['a validity-event cell', 2e5, T, 'validity validity-event-cell'],
-    ['a cell with a belowFreezingAqueous corner (freezing thresholds in no block)', 2e5, 350, 'validity freezing-unsupported'],
   ] as const)('raised, never clamped: %s', (_, pressure, temperature, message) => {
     const f = family({ validityEvent: [[0, 1], [0, 0]], freezing: nodes((i, j) => (i === 0 && j === 0 ? 4 : 0)) })
     expect(raises(() => tableKSet(f, grid, components, pressure, temperature))).toBe(message)
@@ -122,6 +121,39 @@ describe('the outlets a split node\'s phases leave by (its routes, checked again
   })
   test('an ion in the feed of a cell whose aqueous phase is held is refused', () => {
     expect(() => splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node({ held: [[0, 0], [0, 4]] }, [['gas'], ['oil', 'aqueous']]))).toThrow('component 3 has no K-value and the aqueous phase is held')
+  })
+})
+
+describe('the freezing rule (W-15, D-25): below 273.15 K, aqueous β ≥ 0.005, or water ≥ 0.005 in a cell with a belowFreezingAqueous corner', () => {
+  // Test double: constant ln K on a face whose first temperature interval straddles 273.15 K; c is water.
+  const cold = { pressure_Pa: grid.pressure_Pa, temperature_K: [250, 300, 350] }
+  const coldFamily = (tagged: boolean): TableFamily => {
+    const base = family({ freezing: nodes((_, j) => (tagged && j === 0 ? 4 : 0)) })
+    return { ...base, components: ['a', 'b', 'water'], nodes: { ...base.nodes, lnK: { oil: nodes(() => lnOil), aqueous: nodes(() => lnAq) } } }
+  }
+  const set = ['a', 'b', 'water', 'X+']
+  const wet = Float64Array.from([0.3, 0.4, 0.3, 0.01])
+  const damp = Float64Array.from([0.5, 0.49, 0.01, 0])
+  const dry = Float64Array.from([0.5, 0.4975, 0.0025, 0])
+  const run = (tagged: boolean, temperature: number, feed: Float64Array) => raises(() => splitPhases(feed, tableKSet(coldFamily(tagged), cold, set, p, temperature)))
+  test('the test feeds: wet splits an aqueous phase, damp and dry do not', () => {
+    const beta = (feed: Float64Array) => { const s = splitPhases(feed, tableKSet(coldFamily(false), cold, set, p, 280)); return s.amounts[2]! / feed.reduce((a, b) => a + b, 0) }
+    expect(beta(wet)).toBeGreaterThan(0.005)
+    expect(beta(damp)).toBeLessThan(0.005)
+    expect(beta(dry)).toBeLessThan(0.005)
+  })
+  test.each([
+    ['inside: below 273.15 K with an aqueous phase from the split', false, 260, wet, 'validity freezing-rule-not-built'],
+    ['outside: the same aqueous phase above 273.15 K', false, 280, wet, 'no error'],
+    ['outside: below 273.15 K, no aqueous phase, no tagged corner', false, 260, damp, 'no error'],
+    ['inside: below 273.15 K, water 0.01 in a cell with a tagged corner', true, 260, damp, 'validity freezing-rule-not-built'],
+    ['outside: below 273.15 K, water 0.0025 in a cell with a tagged corner', true, 260, dry, 'no error'],
+    ['outside: water 0.01 in a tagged cell above 273.15 K', true, 280, damp, 'no error'],
+  ] as const)('%s', (_, tagged, temperature, feed, expected) => {
+    expect(run(tagged, temperature, feed)).toBe(expected)
+  })
+  test('the event names the rule', () => {
+    expect(() => splitPhases(wet, tableKSet(coldFamily(false), cold, set, p, 260))).toThrow('freezing rule not built (W-15)')
   })
 })
 

@@ -4,8 +4,8 @@
 import { evaluateAlarm, pressureAlarm, type AlarmPoint, type AlarmTransition } from '../logic/alarms.ts'
 import type { LogicInputs } from '../logic/inputs.ts'
 import { pressureHolds, type LoopState } from '../logic/pressure-holds.ts'
-import { solveNetwork, type NetworkFlows } from './solve.ts'
-import type { Target, Train } from './topology.ts'
+import { solveNetwork, type NetworkFlows } from './train/solve.ts'
+import type { Target, Train } from './train/topology.ts'
 
 export interface PortState {
   readonly portId: string

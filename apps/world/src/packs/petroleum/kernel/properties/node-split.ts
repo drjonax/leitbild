@@ -4,6 +4,7 @@
 import { familyOfVolume, type PropertyTable, type TableFamily, type TablePhase } from './table-reader.ts'
 import { splitOnline, type Split } from './split.ts'
 import { tableKSet, type StateKSet } from './k-table.ts'
+import { assertFreezingRule } from './freezing.ts'
 import { inVolume } from './validity.ts'
 
 /** The hot-reference fields of an outlet stream the node reads. */
@@ -104,14 +105,17 @@ export const hotReferenceState = (outlets: ReadonlyArray<OutletStream>): { reado
 }
 
 /** The online split of `feed` with a state's set, per phase and before any outlet takes it (an F1 inventory draws its
- * outlets by valve). An ion in the feed with no aqueous phase in the split is refused. */
+ * outlets by valve). An ion in the feed with no aqueous phase in the split is refused; a state the freezing rule
+ * catches raises (freezing.ts). */
 // spec: model/phase-properties.md#online-phase-split
 export const splitPhases = (feed: Float64Array, kset: StateKSet): PhaseSplit => {
   const stray = kset.ions.find(c => feed[c]! > 0 && !kset.carried.has(c))
   if (stray !== undefined) throw new Error(`unsupported: component ${stray} has no K-value and the aqueous phase is held in cell [${kset.cell.join(', ')}, ${kset.familyId}]`)
   // Ions the feed does not carry leave the carried map, so that an absent aqueous phase can leave the split.
   const carried = new Map([...kset.carried].filter(([c]) => feed[c]! > 0))
-  return { phases: kset.phases, ...(kset.phases.length === 1 ? whole(feed) : splitOnline(feed, { ...kset, carried })) }
+  const split = { phases: kset.phases, ...(kset.phases.length === 1 ? whole(feed) : splitOnline(feed, { ...kset, carried })) }
+  assertFreezingRule(feed, kset, split)
+  return split
 }
 
 /** F0: the split of `feed` at the node's set, its phases summed into the outlets that take them. A phase with moles

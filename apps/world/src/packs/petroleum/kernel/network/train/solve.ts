@@ -3,8 +3,8 @@
 // edge (a recycle) is drawn from an outlet at its flow source's rate and the tap's composition at the current iterate,
 // and enters its return node's feed: machines carry it, only the outlet past its taps (forward) passes on.
 // Flows are in mol/s: the entry is the boundary stream's mole fractions scaled by the port's rate source.
-import { splitToOutlets } from '../properties/node-split.ts'
-import { ValidityEvent } from '../properties/validity.ts'
+import { splitToOutlets } from '../../properties/node-split.ts'
+import { ValidityEvent } from '../../properties/validity.ts'
 import { edgeFlow } from './edges.ts'
 import type { Train } from './topology.ts'
 

@@ -13,6 +13,11 @@ export interface StateKSet extends KSet {
   readonly cell: readonly [number, number]
   /** Components of the state with no K-value in the table (the ions), in component-set index. */
   readonly ions: ReadonlyArray<number>
+  /** The state's temperature, and whether a corner of its cell carries a `belowFreezingAqueous` tag (freezing.ts). */
+  readonly temperature_K: number
+  readonly belowFreezingAqueousCorner: boolean
+  /** Component-set index of water; undefined where the set has none. */
+  readonly water: number | undefined
 }
 
 const tablePhases: ReadonlyArray<TablePhase> = ['gas', 'oil', 'aqueous']
@@ -49,7 +54,6 @@ export const tableKSet = (family: TableFamily, grid: TableLayout['grid'], compon
   const j = interval(grid.temperature_K, temperature_K, 'temperature_K')
   const key = `${i},${j}`
   if (family.cells.validityEvent[i]![j]! !== 0) throw new ValidityEvent('validity-event-cell', `cell [${key}, ${family.familyId}]: ${family.cells.validityEventReason[key] ?? 'no reason recorded in the table'}`)
-  assertFreezingReadable(family, i, j)
   const held = family.cells.held[i]![j]! | family.cells.forcedHold[i]![j]!
   const phases = tablePhases.filter(phase => (held & phaseBit[phase]) === 0)
   if (phases.length === 0) throw new Error(`unsupported: every phase held in cell [${key}, ${family.familyId}]`)
@@ -71,7 +75,10 @@ export const tableKSet = (family: TableFamily, grid: TableLayout['grid'], compon
   })
   const aqueous = phases.indexOf('aqueous')
   const carried = new Map(aqueous < 0 ? [] : ions.map(c => [c, aqueous] as const))
-  return { outletIds: phases, phases, reference: 0, K, carried, familyId: family.familyId, cell: [i, j], ions }
+  const tags = family.nodes.belowFreezingAqueous
+  const belowFreezingAqueousCorner = (tags[i]![j]! | tags[i + 1]![j]! | tags[i]![j + 1]! | tags[i + 1]![j + 1]!) !== 0
+  const water = components.indexOf('water')
+  return { outletIds: phases, phases, reference: 0, K, carried, familyId: family.familyId, cell: [i, j], ions, temperature_K, belowFreezingAqueousCorner, water: water < 0 ? undefined : water }
 }
 
 /** Each table component's place in the component set; the set's components the table lacks are the ions. */
@@ -83,14 +90,4 @@ const componentIndex = (family: TableFamily, components: ReadonlyArray<string>):
   const missing = family.components.filter(name => !components.includes(name))
   if (missing.length > 0) throw new Error(`unsupported: table family ${family.familyId} components ${missing.join(', ')} are not in the component set`)
   return index
-}
-
-/** The freezing rule (Interfaces for xbuild, 4) needs its temperature and its 0.005 mol/mol thresholds, which no block
- * holds at the pin (wiki issue). What the table gives, the `belowFreezingAqueous` corner tags, is read: a state in a cell
- * with a tagged corner raises the validity event `freezing-unsupported` rather than run past an unchecked rule. */
-const assertFreezingReadable = (family: TableFamily, i: number, j: number): void => {
-  const tags = family.nodes.belowFreezingAqueous
-  if (tags[i]![j]! | tags[i + 1]![j]! | tags[i]![j + 1]! | tags[i + 1]![j + 1]!) {
-    throw new ValidityEvent('freezing-unsupported', `cell [${i}, ${j}, ${family.familyId}] has a belowFreezingAqueous corner and the freezing rule's thresholds are in no block`)
-  }
 }

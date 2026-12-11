@@ -1,6 +1,6 @@
 // The mass view of an F0 network solve (NUM): the kernel carries component molar flows, mol/s; a case compares
 // mass flows, kg/s, so every outlet stream, boundary and the entry is summed over component flow × molar mass.
-import type { NetworkFlows } from '../network/solve.ts'
+import type { NetworkFlows } from '../network/train/solve.ts'
 
 export interface MassFlows {
   /** Mass flow per outlet stream id, kg/s. */

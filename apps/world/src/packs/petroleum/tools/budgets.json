@@ -1,7 +1,7 @@
 {
   "note": "Machine form of the module budgets in petroKB xbuild/runs/2026-12-09-s1/plan.md, written by the lead. A module is a path prefix under the pack; the longest matching prefix wins. `headings` are the only `spec:` targets the module may name; an entry without `#` admits every heading of that page. `estimate` is lines of non-test code; the check fails past 1.5x. Plumbing modules have no headings and may export without spec lines.",
   "run": "2026-12-09-s1",
-  "pin": "c14600e9e7d52be7ee15c2a27c650a8ed0fc6b2f",
+  "pin": "82f685a529728da3df7cd0e32c964f57f25f2df2",
   "modules": {
     "scenario/": {
       "estimate": 450,
@@ -242,6 +242,17 @@
       "plumbing": true,
       "headings": [],
       "reason": "repin-3 (owner 11 Dec 2026): the table.json reader checked by its receipt hash, moved out of blocks/ (owner, 11 Dec 2026); plumbing"
+    },
+    "kernel/network/train/": {
+      "estimate": 250,
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life"
+      ],
+      "reason": "D-26 (owner, 11 Dec 2026): split of kernel/network before plan-RC-03; topology, edges, solve; F1 valve flow sources and inventories grow here"
     }
   }
 }

@@ -2,7 +2,7 @@
 // molar flows, mol/s; the mass keys compare their mass view (mass.ts) with op01-hot-reference#streams at the feed's
 // point. Every key that needs enthalpy or a solved pressure or temperature is absent, with its reason.
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
-import type { NetworkFlows } from '../network/solve.ts'
+import type { NetworkFlows } from '../network/train/solve.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { CaseKeyElement, CaseKeyResult } from './keys.ts'
 import { massFlows, type MassFlows } from './mass.ts'

@@ -1,9 +1,9 @@
 // Internal edges of a subnetwork (NUM): a flow drawn from an outlet stream and returned into a node, its rate set by a
 // flow source. F0 has one source, `imposed` (owner Q7: no valve law without a density, W-06); an F1 valve source is
 // another kind of the same union, read by the same solve. The S1 edges are the recycles of the field-life points.
-import { one } from '../../blocks/reader.ts'
-import { molarFlowOf } from '../properties/molar-mass.ts'
-import type { TrainInputs } from './inputs.ts'
+import { one } from '../../../blocks/reader.ts'
+import { molarFlowOf } from '../../properties/molar-mass.ts'
+import type { TrainInputs } from '../inputs.ts'
 
 /** What sets an edge's total molar flow. `imposed`: a fixed total, mol/s; the composition is the tap's. */
 export type FlowSource = { readonly kind: 'imposed'; readonly rate_mol_per_s: number }

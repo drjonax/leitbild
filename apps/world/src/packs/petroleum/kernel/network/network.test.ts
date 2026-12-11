@@ -7,11 +7,11 @@ import type { AlarmTransition } from '../logic/alarms.ts'
 import { createField, type FieldEvent, type FieldProperties } from './field.ts'
 import { trainInputsAt } from './inputs.ts'
 import { createScanGridIntegrator } from './integrator.ts'
-import { solveNetwork } from './solve.ts'
+import { solveNetwork } from './train/solve.ts'
 import { logicInputsAt } from '../logic/inputs.ts'
 import { pressureHolds } from '../logic/pressure-holds.ts'
 import { createIdleSubsystem, createTrainSubsystem, type PlatformSubsystem } from './subsystem.ts'
-import { assembleTrain, type Train } from './topology.ts'
+import { assembleTrain, type Train } from './train/topology.ts'
 
 const table = loadPropertyTable()
 const inputs = trainInputsAt('wells-inlet', 'plateau', table)
@@ -156,7 +156,7 @@ describe('F0 recycle edges at early and late life (imposed total, composition fr
 
 describe('validity events of the network solve (SE-26)', () => {
   // Test double: two single-phase nodes, N1 → a → N2 → b → boundary, and an edge drawing `rate` from a into N2.
-  const kset = { outletIds: ['gas'], phases: ['gas'] as const, reference: 0, K: [Float64Array.of(1)], carried: new Map(), familyId: 'f', cell: [0, 0] as const, ions: [] }
+  const kset = { outletIds: ['gas'], phases: ['gas'] as const, reference: 0, K: [Float64Array.of(1)], carried: new Map(), familyId: 'f', cell: [0, 0] as const, ions: [], temperature_K: 300, belowFreezingAqueousCorner: false, water: undefined }
   const split = (id: string, streamId: string, to: Train['nodes'][number]['outlets'][number]['to']) => ({
     id, system: 'separation' as const, volumeId: id, family: table.families[0]!, outlets: [{ streamId, gas: true, to }], outletPhases: [['gas'] as const], ksetAt: () => kset, kset,
   })

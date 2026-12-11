@@ -84,12 +84,12 @@ export interface PropertyReceiptRecord {
   readonly tableSha256: string
 }
 
-/** A table value the pack may not use (W-14: NaN in the table); the read stops with the fields named. */
+/** A table value the pack may not use (a NaN in the table, D-20); the read stops with the fields named. */
 export class TableValueRefused extends ValidityEvent {
   readonly what: string
   readonly fields: ReadonlyArray<string>
   constructor(what: string, fields: ReadonlyArray<string>, volumeId?: string) {
-    super('table-value-refused', `${what} holds NaN at ${fields.join(', ')} (W-14); the table carries no value there`, volumeId)
+    super('table-value-refused', `${what} holds NaN at ${fields.join(', ')}; the table carries no value there`, volumeId)
     this.name = 'TableValueRefused'
     this.what = what
     this.fields = fields
@@ -142,8 +142,8 @@ export const sha256Hex = (text: string): string => {
   return [...h].map(word => word.toString(16).padStart(8, '0')).join('') // xbuild:literal hex digits per word
 }
 
-// The table is written by Python's json (allow_nan): a bare NaN token stands for a value NeqSim did not return
-// (three, in one boundary-data record at the pin, W-14). JSON.parse refuses the token, so it is carried through as NaN, not nulled.
+// The table is written by Python's json (allow_nan): a bare NaN token would stand for a value NeqSim did not return
+// (none at the pin). JSON.parse refuses the token, so it is carried through as NaN, not nulled, and refused on read.
 const nanToken = '\u0000NaN'
 
 /** Every object and array of a parsed JSON value frozen: fields share one table, so none may change it (SE-27). */
