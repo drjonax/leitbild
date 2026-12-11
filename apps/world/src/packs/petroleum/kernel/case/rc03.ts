@@ -2,7 +2,7 @@
 // slugVolumeNormalToAlarmHigh_m3 / duration over [t₀, t₀ + duration), split oil and aqueous by the hot reference's
 // inlet mass ratio at the boundary record's phase compositions and densities. Keys per element against
 // op01-rc-reference-outputs#rc03; the weir-section level is checked against its limits only. 20LIC1001's peak is
-// expected red (W-18 / CR-21); nothing is loosened.
+// expected red (W-18 / CR-35); nothing is loosened.
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'

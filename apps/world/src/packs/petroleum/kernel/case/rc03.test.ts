@@ -1,6 +1,6 @@
 // Boundary tests of kernel/case/sampler.ts and rc03.ts: the per-step truth log on a synthetic trace, RC-03's three keys
 // from it against op01-rc-reference-outputs#rc03, the surge from the blocks, and one headless F1 run of RC-03 through
-// fieldFromPlatforms (keys and the receipt schema). 20LIC1001's peak is expected red (W-18 / CR-21).
+// fieldFromPlatforms (keys and the receipt schema). 20LIC1001's peak is expected red (W-18 / CR-35).
 import { describe, expect, test } from 'bun:test'
 import { caseReceiptSchema } from '../../gates/receipt.ts'
 import type { ProcessValues } from '../network/subsystem.ts'
@@ -74,7 +74,7 @@ describe('the RC-03 surge', () => {
 })
 
 describe('RC-03 headless on F1', () => {
-  test('one run through fieldFromPlatforms: the three keys, 20LIC1001 peak red (CR-21), parsed by the receipt schema', () => {
+  test('one run through fieldFromPlatforms: the three keys, 20LIC1001 peak red (CR-35), parsed by the receipt schema', () => {
     const table = loadPropertyTable()
     const feed = { streamId: 'wells-inlet', fieldLifePoint: 'plateau' }
     const platforms: ReadonlyArray<PlatformInstance> = [{ plantId: 'silvia', process: 's1-train', ports: [{ portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { ...feed, rate: 'hot-reference' } }] }]
