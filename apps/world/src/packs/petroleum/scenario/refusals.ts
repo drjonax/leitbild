@@ -31,11 +31,12 @@ export const refusalIssue = (refusal: Refusal) => ({
 // spec: field/assembly-rules.md#how-a-placed-field-is-checked-in-leitbild
 export const refusalError = (refusals: ReadonlyArray<Refusal>): z.ZodError => new z.ZodError(refusals.map(refusalIssue))
 
-/** Owner waivers (owner Q2) turn a named refusal into a recorded, evaluated breach; all others stay refusals. */
+/** Owner waivers (owner Q2; instance scope D-19) turn a named refusal into a recorded, evaluated breach; all others stay refusals. */
 // spec: field/assembly-rules.md#refusal-register
 export const applyWaivers = (refusals: ReadonlyArray<Refusal>, config: PetroleumConfig): WaiverPartition => {
   const waiverFor = (refusal: Refusal) =>
-    config.ownerWaivers.find(waiver => refusal.rule !== undefined && waiver.code === refusal.code && waiver.rule === refusal.rule)
+    config.ownerWaivers.find(waiver => refusal.rule !== undefined && waiver.code === refusal.code && waiver.rule === refusal.rule
+      && (waiver.plantId === undefined || waiver.plantId === refusal.itemId))
   const refused: Refusal[] = []
   const waived: Waived[] = []
   for (const refusal of refusals) {

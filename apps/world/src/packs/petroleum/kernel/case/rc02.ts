@@ -3,7 +3,7 @@
 // totals (owner Q7), so their elements are marked imposed and the gate runner reports the key. Energy-free keys only, as RC-01.
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import type { CaseKeyResult } from './keys.ts'
-import { massClosureKey, massRateKey, pressureHeld, propertyTableAbsent, type CaseMassView } from './rc01.ts'
+import { massClosureKey, massRateKey, pressureHeld, temperatureHeld, type CaseMassView } from './rc01.ts'
 
 /** The case's points: those of op01-hot-reference#systemClosure, in block order. */
 // spec: model/reference-cases.md#rc-02-field-life-points
@@ -28,7 +28,7 @@ export const rc02Keys = (views: ReadonlyArray<CaseMassView>): ReadonlyArray<Case
     overPoints('rc02MassClosureError_fraction', views, massClosureKey),
     overPoints('rc02MassRateError_fraction', views, massRateKey),
     { key: 'rc02PressureError_Pa', status: 'absent', reason: pressureHeld },
-    { key: 'rc02TemperatureError_K', status: 'absent', reason: propertyTableAbsent },
+    { key: 'rc02TemperatureError_K', status: 'absent', reason: temperatureHeld },
     { key: 'rc02EnvelopeError_count', status: 'absent', reason: 'F0 holds every envelope variable at its set point and has no holdup for levels; measured on the F1 kernel in unit case-RC-02-envelope-F1 (owner Q7)' },
   ]
 }

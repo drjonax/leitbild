@@ -9,7 +9,7 @@
     "ownerWaivers": [
       { "rule": "AR-01", "code": "topology_outlet_unconnected", "decision": "Owner, 9 Dec 2026: S1 has no connection items; the Silvia outlets end at boundaries (xbuild 2026-12-09-s1, W-04)" },
       { "rule": "AR-10", "code": "no_control_path", "decision": "Owner, 9 Dec 2026: Carl-Gustaf has no process until S2 (owner decision 1)" },
-      { "rule": "AR-11", "code": "property_receipt_missing", "decision": "Owner, 9 Dec 2026: the property table is absent in this run (owner decision 4)" }
+      { "rule": "AR-11", "code": "fluid_not_covered", "plantId": "plant:rf1-carl-gustaf", "decision": "Owner, 11 Dec 2026 (D-19): S1 sends no stream into Carl-Gustaf, so FL-CG-A outside the S1 property table is waived for Carl-Gustaf only; run-scoped, removed when the S2 table covers FL-CG-A. Silvia keeps the full AR-11 check" }
     ],
     "alarmIds": ["OP01.S.ALM.20VA001-PAH"]
   },

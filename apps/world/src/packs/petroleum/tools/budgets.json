@@ -1,7 +1,7 @@
 {
   "note": "Machine form of the module budgets in petroKB xbuild/runs/2026-12-09-s1/plan.md, written by the lead. A module is a path prefix under the pack; the longest matching prefix wins. `headings` are the only `spec:` targets the module may name; an entry without `#` admits every heading of that page. `estimate` is lines of non-test code; the check fails past 1.5x. Plumbing modules have no headings and may export without spec lines.",
   "run": "2026-12-09-s1",
-  "pin": "c1cca2d25c21dc6dbdfe3720d36965ee17656e2a",
+  "pin": "c14600e9e7d52be7ee15c2a27c650a8ed0fc6b2f",
   "modules": {
     "scenario/": {
       "estimate": 450,
@@ -32,14 +32,18 @@
       ]
     },
     "kernel/properties/": {
-      "estimate": 200,
+      "estimate": 420,
       "keys": [
         "RC-01"
       ],
       "headings": [
         "model/phase-properties.md#k-value-method",
-        "model/phase-properties.md#online-phase-split"
-      ]
+        "model/phase-properties.md#online-phase-split",
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "model/phase-properties.md#phase-presence",
+        "model/phase-properties.md#stream-families"
+      ],
+      "reason": "repin-3: per-state K-value set from the S1 table (owner 11 Dec 2026), +220"
     },
     "kernel/network/": {
       "estimate": 400,
@@ -57,7 +61,9 @@
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
         "basis/fluid-characterisation.md#component-set-and-index-order",
         "model/hot-reference.md#hot-reference-point-and-field-life-points",
-        "model/hot-reference.md#continuous-recycle-at-early-and-late-life"
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
+        "model/phase-properties.md#stream-families",
+        "model/phase-properties.md#phase-properties-at-runtime"
       ],
       "note": "400 from 350 (lead, RC-02): recycle routing at early and late life; split into inventory modules at plan-RC-03"
     },
@@ -163,14 +169,15 @@
       "headings": []
     },
     "tools/": {
-      "estimate": 260,
+      "estimate": 340,
       "plumbing": true,
       "keys": [
         "codegen",
         "headless case"
       ],
       "headings": [],
-      "note": "260 from 200 (lead, RC-02): run-case serves RC-01 and RC-02; split per case at plan-RC-03"
+      "note": "260 from 200 (lead, RC-02): run-case serves RC-01 and RC-02; split per case at plan-RC-03",
+      "reason": "repin-3: tools/generate-table.ts (+80)"
     },
     "blocks/": {
       "generated": true,
@@ -229,6 +236,12 @@
         "RC-01 inside Leitbild"
       ],
       "headings": []
+    },
+    "kernel/properties/table-reader.ts": {
+      "estimate": 140,
+      "plumbing": true,
+      "headings": [],
+      "reason": "repin-3 (owner 11 Dec 2026): the table.json reader checked by its receipt hash, moved out of blocks/ (owner, 11 Dec 2026); plumbing"
     }
   }
 }

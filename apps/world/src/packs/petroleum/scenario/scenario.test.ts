@@ -3,7 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import type { OperationalObject } from '../../../core/model/index.ts'
 import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.ts'
-import { createPlatformObject, platformPackData } from './expand.ts'
+import { canonical } from '../../../../scripts/ld01-x1.ts'
+import rf1Case from '../kernel/case/rf1-case.json'
+import { propertyReceiptRecord } from '../kernel/properties/table-reader.ts'
+import { canonicalJson, createPlatformObject, platformPackData, validityRefusals } from './expand.ts'
 import { petroleumScenarioSupport, validatePlatforms } from './index.ts'
 import { readScenarioInputs, type ScenarioInputs } from './inputs.ts'
 import { petroleumConfigSchema, platformItemSchema, platformPackDataSchema, type PetroleumConfig, type PlatformItem } from './model.ts'
@@ -14,7 +17,8 @@ const pin = readScenarioInputs()
 const context = (config: unknown) => ({ at, packConfigs: { petroleum: config } }) as unknown as PackScenarioExpansionContext
 
 const waiver = (rule: string, code: string) => ({ rule, code, decision: `owner waives ${code} for the S1 skeleton (test)` })
-const ar11 = waiver('AR-11', 'property_receipt_missing')
+// At the pin Carl-Gustaf's FL-CG-A is not covered by the S1 table (V-03), Silvia's FL-S1 is (V-01); D-19 scopes the waiver.
+const ar11 = { ...waiver('AR-11', 'fluid_not_covered'), plantId: 'plant:rf1-carl-gustaf' }
 const rf1Waivers = [waiver('AR-01', 'topology_outlet_unconnected'), waiver('AR-10', 'no_control_path'), ar11]
 const config = (ownerWaivers: PetroleumConfig['ownerWaivers']) => petroleumConfigSchema.parse({ stage: 'S1', ownerWaivers })
 
@@ -41,7 +45,7 @@ const withSilvia = (change: (element: ScenarioInputs['rf1Instances'][number]) =>
 })
 
 describe('RF-1 at the pin', () => {
-  test('compiles with the AR-01, AR-10 and AR-11 waivers', async () => {
+  test('compiles with the AR-01, AR-10 and AR-11 (Carl-Gustaf fluid_not_covered) waivers', async () => {
     const objects = await Promise.all([silvia, carlGustaf].map(async platform =>
       (await petroleumScenarioSupport.expandItem(platform, context({ stage: 'S1', ownerWaivers: rf1Waivers }))).objects[0]!))
     expect(() => petroleumScenarioSupport.validateInitialObjects!(objects, { stage: 'S1', ownerWaivers: rf1Waivers }, at as never, [])).not.toThrow()
@@ -65,25 +69,48 @@ describe('RF-1 at the pin', () => {
     expect(issues[0]).toMatchObject({ code: 'custom', path: ['packs', 'petroleum', 'items', 'plant:rf1-carl-gustaf', 'ports', 'prod-out'] })
   })
 
-  test('without any waiver, item expansion refuses under AR-11 (V-12)', () => {
-    for (const platform of [silvia, carlGustaf]) {
-      expect(codesOf(() => expandAll([platform], []))).toEqual(['property_receipt_missing'])
-    }
-    expect(issuesOf(() => expandAll([silvia], []))[0]).toMatchObject({
-      code: 'custom', path: ['packs', 'petroleum', 'items', 'plant:rf1-silvia', 'fluidId'],
-      message: 'property_receipt_missing: fluid FL-S1 is not covered by property receipt none',
+  test('without any waiver, Silvia FL-S1 compiles (V-01) and Carl-Gustaf FL-CG-A is refused (V-03)', () => {
+    expect(() => expandAll([silvia], [])).not.toThrow()
+    expect(codesOf(() => expandAll([carlGustaf], []))).toEqual(['fluid_not_covered'])
+    expect(issuesOf(() => expandAll([carlGustaf], []))[0]).toMatchObject({
+      code: 'custom', path: ['packs', 'petroleum', 'items', 'plant:rf1-carl-gustaf', 'fluidId'],
+      message: 'fluid_not_covered: fluid FL-CG-A is not covered by property receipt receipt:phase-properties-table-s1',
     })
   })
 })
 
 describe('waivers are recorded, not thrown', () => {
   test.each([
-    ['Silvia', silvia, ['property_receipt_missing']],
-    ['Carl-Gustaf', carlGustaf, ['property_receipt_missing', 'topology_outlet_unconnected', 'no_control_path']],
+    ['Silvia', silvia, []],
+    ['Carl-Gustaf', carlGustaf, ['fluid_not_covered', 'topology_outlet_unconnected', 'no_control_path']],
   ] as const)('%s', (_, platform, codes) => {
     const data = platformPackDataSchema.parse(expandAll([platform], rf1Waivers)[0]!.packData)
     expect(data.fieldCheck.waived.map(entry => entry.code)).toEqual([...codes])
-    expect(data.fieldCheck.waived[0]!.decision).toBe(ar11.decision)
+    if (codes.length > 0) expect(data.fieldCheck.waived[0]!.decision).toBe(ar11.decision)
+  })
+})
+
+describe('instance-scoped waivers (D-19)', () => {
+  const unscoped = waiver('AR-11', 'fluid_not_covered')
+  const notCovered = withSilvia(() => ({ fluidId: 'FL-CG-A' }))
+  test.each([
+    ['applies to Carl-Gustaf', carlGustaf, pin, [ar11], []],
+    ['the same code on Silvia is not waived', silvia, notCovered, [ar11], ['fluid_not_covered']],
+    ['a scoped waiver with an unknown plantId waives nothing', carlGustaf, pin, [{ ...ar11, plantId: 'plant:no-such-plant' }], ['fluid_not_covered']],
+    ['an unscoped waiver applies to every platform', silvia, notCovered, [unscoped], []],
+  ] as const)('%s', (_, platform, inputs, waivers, codes) => {
+    const run = () => platformPackData(platform, inputs, config([...waivers]))
+    if (codes.length === 0) expect(platformPackDataSchema.parse(run()).fieldCheck.waived.map(entry => entry.code)).toContain('fluid_not_covered')
+    else expect(codesOf(run)).toEqual([...codes])
+  })
+
+  test('the case scenario (rf1-case.json) compiles both platforms with its waivers', async () => {
+    const objects = await Promise.all([silvia, carlGustaf].map(async platform =>
+      (await petroleumScenarioSupport.expandItem(platform, context(rf1Case.config))).objects[0]!))
+    expect(() => petroleumScenarioSupport.validateInitialObjects!(objects, rf1Case.config, at as never, [])).not.toThrow()
+    const [s, cg] = objects.map(object => platformPackDataSchema.parse(object.packData))
+    expect(s!.fieldCheck.waived).toEqual([])
+    expect(cg!.fieldCheck.waived.map(entry => entry.code)).toEqual(['fluid_not_covered', 'topology_outlet_unconnected', 'no_control_path'])
   })
 })
 
@@ -118,18 +145,57 @@ describe('AR-03 operating point (item expansion)', () => {
   })
 })
 
-describe('AR-11 V0, V1 and the receipt (item expansion)', () => {
+describe('AR-11 V0 to V3 (item expansion)', () => {
+  const live = pin.propertyTableReceipt
+  if (live.state !== 'present') throw new Error('the pin carries the S1 property receipt')
+  // Synthetic receipts: the live hashes unless a case changes them.
+  const receipt = (coveredEntries: string[], consumedBlocks = live.consumedBlocks): ScenarioInputs['propertyTableReceipt'] =>
+    ({ state: 'present', receiptId: 'receipt:test', coveredEntries, consumedBlocks })
+  const all = ['FL-S1', 'W-S1', 'W-COND']
+  const withReceipt = (propertyTableReceipt: ScenarioInputs['propertyTableReceipt'], base: ScenarioInputs = pin): ScenarioInputs => ({ ...base, propertyTableReceipt })
+  const changed = (fence: string): ScenarioInputs => ({
+    ...pin,
+    fluidBlocks: pin.fluidBlocks.map(carried => carried.fence === fence ? { fence, block: { ...carried.block, changedAfterReceipt: true } } : carried),
+  })
+  const element = (plantId: string, inputs: ScenarioInputs) => inputs.rf1Instances.find(candidate => candidate.plantId === plantId)!
+
   test.each([
-    ['V-08: no fluidId', withSilvia(() => ({ fluidId: undefined })), ['fluid_missing', 'property_receipt_missing']],
-    ['V-02: fluid not in catalogue', withSilvia(() => ({ fluidId: 'FL-XX' })), ['fluid_not_in_catalogue', 'property_receipt_missing']],
-    ['V-12: live S1 state', pin, ['property_receipt_missing']],
-  ] as const)('%s', (_, inputs, codes) => {
-    expect(codesOf(() => platformPackData(silvia, inputs, config([])))).toEqual([...codes])
+    ['V-01: live pin, Silvia FL-S1', silvia.id, pin, []],
+    ['V-03: live pin, Carl-Gustaf FL-CG-A', carlGustaf.id, pin, ['fluid_not_covered']],
+    ['V2 inside: receipt covers FL-S1, W-S1 and W-COND', silvia.id, withReceipt(receipt(all)), []],
+    ['V-04: W-S1 not covered', silvia.id, withReceipt(receipt(['FL-S1', 'W-COND'])), ['fluid_not_covered']],
+    ['V-04b: W-COND not covered', silvia.id, withReceipt(receipt(['FL-S1', 'W-S1'])), ['fluid_not_covered']],
+    ['V2 outside: FL-S1 not covered', silvia.id, withReceipt(receipt(['W-S1', 'W-COND'])), ['fluid_not_covered']],
+    ['V3 inside: recorded hashes equal the carried blocks', silvia.id, withReceipt(receipt(all, [...live.consumedBlocks].reverse())), []],
+    ['V-05: carried catalogue changed after the receipt', silvia.id, withReceipt(receipt(all), changed('op01-fluid-catalogue')), ['property_receipt_stale']],
+    ['V-06: carried fluid basis changed after the receipt', silvia.id, withReceipt(receipt(all), changed('op01-fluid-basis')), ['property_receipt_stale']],
+    ['V3 outside: receipt records no catalogue hash', silvia.id,
+      withReceipt(receipt(all, live.consumedBlocks.filter(entry => entry.fence !== 'op01-fluid-catalogue'))), ['property_receipt_stale']],
+    ['V2 and V3 outside together', silvia.id, withReceipt(receipt(['FL-S1']), changed('op01-fluid-basis')), ['fluid_not_covered', 'property_receipt_stale']],
+    ['V-08: no fluidId', silvia.id, withSilvia(() => ({ fluidId: undefined })), ['fluid_missing']],
+    ['V-02: fluid not in catalogue', silvia.id, withSilvia(() => ({ fluidId: 'FL-XX' })), ['fluid_not_in_catalogue']],
+    ['V-07: no receipt', silvia.id, withReceipt({ state: 'absent' }), ['property_receipt_missing']],
+    ['V-08 without a receipt', silvia.id, withReceipt({ state: 'absent' }, withSilvia(() => ({ fluidId: undefined }))), ['fluid_missing', 'property_receipt_missing']],
+  ] as const)('%s', (_, plantId, inputs, codes) => {
+    expect(validityRefusals(element(plantId, inputs), inputs).map(found => found.code)).toEqual([...codes])
   })
 
-  test('a present receipt is unsupported, not passed', () => {
-    const inputs: ScenarioInputs = { ...pin, propertyTableReceipt: { state: 'present', receiptId: 'receipt:test' } }
-    expect(() => platformPackData(silvia, inputs, config([]))).toThrow(/unsupported: AR-11 V2\/V3/)
+  test('the refusal names the fluid and the receipt, at the item path', () => {
+    const inputs = withReceipt(receipt(['FL-S1', 'W-S1']))
+    expect(issuesOf(() => platformPackData(silvia, inputs, config([])))[0]).toMatchObject({
+      code: 'custom', path: ['packs', 'petroleum', 'items', 'plant:rf1-silvia', 'fluidId'],
+      message: 'fluid_not_covered: fluid FL-S1 is not covered by property receipt receipt:test',
+    })
+  })
+
+  test('V3 hashes: the pack blocks hash, in the harness canonical form, to the receipt consumedBlocks', () => {
+    for (const { block } of pin.fluidBlocks) expect(canonicalJson(block)).toBe(canonical(block))
+    const hashes = Object.fromEntries(pin.fluidBlocks.map(({ fence, block }) => [fence, new Bun.CryptoHasher('sha256').update(canonicalJson(block)).digest('hex')]))
+    expect(hashes).toEqual({
+      'op01-fluid-basis': '9d4b9d4241a6b4fabf6e904396a63cc6adc2adf0f3210599a01c79ac04c899a7',
+      'op01-fluid-catalogue': 'd3e82d5211923e06aa055c8b1e3e5a864f895ff2bb42dfd7cbce42a33f01615b',
+    })
+    expect(Object.fromEntries(propertyReceiptRecord().consumedBlocks.map(entry => [entry.fence, entry.sha256]))).toEqual(hashes)
   })
 })
 

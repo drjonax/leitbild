@@ -3,7 +3,7 @@
 // edge (a recycle) is drawn from an outlet at its flow source's rate and the tap's composition at the current iterate,
 // and enters its return node's feed: machines carry it, only the outlet past its taps (forward) passes on.
 // Flows are in mol/s: the entry is the boundary stream's mole fractions scaled by the port's rate source.
-import { splitOnline } from '../properties/split.ts'
+import { splitToOutlets } from '../properties/node-split.ts'
 import { edgeFlow } from './edges.ts'
 import type { Train } from './topology.ts'
 
@@ -29,9 +29,12 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
   const streams = new Map<string, Float64Array>()
   for (const node of train.nodes) for (const outlet of node.outlets) streams.set(outlet.streamId, Float64Array.from(previous?.streams.get(outlet.streamId) ?? new Float64Array(n)))
   const tapped = new Set(train.edges.map(edge => edge.from))
+  // Edges whose return node has taken their flow (on a warm start, every edge whose tap carried flow): only those are drawn
+  // from their tap. Drawing a recycle its return node has not yet taken sends negative component flows downstream.
+  const fed = new Set(train.edges.filter(edge => previous?.streams.get(edge.from)?.some(value => value > 0)).map(edge => edge.id))
   const forward = (id: string): Float64Array => { // the outlet past its taps
     const flow = streams.get(id)!
-    return tapped.has(id) ? train.edges.filter(edge => edge.from === id).map(edge => edgeFlow(edge, flow)).reduce((passed, taken) => passed.map((value, i) => value - taken[i]!), flow) : flow
+    return tapped.has(id) ? train.edges.filter(edge => edge.from === id && fed.has(edge.id)).map(edge => edgeFlow(edge, flow)).reduce((passed, taken) => passed.map((value, i) => value - taken[i]!), flow) : flow
   }
   const maxSweeps = 4 * train.nodes.length * n // xbuild:literal bound on substitution sweeps (4 per node and component), not a plant value
   let sweeps = 0
@@ -41,13 +44,13 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
     for (const node of train.nodes) {
       const feed = new Float64Array(n)
       if (train.entry.to === node.id) feed.set(entry)
-      for (const edge of train.edges) if (edge.to === node.id) edgeFlow(edge, streams.get(edge.from)!).forEach((value, i) => { feed[i]! += value })
+      for (const edge of train.edges) if (edge.to === node.id) edgeFlow(edge, streams.get(edge.from)!).forEach((value, i) => { feed[i]! += value; if (value > 0) fed.add(edge.id) })
       for (const other of train.nodes) for (const outlet of other.outlets) {
         if (outlet.to.kind !== 'node' || outlet.to.id !== node.id) continue
         const passed = forward(outlet.streamId)
         for (let i = 0; i < n; i++) feed[i]! += passed[i]!
       }
-      const split = splitOnline(feed, node.kset)
+      const split = splitToOutlets(feed, node.kset)
       node.outlets.forEach((outlet, j) => {
         const next = split.moles[j]!
         const before = streams.get(outlet.streamId)!

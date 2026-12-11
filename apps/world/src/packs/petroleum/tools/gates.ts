@@ -45,9 +45,11 @@ const hashes = new Map<string, string>()
 const pageSha256 = (page: string): string => {
   const known = hashes.get(page)
   if (known !== undefined) return known
-  const shown = Bun.spawnSync(['git', '-C', petrokb, 'show', `${pin}:${wikiRoot}/${page}`])
-  if (shown.exitCode !== 0) throw new Error(`git show ${pin}:${wikiRoot}/${page} failed: ${shown.stderr.toString()}`)
-  const sha = createHash('sha256').update(shown.stdout.toString()).digest('hex')
+  // A calc/ artefact (the property table a run loaded) is named by its repo path; a page by its path under the wiki root.
+  const path = page.startsWith('calc/') ? page : `${wikiRoot}/${page}`
+  const shown = Bun.spawnSync(['git', '-C', petrokb, 'show', `${pin}:${path}`])
+  if (shown.exitCode !== 0) throw new Error(`git show ${pin}:${path} failed: ${shown.stderr.toString()}`)
+  const sha = createHash('sha256').update(shown.stdout).digest('hex')
   hashes.set(page, sha)
   return sha
 }

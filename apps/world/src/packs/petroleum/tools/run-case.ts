@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
 import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.ts'
+import { op01PropertyMethod } from '../blocks/op01-property-method.ts'
+import { phasePropertiesTableS1Meta } from '../blocks/phase-properties-table-s1.ts'
 import type { BlockMeta } from '../blocks/reader.ts'
 import { caseReceiptSchema, type CaseReceipt } from '../gates/receipt.ts'
 import { fieldFromPlatforms, type PlatformInstance } from '../kernel/case/field.ts'
@@ -15,6 +17,7 @@ import { caseMassView, rc01Diagnostics, rc01Keys, type Feed } from '../kernel/ca
 import { rc02Keys, rc02Points } from '../kernel/case/rc02.ts'
 import type { FieldEvent } from '../kernel/network/field.ts'
 import type { NetworkFlows } from '../kernel/network/solve.ts'
+import { propertyTableLoaded } from '../kernel/properties/table-reader.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
@@ -102,7 +105,11 @@ const main = async () => {
   const views = rc01 === undefined ? runs.map(run => caseMassView(run.truth.flows!, run.feed)) : []
   const platforms = runs[0]!.platforms.map(p => ({ plantId: p.plantId, process: p.process, ports: p.ports.length }))
   const pages = new Map<string, string>()
-  for (const meta of read.values()) {
+  // A run that loaded the property table consumed its owner page and the table artefact (petroKB path, sha256).
+  const table = propertyTableLoaded()
+    ? [{ page: op01PropertyMethod.meta.page, pageSha256: op01PropertyMethod.meta.pageSha256 }, { page: phasePropertiesTableS1Meta.tablePath, pageSha256: phasePropertiesTableS1Meta.tableSha256 }]
+    : []
+  for (const meta of [...read.values(), ...table]) {
     if ((pages.get(meta.page) ?? meta.pageSha256) !== meta.pageSha256) throw new Error(`${meta.page} read at two page hashes`)
     pages.set(meta.page, meta.pageSha256)
   }

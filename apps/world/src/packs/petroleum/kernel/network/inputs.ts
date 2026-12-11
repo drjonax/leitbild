@@ -7,6 +7,7 @@ import { op01SAntiSurge } from '../../blocks/op01-s-anti-surge.ts'
 import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SScrubbersCoolers } from '../../blocks/op01-s-scrubbers-coolers.ts'
 import { op01SSeparation } from '../../blocks/op01-s-separation.ts'
+import { loadPropertyTable, type PropertyTable } from '../properties/table-reader.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 
 export interface StreamElement {
@@ -50,6 +51,8 @@ export interface TrainInputs {
   readonly minimumFlowReturnStage: string
   /** Per component, kg/mol, in component order. */
   readonly molarMass_kg_per_mol: Float64Array
+  /** The S1 property table (receipt:phase-properties-table-s1): each split node's K-value set (D-17). */
+  readonly propertyTable: PropertyTable
 }
 
 export interface CompressionStage {
@@ -86,5 +89,6 @@ export const trainInputsAt = (entryStreamId: string, fieldLifePoint: string): Tr
     minimumFlowValveTags: minimumFlowTags,
     minimumFlowReturnStage,
     molarMass_kg_per_mol: molarMassesAtPin(),
+    propertyTable: loadPropertyTable(),
   }
 }

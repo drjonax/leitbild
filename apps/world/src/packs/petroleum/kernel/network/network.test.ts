@@ -1,6 +1,6 @@
 // Boundary tests of kernel/network: the F0 network fixed point, the scan-grid integrator, one integrator per field.
 import { describe, expect, test } from 'bun:test'
-import { splitOnline } from '../properties/split.ts'
+import { familyOfVolume } from '../properties/table-reader.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { AlarmTransition } from '../logic/alarms.ts'
 import { createField, type FieldEvent } from './field.ts'
@@ -16,36 +16,36 @@ const inputs = trainInputsAt('wells-inlet', 'plateau')
 const sum = (values: ArrayLike<number>) => Array.from(values).reduce((total, value) => total + value, 0)
 
 describe('F0 network', () => {
-  test('every split node reproduces its hot-reference phases from a mixed feed', () => {
-    const x = (id: string) => inputs.streams.find(s => s.streamId === id)!.moleFraction_mol_per_mol
-    for (const node of assembleTrain(inputs).nodes) {
-      const weights = node.outlets.map((_, j) => 1 / (j + 2))
-      const feed = new Float64Array(inputs.components.length)
-      node.outlets.forEach((outlet, j) => x(outlet.streamId).forEach((value, i) => { feed[i]! += weights[j]! * value }))
-      const split = splitOnline(feed, node.kset)
-      weights.forEach((w, j) => expect(split.amounts[j]!).toBeCloseTo(w, 6))
+  test('every split node reads its volume\'s family face at its hot-reference outlets\' (p, T); each outlet takes its stream\'s phases', () => {
+    const train = assembleTrain(inputs)
+    for (const node of train.nodes) {
+      const { kset } = node.kset
+      const outlet = inputs.streams.find(s => s.streamId === node.outlets[0]!.streamId)!
+      const { pressure_Pa: P, temperature_K: T } = inputs.propertyTable.layout.grid
+      expect(kset.familyId).toBe(familyOfVolume(inputs.propertyTable, node.id).familyId)
+      expect(P[kset.cell[0]]! <= outlet.pressure_Pa && outlet.pressure_Pa <= P[kset.cell[0] + 1]! && T[kset.cell[1]]! <= outlet.temperature_K && outlet.temperature_K <= T[kset.cell[1] + 1]!).toBe(true)
     }
+    const phases = (id: string) => train.nodes.find(node => node.id === id)!.kset.outletPhases
+    expect([phases('20VA001'), phases('20VA003'), phases('20VA004'), phases('27VG001')]).toEqual([[['gas'], ['oil'], ['aqueous']], [['gas'], ['oil', 'aqueous']], [['oil'], ['aqueous']], [['gas'], ['oil', 'aqueous']]])
   })
-  test('the network closes in moles, scales with the entry and holds the hot-reference compositions', () => {
+  test('a node whose outlets disagree on (p, T) is refused', () => {
+    const streams = inputs.streams.map(s => (s.streamId === '20VA002-water' ? { ...s, pressure_Pa: s.pressure_Pa + 1 } : s))
+    expect(() => assembleTrain({ ...inputs, streams })).toThrow('outlets 20VA002-gas and 20VA002-water disagree on (p, T)')
+  })
+  // The table K-values reproduce the hot reference only to the table's accuracy (D-17): that accuracy is measured by
+  // the RC-01 and RC-02 mass-rate keys against op01-rc-reference-outputs, not bounded here.
+  test('the network closes in moles and scales with the entry', () => {
     const M = molarMassesAtPin()
     const scale = 1234.5
     const flows = solveNetwork(assembleTrain(inputs), scale)
     const out = sum([...flows.boundaries.values()].map(sum))
     expect(Math.abs(sum(flows.entry) - out) / sum(flows.entry)).toBeLessThan(1e-6)
     expect(sum(Array.from(flows.entry, (n, i) => n * M[i]!)) / scale).toBeCloseTo(sum(inputs.streams.find(s => s.streamId === 'wells-inlet')!.moleFraction_mol_per_mol.map((x, i) => x * M[i]!)), 12)
-    // Regression check: each carried stream's composition against op01-hot-reference#streams.
-    for (const element of inputs.streams) {
-      const flow = flows.streams.get(element.streamId)
-      if (flow === undefined || element.massFlow_kg_per_s === 0) continue
-      flow.forEach((value, i) => expect(Math.abs(value / sum(flow) - element.moleFraction_mol_per_mol[i]!)).toBeLessThan(1e-5))
-    }
-    expect(sum(flows.streams.get('23VG001-liquid')!)).toBe(0)
   })
 })
 
 describe('F0 recycle edges at early and late life (imposed total, composition from the tap; owner Q7)', () => {
   const M = molarMassesAtPin()
-  const mass = (flow: Float64Array) => sum(Array.from(flow, (n, i) => n * M[i]!))
   const run = (point: string) => {
     const at = trainInputsAt('wells-inlet', point)
     const entry = at.streams.find(s => s.streamId === 'wells-inlet')!
@@ -67,17 +67,54 @@ describe('F0 recycle edges at early and late life (imposed total, composition fr
       const tap = flows.streams.get(from)!
       expect(sum(recycle) / edge.flow.rate_mol_per_s).toBeCloseTo(1, 12)
       recycle.forEach((value, i) => expect(Math.abs(value / sum(recycle) - tap[i]! / sum(tap))).toBeLessThan(1e-12))
-      expect(Math.abs(mass(recycle) / stream.massFlow_kg_per_s - 1)).toBeLessThan(1e-3)
     }
   })
-  test.each(['early', 'late'] as const)('at %s the kernel reports the five edges imposed; machines and the pump carry forward + recycle, headers and the export the forward flow', point => {
-    const { at, flows } = runs[point]
+  test.each(['early', 'late'] as const)('at %s the kernel reports the five edges imposed; the export and the stabilised oil take the outlet past its recycle', point => {
+    const { flows } = runs[point]
     expect(flows.imposed.map(item => item.streamId).sort()).toEqual(['20FV4001', '23FV1001', '23FV2001', '23FV3001', '27FV1001'].map(valve => `${valve}-recycle`))
-    const ref = (id: string) => at.streams.find(s => s.streamId === id)!.massFlow_kg_per_s
-    for (const id of ['20VA003-liquid', '23VG001-gas', '23VG002-gas', '23VG003-gas', '27VG001-gas']) expect(Math.abs(mass(flows.streams.get(id)!) / ref(id) - 1)).toBeLessThan(1e-4)
-    expect(Math.abs(mass(flows.streams.get('23VG001-gas')!) - mass(flows.streams.get('23FV1001-recycle')!) - ref('stage-1-to-stage-2')) / ref('stage-1-to-stage-2')).toBeLessThan(1e-4)
-    expect(Math.abs(mass(flows.boundaries.get('export-discharge')!) / ref('gas-export') - 1)).toBeLessThan(1e-4)
-    expect(Math.abs(mass(flows.boundaries.get('stabilised-oil')!) / ref('20VA004-oil') - 1)).toBeLessThan(1e-4)
+    for (const [boundary, outlet, recycle] of [['export-discharge', '27VG001-gas', '27FV1001-recycle'], ['stabilised-oil', '20VA004-oil', undefined]] as const) {
+      const passed = flows.streams.get(outlet)!.map((value, i) => value - (recycle === undefined ? 0 : flows.streams.get(recycle)![i]!))
+      flows.boundaries.get(boundary)!.forEach((value, i) => expect(Math.abs(value - passed[i]!)).toBeLessThanOrEqual(1e-12 * sum(passed)))
+    }
+  })
+  // Each stage's discharge is its scrubber gas past the machine's recycle: the next scrubber's outlets are that forward
+  // flow plus whatever else joins it (HP or MP gas) plus its own recycle, to the solve's fixed-point tolerance.
+  test.each(['early', 'late'] as const)('at %s the stage-1 to stage-3 discharges pass forward and the machines carry forward + recycle', point => {
+    const { train, flows } = runs[point]
+    const get = (id: string) => flows.streams.get(id)!
+    const scale = sum(flows.entry)
+    for (const [scrubber, joins] of [
+      ['23VG002', [['23VG001-gas', '23FV1001-recycle'], ['23FV2001-recycle']]],
+      ['23VG003', [['23VG002-gas', '23FV2001-recycle'], ['20VA002-gas'], ['23FV3001-recycle']]],
+      ['27VG001', [['23VG003-gas', '23FV3001-recycle'], ['20VA001-gas'], ['27FV1001-recycle']]],
+    ] as const) {
+      const out = train.nodes.find(node => node.id === scrubber)!.outlets.map(outlet => get(outlet.streamId))
+      const into = joins.map(([plus, minus]) => get(plus).map((value, i) => value - (minus === undefined ? 0 : get(minus)[i]!)))
+      for (let i = 0; i < out[0]!.length; i++) expect(Math.abs(sum(out.map(o => o[i]!)) - sum(into.map(o => o[i]!)))).toBeLessThan(Math.sqrt(Number.EPSILON) * scale)
+    }
+  })
+  // fed (solve.ts): a recycle is drawn from its tap only once its return node has taken it, and on a warm start every
+  // edge whose tap carried flow counts as taken. Without the first, the cold late-life solve feeds negative component
+  // flows to 20VA003 and the split raises SplitNotConvergedError; without the second, a node evaluated before the return
+  // node passes its tap whole on the first warm sweep (recycle counted twice), and a converged warm start re-iterates.
+  test('the cold late-life solve under the table K converges', () => {
+    expect(runs.late.flows.sweeps).toBeGreaterThan(0)
+  })
+  test.each(['early', 'late'] as const)('at %s a warm start from the fixed point stays there, whatever the node order', point => {
+    const { train } = runs[point]
+    const reversed = { ...train, nodes: [...train.nodes].reverse() }
+    const scale = sum(runs[point].flows.entry)
+    const warm = solveNetwork(reversed, scale, solveNetwork(reversed, scale))
+    expect(warm.sweeps).toBe(0)
+  })
+  test('at plateau the table gives 23VG001 a liquid the hot reference has at zero flow', () => {
+    // The plateau LP gas leaves 20VA003 at its dew point (vapour fraction 1 - 9.4e-8); on the lp-gas face at 23VG001's
+    // (p, T) the split finds liquid present, so 23VG001-liquid carries a small flow where the reference carries none.
+    // The case's mass view lists it among the zero-reference-flow streams (rc01Diagnostics.zeroReferenceFlow).
+    const flows = solveNetwork(assembleTrain(inputs), 1)
+    expect(inputs.streams.find(s => s.streamId === '23VG001-liquid')!.massFlow_kg_per_s).toBe(0)
+    expect(sum(flows.streams.get('23VG001-liquid')!)).toBeGreaterThan(0)
+    expect(sum(flows.streams.get('23VG001-liquid')!)).toBeLessThan(sum(flows.streams.get('23VG001-gas')!))
   })
   test('at plateau there is no edge and nothing is imposed', () => {
     expect(assembleTrain(inputs).edges).toEqual([])

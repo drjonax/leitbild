@@ -1,5 +1,6 @@
 // Item expansion of the `platform` item: one RF-1 instance from op01-reference-configurations,
-// with its template ports, its control-location state and the item-expansion rules (AR-03, AR-11 V0/V1).
+// with its template ports, its control-location state and the item-expansion rules (AR-03, AR-11 V0 to V3).
+import { createHash } from 'node:crypto'
 import { geoPointFromLonLat, type OperationalObject, type PackId } from '../../../core/model/index.ts'
 import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.ts'
 import { one } from '../blocks/reader.ts'
@@ -43,19 +44,47 @@ export const operatingPointRefusals = (element: Rf1Instance, template: Template,
   ]
 }
 
-/** V0, V1 and the receipt's presence. V2 and V3 read the receipt's contents, which no block carries yet. */
+/** The page's canonical JSON (Leitbild's harness form, apps/world/scripts/ld01-x1.ts `canonical`): keys sorted, no whitespace. */
+// spec: field/assembly-rules.md#ar-11-validity
+export const canonicalJson = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
+/** V3: each carried fluid block hashes to the receipt's `consumedBlocks` entry for it; a block with no entry, or several, is stale. */
+// spec: field/assembly-rules.md#ar-11-validity
+export const staleBlocks = (consumed: ReadonlyArray<{ readonly fence: string; readonly sha256: string }>, inputs: ScenarioInputs): string[] =>
+  inputs.fluidBlocks.filter(({ fence, block }) => {
+    const recorded = consumed.filter(entry => entry.fence === fence)
+    return recorded.length !== 1 || recorded[0]!.sha256 !== createHash('sha256').update(canonicalJson(block)).digest('hex')
+  }).map(({ fence }) => fence)
+
+/**
+ * V0 to V3 and the receipt's presence. V4 (inflow composition, whole field) and V5 (connection ranges) are not
+ * evaluated in this run (owner scope: S2 and connection items); fieldCheck has no record of unevaluated rules.
+ */
 // spec: field/assembly-rules.md#ar-11-validity
 export const validityRefusals = (element: Rf1Instance, inputs: ScenarioInputs): Refusal[] => {
   const receipt = inputs.propertyTableReceipt
-  if (receipt.state === 'present') {
-    throw new Error(`unsupported: AR-11 V2/V3 against property receipt ${receipt.receiptId} are not built in xbuild 2026-12-09-s1`)
-  }
   const fluid = element.fluidId ?? 'none'
-  const reason = `fluid ${fluid} is not covered by property receipt none`
+  const reason = `fluid ${fluid} is not covered by property receipt ${receipt.state === 'present' ? receipt.receiptId : 'none'}`
   const at = (code: string) => refusal(code, 'AR-11', element.plantId, ['fluidId'], reason)
-  if (element.fluidId === undefined) return [at('fluid_missing'), at('property_receipt_missing')]
-  if (!inputs.fluidIds.includes(element.fluidId)) return [at('fluid_not_in_catalogue'), at('property_receipt_missing')]
-  return [at('property_receipt_missing')]
+  const entry = inputs.fluids.find(candidate => candidate.id === element.fluidId)
+  if (receipt.state === 'absent') {
+    if (element.fluidId === undefined) return [at('fluid_missing'), at('property_receipt_missing')]
+    if (entry === undefined) return [at('fluid_not_in_catalogue'), at('property_receipt_missing')]
+    return [at('property_receipt_missing')]
+  }
+  const stale = staleBlocks(receipt.consumedBlocks, inputs).length > 0 ? [at('property_receipt_stale')] : []
+  if (element.fluidId === undefined) return [at('fluid_missing'), ...stale]
+  if (entry === undefined) return [at('fluid_not_in_catalogue'), ...stale]
+  const ids = [entry.id, entry.waterId, entry.condensedWaterId].filter((id): id is string => id !== undefined)
+  const covered = ids.every(id => receipt.coveredEntries.includes(id))
+  return [...(covered ? [] : [at('fluid_not_covered')]), ...stale]
 }
 
 /** Exactly one location holds command of each platform; at placement it is the template's default. */

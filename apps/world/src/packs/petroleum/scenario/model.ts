@@ -24,6 +24,8 @@ export type PlatformItem = z.infer<typeof platformItemSchema>
 export const refusalWaiverSchema = z.object({
   code: z.string().min(1),
   rule: z.string().regex(/^AR-\d\d$/),
+  /** Instance scope (D-19): the waiver applies only to this platform's refusals; absent, to every platform's. */
+  plantId: idSchema.optional(),
   decision: z.string().min(1),
 }).strict()
 

@@ -128,17 +128,18 @@ export const caseMassView = (flows: Pick<NetworkFlows, 'streams' | 'boundaries' 
   return { mass: massFlows(flows, molarMassesAtPin()), entryStreamId: feed.streamId, fieldLifePoint: feed.fieldLifePoint, reference: atPoint(op01HotReference.get('streams')), systems: rc01ClosureSystems, carriedAs: rc01CarriedAs, imposed }
 }
 
-export const propertyTableAbsent = 'property table absent (op01-property-method#propertyTableReceipt)'
+export const energyBalanceAbsent = 'F0 has no energy balance: it holds temperatures at the hot reference of the feed\'s field-life point; the energy balance comes with F1 (plan-RC-03)'
+export const temperatureHeld = 'F0 holds temperatures at the hot reference of the feed\'s field-life point; measuring them would measure the input; solved temperatures come with F1 (plan-RC-03)'
 export const pressureHeld = 'F0 holds pressures at their loop set points (W-07); measuring them would measure the input; a solved pressure needs F1 and the property table'
 
 /** The five RC-01 keys of op01-s1-gates at F0, in the case receipt's form. */
 // spec: model/reference-cases.md#rc-01-hot-reference
 export const rc01Keys = (view: CaseMassView): ReadonlyArray<CaseKeyResult> => [
   massClosureKey('rc01MassClosureError_fraction', view),
-  { key: 'rc01EnergyClosureError_fraction', status: 'absent', reason: propertyTableAbsent },
+  { key: 'rc01EnergyClosureError_fraction', status: 'absent', reason: energyBalanceAbsent },
   massRateKey('rc01MassRateError_fraction', view),
   { key: 'rc01PressureError_Pa', status: 'absent', reason: pressureHeld },
-  { key: 'rc01TemperatureError_K', status: 'absent', reason: propertyTableAbsent },
+  { key: 'rc01TemperatureError_K', status: 'absent', reason: temperatureHeld },
 ]
 
 /** Per system the kernel's mass in and out, kg/s; the zero-reference-flow streams. */
