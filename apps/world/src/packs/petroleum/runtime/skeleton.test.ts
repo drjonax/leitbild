@@ -125,8 +125,10 @@ describe('OP-01 skeleton through a World Run', () => {
     const current = before.setPoints[loop.loopTag]!
     const pah = before.alarms.find(alarm => alarm.alarmId === 'OP01.S.ALM.20VA001-PAH')!
     expect(pah.volumeId).toBe(loop.volumeId)
+    // HF-14: the PAH watches the loop's variable, both in pascals.
+    expect([pah.variableId, pah.unit, loop.unit]).toEqual([loop.variableId, 'Pa', 'Pa'])
     // At the PAH limit where it lies in the loop's range above the set point (so the alarm comes in), else halfway up.
-    const target = pah.limit_Pa > current && pah.limit_Pa <= loop.rangeHigh ? pah.limit_Pa : current + (loop.rangeHigh - current) / 2
+    const target = pah.limit > current && pah.limit <= loop.rangeHigh ? pah.limit : current + (loop.rangeHigh - current) / 2
     expect(target).toBeGreaterThan(current)
     expect(target).toBeLessThanOrEqual(loop.rangeHigh)
     const accepted = await command({ objectId: silvia, loopTag: loop.loopTag, value: target })
@@ -139,7 +141,7 @@ describe('OP-01 skeleton through a World Run', () => {
     expect(after.setPoints[loop.loopTag]).toBe(target)
     expect(after.pressures_Pa[loop.volumeId]).toBe(target)
     const alarm = after.alarms.find(entry => entry.alarmId === pah.alarmId)!
-    expect(alarm.active).toBe(target >= pah.limit_Pa)
+    expect(alarm.active).toBe(target >= pah.limit)
     const received = journal.flatMap(event => event.type === 'interaction.signal.received' ? [event.signal] : [])
     // LB-21: the Run's start journals Carl-Gustaf's three waived refusals (D-19 and the whole-field waivers).
     expect(received.filter(signal => signal.type === 'petroleum.waiver.applied').map(signal => signal.payload))
@@ -168,15 +170,18 @@ describe('OP-01 skeleton through a World Run', () => {
     const observations = run.observations(operator)
     const [declaration] = await observations.declarations([silvia])
     if (declaration === undefined || 'refused' in declaration) throw new Error('Silvia declares no observations')
-    const pressure = declaration.observables.find(observable => observable.ref === `${silvia}#pressure.${loop.volumeId}`)!
-    expect(pressure.thresholds).toEqual([expect.objectContaining({ id: pah.alarmId, direction: 'high', value: pah.limit_Pa, effect: 'alarm' })])
-    const refs = [pressure.ref, `${silvia}#set-point.${loop.loopTag}`, `${silvia}#alarm.${pah.alarmId}`]
+    const pressure = declaration.observables.find(observable => observable.ref === `${silvia}#value.${loop.variableId}`)!
+    expect(pressure).toMatchObject({ quantity: 'pressure', unit: 'Pa' })
+    expect(pressure.thresholds).toEqual([expect.objectContaining({ id: pah.alarmId, direction: 'high', value: pah.limit, effect: 'alarm' })])
+    // The skeleton's pressure ref stays an alias of the value ref on read.
+    const refs = [pressure.ref, `${silvia}#set-point.${loop.loopTag}`, `${silvia}#alarm.${pah.alarmId}`, `${silvia}#pressure.${loop.volumeId}`]
     const read = await observations.read({ refs, leads: [{ objectId: silvia, count: 2 }] })
     expect(read.unknown).toEqual([])
     const value = (ref: string) => read.observations.find(observation => observation.ref === ref)
     expect(value(refs[0]!)).toMatchObject({ value: state.pressures_Pa[loop.volumeId], at: state.simulationTime, clock: 'simulation', priority: pah.active ? 'alarm' : 'none' })
     expect(value(refs[1]!)?.value).toBe(state.setPoints[loop.loopTag])
     expect(value(refs[2]!)?.value).toBe(pah.active)
+    expect(value(refs[3]!)?.value).toBe(state.pressures_Pa[loop.volumeId])
   })
 
   test('a checkpoint of the Run restores into a fresh connection with equal state', async () => {

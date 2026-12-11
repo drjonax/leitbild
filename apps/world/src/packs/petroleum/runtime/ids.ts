@@ -4,7 +4,7 @@ import type { AdapterId } from '../../../core/model/index.ts'
 
 export const petroleumRuntimeId = 'petroleum.local'
 export const petroleumAdapterId = 'adapter:petroleum.local' as AdapterId
-export const petroleumRuntimeVersion = '1.0.0'
+export const petroleumRuntimeVersion = '2.0.0'
 
 export const setLoopSetPointCommandId = 'world.petroleum.set-loop-set-point'
 export const setLoopModeCommandId = 'world.petroleum.set-loop-mode'

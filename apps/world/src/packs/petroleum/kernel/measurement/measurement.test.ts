@@ -30,6 +30,9 @@ describe('measurement binding by key', () => {
     { reference: 'op01-s-hp-separator#levelBandClause' },
     { reference: 'op01-s-mp-separator#levelAlarmHigh_m' },
     { reference: alarm('OP01.S.ALM.20PA001-FAL').limit! },
+    // REL cut: no loop or alarm in scope names a trip key (LAHH, LALL are not built).
+    { reference: 'op01-s-hp-separator#levelTripHigh_m' },
+    { reference: 'op01-s-hp-separator#oilBayLevelTripLow_m' },
   ]
   for (const c of refused) test(`no rule for ${c.reference}`, () => expect(() => bindingOf('X', c.reference)).toThrow(/^unsupported/))
 })

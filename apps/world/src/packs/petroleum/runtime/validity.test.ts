@@ -1,5 +1,6 @@
 // Boundary tests of the petroleum runtime adapter's AR-11 V6 path (LB-19, LB-20), its start journal of owner waivers
-// (LB-21) and its refusal of a version 1 checkpoint (SE-27). The connection is driven directly, as the runtime hub
+// (LB-21), its refusal of a version 1 checkpoint (SE-27), the kernel-stated alarm change after an F0 restore (LB-22)
+// and the runtime's own refusal ids (LB-25). The connection is driven directly, as the runtime hub
 // drives it; the field builder is the real kernel, wrapped by a test double where a validity event must be raised.
 import { describe, expect, test } from 'bun:test'
 import type { CommandEnvelope, InteractionSignal, IsoTimestamp, OperationalObject, SimulationRunId } from '../../../core/model/index.ts'
@@ -13,7 +14,8 @@ import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { createPetroleumPackRuntimeAdapter } from './adapter.ts'
 import { MS_PER_S } from './clock.ts'
-import { platformStateQueryId, setLoopSetPointCommandId } from './ids.ts'
+import { acknowledgeAlarmCommandId, platformStateQueryId, setLoopSetPointCommandId } from './ids.ts'
+import type { PlatformState } from './queries.ts'
 import { unrestrictedQueryReadPolicy } from '../../../simulation/query-read-policy.ts'
 
 const startsAt = '2026-12-09T00:00:00.000Z'
@@ -116,5 +118,63 @@ describe('owner waivers at Run start (LB-21) and restore (SE-27)', () => {
       initialObjects: await objects(),
       runtimeStateStore: { load: async () => v1, save: async () => undefined },
     })).rejects.toThrow('Create a new run')
+  })
+})
+
+const commandOf = (id: string, kind: string, payload: object) => ({ id, kind, payload }) as unknown as CommandEnvelope
+const stateOf = async (connection: PackRuntimeConnection) => (await connection.invokeQuery({ capabilityId: platformStateQueryId, input: { objectId: silvia }, readPolicy: unrestrictedQueryReadPolicy })) as PlatformState
+
+describe('an alarm return after an F0 restore (LB-22)', () => {
+  test('is published as returned: the kernel states the change, the adapter infers nothing', async () => {
+    let saved: unknown = null
+    const first = await connect(fieldFromPlatforms, { runtimeStateStore: { load: async () => null, save: async (value: unknown) => { saved = structuredClone(value) } } })
+    let pah: PlatformState['alarms'][number], loop: PlatformState['loops'][number]
+    try {
+      await first.advanceTo!(clockAt(scanPeriod_s))
+      const state = await stateOf(first)
+      pah = state.alarms.find(alarm => alarm.alarmId === 'OP01.S.ALM.20VA001-PAH')!
+      loop = state.loops.find(entry => entry.loopTag === '20PIC1001')!
+      expect([pah.unit, loop.unit, pah.variableId, pah.active]).toEqual(['Pa', 'Pa', loop.variableId, false])
+      await first.checkpoint!()
+    } finally { await first.close() }
+    // Test double: the saved checkpoint with the PAH active (its limit lies above the loop's range, so no write raises it).
+    const withActive = structuredClone(saved) as { subsystems: Record<string, { logic: { alarms: Array<{ alarmId: string; active: boolean; since_s?: number }> } }> }
+    Object.assign(withActive.subsystems[silvia]!.logic.alarms.find(alarm => alarm.alarmId === pah.alarmId)!, { active: true, since_s: 0 })
+    const fresh = await connect(fieldFromPlatforms, { initialObjects: await objects(), runtimeStateStore: { load: async () => structuredClone(withActive), save: async () => undefined } })
+    const emissions: PackRuntimeEmission[] = []
+    fresh.subscribe(emission => { emissions.push(emission) })
+    try {
+      expect((await stateOf(fresh)).alarms.find(alarm => alarm.alarmId === pah.alarmId)!.active).toBe(true)
+      expect(await fresh.sendCommand(commandOf('command:lower', setLoopSetPointCommandId, { objectId: silvia, loopTag: loop.loopTag, value: loop.rangeLow }), {} as never)).toMatchObject({ ok: true })
+      await fresh.advanceTo!(clockAt(4 * scanPeriod_s))
+      expect(signalsOf(emissions).filter(signal => signal.type.startsWith('petroleum.alarm.'))).toEqual([expect.objectContaining({
+        type: 'petroleum.alarm.returned',
+        payload: expect.objectContaining({ alarmId: pah.alarmId, variableId: 'pressure.20VA001', unit: 'Pa', active: false, limit: pah.limit }),
+      })])
+    } finally { await fresh.close() }
+  })
+})
+
+describe('the runtime\'s own refusal ids through sendCommand (LB-25)', () => {
+  const cases: ReadonlyArray<{ code: string; kind: string; payload: object }> = [
+    { code: 'unknown-command', kind: 'world.petroleum.no-such-command', payload: { objectId: silvia } },
+    { code: 'invalid-command', kind: setLoopSetPointCommandId, payload: { objectId: silvia, loopTag: '20PIC1001', value: 'high' } },
+    { code: 'unknown-platform', kind: setLoopSetPointCommandId, payload: { objectId: 'plant:nowhere', loopTag: '20PIC1001', value: 1 } },
+    { code: 'no-process', kind: acknowledgeAlarmCommandId, payload: { objectId: 'plant:rf1-carl-gustaf', alarmId: 'OP01.S.ALM.20VA001-PAH' } },
+    { code: 'acknowledgement-not-built', kind: acknowledgeAlarmCommandId, payload: { objectId: silvia, alarmId: 'OP01.S.ALM.20VA001-PAH' } },
+  ]
+  test('each refusal carries its id as the result code (F0)', async () => {
+    const connection = await connect(fieldFromPlatforms)
+    try {
+      for (const c of cases) expect(await connection.sendCommand(commandOf(`command:${c.code}`, c.kind, c.payload), {} as never)).toMatchObject({ ok: false, code: c.code })
+    } finally { await connection.close() }
+  })
+  test('kernel-advance-failed: an advance that raises other than a validity event', async () => {
+    // Test double: the real field, whose advance raises a plain error.
+    const failing: typeof fieldFromPlatforms = (platforms, options) => ({ ...fieldFromPlatforms(platforms, options), advance: () => { throw new Error('test double: advance failed') } })
+    const connection = await connect(failing)
+    try {
+      expect(await connection.sendCommand(commandOf('command:failed', setLoopSetPointCommandId, { objectId: silvia, loopTag: '20PIC1001', value: 1 }), {} as never)).toMatchObject({ ok: false, code: 'kernel-advance-failed' })
+    } finally { await connection.close() }
   })
 })

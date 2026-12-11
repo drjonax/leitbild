@@ -2,7 +2,8 @@
 // behind the Runtime Hub, a scripted operator on the Run's Capability path at maximum pace. 20LIC1001 in manual at a low
 // output lets 20VA001's oil bay rise to its LAH (output 0.1, LAH near 38 s; fix-split-f1); the annunciation is a Run
 // signal; the operator acknowledges it and puts the loop back in auto, and it returns to normal. Output 0 then drives
-// the downstream network to its validity event, which still publishes `petroleum.validity.event` at F1 (D-24).
+// the downstream network to its validity event, which still publishes `petroleum.validity.event` at F1 (D-24). Level
+// alarms and loops carry their own variable and unit end to end (HF-14); stream flows answer at F1 (LB-24).
 import { accessContextSchema, newRequestId, newWorkspaceId } from '@leitbild/contracts'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createWorldApplicationAssembly } from '../../../app-assembly.ts'
@@ -19,8 +20,8 @@ import { createRuntimeHub } from '../../../simulation/runtime-hub.ts'
 import { op01Icss } from '../blocks/op01-icss.ts'
 import rf1Case from '../kernel/case/rf1-case.json'
 import { MS_PER_S } from './clock.ts'
-import { acknowledgeAlarmCommandId, petroleumRuntimeId, platformStateQueryId, setLoopModeCommandId } from './ids.ts'
-import type { PlatformState } from './queries.ts'
+import { acknowledgeAlarmCommandId, petroleumRuntimeId, platformStateQueryId, setLoopModeCommandId, streamFlowsQueryId } from './ids.ts'
+import type { PlatformState, StreamFlows } from './queries.ts'
 
 const silvia = 'plant:rf1-silvia' as ObjectId
 const startsAt = '2026-12-09T00:00:00.000Z'
@@ -57,7 +58,7 @@ const command = async (capabilityId: string, input: object): Promise<CommandResu
   return outcome.result
 }
 const pace = async (seconds: number) => { now = seconds; return run.runMaximumPace(at(seconds), { shouldStop: () => false }) }
-type Payload = { readonly alarmId?: string; readonly phase?: string; readonly time_s: number }
+type Payload = { readonly alarmId?: string; readonly phase?: string; readonly time_s: number; readonly [key: string]: unknown }
 const signals = (prefix: string): Array<InteractionSignal & { readonly payload: Payload }> => journal.flatMap(event => (event.type === 'interaction.signal.received' && event.signal.type.startsWith(prefix) ? [event.signal as InteractionSignal & { readonly payload: Payload }] : []))
 const phaseOf = async () => (await query()).alarms.find(alarm => alarm.alarmId === lah)!.phase
 /** Paces one second at a time until `done`, at most `limit_s` more. */
@@ -99,6 +100,28 @@ beforeAll(async () => {
 afterAll(async () => { await run.close() })
 
 describe('OP-01 F1 alarm emission path through a World Run (D-29)', () => {
+  test('levels are observable with their own variable and unit; level alarms are thresholds on them (HF-14)', async () => {
+    const state = await query()
+    expect(state.values).toContainEqual(expect.objectContaining({ variableId: 'oilBayLevel.20VA001', volumeId: '20VA001', quantity: 'level', unit: 'm' }))
+    expect(state.alarms.find(alarm => alarm.alarmId === lah)).toMatchObject({ variableId: 'oilBayLevel.20VA001', unit: 'm', limit: 1.85 })
+    expect(state.loops.find(loop => loop.loopTag === loopTag)).toMatchObject({ variableId: 'oilBayLevel.20VA001', unit: 'm' })
+    const [declaration] = await run.observations(operator).declarations([silvia])
+    if (declaration === undefined || 'refused' in declaration || !('observables' in declaration)) throw new Error('Silvia declares no observations')
+    const observable = (ref: string) => declaration.observables.find(entry => entry.ref === ref)
+    expect(observable(`${silvia}#value.oilBayLevel.20VA001`)).toMatchObject({ quantity: 'length', unit: 'm', thresholds: expect.arrayContaining([expect.objectContaining({ id: lah, direction: 'high', value: 1.85 })]) })
+    expect(observable(`${silvia}#value.pressure.20VA001`)!.thresholds.map(threshold => threshold.id)).not.toContain(lah)
+    // World's observation `level` is a fraction; a level in metres is declared as a length (never as a pressure).
+    expect(observable(`${silvia}#set-point.${loopTag}`)).toMatchObject({ quantity: 'length', unit: 'm' })
+  })
+
+  test('stream flows answer on an F1 Run (LB-24)', async () => {
+    const outcome = await run.invokeCapability(operator, { capabilityId: streamFlowsQueryId, input: { objectId: silvia } })
+    if (outcome.kind !== 'query') throw new Error('not a query')
+    const flows = outcome.result as StreamFlows
+    expect(flows.objectId).toBe(silvia)
+    expect(Object.keys(flows.streams).length).toBeGreaterThan(0)
+  })
+
   test('manual 20LIC1001 → oil-bay LAH annunciated → acknowledged → auto → normal', async () => {
     expect(await phaseOf()).toBe('normal')
     expect(await command(acknowledgeAlarmCommandId, { alarmId: lah })).toMatchObject({ ok: false, code: 'not-unacknowledged' })
@@ -107,7 +130,10 @@ describe('OP-01 F1 alarm emission path through a World Run (D-29)', () => {
     expect((await command(setLoopModeCommandId, { loopTag, mode: 'manual', output: 0.1 })).ok).toBe(true)
     await paceUntil(() => signals('petroleum.alarm.').some(signal => signal.payload.alarmId === lah), 120)
     const [annunciated] = signals('petroleum.alarm.')
-    expect(annunciated).toMatchObject({ type: 'petroleum.alarm.annunciated', payload: { alarmId: lah, plantId: silvia, active: true, phase: 'activeUnacknowledged' } })
+    expect(annunciated).toMatchObject({ type: 'petroleum.alarm.annunciated', payload: { alarmId: lah, plantId: silvia, variableId: 'oilBayLevel.20VA001', unit: 'm', limit: 1.85, active: true, phase: 'activeUnacknowledged' } })
+    expect(Object.keys(annunciated!.payload)).not.toContain('limit_Pa')
+    // IC-17: the write that set manual was applied ~38 s earlier; causation is same-scan only, so the annunciation has none.
+    expect(annunciated!.causationId).toBeUndefined()
     const annunciated_s = annunciated!.payload.time_s
     expect(annunciated_s).toBeGreaterThan(30)
     expect(annunciated_s).toBeLessThan(45)

@@ -3,6 +3,7 @@
 // in code-alarms-f1) adds MA state: AS-1 phases, AS-3 return by `hysteresis_si`, AS-2 acknowledgement; no priority
 // (REL plan-rc03), no shelving, suppression or out-of-service (parked).
 import type { Indication, VariableId } from '../measurement/measurement.ts'
+import { quantityOf } from '../network/variables.ts'
 
 export interface AlarmRecord {
   readonly alarmId: string
@@ -18,6 +19,8 @@ export interface AlarmPoint {
   readonly alarmId: string
   readonly tag: string
   readonly volumeId: string
+  /** `pressure.<volumeId>`: the skeleton's alarms watch a stack's volume pressure. */
+  readonly variableId: VariableId
   readonly direction: 'high' | 'low'
   readonly limit: number
   readonly priority: string
@@ -27,11 +30,17 @@ export interface AlarmPoint {
 
 export interface AlarmTransition {
   readonly alarmId: string
+  /** The watched variable and its unit (`quantityOf`, HF-14); `value` and `limit` are in that unit. */
+  readonly variableId: VariableId
+  readonly unit: string
+  /** What changed, stated by the function that made the transition (LB-22); consumers infer nothing. */
+  readonly change: AlarmChange
   readonly at_s: number
   readonly active: boolean
   readonly value: number
   readonly limit: number
-  /** The command whose write, applied at this scan, moved the watched value (LB-13). */
+  /** The command applied at this scan that changed the watched variable's loop (LB-13), or the acknowledging command.
+   * Same scan only (IC-17): later consequences of a write carry none. */
   readonly causationId?: string | undefined
   /** The phase after the transition; F1 only (the F0 skeleton has no acknowledgement). */
   readonly phase?: AlarmPhase | undefined
@@ -39,6 +48,7 @@ export interface AlarmTransition {
 
 /** AS-1 phases at F1; `clearedAcknowledged` is folded into `normal` (REL plan-rc03). */
 export type AlarmPhase = 'normal' | 'activeUnacknowledged' | 'activeAcknowledged' | 'clearedUnacknowledged'
+export type AlarmChange = 'annunciated' | 'returned' | 'acknowledged'
 export type AcknowledgeRefusalId = 'unknown-alarm' | 'not-unacknowledged'
 
 /** An MA alarm at F1: activates at its limit, returns when past it by `hysteresis` (AS-3). */
@@ -51,7 +61,6 @@ export interface StatefulAlarmPoint {
   readonly hysteresis: number
   phase: AlarmPhase
   since_s: number | undefined
-  acknowledged_s: number | undefined
   /** The indication value at the last scan (an acknowledgement transition reports it). */
   value?: number | undefined
 }
@@ -66,7 +75,7 @@ export const pressureAlarm = (record: AlarmRecord, stackValue: (volumeId: string
   const ref = stackLimit.exec(record.limit ?? '')
   const direction = directions[record.condition ?? '']
   if (ref === null || direction === undefined || record.tag === undefined || record.priority === undefined) throw new Error(`unsupported: alarm ${record.alarmId} is not a pressure-stack alarm`)
-  return { alarmId: record.alarmId, tag: record.tag, volumeId: ref[1]!, direction, limit: stackValue(ref[1]!, ref[2]!), priority: record.priority, active: false, since_s: undefined }
+  return { alarmId: record.alarmId, tag: record.tag, volumeId: ref[1]!, variableId: `pressure.${ref[1]!}`, direction, limit: stackValue(ref[1]!, ref[2]!), priority: record.priority, active: false, since_s: undefined }
 }
 
 /** Evaluated each scan on the alarm's input; a record states no deadband or delay, so none is applied. */
@@ -76,7 +85,7 @@ export const evaluateAlarm = (point: AlarmPoint, value: number, at_s: number): A
   if (active === point.active) return undefined
   point.active = active
   point.since_s = active ? at_s : undefined
-  return { alarmId: point.alarmId, at_s, active, value, limit: point.limit }
+  return { alarmId: point.alarmId, variableId: point.variableId, unit: quantityOf(point.variableId).unit, change: active ? 'annunciated' : 'returned', at_s, active, value, limit: point.limit }
 }
 
 const maDirections: Readonly<Record<string, 'high' | 'low'>> = { LAH: 'high', LAL: 'low', PAH: 'high' }
@@ -91,7 +100,7 @@ export const maAlarm = (record: AlarmRecord, resolveLimit: (reference: string) =
   const hysteresis = record.hysteresis_si
   if (hysteresis === undefined || !(hysteresis >= 0)) throw new Error(`unsupported: op01-alarms#alarms[alarmId=${record.alarmId}].hysteresis_si is absent; needed for its AS-3 return`)
   const limit = resolveLimit(record.limit)
-  return { alarmId: record.alarmId, tag: record.tag, variableId: limit.variableId, direction, limit: limit.value, hysteresis, phase: 'normal', since_s: undefined, acknowledged_s: undefined }
+  return { alarmId: record.alarmId, tag: record.tag, variableId: limit.variableId, direction, limit: limit.value, hysteresis, phase: 'normal', since_s: undefined }
 }
 
 /** One scan on the alarm's indication: AS-1 phase change with AS-3 hysteresis; a transition only on a change of active. */
@@ -103,13 +112,14 @@ export const stepAlarm = (point: StatefulAlarmPoint, indication: Indication): Al
   const high = point.direction === 'high'
   if (!isActive(point.phase)) {
     if (high ? value < point.limit : value > point.limit) return undefined
-    Object.assign(point, { phase: 'activeUnacknowledged', since_s: at_s, acknowledged_s: undefined })
+    Object.assign(point, { phase: 'activeUnacknowledged', since_s: at_s })
   } else {
     if (high ? value > point.limit - point.hysteresis : value < point.limit + point.hysteresis) return undefined
     const acknowledged = point.phase === 'activeAcknowledged'
-    Object.assign(point, { phase: acknowledged ? 'normal' : 'clearedUnacknowledged', since_s: undefined, acknowledged_s: undefined })
+    Object.assign(point, { phase: acknowledged ? 'normal' : 'clearedUnacknowledged', since_s: undefined })
   }
-  return { alarmId: point.alarmId, at_s, active: isActive(point.phase), value, limit: point.limit, phase: point.phase }
+  const active = isActive(point.phase)
+  return { alarmId: point.alarmId, variableId: point.variableId, unit: quantityOf(point.variableId).unit, change: active ? 'annunciated' : 'returned', at_s, active, value, limit: point.limit, phase: point.phase }
 }
 
 /** AS-2: acknowledges an unacknowledged alarm (`causationId` = the command); refused `not-unacknowledged` otherwise.
@@ -118,6 +128,6 @@ export const stepAlarm = (point: StatefulAlarmPoint, indication: Indication): Al
 export const acknowledgeAlarm = (point: StatefulAlarmPoint, at_s: number, commandId?: string): AlarmTransition | { readonly ok: false; readonly reasonId: AcknowledgeRefusalId; readonly message: string } => {
   if (point.phase !== 'activeUnacknowledged' && point.phase !== 'clearedUnacknowledged') return { ok: false, reasonId: 'not-unacknowledged', message: `${point.alarmId} is ${point.phase}` }
   const active = point.phase === 'activeUnacknowledged'
-  Object.assign(point, { phase: active ? 'activeAcknowledged' : 'normal', acknowledged_s: active ? at_s : undefined })
-  return { alarmId: point.alarmId, at_s, active, value: point.value!, limit: point.limit, phase: point.phase, ...(commandId === undefined ? {} : { causationId: commandId }) }
+  point.phase = active ? 'activeAcknowledged' : 'normal'
+  return { alarmId: point.alarmId, variableId: point.variableId, unit: quantityOf(point.variableId).unit, change: 'acknowledged', at_s, active, value: point.value!, limit: point.limit, phase: point.phase, ...(commandId === undefined ? {} : { causationId: commandId }) }
 }

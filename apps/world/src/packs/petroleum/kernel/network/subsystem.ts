@@ -1,10 +1,13 @@
 // One platform instance as its own kernel subnetwork (NUM, owner decision 1). Silvia carries the S1 train; Carl-Gustaf
 // carries its ports and no process until S2. A subnetwork contributes state, evaluation and scans to the field's one
 // system (field.ts); it never steps itself. Subnetworks couple only through ports.
-import { evaluateAlarm, pressureAlarm, type AlarmPhase, type AlarmPoint, type AlarmTransition } from '../logic/alarms.ts'
+import { evaluateAlarm, pressureAlarm, type AcknowledgeRefusalId, type AlarmPhase, type AlarmPoint, type AlarmTransition } from '../logic/alarms.ts'
 import type { LogicInputs } from '../logic/inputs.ts'
 import { pressureHolds, type LoopState } from '../logic/pressure-holds.ts'
+import type { VariableId } from '../measurement/measurement.ts'
+import type { ValidityReasonId } from '../properties/validity.ts'
 import { solveNetwork, type NetworkFlows } from './train/solve.ts'
+import { quantityOf } from './variables.ts'
 import type { Target, Train } from './train/topology.ts'
 
 export interface PortState {
@@ -28,16 +31,27 @@ export type WriteCommand =
   | { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
   | { readonly kind: 'mode'; readonly mode: 'auto' | 'manual'; readonly output?: number | undefined; readonly commandId?: string | undefined }
 export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed'
-export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: string; readonly message: string }
-export interface LoopTruth { readonly loopTag: string; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number }
+/** The runtime's own refusals (runtime/commands.ts, runtime/adapter.ts). */
+export type RuntimeRefusalId = 'invalid-command' | 'unknown-platform' | 'acknowledgement-not-built' | 'unknown-command' | 'kernel-advance-failed'
+/** Every reason id a petroleum command can be refused with (LB-23): the kernel's writes and acknowledgements, the
+ * runtime's, and a validity event's that stopped the kernel. */
+export type PetroleumRefusalId = WriteRefusalId | AcknowledgeRefusalId | RuntimeRefusalId | ValidityReasonId
+export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: PetroleumRefusalId; readonly message: string }
+/** `variableId`: the variable the loop controls; `unit` its unit (a set point is in it). */
+export interface LoopTruth { readonly loopTag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number }
+/** `variableId`: the variable the alarm watches; `limit` is in its `unit` (`quantityOf`, HF-14). */
 export interface AlarmTruth {
-  readonly alarmId: string; readonly tag: string; readonly volumeId: string; readonly direction: 'high' | 'low'
+  readonly alarmId: string; readonly tag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly direction: 'high' | 'low'
   readonly active: boolean; readonly since_s?: number | undefined; readonly limit: number; readonly priority: string
   /** F1 only (AS-1). */
   readonly phase?: AlarmPhase | undefined
 }
+/** One read-port variable the subsystem holds, in its unit. */
+export interface VariableValue { readonly variableId: VariableId; readonly unit: string; readonly value: number }
 export interface SubsystemTruth {
   readonly pressures_Pa: Readonly<Record<string, number>>
+  /** Every read-port variable the subsystem holds (F0: its held pressures; F1: those and the entry vessel's levels). */
+  readonly values: ReadonlyArray<VariableValue>
   readonly loops: ReadonlyArray<LoopTruth>
   readonly alarms: ReadonlyArray<AlarmTruth>
   readonly flows?: NetworkFlows | undefined
@@ -85,7 +99,7 @@ export const createIdleSubsystem = (plantId: string, ports: ReadonlyArray<Subnet
   scan: () => {},
   values: { read: variableId => { throw new Error(`${plantId} has no process in S1; no variable ${variableId}`) } },
   write: target => refuse('no-process', `${plantId} has no process in S1; no loop ${target}`),
-  truth: () => ({ pressures_Pa: {}, loops: [], alarms: [] }),
+  truth: () => ({ pressures_Pa: {}, values: [], loops: [], alarms: [] }),
   checkpoint: () => ({ inventories: {}, logic: { setPoints: {}, alarms: [], queued: [] } }),
 })
 const required = <T>(record: Readonly<Record<string, T>>, key: string, what: string): T => {
@@ -154,8 +168,9 @@ export const createTrainSubsystem = (config: {
     },
     truth: () => ({
       pressures_Pa: Object.fromEntries(pressures),
-      loops: holds.map(hold => ({ loopTag: hold.loopTag, volumeId: hold.volumeId, unit: hold.unit, rangeLow: hold.rangeLow, rangeHigh: hold.rangeHigh, setPoint: hold.setPoint })),
-      alarms: alarms.map(alarm => ({ alarmId: alarm.alarmId, tag: alarm.tag, volumeId: alarm.volumeId, direction: alarm.direction, active: alarm.active, since_s: alarm.since_s, limit: alarm.limit, priority: alarm.priority })),
+      values: [...pressures].map(([volumeId, value]) => ({ variableId: `pressure.${volumeId}` as const, unit: quantityOf(`pressure.${volumeId}`).unit, value })),
+      loops: holds.map(hold => ({ loopTag: hold.loopTag, variableId: `pressure.${hold.volumeId}` as const, volumeId: hold.volumeId, unit: hold.unit, rangeLow: hold.rangeLow, rangeHigh: hold.rangeHigh, setPoint: hold.setPoint })),
+      alarms: alarms.map(alarm => ({ alarmId: alarm.alarmId, tag: alarm.tag, variableId: alarm.variableId, volumeId: alarm.volumeId, unit: quantityOf(alarm.variableId).unit, direction: alarm.direction, active: alarm.active, since_s: alarm.since_s, limit: alarm.limit, priority: alarm.priority })),
       flows,
     }),
     checkpoint: () => ({

@@ -20,7 +20,7 @@ const oilBayLal = 'OP01.S.ALM.20VA001-oil-bay-LAL'
 
 describe('MA records at the pin', () => {
   test('oil-bay LAH: limit 1.85 m, hysteresis 0.047 m, on oilBayLevel.20VA001', () => {
-    expect(maAlarm(record(oilBayLah), resolveLimit)).toEqual({ alarmId: oilBayLah, tag: '20LT1006', variableId: 'oilBayLevel.20VA001', direction: 'high', limit: 1.85, hysteresis: 0.047, phase: 'normal', since_s: undefined, acknowledged_s: undefined })
+    expect(maAlarm(record(oilBayLah), resolveLimit)).toEqual({ alarmId: oilBayLah, tag: '20LT1006', variableId: 'oilBayLevel.20VA001', direction: 'high', limit: 1.85, hysteresis: 0.047, phase: 'normal', since_s: undefined })
   })
   for (const id of ['20VA001-LAH', '20VA001-LAL', '20VA001-interface-LAH', '20VA001-interface-LAL', '20VA001-oil-bay-LAH', '20VA001-oil-bay-LAL', '20VA001-PAH']) {
     test(`${id} resolves`, () => expect(maAlarm(record(`OP01.S.ALM.${id}`), resolveLimit).hysteresis).toBeGreaterThan(0))
@@ -40,11 +40,11 @@ const run = (alarmId: string, steps: ReadonlyArray<Step & { phase: AlarmPhase }>
     if ('ack' in step) {
       const result = acknowledgeAlarm(point, step.at_s, 'cmd-ack')
       if (step.refused) expect(result).toMatchObject({ ok: false, reasonId: 'not-unacknowledged' })
-      else expect(result).toMatchObject({ alarmId, at_s: step.at_s, phase: step.phase, causationId: 'cmd-ack' })
+      else expect(result).toMatchObject({ alarmId, variableId: point.variableId, unit: 'm', change: 'acknowledged', at_s: step.at_s, phase: step.phase, causationId: 'cmd-ack' })
     } else {
       const transition = stepAlarm(point, { tag: point.tag, variableId: point.variableId, value: step.value, sampled_s: step.at_s })
       if (step.active === undefined) expect(transition).toBeUndefined()
-      else expect(transition).toEqual({ alarmId, at_s: step.at_s, active: step.active, value: step.value, limit: point.limit, phase: step.phase })
+      else expect(transition).toEqual({ alarmId, variableId: point.variableId, unit: 'm', change: step.active ? 'annunciated' : 'returned', at_s: step.at_s, active: step.active, value: step.value, limit: point.limit, phase: step.phase })
     }
     expect(point.phase).toBe(step.phase)
   }

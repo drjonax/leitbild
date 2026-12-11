@@ -123,7 +123,7 @@ const main = async () => {
       const run = await runField(scenario, end_s, point, { sampled: volumeId => rc02EnvelopeSampled(volumeId, point) }).catch((error: Error) => { if (error instanceof ValidityEvent || error.message.startsWith('unsupported')) return error; throw error })
       if (run instanceof Error) { outcomes.push({ fieldLifePoint: point, refused: run.message }); continue }
       runs.push(run)
-      outcomes.push({ fieldLifePoint: point, volumeId: run.volumeId, summaries: run.summaries, flows: () => (run.field.get(run.feed.plantId) as F1TrainSubsystem).flows() })
+      outcomes.push({ fieldLifePoint: point, volumeId: run.volumeId, summaries: run.summaries })
     }
   } else for (const point of caseId === 'RC-01' ? [undefined] : rc02Points()) runs.push(await runField(scenario, end_s, point))
   const perf = runs.map(run => ({ fieldLifePoint: run.feed.fieldLifePoint, simulated_s: end_s, wall_s: run.wall_s, cpu_s: run.cpu_s, scans: run.report.scans, restarts: run.report.restarts }))

@@ -79,7 +79,7 @@ const limitIds = (): ReadonlyArray<string> => gated('rc03AlarmLimitExcursionErro
 
 /** What the sampler logs for RC-03: each level of the count item's limits, with the loops' set-point bands. */
 // spec: model/reference-cases.md#how-every-case-runs
-export const rc03Sampled = (inputs: Rc03CaseInputs, volumeId: string): ReadonlyArray<SampledVariable> => {
+export const rc03Sampled = (inputs: Rc03CaseInputs, volumeId: string): ReadonlyArray<SampledVariable & { readonly variableId: VariableId }> => {
   const limits = limitIds().map(id => {
     const [, key = ''] = id.split('.')
     const [, kind = '', side] = /^(\w+?)Alarm(High|Low)_m$/.exec(key) ?? []
@@ -97,7 +97,7 @@ export const rc03Sampled = (inputs: Rc03CaseInputs, volumeId: string): ReadonlyA
 // spec: model/reference-cases.md#reference-outputs-2
 export const rc03Keys = (summaries: ReadonlyArray<VariableSummary>): ReadonlyArray<CaseKeyResult> => {
   const loops = hpLoops()
-  const of = (loopTag: string) => one(summaries, s => s.variableId === one(loops, loop => loop.loopTag === loopTag, `HP loop ${loopTag}`).variableId, `summary of ${loopTag}`)
+  const of = (loopTag: string) => one(summaries, s => 'variableId' in s && s.variableId === one(loops, loop => loop.loopTag === loopTag, `HP loop ${loopTag}`).variableId, `summary of ${loopTag}`)
   const measured = (key: string, error: (item: Gated['items'][number]) => number): CaseKeyResult => {
     const elements: CaseKeyElement[] = gated(key).items.map(item => ({ element: item.element, error: error(item) }))
     return { key, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements }

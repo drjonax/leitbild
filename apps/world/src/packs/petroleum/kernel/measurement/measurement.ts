@@ -20,7 +20,7 @@ export interface Measurement {
   readonly read: (tag: string) => Indication
 }
 
-const vesselKey = /^op01-s-hp-separator#(oilBayLevel|interfaceLevel|level)(TripLow|AlarmLow|Normal|AlarmHigh|TripHigh)_m$/
+const vesselKey = /^op01-s-hp-separator#(oilBayLevel|interfaceLevel|level)(AlarmLow|Normal|AlarmHigh)_m$/
 const stackKey = /^op01-design-basis#pressureStacks\[volumeId=([^\]]+)\]\.[A-Za-z]+_Pa$/
 
 /** The variable a block reference names (`op01-s-hp-separator#oilBayLevelNormal_m` → `oilBayLevel.20VA001`,

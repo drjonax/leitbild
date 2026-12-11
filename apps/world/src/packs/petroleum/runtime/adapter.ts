@@ -16,6 +16,7 @@ import type {
 } from '../../../simulation/protocol.ts'
 import { fieldFromPlatforms } from '../kernel/case/field.ts'
 import type { Field, FieldEvent } from '../kernel/network/field.ts'
+import type { PetroleumRefusalId } from '../kernel/network/subsystem.ts'
 import { loadPropertyTable } from '../kernel/properties/table-reader.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { petroleumObservationDeclarations } from '../observation/declarations.ts'
@@ -76,8 +77,6 @@ export const createPetroleumPackRuntimeAdapter = (
     catch (error) { throw error instanceof ValidityEvent ? refusal(error.reasonId, error.message) : error }
     // The adapter is one subscriber of the field's events; it emits those of each advance after it.
     const pending: FieldEvent[] = []
-    /** Whether each alarm was active at its last transition: a transition that leaves it unchanged is an acknowledgement. */
-    const active = new Map<string, boolean>()
     field.subscribe(event => { pending.push(event) })
     const time = runTimeMapping(config.scenario.world.startsAt)
     // LB-21: a fresh Run journals every waived refusal of its platforms with its first emission (no handler listens at connect).
@@ -111,13 +110,8 @@ export const createPetroleumPackRuntimeAdapter = (
       // The kernel's own validity field event is published once, below, from the event it raised.
       emit([
         ...starting.splice(0),
-        ...pending.splice(0).flatMap(event => {
-          if (event.kind === 'validity') return []
-          const key = `${event.plantId}:${event.transition.alarmId}`
-          const acknowledged = (active.get(key) ?? false) === event.transition.active
-          active.set(key, event.transition.active)
-          return [alarmSignal({ simulationRunId: config.simulationRunId, plantId: event.plantId, locationId: data.get(event.plantId)!.controlLocation.inCommand, transition: event.transition, time, acknowledged })]
-        }),
+        ...pending.splice(0).flatMap(event => event.kind === 'validity' ? []
+          : [alarmSignal({ simulationRunId: config.simulationRunId, plantId: event.plantId, locationId: data.get(event.plantId)!.controlLocation.inCommand, transition: event.transition, time })]),
         ...(stopped === undefined ? [] : [validitySignal(config.simulationRunId, time, stopped, kernelSeconds())]),
       ])
     }
@@ -143,7 +137,7 @@ export const createPetroleumPackRuntimeAdapter = (
     }
     const sendCommand = async (command: CommandEnvelope): Promise<CommandResult> => {
       const at = nowIso()
-      const refuse = (code: string, reason: string): CommandResult => ({ ok: false, commandId: command.id, rejectedAt: at, reason, code })
+      const refuse = (code: PetroleumRefusalId, reason: string): CommandResult => ({ ok: false, commandId: command.id, rejectedAt: at, reason, code })
       const write = petroleumWrites[command.kind]
       if (write === undefined) return refuse('unknown-command', `unknown petroleum command ${command.kind}`)
       try {

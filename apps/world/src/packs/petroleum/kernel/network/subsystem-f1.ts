@@ -5,7 +5,8 @@
 // instant from the scanned state, warm-started from the last scan's flows, so that a validity event downstream stops
 // the field in the scan where it occurs (D-24); they feed nothing back into the step. Scan order is
 // op01-icss#logicNodes[PCS-1].scanOrder: measurement samples, then `sequence-writes` (the queued writes and
-// acknowledgements), `loops`, `alarms`; the unbuilt members are listed. F1 checkpoints are refused (RC-40).
+// acknowledgements), `loops`, `alarms`; the unbuilt members are listed. F1 checkpoints are refused (RC-40). Every write
+// to a pressure hold is refused at F1 (`mode-not-allowed`; its set point is parked to RC-05, where p is live).
 import { one } from '../../blocks/reader.ts'
 import { heldDropFlow, valveTravelDerivative, type HeldDropValve } from '../equipment/valve.ts'
 import type { VesselGeometry } from '../equipment/vessel.ts'
@@ -14,11 +15,12 @@ import { acknowledgeAlarm, maAlarm, stepAlarm, type AlarmRecord, type AlarmTrans
 import { applyWrite, scanController, startController, validateWrite, valveDemands, type LevelLoop } from '../logic/controllers.ts'
 import type { LogicInputs } from '../logic/inputs.ts'
 import { pressureHolds } from '../logic/pressure-holds.ts'
-import { bindingOf, createMeasurement } from '../measurement/measurement.ts'
+import { bindingOf, createMeasurement, type VariableId } from '../measurement/measurement.ts'
 import { splitPhases, type PhaseSplit, type VolumeFace } from '../properties/node-split.ts'
 import type { TableLayout } from '../properties/table-reader.ts'
-import type { PlatformSubsystem, ProcessValues, SubnetworkPort, SubsystemCheckpoint, WriteCommand, WriteResult } from './subsystem.ts'
+import type { PetroleumRefusalId, PlatformSubsystem, ProcessValues, SubnetworkPort, SubsystemCheckpoint, WriteCommand, WriteResult } from './subsystem.ts'
 import { solveNetwork, type NetworkFlows } from './train/solve.ts'
+import { quantityOf, volumeOf } from './variables.ts'
 import type { Train } from './train/topology.ts'
 
 /** Component flows into the train's entry at t_s, mol/s, op01-fluid-basis#components order (kernel/case/field.ts). */
@@ -37,8 +39,8 @@ export interface F1TrainConfig {
 }
 
 /** `PlatformSubsystem` with `acknowledge`, the start residual f(y₀) and the inventory's split gas β (receipt lines);
- * `truth().flows` is undefined at F1: `flows()` gives the network behind the cut as solved at the last scan (before
- * the first scan, solved at the start state). */
+ * `flows()`, also `truth().flows` (LB-24), gives the network behind the cut, the inventory's draws as the cut's outlets,
+ * as solved at the last scan (before the first scan, solved at the start state). */
 export interface F1TrainSubsystem extends PlatformSubsystem {
   readonly acknowledge: NonNullable<PlatformSubsystem['acknowledge']>
   readonly flows: () => NetworkFlows
@@ -48,7 +50,7 @@ export interface F1TrainSubsystem extends PlatformSubsystem {
 }
 
 const built = ['sequence-writes', 'loops', 'alarms']
-const refuse = (reasonId: string, message: string): WriteResult => ({ ok: false, reasonId, message })
+const refuse = (reasonId: PetroleumRefusalId, message: string): WriteResult => ({ ok: false, reasonId, message })
 const sum = (values: ArrayLike<number>): number => Array.from(values).reduce((s, v) => s + v, 0)
 
 /** The members of `scanOrder` F1-RC03 does not build (each runs empty and is listed in the receipt). */
@@ -122,23 +124,22 @@ export const createF1TrainSubsystem = (config: F1TrainConfig): F1TrainSubsystem 
     inventoryDerivative(inv, at, inflowAt(t_s).liquid, draws(state), dy)
   }
   const y0 = Float64Array.from(y)
+  const lastFlows = () => (scanned ??= solveAt(0, y0, view(y0)))
   return {
     plantId: config.plantId, process: 's1-train', ports: config.ports, size: layout.size, values, unbuiltScanMembers: unbuilt, derivative,
     state: () => Float64Array.from(y),
     setState: state => { if (state.length !== y.length) throw new Error(`unsupported: a state of ${state.length} for ${y.length}`); y.set(state) },
     // A validity event of the downstream solve raises here, at the scan instant (the field stops at the last scan).
     evaluate: (t_s, state) => { current = view(state); scanned = solveAt(t_s, state, current) },
-    flows: () => (scanned ??= solveAt(0, y0, view(y0))),
+    flows: lastFlows,
     scan: (t_s, emit: (transition: AlarmTransition) => void) => {
       measurement.sample(t_s, values)
       const causes = new Map<string, string>()
       for (const item of queued.splice(0)) {
         if ('alarmId' in item) { const ack = acknowledgeAlarm(one(points, p => p.point.alarmId === item.alarmId, item.alarmId).point, t_s, item.commandId); if ('alarmId' in ack) emit(ack); continue }
         const k = loops.findIndex(loop => loop.loopTag === item.target)
-        if (k >= 0) applyWrite(loops[k]!, states[k]!, item.command, measurement.read(loops[k]!.controlledVariableTag))
-        else if (item.command.kind === 'set-point') holdOf(hold => hold.loopTag === item.target, item.target).setPoint = item.command.value
-        const variableId = k >= 0 ? loops[k]!.variableId : `pressure.${holdOf(hold => hold.loopTag === item.target, item.target).volumeId}`
-        if (item.command.commandId !== undefined) causes.set(variableId, item.command.commandId)
+        applyWrite(loops[k]!, states[k]!, item.command, measurement.read(loops[k]!.controlledVariableTag))
+        if (item.command.commandId !== undefined) causes.set(loops[k]!.variableId, item.command.commandId)
       }
       loops.forEach((loop, k) => scanController(loop, states[k]!, measurement.read(loop.controlledVariableTag), config.scanPeriod_s))
       demand()
@@ -152,8 +153,7 @@ export const createF1TrainSubsystem = (config: F1TrainConfig): F1TrainSubsystem 
       const loop = loops.find(item => item.loopTag === target)
       const hold = holds.find(item => item.loopTag === target)
       if (loop === undefined && hold === undefined) return refuse('unknown-target', `no loop ${target} on ${config.plantId}`)
-      const result = loop !== undefined ? validateWrite(loop, command) : command.kind !== 'set-point' ? refuse('mode-not-allowed', `${target} is a pressure hold at F1-RC03; it has no ${command.kind} write`)
-        : command.value >= hold!.rangeLow && command.value <= hold!.rangeHigh ? { ok: true as const } : refuse('out-of-range', `${target} set point ${command.value} ${hold!.unit} is outside its range ${hold!.rangeLow}–${hold!.rangeHigh} ${hold!.unit}`)
+      const result = loop !== undefined ? validateWrite(loop, command) : refuse('mode-not-allowed', `${target} is a pressure hold at F1-RC03; it takes no ${command.kind} write (its set point is parked to RC-05)`)
       if (result.ok) queued.push({ target, command })
       return result
     },
@@ -168,9 +168,12 @@ export const createF1TrainSubsystem = (config: F1TrainConfig): F1TrainSubsystem 
     },
     truth: () => ({
       pressures_Pa: Object.fromEntries(holds.map(hold => [hold.volumeId, hold.setPoint])),
-      loops: [...holds.map(({ loopTag, volumeId, unit, rangeLow, rangeHigh, setPoint }) => ({ loopTag, volumeId, unit, rangeLow, rangeHigh, setPoint })),
-        ...loops.map((loop, k) => ({ loopTag: loop.loopTag, volumeId: loop.variableId.split('.')[1]!, unit: 'm', rangeLow: loop.setPointRangeLow_si, rangeHigh: loop.setPointRangeHigh_si, setPoint: states[k]!.setPoint }))],
-      alarms: points.map(({ priority, point }) => ({ alarmId: point.alarmId, tag: point.tag, volumeId: point.variableId.split('.')[1]!, direction: point.direction, active: point.phase.startsWith('active'), since_s: point.since_s, limit: point.limit, priority, phase: point.phase })),
+      values: [...holds.map(hold => `pressure.${hold.volumeId}` as const), ...(['level', 'interfaceLevel', 'oilBayLevel'] as const).map(kind => `${kind}.${current.volumeId}` as const)]
+        .map((variableId: VariableId) => ({ variableId, unit: quantityOf(variableId).unit, value: values.read(variableId) })),
+      loops: [...holds.map(({ loopTag, volumeId, unit, rangeLow, rangeHigh, setPoint }) => ({ loopTag, variableId: `pressure.${volumeId}` as const, volumeId, unit, rangeLow, rangeHigh, setPoint })),
+        ...loops.map((loop, k) => ({ loopTag: loop.loopTag, variableId: loop.variableId, volumeId: volumeOf(loop.variableId), unit: quantityOf(loop.variableId).unit, rangeLow: loop.setPointRangeLow_si, rangeHigh: loop.setPointRangeHigh_si, setPoint: states[k]!.setPoint }))],
+      alarms: points.map(({ priority, point }) => ({ alarmId: point.alarmId, tag: point.tag, variableId: point.variableId, volumeId: volumeOf(point.variableId), unit: quantityOf(point.variableId).unit, direction: point.direction, active: point.phase.startsWith('active'), since_s: point.since_s, limit: point.limit, priority, phase: point.phase })),
+      flows: lastFlows(),
     }),
     checkpoint: () => { throw new Error('unsupported: the F1 checkpoint is parked (RC-40)') },
     startResidual: () => { const dy = new Float64Array(y0.length); derivative(0, y0, dy); return dy },

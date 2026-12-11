@@ -24,6 +24,17 @@ describe('the case sampler', () => {
     expect(() => createCaseSampler([{ variableId: 'level.V' }]).summary()).toThrow(/never sampled/)
     expect(() => createCaseSampler([{ variableId: 'level.V' }]).sample(0, truthOf({}))).toThrow(/^unsupported/)
   })
+  test('SE-33: a stream is sampled from the flows at every call, its total molar flow times the scale', () => {
+    const sampler = createCaseSampler([{ streamId: 'S', scale_per_mol_per_s: 2, envelope: { low: 1, high: 5 } }])
+    expect(sampler.needsFlows).toBe(true)
+    const flows = (...n: number[]) => ({ streams: new Map([['S', Float64Array.from(n)]]) })
+    sampler.sample(0, truthOf({}), flows(1, 1))
+    sampler.sample(1, truthOf({}), flows(0.25, 0.25))
+    sampler.sample(2, truthOf({}), flows(1, 0.5))
+    expect(sampler.summary()).toEqual([{ streamId: 'S', max: 4, maxAt_s: 0, min: 1, minAt_s: 1, lastOutsideBand_s: undefined, crossings: {}, outsideEnvelope: false }])
+    expect(() => sampler.sample(3, truthOf({}))).toThrow(/^unsupported/)
+    expect(createCaseSampler([{ variableId: 'level.V' }]).needsFlows).toBe(false)
+  })
 })
 
 describe('RC-03 keys on a synthetic trace', () => {

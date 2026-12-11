@@ -75,22 +75,28 @@ describe('RC-02 over early, plateau and late', () => {
   })
 })
 
-// The F1 envelope count (unit 3b) on synthetic runs: the three 20VA001 levels from summaries, the booster flow from the
-// LP liquid outlet's network flow where 20FV4001 is shut (plateau), imposed where it is open (early, late).
+// The F1 envelope count (unit 3b) on synthetic runs: the three 20VA001 levels and the booster flow from summaries; the
+// booster is sampled from the LP liquid outlet's network flow where 20FV4001 is shut (plateau), imposed where it is open
+// (early, late).
 describe('the RC-02 envelope on F1', () => {
   const lpLiquid = (point: string) => op01HotReference.get('streams').find(s => s.streamId === '20VA003-liquid' && s.fieldLifePoint === point)!
+  // Synthetic summaries: the oil bay at `bay`, the booster at its sampled value with the LP outlet's hot-reference moles
+  // times `boosterScale`, every other level inside.
   const run = (point: string, bay: number, boosterScale: number): EnvelopeOutcome => ({
     fieldLifePoint: point, volumeId: '20VA001',
-    summaries: rc02EnvelopeSampled('20VA001', point).map(v => ({ variableId: v.variableId, max: 0, maxAt_s: 0, min: 0, minAt_s: 0, crossings: {}, outsideEnvelope: v.variableId === 'oilBayLevel.20VA001' && (bay > v.envelope!.high || bay < v.envelope!.low) })),
-    flows: () => {
-      if (point !== 'plateau') throw new Error(`flows read at ${point}, where the booster is imposed`)
+    summaries: rc02EnvelopeSampled('20VA001', point).map(v => {
+      const outside = (value: number) => value > v.envelope!.high || value < v.envelope!.low
+      const flags = { max: 0, maxAt_s: 0, min: 0, minAt_s: 0, crossings: {} }
+      if ('variableId' in v) return { variableId: v.variableId, ...flags, outsideEnvelope: v.variableId === 'oilBayLevel.20VA001' && outside(bay) }
       const s = lpLiquid(point)
-      const n = molarFlowOf(s.massFlow_kg_per_s, s.moleFraction_mol_per_mol, molarMassesAtPin()) * boosterScale
-      return { streams: new Map([['20VA003-liquid', Float64Array.of(n)]]) }
-    },
+      return { streamId: v.streamId, ...flags, outsideEnvelope: outside(v.scale_per_mol_per_s * molarFlowOf(s.massFlow_kg_per_s, s.moleFraction_mol_per_mol, molarMassesAtPin()) * boosterScale) }
+    }),
   })
   test('the envelope sampled at a point: 20VA001 level, interface and oil bay, with their alarm limits', () => {
-    expect(rc02EnvelopeSampled('20VA001', 'plateau').map(v => [v.variableId, v.envelope])).toEqual([['level.20VA001', { low: 1.46, high: 2.21 }], ['interfaceLevel.20VA001', { low: 0.38, high: 1.19 }], ['oilBayLevel.20VA001', { low: 0.9, high: 1.85 }]])
+    // SE-33: the booster flow is sampled every scan where it is measured (plateau), not at early or late (imposed).
+    expect(rc02EnvelopeSampled('20VA001', 'plateau').filter(v => 'streamId' in v).map(v => 'streamId' in v && v.streamId)).toEqual(['20VA003-liquid'])
+    expect(['early', 'late'].flatMap(point => rc02EnvelopeSampled('20VA001', point).filter(v => 'streamId' in v))).toEqual([])
+    expect(rc02EnvelopeSampled('20VA001', 'plateau').flatMap(v => ('variableId' in v ? [[v.variableId, v.envelope]] : []))).toEqual([['level.20VA001', { low: 1.46, high: 2.21 }], ['interfaceLevel.20VA001', { low: 0.38, high: 1.19 }], ['oilBayLevel.20VA001', { low: 0.9, high: 1.85 }]])
   })
   test.each([
     ['all inside: 0, reported (imposed elements)', 1.38, 1, 0, 'reported'],

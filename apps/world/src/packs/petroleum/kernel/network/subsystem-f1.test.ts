@@ -1,7 +1,7 @@
 // Boundary test of kernel/network/subsystem-f1 through the field (fieldFromPlatforms, fidelity F1, plateau): the start at
 // the hot reference holds without a surge; the RC-03 surge raises the levels; the alarm emission path (manual output
 // 0.1 → oil-bay LAH → acknowledged → auto → returned → normal); at output 0 the downstream network's validity event in
-// its scan; the write and acknowledgement refusals.
+// its scan; the write and acknowledgement refusals; a write and an acknowledgement act exactly one scan later (IC-16).
 import { describe, expect, test } from 'bun:test'
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
 import { fieldFromPlatforms, type PlatformInstance } from '../case/field.ts'
@@ -46,7 +46,8 @@ describe('the F1 train at plateau', () => {
     // levels move by what the loops correct, not by integration error alone: within 0.1 mm, 1 % of the settling band.
     levels(train).forEach((h, j) => expect(Math.abs(h - start[j]!)).toBeLessThan(1e-4))
     expect(Math.abs(train.gasBeta())).toBeLessThan(1e-9)
-    expect(field.truth(plant).flows).toBeUndefined()
+    // LB-24: truth answers the network behind the cut as solved at the last scan.
+    expect(field.truth(plant).flows).toBe(train.flows())
     expect(train.flows().streams.get('20VA003-liquid')!.some(n => n > 0)).toBe(true)
   }, 30_000)
 
@@ -86,14 +87,22 @@ describe('the F1 train at plateau', () => {
     expect(train.write('20LIC1001', { kind: 'mode', mode: 'manual', output: 0.1, commandId: 'c-manual' })).toEqual({ ok: true })
     let t = 0
     while (!seen.some(s => s.alarmId === lah) && t < 120) field.advance((t += 1))
-    expect(seen.find(s => s.alarmId === lah)).toMatchObject({ active: true, phase: 'activeUnacknowledged' })
+    const annunciated = seen.find(s => s.alarmId === lah)
+    expect(annunciated).toMatchObject({ variableId: 'oilBayLevel.20VA001', unit: 'm', change: 'annunciated', active: true, phase: 'activeUnacknowledged' })
+    // IC-17: the manual write was applied tens of seconds earlier; causation is same-scan only.
+    expect(annunciated!.causationId).toBeUndefined()
+    t = field.time_s()
+    const phase = () => field.truth(plant).alarms.find(a => a.alarmId === lah)!.phase
     expect(train.acknowledge(lah, 'c-ack')).toEqual({ ok: true })
     expect(train.acknowledge(lah)).toMatchObject({ ok: false, reasonId: 'not-unacknowledged' })
-    field.advance((t += 0.1))
-    expect(seen.at(-1)).toMatchObject({ alarmId: lah, active: true, phase: 'activeAcknowledged', causationId: 'c-ack' })
+    // IC-16: queued at k, applied at the scan k+1, not before.
+    expect(phase()).toBe('activeUnacknowledged')
+    field.advance((t += field.scanPeriod_s))
+    expect(phase()).toBe('activeAcknowledged')
+    expect(seen.at(-1)).toMatchObject({ alarmId: lah, change: 'acknowledged', active: true, phase: 'activeAcknowledged', causationId: 'c-ack' })
     expect(train.write('20LIC1001', { kind: 'mode', mode: 'auto' })).toEqual({ ok: true })
     while (field.truth(plant).alarms.find(a => a.alarmId === lah)!.active && t < 600) field.advance((t += 1))
-    expect(seen.at(-1)).toMatchObject({ alarmId: lah, active: false, phase: 'normal' })
+    expect(seen.at(-1)).toMatchObject({ alarmId: lah, change: 'returned', active: false, phase: 'normal' })
     expect(seen.filter(s => s.alarmId === lah).map(s => s.phase)).toEqual(['activeUnacknowledged', 'activeAcknowledged', 'normal'])
   }, 60_000)
 
@@ -103,9 +112,24 @@ describe('the F1 train at plateau', () => {
     ['an output with auto', '20LIC1002', { kind: 'mode', mode: 'auto', output: 0.5 }, 'mode-not-allowed'],
     ['a manual output past 1', '20LIC1001', { kind: 'mode', mode: 'manual', output: 1.5 }, 'out-of-range'],
     ['a mode on the pressure hold', '20PIC1001', { kind: 'mode', mode: 'manual' }, 'mode-not-allowed'],
+    // REL park: a held pressure's set point moves the K set and v̄; parked to RC-05, where p is live.
+    ['a set point on the pressure hold (RC-05)', '20PIC1001', { kind: 'set-point', value: 1 }, 'mode-not-allowed'],
   ] as const)('a write of %s is refused', (_, target, command, reasonId) => {
     expect(f1().train.write(target, command)).toMatchObject({ ok: false, reasonId })
   })
+
+  test('IC-16: a write issued after the scan at k acts at the scan k+1, so the travel first moves in (k+1, k+2]', () => {
+    const [written, control] = [f1(), f1()]
+    const k = 10
+    for (const run of [written, control]) run.field.advance(k * run.field.scanPeriod_s)
+    expect(written.train.write('20LIC1001', { kind: 'mode', mode: 'manual', output: 0.1 })).toEqual({ ok: true })
+    const at = (n: number) => { for (const run of [written, control]) run.field.advance(n * run.field.scanPeriod_s); return [written.train.state(), control.train.state()] }
+    expect(written.field.truth(plant)).toEqual(control.field.truth(plant))
+    const [w1, c1] = at(k + 1)
+    expect([...w1!]).toEqual([...c1!])
+    const [w2, c2] = at(k + 2)
+    expect([...w2!]).not.toEqual([...c2!])
+  }, 30_000)
 
   test('acknowledging an unknown alarm, a checkpoint and a start are refused', () => {
     const { field, train } = f1()

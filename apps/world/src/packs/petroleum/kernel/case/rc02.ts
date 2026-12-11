@@ -2,7 +2,8 @@
 // one F0 run per point, each viewed by caseMassView. At early and late the recycle edges are imposed at their hot-reference
 // totals (owner Q7), so their elements are marked imposed and the gate runner reports the key. Energy-free keys only, as RC-01.
 // The envelope count (unit 3b) is measured on the F1 kernel, one run per point: the HP levels from the run's truth, the
-// booster flow from the network where no imposed edge draws on it; every other variable is held, so imposed (Q7(a)).
+// booster flow from the network where no imposed edge draws on it, both sampled at every scan (SE-33); every other
+// variable is held, so imposed (Q7(a)).
 import { op01Alarms } from '../../blocks/op01-alarms.ts'
 import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
@@ -15,7 +16,6 @@ import { op01SScrubbersCoolers } from '../../blocks/op01-s-scrubbers-coolers.ts'
 import { op01SSeparation } from '../../blocks/op01-s-separation.ts'
 import { one } from '../../blocks/reader.ts'
 import type { VariableId } from '../measurement/measurement.ts'
-import type { NetworkFlows } from '../network/train/solve.ts'
 import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { CaseKeyElement, CaseKeyResult } from './keys.ts'
 import { massClosureKey, massRateKey, pressureHeld, temperatureHeld, type CaseMassView } from './rc01.ts'
@@ -74,35 +74,46 @@ const levelOf = (volumeId: string, v: EnvelopeVariable): VariableId | undefined 
   return tag === volumeId ? `${key === 'liquidLevel' ? 'level' : key as 'interfaceLevel'}.${volumeId}` : undefined
 }
 
-/** The levels of `volumeId` (the F1 inventory) the envelope measures, each with its envelope at `point`. */
+/** A booster pump's flow where it is measured at `point` (its recycle valve shut): the liquid outlet of the stage whose
+ * oil goes to the coalescer (the pumps sit on that line), scaled from mol/s to the hot reference's volume flow; else
+ * undefined (imposed with the recycle, Q7). */
+const boosterOf = (v: EnvelopeVariable, point: string): { readonly streamId: string; readonly scale_per_mol_per_s: number } | undefined => {
+  const pump = /^op01-hot-reference#equipment\[tag=([^\]]+)\]\.volumeFlow_m3_per_s$/.exec(v.hotReference)?.[1]
+  const recycle = pump === undefined ? undefined : one(op01SCoalescerStabilisation.get('boosterPumps') as ReadonlyArray<{ readonly tag: string; readonly recycleValveTag: string }>, p => p.tag === pump, `booster pump ${pump}`).recycleValveTag
+  if (recycle === undefined || resolve(`op01-hot-reference#equipment[tag=${recycle}].valveOpening_fraction`, point) > 0) return undefined
+  const lp = one(op01SSeparation.get('stages'), s => s.oilTo === op01SCoalescerStabilisation.get('coalescerTag'), 'the stage feeding the coalescer').vesselTag
+  const hot = one(op01HotReference.get('streams'), s => s.tag === lp && s.fieldLifePoint === point && s.gasMassFlow_kg_per_s === 0, `the liquid outlet of ${lp} at ${point}`)
+  return { streamId: hot.streamId, scale_per_mol_per_s: resolve(v.hotReference, point) / molarFlowOf(hot.massFlow_kg_per_s, hot.moleFraction_mol_per_mol, molarMassesAtPin()) }
+}
+
+/** What the envelope samples at `point`: the levels of `volumeId` (the F1 inventory) and the measured booster flows,
+ * each with its envelope at the point. */
 // spec: model/reference-cases.md#how-every-case-runs
 export const rc02EnvelopeSampled = (volumeId: string, point: string): ReadonlyArray<SampledVariable> =>
-  envelopeVariables().flatMap(v => { const variableId = levelOf(volumeId, v); return variableId === undefined ? [] : [{ variableId, envelope: envelopeOf(v, point) }] })
+  envelopeVariables().flatMap((v): SampledVariable[] => {
+    const variableId = levelOf(volumeId, v)
+    const booster = variableId === undefined ? boosterOf(v, point) : undefined
+    return variableId !== undefined ? [{ variableId, envelope: envelopeOf(v, point) }] : booster !== undefined ? [{ ...booster, envelope: envelopeOf(v, point) }] : []
+  })
 
-/** One F1 run of a point: its truth summaries and final network flows, or the refusal or validity event that stopped it. */
-export type EnvelopeRun = { readonly fieldLifePoint: string; readonly volumeId: string; readonly summaries: ReadonlyArray<VariableSummary>; readonly flows: () => Pick<NetworkFlows, 'streams'> }
+/** One F1 run of a point: its truth summaries, or the refusal or validity event that stopped it. */
+export type EnvelopeRun = { readonly fieldLifePoint: string; readonly volumeId: string; readonly summaries: ReadonlyArray<VariableSummary> }
 export type EnvelopeOutcome = EnvelopeRun | { readonly fieldLifePoint: string; readonly refused: string }
 
-/** One point's envelope elements: per variable 1 outside its envelope (limits inclusive), else 0. Measured: the
- * inventory's levels (any step outside) and the booster flow (the hot reference's volume flow scaled by the network's
- * molar flow on the outlet that feeds the coalescer) where its recycle valve is shut at the point; with the recycle open
- * it is imposed with it (Q7), as every other element, held at its hot-reference value (Q7(a)). Also the receipt's
- * per-point diagnostics. */
+/** One point's envelope elements: per variable 1 outside its envelope (limits inclusive) at any scan, else 0. Measured:
+ * the inventory's levels and the booster flow (the hot reference's volume flow scaled by the network's molar flow on the
+ * outlet that feeds the coalescer) where its recycle valve is shut at the point; with the recycle open it is imposed with
+ * it (Q7), as every other element, held at its hot-reference value (Q7(a)). Also the receipt's per-point diagnostics. */
 // spec: model/reference-cases.md#reference-outputs-1
 export const rc02EnvelopeElements = (run: EnvelopeRun): ReadonlyArray<CaseKeyElement> => envelopeVariables().map(v => {
   const point = run.fieldLifePoint
   const at = (error: number, imposed?: true): CaseKeyElement => ({ element: v.tag, fieldLifePoint: point, error, ...(imposed ? { imposed } : {}) })
   const outside = (value: number) => { const env = envelopeOf(v, point); return value < env.low || value > env.high ? 1 : 0 }
   const level = levelOf(run.volumeId, v)
-  if (level !== undefined) return at(one(run.summaries, s => s.variableId === level, `summary of ${level}`).outsideEnvelope ? 1 : 0)
-  // A booster pump's flow is the liquid outlet of the stage whose oil goes to the coalescer (the pumps sit on that line).
-  const pump = /^op01-hot-reference#equipment\[tag=([^\]]+)\]\.volumeFlow_m3_per_s$/.exec(v.hotReference)?.[1]
-  const recycle = pump === undefined ? undefined : one(op01SCoalescerStabilisation.get('boosterPumps') as ReadonlyArray<{ readonly tag: string; readonly recycleValveTag: string }>, p => p.tag === pump, `booster pump ${pump}`).recycleValveTag
-  if (recycle === undefined || resolve(`op01-hot-reference#equipment[tag=${recycle}].valveOpening_fraction`, point) > 0) return at(outside(resolve(v.hotReference, point)), true)
-  const lp = one(op01SSeparation.get('stages'), s => s.oilTo === op01SCoalescerStabilisation.get('coalescerTag'), 'the stage feeding the coalescer').vesselTag
-  const hot = one(op01HotReference.get('streams'), s => s.tag === lp && s.fieldLifePoint === point && s.gasMassFlow_kg_per_s === 0, `the liquid outlet of ${lp} at ${point}`)
-  const scale = run.flows().streams.get(hot.streamId)!.reduce((sum, n) => sum + n, 0) / molarFlowOf(hot.massFlow_kg_per_s, hot.moleFraction_mol_per_mol, molarMassesAtPin())
-  return at(outside(resolve(v.hotReference, point) * scale))
+  const booster = level === undefined ? boosterOf(v, point) : undefined
+  const summary = level !== undefined ? one(run.summaries, s => 'variableId' in s && s.variableId === level, `summary of ${level}`)
+    : booster !== undefined ? one(run.summaries, s => 'streamId' in s && s.streamId === booster.streamId, `summary of ${booster.streamId}`) : undefined
+  return summary !== undefined ? at(summary.outsideEnvelope ? 1 : 0) : at(outside(resolve(v.hotReference, point)), true)
 })
 
 /** rc02EnvelopeError_count over the points (the count of elements outside); a point refused or halted leaves the key

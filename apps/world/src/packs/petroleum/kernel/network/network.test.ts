@@ -210,7 +210,7 @@ describe('one integrator per field', () => {
     ...createIdleSubsystem(plantId, [{ portId: 'p', kind: 'k', usedInS1: false }]),
     scan: (t, emit) => {
       scans.push([plantId, t])
-      emit({ alarmId: `${plantId}-a`, at_s: t, active: true, value: 1, limit: 0 } satisfies AlarmTransition)
+      emit({ alarmId: `${plantId}-a`, variableId: `pressure.${plantId}`, unit: 'Pa', change: 'annunciated', at_s: t, active: true, value: 1, limit: 0 } satisfies AlarmTransition)
     },
   })
   test('two subnetworks see the same scan instants, one report and one field time; every subscriber gets every event', () => {
@@ -277,6 +277,6 @@ describe('one integrator per field', () => {
     const transitions: AlarmTransition[] = []
     train.scan(0.5, transition => transitions.push(transition))
     train.scan(1, transition => transitions.push(transition))
-    expect(transitions).toEqual([{ alarmId: 'OP01.S.ALM.20VA001-PAH', at_s: 0.5, active: true, value: loop.rangeHigh, limit: loop.rangeHigh, causationId: 'command:1' }])
+    expect(transitions).toEqual([{ alarmId: 'OP01.S.ALM.20VA001-PAH', variableId: 'pressure.20VA001', unit: 'Pa', change: 'annunciated', at_s: 0.5, active: true, value: loop.rangeHigh, limit: loop.rangeHigh, causationId: 'command:1' }])
   })
 })

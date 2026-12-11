@@ -1,11 +1,12 @@
-// The read-only queries: a platform's kernel truth without flows, on the Run clock (loop set points and ranges in each
-// loop's unit; held pressures and alarm limits in pascals), and its component flows in mol/s (LB-10).
+// The read-only queries: a platform's kernel truth without flows, on the Run clock (every value, set point, range and
+// alarm limit with its variable id and unit; held pressures also in pascals), and its component flows in mol/s (LB-10).
 import { z } from 'zod'
 import { isoTimestampSchema, objectIdSchema } from '../../../core/model/index.ts'
 import { rejectCapabilityTarget } from '../../../simulation/capability-rejection.ts'
 import { defineSimulationQueryCapability } from '../../../simulation/capabilities.ts'
 import { op01FluidBasis } from '../blocks/op01-fluid-basis.ts'
 import type { Field } from '../kernel/network/field.ts'
+import { quantityOf, volumeOf } from '../kernel/network/variables.ts'
 import type { RunTimeMapping } from './clock.ts'
 import { platformStateQueryId, streamFlowsQueryId } from './ids.ts'
 
@@ -17,11 +18,13 @@ const outputSchema = z.object({
   simulationTime: isoTimestampSchema,
   time_s: finite,
   pressures_Pa: z.record(z.string(), finite),
+  /** Every read-port variable the platform holds (F1 adds the entry vessel's levels), in its unit (HF-14). */
+  values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level']), unit: z.string(), value: finite }).strict()),
   setPoints: z.record(z.string(), finite),
-  loops: z.array(z.object({ loopTag: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite }).strict()),
+  loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite }).strict()),
   alarms: z.array(z.object({
-    alarmId: z.string(), tag: z.string(), volumeId: z.string(), direction: z.enum(['high', 'low']),
-    active: z.boolean(), since: isoTimestampSchema.optional(), limit_Pa: finite, priority: z.string(),
+    alarmId: z.string(), tag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), direction: z.enum(['high', 'low']),
+    active: z.boolean(), since: isoTimestampSchema.optional(), limit: finite, priority: z.string(),
     /** F1: the AS-1 phase (`clearedAcknowledged` is `normal`); F0 alarms have none. */
     phase: z.enum(['normal', 'activeUnacknowledged', 'activeAcknowledged', 'clearedUnacknowledged']).optional(),
   }).strict()),
@@ -31,7 +34,7 @@ export type PlatformState = z.output<typeof outputSchema>
 export const platformStateCapability = defineSimulationQueryCapability({
   id: platformStateQueryId,
   title: 'Read platform state',
-  description: 'A platform\'s kernel state at its simulation time: held pressures by volume (Pa), loop set points with their unit and range, and alarms with limit, priority, since when active and (F1) their phase. Read-only, never advances the simulation.',
+  description: 'A platform\'s kernel state at its simulation time: held pressures by volume (Pa), every value it holds with its variable id, quantity and unit (F1: the entry vessel\'s levels in m), loop set points with their variable, unit and range, and alarms with their variable, unit, limit, priority, since when active and (F1) their phase. Read-only, never advances the simulation.',
   readScope: 'object',
   input: inputSchema,
   output: outputSchema,
@@ -48,10 +51,11 @@ export const platformState = (field: Field, plantId: string, time: RunTimeMappin
     simulationTime: time.toRun(truth.time_s),
     time_s: truth.time_s,
     pressures_Pa: { ...truth.pressures_Pa },
+    values: truth.values.map(({ variableId, unit, value }) => ({ variableId, volumeId: volumeOf(variableId), quantity: quantityOf(variableId).quantity, unit, value })),
     setPoints: Object.fromEntries(truth.loops.map(loop => [loop.loopTag, loop.setPoint])),
-    loops: truth.loops.map(({ loopTag, volumeId, unit, rangeLow, rangeHigh }) => ({ loopTag, volumeId, unit, rangeLow, rangeHigh })),
-    alarms: truth.alarms.map(({ alarmId, tag, volumeId, direction, active, since_s, limit, priority, phase }) => ({
-      alarmId, tag, volumeId, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit_Pa: limit, priority, ...(phase === undefined ? {} : { phase }),
+    loops: truth.loops.map(({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh }) => ({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh })),
+    alarms: truth.alarms.map(({ alarmId, tag, variableId, volumeId, unit, direction, active, since_s, limit, priority, phase }) => ({
+      alarmId, tag, variableId, volumeId, unit, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit, priority, ...(phase === undefined ? {} : { phase }),
     })),
   }
 }
