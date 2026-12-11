@@ -1,9 +1,25 @@
 // RC-02 field-life points, measured headless on the pack kernel (NUM): RC-01's mass keys at early, plateau and late,
 // one F0 run per point, each viewed by caseMassView. At early and late the recycle edges are imposed at their hot-reference
 // totals (owner Q7), so their elements are marked imposed and the gate runner reports the key. Energy-free keys only, as RC-01.
+// The envelope count (unit 3b) is measured on the F1 kernel, one run per point: the HP levels from the run's truth, the
+// booster flow from the network where no imposed edge draws on it; every other variable is held, so imposed (Q7(a)).
+import { op01Alarms } from '../../blocks/op01-alarms.ts'
+import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
-import type { CaseKeyResult } from './keys.ts'
+import { op01RcReferenceOutputs } from '../../blocks/op01-rc-reference-outputs.ts'
+import { op01SCoalescerStabilisation } from '../../blocks/op01-s-coalescer-stabilisation.ts'
+import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
+import { op01SLpSeparator } from '../../blocks/op01-s-lp-separator.ts'
+import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
+import { op01SScrubbersCoolers } from '../../blocks/op01-s-scrubbers-coolers.ts'
+import { op01SSeparation } from '../../blocks/op01-s-separation.ts'
+import { one } from '../../blocks/reader.ts'
+import type { VariableId } from '../measurement/measurement.ts'
+import type { NetworkFlows } from '../network/train/solve.ts'
+import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
+import type { CaseKeyElement, CaseKeyResult } from './keys.ts'
 import { massClosureKey, massRateKey, pressureHeld, temperatureHeld, type CaseMassView } from './rc01.ts'
+import type { SampledVariable, VariableSummary } from './sampler.ts'
 
 /** The case's points: those of op01-hot-reference#systemClosure, in block order. */
 // spec: model/reference-cases.md#rc-02-field-life-points
@@ -31,4 +47,72 @@ export const rc02Keys = (views: ReadonlyArray<CaseMassView>): ReadonlyArray<Case
     { key: 'rc02TemperatureError_K', status: 'absent', reason: temperatureHeld },
     { key: 'rc02EnvelopeError_count', status: 'absent', reason: 'F0 holds every envelope variable at its set point and has no holdup for levels; measured on the F1 kernel in unit case-RC-02-envelope-F1 (owner Q7)' },
   ]
+}
+
+const blocks: Readonly<Record<string, { readonly get: (key: never) => unknown }>> = Object.fromEntries([op01SHpSeparator, op01SMpSeparator, op01SLpSeparator, op01SCoalescerStabilisation, op01SScrubbersCoolers, op01DesignBasis, op01HotReference].map(b => [b.meta.fence, b]))
+/** A block reference `<fence>#<key>` or `<fence>#<array>[<field>=<value>].<key>` (the hot reference's at `point`). */
+const resolve = (reference: string, point: string): number => {
+  const [, fence = '', key = '', field, match, leaf] = /^([\w-]+)#(\w+)(?:\[(\w+)=([^\]]+)\]\.(\w+))?$/.exec(reference) ?? []
+  const block = blocks[fence]
+  if (block === undefined) throw new Error(`unsupported: ${reference} names no block the envelope reads`)
+  const value = field === undefined ? block.get(key as never)
+    : one(block.get(key as never) as ReadonlyArray<Readonly<Record<string, unknown>>>, e => String(e[field]) === match && (fence !== op01HotReference.meta.fence || e.fieldLifePoint === point), `${reference} at ${point}`)[leaf!]
+  if (typeof value !== 'number') throw new Error(`unsupported: ${reference} is absent or not a number at ${point}`)
+  return value
+}
+type EnvelopeVariable = { readonly tag: string; readonly hotReference: string; readonly alarmIds: ReadonlyArray<string>; readonly limits: ReadonlyArray<string> }
+const envelopeVariables = (): ReadonlyArray<EnvelopeVariable> => one((op01RcReferenceOutputs.get('rc02') as { readonly references: ReadonlyArray<{ readonly measuredKey: string; readonly items: ReadonlyArray<{ readonly variables?: ReadonlyArray<EnvelopeVariable> }> }> }).references,
+  group => group.measuredKey === 'op01-s1-gates#rc02EnvelopeError_count', 'op01-rc-reference-outputs#rc02 envelope').items.flatMap(item => item.variables ?? [])
+/** [low, high] of a variable from its alarms' conditions (…H high, …L low); a missing side is unbounded. */
+const envelopeOf = (variable: EnvelopeVariable, point: string) => variable.limits.reduce((env, limit, k) => {
+  const condition = String(one(op01Alarms.get('alarms') as ReadonlyArray<{ readonly alarmId: string; readonly condition?: string }>, a => a.alarmId === variable.alarmIds[k], `alarm ${variable.alarmIds[k]}`).condition)
+  if (!/[HL]$/.test(condition)) throw new Error(`unsupported: ${variable.alarmIds[k]} condition ${condition} is neither high nor low`)
+  return condition.endsWith('H') ? { ...env, high: resolve(limit, point) } : { ...env, low: resolve(limit, point) }
+}, { low: -Infinity, high: Infinity })
+const levelOf = (volumeId: string, v: EnvelopeVariable): VariableId | undefined => {
+  const [, tag, key] = /^op01-hot-reference#equipment\[tag=([^\]]+)\]\.(liquidLevel|interfaceLevel|oilBayLevel)_m$/.exec(v.hotReference) ?? []
+  return tag === volumeId ? `${key === 'liquidLevel' ? 'level' : key as 'interfaceLevel'}.${volumeId}` : undefined
+}
+
+/** The levels of `volumeId` (the F1 inventory) the envelope measures, each with its envelope at `point`. */
+// spec: model/reference-cases.md#how-every-case-runs
+export const rc02EnvelopeSampled = (volumeId: string, point: string): ReadonlyArray<SampledVariable> =>
+  envelopeVariables().flatMap(v => { const variableId = levelOf(volumeId, v); return variableId === undefined ? [] : [{ variableId, envelope: envelopeOf(v, point) }] })
+
+/** One F1 run of a point: its truth summaries and final network flows, or the refusal or validity event that stopped it. */
+export type EnvelopeRun = { readonly fieldLifePoint: string; readonly volumeId: string; readonly summaries: ReadonlyArray<VariableSummary>; readonly flows: () => Pick<NetworkFlows, 'streams'> }
+export type EnvelopeOutcome = EnvelopeRun | { readonly fieldLifePoint: string; readonly refused: string }
+
+/** One point's envelope elements: per variable 1 outside its envelope (limits inclusive), else 0. Measured: the
+ * inventory's levels (any step outside) and the booster flow (the hot reference's volume flow scaled by the network's
+ * molar flow on the outlet that feeds the coalescer) where its recycle valve is shut at the point; with the recycle open
+ * it is imposed with it (Q7), as every other element, held at its hot-reference value (Q7(a)). Also the receipt's
+ * per-point diagnostics. */
+// spec: model/reference-cases.md#reference-outputs-1
+export const rc02EnvelopeElements = (run: EnvelopeRun): ReadonlyArray<CaseKeyElement> => envelopeVariables().map(v => {
+  const point = run.fieldLifePoint
+  const at = (error: number, imposed?: true): CaseKeyElement => ({ element: v.tag, fieldLifePoint: point, error, ...(imposed ? { imposed } : {}) })
+  const outside = (value: number) => { const env = envelopeOf(v, point); return value < env.low || value > env.high ? 1 : 0 }
+  const level = levelOf(run.volumeId, v)
+  if (level !== undefined) return at(one(run.summaries, s => s.variableId === level, `summary of ${level}`).outsideEnvelope ? 1 : 0)
+  // A booster pump's flow is the liquid outlet of the stage whose oil goes to the coalescer (the pumps sit on that line).
+  const pump = /^op01-hot-reference#equipment\[tag=([^\]]+)\]\.volumeFlow_m3_per_s$/.exec(v.hotReference)?.[1]
+  const recycle = pump === undefined ? undefined : one(op01SCoalescerStabilisation.get('boosterPumps') as ReadonlyArray<{ readonly tag: string; readonly recycleValveTag: string }>, p => p.tag === pump, `booster pump ${pump}`).recycleValveTag
+  if (recycle === undefined || resolve(`op01-hot-reference#equipment[tag=${recycle}].valveOpening_fraction`, point) > 0) return at(outside(resolve(v.hotReference, point)), true)
+  const lp = one(op01SSeparation.get('stages'), s => s.oilTo === op01SCoalescerStabilisation.get('coalescerTag'), 'the stage feeding the coalescer').vesselTag
+  const hot = one(op01HotReference.get('streams'), s => s.tag === lp && s.fieldLifePoint === point && s.gasMassFlow_kg_per_s === 0, `the liquid outlet of ${lp} at ${point}`)
+  const scale = run.flows().streams.get(hot.streamId)!.reduce((sum, n) => sum + n, 0) / molarFlowOf(hot.massFlow_kg_per_s, hot.moleFraction_mol_per_mol, molarMassesAtPin())
+  return at(outside(resolve(v.hotReference, point) * scale))
+})
+
+/** rc02EnvelopeError_count over the points (the count of elements outside); a point refused or halted leaves the key
+ * absent with its reason, never a partial count. */
+// spec: model/reference-cases.md#reference-outputs-1
+export const rc02EnvelopeKey = (outcomes: ReadonlyArray<EnvelopeOutcome>): CaseKeyResult => {
+  const key = 'rc02EnvelopeError_count'
+  if (outcomes.map(run => run.fieldLifePoint).join() !== rc02Points().join()) throw new Error(`unsupported: the envelope runs at ${rc02Points().join(', ')}`)
+  const refused = outcomes.flatMap(run => ('refused' in run ? [`${run.fieldLifePoint}: ${run.refused}`] : []))
+  if (refused.length > 0) return { key, status: 'absent', reason: `the F1 run is refused at ${refused.join('; ')}` }
+  const elements = outcomes.flatMap(run => rc02EnvelopeElements(run as EnvelopeRun))
+  return { key, status: 'measured', value: elements.reduce((sum, e) => sum + e.error, 0), elements }
 }

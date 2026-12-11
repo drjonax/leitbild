@@ -21,9 +21,12 @@ export interface NetworkFlows {
 const tolerance = Math.sqrt(Number.EPSILON)
 /** The steady component balance of each zero-holdup volume: what enters leaves by its phases. */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
-/** `entryScale` multiplies the entry stream's mole fractions into component flows, mol/s. */
-export const solveNetwork = (train: Train, entryScale: number, previous?: NetworkFlows): NetworkFlows => {
+/** `entryScale` multiplies the entry stream's mole fractions into component flows, mol/s. `cuts` (F1): an inventory
+ * node's outlet component flows, in its outlets' order, set by its subsystem; nothing may flow into a cut but the entry. */
+export const solveNetwork = (train: Train, entryScale: number, previous?: NetworkFlows, cuts?: ReadonlyMap<string, ReadonlyArray<Float64Array>>): NetworkFlows => {
   const n = train.components.length
+  const fedCut = [...cuts?.keys() ?? []].find(id => train.edges.some(edge => edge.to === id) || train.nodes.some(node => node.outlets.some(outlet => outlet.to.kind === 'node' && outlet.to.id === id)))
+  if (fedCut !== undefined) throw new Error(`unsupported: ${fedCut} is an inventory fed by the train; only the boundary entry may feed a cut at F1-RC03`)
   const entry = Float64Array.from(train.entry.moleFraction, value => value * entryScale)
   const streams = new Map<string, Float64Array>()
   for (const node of train.nodes) for (const outlet of node.outlets) streams.set(outlet.streamId, Float64Array.from(previous?.streams.get(outlet.streamId) ?? new Float64Array(n)))
@@ -41,6 +44,11 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
   for (; sweeps < maxSweeps; sweeps++) {
     let change = 0
     for (const node of train.nodes) {
+      const cut = cuts?.get(node.id)
+      if (cut !== undefined) {
+        node.outlets.forEach((outlet, j) => { change = Math.max(change, ...cut[j]!.map((value, i) => Math.abs(value - streams.get(outlet.streamId)![i]!))); streams.set(outlet.streamId, Float64Array.from(cut[j]!)) })
+        continue
+      }
       const feed = new Float64Array(n)
       if (train.entry.to === node.id) feed.set(entry)
       for (const edge of train.edges) if (edge.to === node.id) edgeFlow(edge, streams.get(edge.from)!).forEach((value, i) => { feed[i]! += value; if (value > 0) fed.add(edge.id) })

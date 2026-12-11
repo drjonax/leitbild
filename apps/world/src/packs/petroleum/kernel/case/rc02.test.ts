@@ -9,7 +9,9 @@ import { judgeKey, type Fence } from '../../gates/rules.ts'
 import { fieldFromPlatforms } from './field.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
 import { caseMassView, rc01Keys } from './rc01.ts'
-import { rc02Keys, rc02Points } from './rc02.ts'
+import { rc02EnvelopeElements, rc02EnvelopeKey, rc02EnvelopeSampled, rc02Keys, rc02Points, type EnvelopeOutcome } from './rc02.ts'
+import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
+import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
 
 const feedAt = (fieldLifePoint: string) => ({ streamId: 'wells-inlet', fieldLifePoint })
 const flowsAt = (fieldLifePoint: string) => {
@@ -70,5 +72,40 @@ describe('RC-02 over early, plateau and late', () => {
   })
   test('views at other points than the case\'s are refused', () => {
     expect(() => rc02Keys(views.slice(0, 2))).toThrow('unsupported: RC-02 runs at early, plateau, late')
+  })
+})
+
+// The F1 envelope count (unit 3b) on synthetic runs: the three 20VA001 levels from summaries, the booster flow from the
+// LP liquid outlet's network flow where 20FV4001 is shut (plateau), imposed where it is open (early, late).
+describe('the RC-02 envelope on F1', () => {
+  const lpLiquid = (point: string) => op01HotReference.get('streams').find(s => s.streamId === '20VA003-liquid' && s.fieldLifePoint === point)!
+  const run = (point: string, bay: number, boosterScale: number): EnvelopeOutcome => ({
+    fieldLifePoint: point, volumeId: '20VA001',
+    summaries: rc02EnvelopeSampled('20VA001', point).map(v => ({ variableId: v.variableId, max: 0, maxAt_s: 0, min: 0, minAt_s: 0, crossings: {}, outsideEnvelope: v.variableId === 'oilBayLevel.20VA001' && (bay > v.envelope!.high || bay < v.envelope!.low) })),
+    flows: () => {
+      if (point !== 'plateau') throw new Error(`flows read at ${point}, where the booster is imposed`)
+      const s = lpLiquid(point)
+      const n = molarFlowOf(s.massFlow_kg_per_s, s.moleFraction_mol_per_mol, molarMassesAtPin()) * boosterScale
+      return { streams: new Map([['20VA003-liquid', Float64Array.of(n)]]) }
+    },
+  })
+  test('the envelope sampled at a point: 20VA001 level, interface and oil bay, with their alarm limits', () => {
+    expect(rc02EnvelopeSampled('20VA001', 'plateau').map(v => [v.variableId, v.envelope])).toEqual([['level.20VA001', { low: 1.46, high: 2.21 }], ['interfaceLevel.20VA001', { low: 0.38, high: 1.19 }], ['oilBayLevel.20VA001', { low: 0.9, high: 1.85 }]])
+  })
+  test.each([
+    ['all inside: 0, reported (imposed elements)', 1.38, 1, 0, 'reported'],
+    ['the oil bay above its LAH at every point: 3', 1.9, 1, 3, 'reported'],
+    ['the plateau booster flow below its minimum (×0.3): 1', 1.38, 0.3, 1, 'reported'],
+  ] as const)('%s', (_, bay, scale, count, status) => {
+    const key = rc02EnvelopeKey(rc02Points().map(point => run(point, bay, scale)))
+    expect(key).toMatchObject({ status: 'measured', value: count })
+    const elements = (key as { elements: ReadonlyArray<{ element?: string; fieldLifePoint?: string; imposed?: boolean }> }).elements
+    expect(elements.filter(e => !e.imposed).map(e => `${e.element}@${e.fieldLifePoint}`)).toEqual(['20LT1004@early', '20LT1005@early', '20LT1006@early', '20LT1004@plateau', '20LT1005@plateau', '20LT1006@plateau', '20FIC4001@plateau', '20LT1004@late', '20LT1005@late', '20LT1006@late'])
+    expect(judgeKey(fence, refs, 'rc02EnvelopeError_count', caseReceiptSchema.shape.keys.element.parse(key)).status).toBe(status)
+  })
+  test('a refused point leaves the key absent with its reason (20LV1002A/B at late, parked)', () => {
+    const outcomes = rc02Points().map(point => (point === 'late' ? { fieldLifePoint: point, refused: 'unsupported: 20LV1002A and 20LV1002B share the aqueous outlet flow at late' } : run(point, 1.38, 1)))
+    expect(rc02EnvelopeKey(outcomes)).toEqual({ key: 'rc02EnvelopeError_count', status: 'absent', reason: 'the F1 run is refused at late: unsupported: 20LV1002A and 20LV1002B share the aqueous outlet flow at late' })
+    expect(rc02EnvelopeElements(run('plateau', 1.38, 1) as Parameters<typeof rc02EnvelopeElements>[0])).toHaveLength(24)
   })
 })

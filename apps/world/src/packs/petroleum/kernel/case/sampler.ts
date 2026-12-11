@@ -2,6 +2,8 @@
 // instant outside a band (settling), limit-crossing counts and outside-envelope flags, taken from every step as
 // *How every case runs* allows. Keys are computed from truth, never from indications or alarm states.
 import type { VariableId } from '../measurement/measurement.ts'
+import type { Field } from '../network/field.ts'
+import type { AdvanceReport } from '../network/integrator.ts'
 import type { ProcessValues } from '../network/subsystem.ts'
 
 export interface SampledVariable {
@@ -31,7 +33,50 @@ export interface CaseSampler {
   readonly summary: () => ReadonlyArray<VariableSummary>
 }
 
+/** A crossing is an entry strictly past a limit (a value on its limit is inside, as the envelope's inclusive limits). */
+const past = (limit: { readonly direction: 'high' | 'low'; readonly value: number }, value: number) => (limit.direction === 'high' ? value > limit.value : value < limit.value)
+
 // spec: model/reference-cases.md#how-every-case-runs
 export const createCaseSampler = (variables: ReadonlyArray<SampledVariable>): CaseSampler => {
-  throw new Error('unsupported: createCaseSampler is built in code-case-rc03')
+  const logs = variables.map(variable => ({ variable, max: -Infinity, maxAt_s: Number.NaN, min: Infinity, minAt_s: Number.NaN, lastOutsideBand_s: undefined as number | undefined,
+    beyond: new Map((variable.limits ?? []).map(limit => [limit.id, false])), crossings: Object.fromEntries((variable.limits ?? []).map(limit => [limit.id, 0])) as Record<string, number>, outsideEnvelope: false }))
+  return {
+    sample: (t_s, truth) => {
+      for (const log of logs) {
+        const value = truth.read(log.variable.variableId)
+        if (!Number.isFinite(value)) throw new Error(`unsupported: ${log.variable.variableId} is ${value} at ${t_s} s`)
+        if (value > log.max) Object.assign(log, { max: value, maxAt_s: t_s })
+        if (value < log.min) Object.assign(log, { min: value, minAt_s: t_s })
+        const { band, envelope } = log.variable
+        if (band !== undefined && Math.abs(value - band.centre) > band.halfWidth) log.lastOutsideBand_s = t_s
+        for (const limit of log.variable.limits ?? []) {
+          const now = past(limit, value)
+          if (now && !log.beyond.get(limit.id)) log.crossings[limit.id]! += 1
+          log.beyond.set(limit.id, now)
+        }
+        if (envelope !== undefined && (value < envelope.low || value > envelope.high)) log.outsideEnvelope = true
+      }
+    },
+    summary: () => logs.map(({ variable, max, maxAt_s, min, minAt_s, lastOutsideBand_s, crossings, outsideEnvelope }) => {
+      if (!(max >= min)) throw new Error(`unsupported: ${variable.variableId} was never sampled`)
+      return { variableId: variable.variableId, max, maxAt_s, min, minAt_s, lastOutsideBand_s, crossings: { ...crossings }, outsideEnvelope }
+    }),
+  }
+}
+
+/** Advances `field` one control-node scan at a time to `end_s`, sampling the platform's truth at the start and after
+ * every scan (each scan is one step at substeps 1). Returns the summed advance report. */
+// spec: model/reference-cases.md#how-every-case-runs
+export const advanceSampled = (field: Field, plantId: string, sampler: CaseSampler, end_s: number): AdvanceReport => {
+  const values = field.get(plantId).values
+  sampler.sample(field.time_s(), values)
+  const total = { steps: 0, restarts: 0, scans: 0 }
+  for (let k = Math.round(field.time_s() / field.scanPeriod_s) + 1; k * field.scanPeriod_s <= end_s + field.scanPeriod_s / 2; k++) {
+    const report = field.advance(k * field.scanPeriod_s)
+    total.steps += report.steps
+    total.restarts += report.restarts
+    total.scans += report.scans
+    sampler.sample(field.time_s(), values)
+  }
+  return total
 }

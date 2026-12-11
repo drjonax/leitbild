@@ -5,7 +5,7 @@ import { heldDropFlow, heldDropValve, valveTravelDerivative, type HeldDropValve,
 import { loadPropertyTable } from '../properties/table-reader.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 
-const valve: HeldDropValve = { tag: 'XV', characteristic: 'linear', positionerTimeConstant_s: 0.5, strokeTimeOpen_s: 4, strokeTimeClose_s: 10, referenceFlow_m3_per_s: 0.1, referenceOpening_fraction: 0.5 }
+const valve: HeldDropValve = { tag: 'XV', characteristic: 'linear', phase: 'oil', positionerTimeConstant_s: 0.5, strokeTimeOpen_s: 4, strokeTimeClose_s: 10, referenceFlow_m3_per_s: 0.1, referenceOpening_fraction: 0.5 }
 const closedAtPoint: HeldDropValve = { ...valve, referenceOpening_fraction: 0 }
 /** The value, or the refusal's reason in brackets: `unsupported (W-17)` names the wiki item it cites. */
 const outcome = (run: () => unknown): unknown => {

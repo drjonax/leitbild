@@ -98,7 +98,8 @@
       "headings": [
         "model/reference-cases.md#rc-01-hot-reference",
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
-        "model/reference-cases.md#rc-03-hp-separator-inlet-surge"
+        "model/reference-cases.md#rc-03-hp-separator-inlet-surge",
+        "systems/separation/hp-separator.md#selected-values"
       ],
       "reason": "plan-RC-03: fidelity option and boundary source (+60) | serves RC-01, RC-03 | REL plan-rc03 applied"
     },
@@ -224,7 +225,16 @@
         "model/reference-cases.md#reference-outputs",
         "model/hot-reference.md#closure-per-system",
         "model/reference-cases.md#reference-outputs-1",
-        "model/reference-cases.md#how-every-case-runs"
+        "model/reference-cases.md#how-every-case-runs",
+        "control/master-alarm-database.md#selected-values",
+        "systems/separation/hp-separator.md#selected-values",
+        "systems/separation/coalescer-and-stabilisation.md#selected-values",
+        "systems/separation/mp-lp-separators.md#operating-envelope",
+        "systems/separation/coalescer-and-stabilisation.md#operating-envelope",
+        "systems/separation/hp-separator.md#operating-envelope",
+        "systems/gas-compression/scrubbers-and-coolers.md#operating-envelope",
+        "basis/design-basis.md#selected-values",
+        "systems/separation/train-overview.md#topology-and-interfaces"
       ],
       "reason": "plan-RC-03 | serves rc02MassClosureError_fraction, rc02MassRateError_fraction, rc02EnvelopeError_count | REL plan-rc03 applied"
     },
@@ -315,13 +325,13 @@
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, integratorBudget_cpu_s_per_s | REL plan-rc03 applied"
     },
     "kernel/network/subsystem-f1.ts": {
-      "estimate": 120,
+      "estimate": 150,
       "headings": [
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
         "model/computational-design-review.md#grid-rule-evaluation-order-and-scanorder",
         "templates/parameters-and-ports.md#what-crossing-a-port-means"
       ],
-      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied | join: 120 → 150 (lead; the F1 scan, surge source, acknowledgement and refusals in one join)"
     },
     "kernel/measurement/": {
       "estimate": 40,
@@ -362,7 +372,11 @@
       "headings": [
         "model/reference-cases.md#rc-03-hp-separator-inlet-surge",
         "model/reference-cases.md#reference-outputs-2",
-        "model/reference-cases.md#how-every-case-runs"
+        "model/reference-cases.md#how-every-case-runs",
+        "control/loops-separation.md#selected-values",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "systems/separation/hp-separator.md#selected-values"
       ],
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count | REL plan-rc03 applied"
     }

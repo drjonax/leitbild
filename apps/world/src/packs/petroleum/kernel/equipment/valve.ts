@@ -13,6 +13,8 @@ import { familyOfVolume, type PropertyTable } from '../properties/table-reader.t
 export interface HeldDropValve {
   readonly tag: string
   readonly characteristic: 'linear'
+  /** The liquid the valve draws (its `service`): oil from the bay, aqueous from the separation section (OE-07). */
+  readonly phase: 'oil' | 'aqueous'
   readonly positionerTimeConstant_s: number
   readonly strokeTimeOpen_s: number
   readonly strokeTimeClose_s: number
@@ -60,7 +62,7 @@ export const heldDropValve = (volumeId: string, tag: string, fieldLifePoint: str
   const v = phaseMolarVolumesAt(familyOfVolume(table, volumeId), table.layout.grid, stream.pressure_Pa, stream.temperature_K, aqueousMolarMass)
   const moles = molarFlowOf(stream[massFlow[phase]], stream.moleFraction_mol_per_mol, molarMass)
   return {
-    tag, characteristic: 'linear', positionerTimeConstant_s: number('positionerTimeConstant_s'), strokeTimeOpen_s: number('strokeTimeOpen_s'), strokeTimeClose_s: number('strokeTimeClose_s'),
+    tag, characteristic: 'linear', phase, positionerTimeConstant_s: number('positionerTimeConstant_s'), strokeTimeOpen_s: number('strokeTimeOpen_s'), strokeTimeClose_s: number('strokeTimeClose_s'),
     referenceFlow_m3_per_s: moles * (phase === 'oil' ? v.oil_m3_per_mol : v.aqueous_m3_per_mol), referenceOpening_fraction: opening(tag),
   }
 }
