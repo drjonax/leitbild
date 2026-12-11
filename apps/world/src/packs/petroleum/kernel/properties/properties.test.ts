@@ -1,7 +1,8 @@
 // Boundary tests of kernel/properties: the per-state K-value set from the property table, the outlets a node's phases
 // leave by, the online split, molar masses. Synthetic families are test doubles; the last block reads the real table.
 import { describe, expect, test } from 'bun:test'
-import { familyOfVolume, loadPropertyTable, TableValueRefused, type TableFamily } from './table-reader.ts'
+import { caloricFields, familyOfVolume, loadPropertyTable, TableValueRefused, type TableFamily, type TablePhase } from './table-reader.ts'
+import { phaseMolarVolumesAt } from './phase-volume.ts'
 import { trainInputsAt } from '../network/inputs.ts'
 import { tableKSet } from './k-table.ts'
 import { molarFlowOf, molarMasses, molarMassesAtPin } from './molar-mass.ts'
@@ -18,12 +19,17 @@ const cells = (value = 0) => [0, 1].map(() => [value, value])
 const linear = (offsets: number[]) => (i: number, j: number) => offsets.map(o => o + 0.3 * Math.log(grid.pressure_Pa[i]!) - 0.01 * grid.temperature_K[j]!)
 const lnOil = [2, 0, -3]
 const lnAq = [-6, -5, 1]
-const family = (patch: Partial<{ held: number[][]; validityEvent: number[][]; stableAbsent: number[][]; freezing: number[][]; extrapolated: TableFamily['lnKExtrapolated'] }> = {}): TableFamily => ({
+// Caloric props of every phase finite everywhere, but `nullAt` ([phase, i, j, field]) null; presence 1 unless `presence` patches a phase.
+const caloric = (phase: TablePhase, nullAt?: readonly [TablePhase, number, number, string]) => Object.fromEntries(caloricFields.map(field =>
+  [field, nodes((i, j) => (nullAt !== undefined && nullAt[0] === phase && nullAt[1] === i && nullAt[2] === j && nullAt[3] === field ? null : 1))]))
+const family = (patch: Partial<{ held: number[][]; validityEvent: number[][]; stableAbsent: number[][]; freezing: number[][]; extrapolated: TableFamily['lnKExtrapolated']; presence: Partial<Record<TablePhase, number[][]>>; nullAt: readonly [TablePhase, number, number, string] }> = {}): TableFamily => ({
   familyId: 'f', components: ['a', 'b', 'c'], moleFraction_mol_per_mol: [0.5, 0.3, 0.2],
   nodes: {
     lnK: { oil: nodes(linear(lnOil)), aqueous: nodes(linear(lnAq)) },
     lnKVsOil: { aqueous: nodes((i, j) => linear(lnAq)(i, j).map((v, c) => v - linear(lnOil)(i, j)[c]!)) },
     stableAbsent: patch.stableAbsent ?? nodes(() => 0), belowFreezingAqueous: patch.freezing ?? nodes(() => 0), validityEvent: nodes(() => 0),
+    presence: { gas: nodes(() => 1), oil: nodes(() => 1), aqueous: nodes(() => 1), ...patch.presence },
+    props: { gas: caloric('gas', patch.nullAt), oil: caloric('oil', patch.nullAt), aqueous: caloric('aqueous', patch.nullAt) },
   },
   lnKExtrapolated: patch.extrapolated ?? [],
   cells: { held: patch.held ?? cells(), forcedHold: cells(), extrapolated: cells(), validityEvent: patch.validityEvent ?? cells(), validityEventReason: { '1,0': 'split: unbounded' } },
@@ -76,6 +82,30 @@ describe('per-state K-value set on a family face', () => {
   })
   test('a state on the top node lies in the last cell', () => {
     expect(tableKSet(family(), grid, components, 1e7, 500).cell).toEqual([1, 1])
+  })
+})
+
+describe('no stencil across a null caloric value (owner 11 Dec 2026; CR-26 is the fill, not this guard)', () => {
+  // (p, T) = (3e6, 450) lies in cell [1, 1], whose corners are nodes [1..2][1..2]; node [0][0] touches only cell [0, 0].
+  test.each([
+    ['a null enthalpy at a corner where the oil is present', { nullAt: ['oil', 2, 2, 'enthalpy_J_per_kg'] }, 'validity null-caloric-value'],
+    ['a null entropy at a corner where the aqueous phase is incipient (presence 0)', { nullAt: ['aqueous', 1, 2, 'entropy_J_per_kg_K'], presence: { aqueous: nodes(() => 0) } }, 'validity null-caloric-value'],
+    ['a null c_p of the gas at a corner', { nullAt: ['gas', 1, 1, 'heatCapacityCp_J_per_kg_K'] }, 'validity null-caloric-value'],
+    ['a null at a corner where the phase is stable-absent (presence -1) is not carried', { nullAt: ['oil', 2, 2, 'enthalpy_J_per_kg'], presence: { oil: nodes((i, j) => (i === 2 && j === 2 ? -1 : 1)) } }, 'no error'],
+    ['a null at a node outside the stencil', { nullAt: ['oil', 0, 0, 'enthalpy_J_per_kg'] }, 'no error'],
+    ['a null of a phase the cell holds (not in the split)', { nullAt: ['gas', 2, 2, 'enthalpy_J_per_kg'], held: [[0, 0], [0, 1]] }, 'no error'],
+    ['a null of a non-caloric property is not this guard', { nullAt: ['oil', 2, 2, 'viscosity_Pa_s'] }, 'no error'],
+  ] as const)('K set: %s', (_, patch, expected) => {
+    expect(raises(() => tableKSet(family(patch as Parameters<typeof family>[0]), grid, components, p, T))).toBe(expected)
+  })
+  test('the event names the reason, family, cell and phase', () => {
+    expect(() => tableKSet(family({ nullAt: ['oil', 2, 2, 'enthalpy_J_per_kg'] }), grid, components, p, T)).toThrow('null caloric value (CR-26) in cell [1,1, f] for oil: corner [2][2] carries oil (presence 1) with null enthalpy_J_per_kg')
+  })
+  test('phase volumes: the same stencil raises for the liquid phase whose corner is null', () => {
+    const f = family({ nullAt: ['aqueous', 2, 1, 'enthalpy_J_per_kg'] })
+    const withVolumes = { ...f, nodes: { ...f.nodes, props: { ...f.nodes.props, oil: { ...f.nodes.props.oil, molarVolume_m3_per_mol: nodes(() => 1e-4) }, aqueous: { ...f.nodes.props.aqueous, density_kg_per_m3: nodes(() => 1000) } } } }
+    expect(raises(() => phaseMolarVolumesAt(withVolumes, grid, p, T, 0.018))).toBe('validity null-caloric-value')
+    expect(raises(() => phaseMolarVolumesAt(withVolumes, grid, 2e5, 350, 0.018))).toBe('no error')
   })
 })
 
@@ -195,6 +225,17 @@ describe('the S1 table at the pin', () => {
     const kset = tableKSet(f, table.layout.grid, inputs.components, table.layout.grid.pressure_Pa[i]!, table.layout.grid.temperature_K[j]!)
     expect([f.familyId, kset.phases, kset.ions.map(c => inputs.components[c])]).toEqual(['well-fluid', ['gas', 'oil', 'aqueous'], ['Na+', 'Cl-']])
     f.components.forEach((name, t) => expect(Math.log(kset.K[1]![inputs.components.indexOf(name)]!)).toBeCloseTo(f.nodes.lnK.oil[i]![j]![t]!, 12))
+  })
+  // separator-oil (20VA002, 20VA003), cell [6, 6]: p 4.0 to 4.899 MPa, T 273.15 to 280 K. Corner [7][7] carries the
+  // aqueous phase (presence 1) with null enthalpy, entropy and c_p; the cell is not flagged in cells.validityEvent.
+  test('separator-oil cell [6, 6] (aqueous null caloric at corner [7][7]) raises null-caloric-value on the K-set and phase-volume paths', () => {
+    const f = familyOfVolume(table, '20VA002')
+    const [pressure, temperature] = [4.4e6, 276]
+    expect([f.familyId, f.cells.validityEvent[6]![6], f.nodes.presence.aqueous[7]![7], f.nodes.props.aqueous.enthalpy_J_per_kg![7]![7]]).toEqual(['separator-oil', 0, 1, null])
+    expect(raises(() => tableKSet(f, table.layout.grid, inputs.components, pressure, temperature))).toBe('validity null-caloric-value')
+    expect(() => tableKSet(f, table.layout.grid, inputs.components, pressure, temperature)).toThrow('null caloric value (CR-26) in cell [6,6, separator-oil] for aqueous')
+    expect(raises(() => phaseMolarVolumesAt(f, table.layout.grid, pressure, temperature, 0.018))).toBe('validity null-caloric-value')
+    expect(() => inVolume('20VA002', () => phaseMolarVolumesAt(f, table.layout.grid, pressure, temperature, 0.018))).toThrow('validity: null-caloric-value at 20VA002: null caloric value (CR-26) in cell [6,6, separator-oil] for aqueous')
   })
   test('20VA001 at its hot reference splits its hot-reference feed with every outlet present and the salt in the water', () => {
     const outlets = inputs.streams.filter(s => s.tag === '20VA001' && s.streamId !== 'wells-inlet')

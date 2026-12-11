@@ -2,16 +2,21 @@
 // the corners that carry the phase (phase-properties#phase-properties-at-runtime). The 2 × 2 face is a test double.
 import { describe, expect, test } from 'bun:test'
 import { boundaryLiquidPhases, phaseMolarVolumesAt } from './phase-volume.ts'
-import { boundaryRecord, familyOfVolume, loadPropertyTable, TableValueRefused, type TableFamily } from './table-reader.ts'
+import { boundaryRecord, caloricFields, familyOfVolume, loadPropertyTable, TableValueRefused, type TableFamily } from './table-reader.ts'
 import { ValidityEvent } from './validity.ts'
 
 const grid = { pressure_Pa: [1e6, 4e6], temperature_K: [300, 400] }
+const caloric = Object.fromEntries(caloricFields.map(field => [field, [[1, 1], [1, 1]]]))
 const face = (patch: { stableAbsent?: number[][]; oilV?: (number | null)[][]; cellEvent?: number } = {}): TableFamily => ({
   familyId: 'f', components: ['a'], moleFraction_mol_per_mol: [1],
   nodes: {
     lnK: { oil: [], aqueous: [] }, lnKVsOil: { aqueous: [] }, belowFreezingAqueous: [[0, 0], [0, 0]], validityEvent: [[0, 0], [0, 0]],
     stableAbsent: patch.stableAbsent ?? [[0, 0], [0, 0]],
-    props: { oil: { molarVolume_m3_per_mol: patch.oilV ?? [[1e-4, 2e-4], [3e-4, 4e-4]] }, aqueous: { density_kg_per_m3: [[1000, 900], [1100, 1000]] } },
+    presence: { gas: [[1, 1], [1, 1]], oil: [[1, 1], [1, 1]], aqueous: [[1, 1], [1, 1]] },
+    props: {
+      gas: caloric, oil: { ...caloric, molarVolume_m3_per_mol: patch.oilV ?? [[1e-4, 2e-4], [3e-4, 4e-4]] },
+      aqueous: { ...caloric, density_kg_per_m3: [[1000, 900], [1100, 1000]] },
+    },
   } as unknown as TableFamily['nodes'],
   lnKExtrapolated: [],
   cells: { held: [[0]], forcedHold: [[0]], extrapolated: [[0]], validityEvent: [[patch.cellEvent ?? 0]], validityEventReason: { '0,0': 'node flash failed' } },

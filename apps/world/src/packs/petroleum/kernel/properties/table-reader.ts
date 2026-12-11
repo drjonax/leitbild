@@ -6,6 +6,8 @@
 import { phasePropertiesTableS1Receipt, phasePropertiesTableS1Text } from '../../blocks/phase-properties-table-s1.ts'
 import { one } from '../../blocks/reader.ts'
 import { ValidityEvent } from './validity.ts'
+import { nullCaloricCells } from './null-caloric.ts'
+export { assertNoNullCaloric, caloricFields } from './null-caloric.ts' // the reader's stencil guard (owner, 11 Dec 2026)
 
 export type TablePhase = 'gas' | 'oil' | 'aqueous'
 
@@ -16,6 +18,10 @@ export const phaseBit: Readonly<Record<TablePhase, number>> = { gas: 1, oil: 2, 
 export type NodeGrid<T> = ReadonlyArray<ReadonlyArray<T>>
 
 export interface FamilyNodes {
+  /** Per phase: 1 present, 0 absent with an incipient stationary point, -1 stable-absent, -2 node flash failed. */
+  readonly presence: Readonly<Record<TablePhase, NodeGrid<number>>>
+  /** layout.props; null where stable-absent, at a validity-event node, and at S1 nodes without caloric values (CR-26). */
+  readonly props: Readonly<Record<TablePhase, Readonly<Record<string, NodeGrid<number | null> | undefined>>>>
   /** ln(x_phase / x_gas) per component, for oil and aqueous; null where the phase or the gas has no composition. */
   readonly lnK: Readonly<Record<'oil' | 'aqueous', NodeGrid<ReadonlyArray<number> | null>>>
   /** ln(x_aq / x_oil) where the gas is stable-absent; null elsewhere. */
@@ -161,7 +167,9 @@ export const parseCheckedTable = (text: string, wantedSha256: string): PropertyT
   if (found !== wantedSha256) throw new Error(`property table text has sha256 ${found}, not the receipt's ${wantedSha256}; regenerate with tools/generate-table.ts`)
   const parsed = JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|\bNaN\b/g, token => token === 'NaN' ? JSON.stringify(nanToken) : token),
     (_, value: unknown) => value === nanToken ? Number.NaN : value) as Omit<PropertyTable, 'sha256'>
-  return deepFreeze({ ...parsed, sha256: found })
+  const table = deepFreeze({ ...parsed, sha256: found })
+  table.families.forEach(nullCaloricCells) // the guarded (cell, phase) pairs, derived at load
+  return table
 }
 
 let cached: PropertyTable | undefined
@@ -197,3 +205,4 @@ export const boundaryRecord = (table: PropertyTable, streamId: string, fieldLife
   if (refused.length > 0) throw new TableValueRefused(what, refused)
   return record
 }
+

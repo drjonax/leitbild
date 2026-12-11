@@ -1,7 +1,7 @@
 // Liquid phase molar volumes on a volume's family face (NUM; interface by SE at plan-RC-03, body in code-phase-volume).
 // Levels need phase volumes only at F1-RC03: oil v̄ bilinear on the face (molarVolume), aqueous ρ bilinear with
 // v̄^aq = M_aq / ρ_aq at the runtime M, corners renormalised. Z and gas density are RC-05's.
-import { familyOfVolume, phaseBit, TableValueRefused, type BoundaryDataRecord, type PropertyTable, type TableFamily, type TableLayout } from './table-reader.ts'
+import { assertNoNullCaloric, familyOfVolume, phaseBit, TableValueRefused, type BoundaryDataRecord, type PropertyTable, type TableFamily, type TableLayout } from './table-reader.ts'
 import { ValidityEvent } from './validity.ts'
 
 /** Molar volumes of the liquid phases at (p, T), m3/mol. */
@@ -16,9 +16,6 @@ export interface BoundaryLiquidPhase {
   readonly density_kg_per_m3: number
 }
 
-type PropGrid = ReadonlyArray<ReadonlyArray<number | null>>
-type LiquidProps = Readonly<Record<'oil' | 'aqueous', Readonly<Record<string, PropGrid | undefined>> | undefined>>
-
 /** Lower grid index of the interval holding x (the top node in the last interval); outside the grid raises. */
 const interval = (grid: ReadonlyArray<number>, x: number, what: string): number => {
   const last = grid.length - 1
@@ -29,12 +26,14 @@ const interval = (grid: ReadonlyArray<number>, x: number, what: string): number 
 }
 
 /** One liquid property bilinear in (ln p, T) over the cell corners that carry the phase (not flagged stable-absent),
- * weights renormalised over them. A NaN or null at a carrying corner is refused (D-20). */
+ * weights renormalised over them. A cell with a null caloric corner for the phase raises (table-reader guard, CR-26); a
+ * NaN or null of `field` itself at a carrying corner is refused (D-20). */
 const faceProperty = (family: TableFamily, grid: TableLayout['grid'], phase: 'oil' | 'aqueous', field: string, pressure_Pa: number, temperature_K: number): number => {
   const i = interval(grid.pressure_Pa, pressure_Pa, 'pressure_Pa')
   const j = interval(grid.temperature_K, temperature_K, 'temperature_K')
   if (family.cells.validityEvent[i]![j]! !== 0) throw new ValidityEvent('validity-event-cell', `cell [${i},${j}, ${family.familyId}]: ${family.cells.validityEventReason[`${i},${j}`] ?? 'no reason recorded in the table'}`)
-  const values = (family.nodes as unknown as { readonly props?: LiquidProps }).props?.[phase]?.[field]
+  assertNoNullCaloric(family, i, j, phase) // no stencil across a null caloric corner (CR-26)
+  const values = family.nodes.props[phase][field]
   if (values === undefined) throw new Error(`unsupported: family ${family.familyId} carries no nodes.props.${phase}.${field}`)
   const u = Math.log(pressure_Pa / grid.pressure_Pa[i]!) / Math.log(grid.pressure_Pa[i + 1]! / grid.pressure_Pa[i]!)
   const w = (temperature_K - grid.temperature_K[j]!) / (grid.temperature_K[j + 1]! - grid.temperature_K[j]!)

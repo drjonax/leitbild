@@ -2,7 +2,7 @@
 // volume's family: the cell of (p, T), ln K bilinear in (ln p, T) over its four corners, phases held in the cell left out
 // of the split. Leaving the grid or entering a validity-event cell raises; nothing is clamped. Na+ and Cl- (in the
 // component set, not in the table) are carried wholly by the aqueous phase.
-import { phaseBit, type TableFamily, type TableLayout, type TablePhase } from './table-reader.ts'
+import { assertNoNullCaloric, phaseBit, type TableFamily, type TableLayout, type TablePhase } from './table-reader.ts'
 import type { KSet } from './k-set.ts'
 import { ValidityEvent } from './validity.ts'
 
@@ -57,6 +57,8 @@ export const tableKSet = (family: TableFamily, grid: TableLayout['grid'], compon
   const held = family.cells.held[i]![j]! | family.cells.forcedHold[i]![j]!
   const phases = tablePhases.filter(phase => (held & phaseBit[phase]) === 0)
   if (phases.length === 0) throw new Error(`unsupported: every phase held in cell [${key}, ${family.familyId}]`)
+  // A null caloric value at a corner makes the cell a validity event for that phase (CR-26): every phase the split carries.
+  for (const phase of phases) assertNoNullCaloric(family, i, j, phase)
   const reference = phases[0]!
   const index = componentIndex(family, components)
   const ions = components.flatMap((_, c) => (index[c] === undefined ? [c] : []))

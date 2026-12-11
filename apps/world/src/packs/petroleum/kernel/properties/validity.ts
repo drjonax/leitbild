@@ -11,6 +11,8 @@ export type ValidityReasonId =
   | 'network-not-converged'
   | 'tap-overdrawn'
   | 'table-value-refused'
+  // A stencil corner carrying the phase with a null caloric value (owner 11 Dec 2026; CR-26 is the fill).
+  | 'null-caloric-value'
   // F1 vessel (plan-RC-03): E-5, E-6, E-7 at zero gas space.
   | 'weir-not-free'
   | 'water-over-weir'
