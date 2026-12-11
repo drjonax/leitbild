@@ -74,13 +74,13 @@ export function tree(parts: unknown, offerOf?: OfferOf): Tree {
     for (const [id, x] of Object.entries(table)) {
       const path = [...above, id], at = path.join('/')
       const fault = (code: string, text: string) => out.findings.push({ level: 'error', code, where: at, text: `${at}: ${text}` })
-      if (!PART.test(id)) { fault('bad-name', 'name a part with a letter or digit, then letters, digits, dots, colons, hyphens or underscores; it and its parts are not read'); continue }
+      if (!PART.test(id)) { out.findings.push({ level: 'error', code: 'bad-name', where, text: `${where}: "${id}" is not a name; name a part with a letter or digit, then letters, digits, dots, colons, hyphens or underscores; it and its parts are not read` }); continue }
       if (out.parts.has(id)) { fault('same-name', `"${id}" is a part already, at ${out.parts.get(id)!.path.join('/')}; every part has its own name, and this one and its parts are not read`); continue }
       if (!isObj(x)) { fault('bad-shape', 'write a part as a table'); continue }
       const p: Placed = { id, path, part: x, ...(above.length > 0 && { parent: above[above.length - 1] }) }
       for (const k of ['is', 'kind', 'label'] as const) if (x[k] !== undefined) str(x[k]) && x[k] ? p[k] = x[k] : fault('bad-shape', `${k} is a text`)
       if (p.is !== undefined && p.kind !== undefined) fault('is-and-kind', 'a part is a type (is) or an untyped part of the app (kind), never both')
-      else if (p.is === undefined && p.kind === undefined && x.is === undefined && x.kind === undefined) fault('no-kind', 'a part is a type (is = "<type>") or an untyped part of the app (kind = "<word>")')
+      else if (x.is === undefined && x.kind === undefined) fault('no-kind', 'a part is a type (is = "<type>") or an untyped part of the app (kind = "<word>")')
       let mine: Pose | undefined
       if (x.at !== undefined) {
         const a = x.at, pos = isObj(a) && Array.isArray(a.pos) && a.pos.length === 3 && a.pos.every(num)

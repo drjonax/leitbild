@@ -49,7 +49,7 @@ for (const [file, from, kb] of [['names.ts', ['./model.ts', './sections.ts'], 6]
     expect(statSync(join(src, file)).size).toBeLessThanOrEqual(kb * 1024)
   })
 }
-// Step 5's placement lives beside the parts, pure like them, importing only the model, with its own mark.
+// Step 5's placement lives beside the parts, pure like them, importing only the model and the parts, with its own mark.
 test('placement touches no file, clock or runtime, imports only the model and the parts, and stays under 10 KB (a mark set by step 5)', () => {
   const text = readFileSync(join(src, 'place.ts'), 'utf8')
   expect(text).not.toMatch(/\bnode:|\bBun\.|\bDate\b|\bprocess\b/)

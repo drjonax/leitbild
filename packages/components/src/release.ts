@@ -38,7 +38,8 @@ export type Release = {
   digest: string
 }
 const sha = (s: string) => new Bun.CryptoHasher('sha256').update(s).digest('hex')
-const HEX = /^[0-9a-f]{64}$/
+/** A SHA-256 digest as the package writes it: 64 small hexadecimal digits. */
+export const HEX = /^[0-9a-f]{64}$/
 /** The digest a release's record gives: sha256 of its canonical JSON without `digest`. */
 export function releaseDigest(r: Omit<Release, 'digest'> & { digest?: string }): string {
   const { digest: _, ...rest } = r

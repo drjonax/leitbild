@@ -66,4 +66,9 @@ test('a part id is a name, and a part has is or kind', () => {
   const x = tree({ '': { kind: 'room' }, 'a/b': { kind: 'room' }, 'p#1': { kind: 'room' }, ok: { label: 'nothing' } })
   expect(x.findings.map(f => f.code)).toEqual(['bad-name', 'bad-name', 'bad-name', 'no-kind'])
   expect([...x.parts.keys()]).toEqual(['ok'])
+  // A bad name is quoted, and its place is the parent's path: the bad id is no path.
+  expect(x.findings.slice(0, 2).map(f => [f.where, f.text.slice(0, f.text.indexOf(';'))])).toEqual([['parts', 'parts: "" is not a name'], ['parts', 'parts: "a/b" is not a name']])
+  const nested = tree({ room: { kind: 'room', parts: { 'a/b': { kind: 'desk' } } } })
+  expect(nested.findings.map(f => [f.code, f.where])).toEqual([['bad-name', 'room']])
+  expect(nested.findings[0]!.text).toStartWith('room: "a/b" is not a name;')
 })
