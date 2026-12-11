@@ -4,7 +4,7 @@ import { reactorInitialThermalState } from '../reactor-initial-conditions.ts'
 import { condenserThermalBalance } from '../runtime/condenser-thermodynamics.ts'
 import { saturationTemperatureCFromPressureMPa, specificHeatWaterKjPerKgK } from '../runtime/thermophysics.ts'
 import { compressedWaterState } from '../runtime/water-properties.ts'
-import { optionalParameterNumber, libraryParameterNumber } from '../runtime/component-helpers.ts'
+import { libraryParameterNumber } from '../runtime/component-helpers.ts'
 import { steamGeneratorFeedToSteamEnthalpyMjPerKg } from '../steam-generator-operating-level.ts'
 
 /** Fixed total Plant rating, divided over the selected loops. These are model
@@ -55,7 +55,7 @@ export const pwrFullPowerParameters = (graph: PlantGraphSpec, authored: Readonly
   for (const generator of generators) {
     const p = sized(generator)
     const secondary = saturationTemperatureCFromPressureMPa(Number(p.parameters.nominalPressureMPa))
-    const recirculation = Math.max(0.8, Math.min(1.35, 0.65 + optionalParameterNumber(p, 'recirculationRatio', 4) * 0.09))
+    const recirculation = Math.max(0.8, Math.min(1.35, 0.65 + libraryParameterNumber(p, 'recirculationRatio') * 0.09))
     // The lumped tube equation limits primary heat by the coolant's enthalpy
     // drop from hot leg to tube. At design balance the tube is the cold-end
     // datum, the steam generator outlet, not the hot/secondary mean.

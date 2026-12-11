@@ -61,7 +61,7 @@ export const reactorInitialValueDefinitions: ReadonlyArray<ComponentInitialValue
       if (localPath === 'coolantOutletTemperatureC') return initialCoolantOutlet
       if (localPath === 'coreExitTemperatureC') return initialCoreExit
       if (localPath === 'coreExitTemperatureRateCPerS') return 0
-      if (localPath === 'primaryLoopNetFlowKgPerS') return optionalParameterNumber(component, 'nominalPrimaryFlowKgPerS', 0)
+      if (localPath === 'primaryLoopNetFlowKgPerS') return libraryParameterNumber(component, 'nominalPrimaryFlowKgPerS')
       if (localPath === 'fuelTemperatureC') return initialFuelAverage
       if (localPath === 'fuelLowerTemperatureC') return initialFuelLower
       if (localPath === 'fuelMidTemperatureC') return initialFuelMid
@@ -102,7 +102,7 @@ export const reactorInitialValueDefinitions: ReadonlyArray<ComponentInitialValue
       if (localPath === 'netInventoryFlowKgPerS') return -libraryParameterNumber(component, 'normalLetdownFlowKgPerS')
       if (localPath === 'primaryInventoryBalanceResidualKg') return 0
       if (localPath === 'boronConcentrationPpm') return libraryParameterNumber(component, 'initialBoronConcentrationPpm')
-      if (localPath === 'primaryReleaseRadiationMSvPerH') return optionalParameterNumber(component, 'primaryReleaseRadiationMSvPerH', 0.02)
+      if (localPath === 'primaryReleaseRadiationMSvPerH') return libraryParameterNumber(component, 'primaryReleaseRadiationIntactMSvPerH')
       return undefined
     },
   },

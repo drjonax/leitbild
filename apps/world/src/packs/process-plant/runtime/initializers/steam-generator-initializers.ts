@@ -1,6 +1,6 @@
 import { optionalParameterNumber, parameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 import type { ComponentInitialValueDefinition } from './model.ts'
-import { steamGeneratorFeedToSteamEnthalpyMjPerKg, steamGeneratorLevelOnSpanPercent, steamGeneratorOperatingLevel, steamGeneratorWideRange } from '../../steam-generator-operating-level.ts'
+import { steamGeneratorFeedToSteamEnthalpyMjPerKg, steamGeneratorInitialSecondaryTemperatureC, steamGeneratorLevelOnSpanPercent, steamGeneratorOperatingLevel, steamGeneratorWideRange } from '../../steam-generator-operating-level.ts'
 import { steamGeneratorDomeState } from '../steam-generator-dome.ts'
 
 export const steamGeneratorInitialValueDefinitions: ReadonlyArray<ComponentInitialValueDefinition> = [
@@ -19,10 +19,10 @@ export const steamGeneratorInitialValueDefinitions: ReadonlyArray<ComponentIniti
       if (localPath === 'primaryOutletTemperatureC') return libraryParameterNumber(component, 'initialPrimaryOutletTemperatureC')
       if (localPath === 'tubeMetalTemperatureC') {
         const primary = libraryParameterNumber(component, 'initialPrimaryInletTemperatureC')
-        const secondary = optionalParameterNumber(component, 'initialSecondaryTemperatureC', 285)
+        const secondary = steamGeneratorInitialSecondaryTemperatureC(component)
         return optionalParameterNumber(component, 'tubeMetalInitialTemperatureC', (primary + secondary) / 2)
       }
-      if (localPath === 'secondaryTemperatureC') return optionalParameterNumber(component, 'initialSecondaryTemperatureC', 285)
+      if (localPath === 'secondaryTemperatureC') return steamGeneratorInitialSecondaryTemperatureC(component)
       if (localPath === 'steamFlowKgPerS') return initialSteamFlow
       if (localPath === 'boilingRateKgPerS') return initialSteamFlow
       if (localPath === 'feedwaterFlowKgPerS') return initialSteamFlow
@@ -40,7 +40,7 @@ export const steamGeneratorInitialValueDefinitions: ReadonlyArray<ComponentIniti
       if (localPath === 'steamSpaceVolumeM3') {
         const dome = steamGeneratorDomeState(component, {
           liquidInventoryKg: libraryParameterNumber(component, 'nominalSecondaryInventoryKg') * level.collapsed / 100,
-          liquidTemperatureC: optionalParameterNumber(component, 'initialSecondaryTemperatureC', 285),
+          liquidTemperatureC: steamGeneratorInitialSecondaryTemperatureC(component),
           steamMassKg: libraryParameterNumber(component, 'nominalSteamMassKg'), pressureMPa: parameterNumber(component, 'nominalPressureMPa'),
         })
         return dome[localPath]

@@ -80,7 +80,7 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       const tubeUncovered = 1 - tubeCoverage
       const minimumHeatTransferFraction = libraryParameterNumber(component, 'minimumUncoveredTubeHeatTransferFraction')
       const availableHeatTransferFraction = clamp(minimumHeatTransferFraction + (1 - minimumHeatTransferFraction) * tubeCoverage, minimumHeatTransferFraction, 1)
-      const recirculationRatio = optionalParameterNumber(component, 'recirculationRatio', 4)
+      const recirculationRatio = libraryParameterNumber(component, 'recirculationRatio')
       const recirculationHeatTransferFactor = clamp(0.65 + recirculationRatio * 0.09, 0.8, 1.35)
       const secondaryTransferCapacity = parameterNumber(component, 'heatTransferCoefficientMwPerK')
         * recirculationHeatTransferFactor
@@ -290,7 +290,7 @@ export const steamGeneratorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       )
       const collapsedLevel = clamp((nextInventory / nominalInventory) * 100, 0, 100)
       context.write(componentVariablePath(component, 'collapsedLevelPercent'), collapsedLevel)
-      const recirculationRatio = optionalParameterNumber(component, 'recirculationRatio', 1)
+      const recirculationRatio = libraryParameterNumber(component, 'recirculationRatio')
       const nominalSteamFlow = libraryParameterNumber(component, 'nominalSteamFlowKgPerS')
       const recirculationMultiplier = clamp(1 + (recirculationRatio - 1) * 0.06, 1, 1.35)
       const voidTarget = clamp(

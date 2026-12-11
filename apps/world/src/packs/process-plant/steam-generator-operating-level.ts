@@ -1,4 +1,5 @@
-import { optionalParameterNumber, type ParameterHolder, libraryParameterNumber } from './runtime/component-helpers.ts'
+import { optionalParameterNumber, parameterNumber, type ParameterHolder, libraryParameterNumber } from './runtime/component-helpers.ts'
+import { saturationTemperatureCFromPressureMPa } from './runtime/thermophysics.ts'
 import { liquidEnthalpyKjPerKg, saturatedWaterSteam } from './runtime/water-properties.ts'
 
 /** The mixture levels, as fractions of the full-scale inventory, that a level instrument reads 0 % and 100 % at. */
@@ -54,10 +55,15 @@ export const steamGeneratorFeedToSteamEnthalpyMjPerKg = (parameters: Readonly<Re
   return (steam.vapourEnthalpyKjPerKg - liquidEnthalpyKjPerKg(feedwaterTemperature, pressure)) / 1_000
 }
 
+/** A steam generator's initial secondary temperature: as stated, else saturation at its nominal pressure, as the
+ * full-power operating point sets it (assembly/pwr-operating-point.ts). */
+export const steamGeneratorInitialSecondaryTemperatureC = (generator: ParameterHolder): number =>
+  optionalParameterNumber(generator, 'initialSecondaryTemperatureC', saturationTemperatureCFromPressureMPa(parameterNumber(generator, 'nominalPressureMPa')))
+
 /** Nominal level is the indicated narrow-range level, including the steady boiling swell.
  * Share this relation between initialization and the inventory pressure datum. */
 export const steamGeneratorOperatingLevel = (generator: ParameterHolder) => {
-  const recirculation = Math.max(1, Math.min(1.35, 1 + (optionalParameterNumber(generator, 'recirculationRatio', 1) - 1) * 0.06))
+  const recirculation = Math.max(1, Math.min(1.35, 1 + (libraryParameterNumber(generator, 'recirculationRatio') - 1) * 0.06))
   const voidFraction = Math.min(0.45, libraryParameterNumber(generator, 'voidFractionAtNominalBoiling') * recirculation * libraryParameterNumber(generator, 'initialSteamFlowFraction'))
   const swell = Math.min(35, voidFraction * libraryParameterNumber(generator, 'swellLevelGainPercent'))
   const range = steamGeneratorNarrowRange(generator)

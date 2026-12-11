@@ -1,4 +1,4 @@
-import { optionalParameterNumber, type ParameterHolder, libraryParameterNumber } from './runtime/component-helpers.ts'
+import { type ParameterHolder, libraryParameterNumber } from './runtime/component-helpers.ts'
 import { liquidEnthalpyKjPerKg, liquidTemperatureCFromEnthalpy } from './runtime/water-properties.ts'
 
 /** Shared initial thermal state and neutral-feedback reference. Keep these
@@ -12,7 +12,7 @@ import { liquidEnthalpyKjPerKg, liquidTemperatureCFromEnthalpy } from './runtime
 export const reactorInitialThermalState = (core: ParameterHolder) => {
   const parameters = core.parameters as Readonly<Record<string, unknown>>
   const pressure = Number(parameters.nominalCoolantPressureMPa)
-  const flow = optionalParameterNumber(core, 'nominalPrimaryFlowKgPerS', 17_000)
+  const flow = libraryParameterNumber(core, 'nominalPrimaryFlowKgPerS')
   const inlet = libraryParameterNumber(core, 'initialCoolantInletTemperatureC')
   const thermalFraction = Number(parameters.initialPowerFraction)
   const coreHeatMw = Number(parameters.ratedPowerMw) * thermalFraction

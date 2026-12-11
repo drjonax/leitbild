@@ -110,7 +110,7 @@ test('source-specific flow tags are read-only native quantities and every observ
 test('authored transfer readings retain full descriptions and compact operator names without changing numerical identity', () => {
   const plant = plantOf(), recording = { seriesIds: new Set(recordedPlantVariables(plant, 'operations').map(variable => recordingSeriesIdFor(plant.id, variable.path))), intervalMs: 1_000 }
   const declaration = plantDeclaration(plant.id as never, plant, recording)
-  expect(plant.modelDigest).toBe('eb3145a53a186c0f90f133f093daf806de1d1a839cb4097420d3775b2ee2cdaa')
+  expect(plant.modelDigest).toBe('93410a6d6d17473598ec96401e492ee25a715cb497968a2a018d209afdd93580')
   expect(processPlantAutomationDigest(plant.automation)).toBe('84e59a81b89dd149d94ea6dddcfb41e31fe0339f2601ecd7ad6b641963a39ea0')
   const short = (path: string) => declaration.observables.find(observable => observable.ref === `${plant.id}#${path}`)!
   for (const train of ['A', 'B']) {

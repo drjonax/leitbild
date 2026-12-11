@@ -100,7 +100,7 @@ describe('the plant library', () => {
     for (const row of defaults) expect(row.sites.filter(site => !site.file.startsWith('library/')).every(site => packSourceScan().helpers.some(found => found.file === site.file && found.line === site.line && found.key === row.key && (found.library === true) === (row.source === 'library default')))).toBe(true)
     expect(defaults.some(row => row.read === 'read')).toBe(true)
     // A default in a branch one step at full power does not take is listed, and marked so.
-    expect(defaults.find(row => row.key === 'primaryReleaseRadiationMSvPerH' && row.value === '4')?.read).toBe('not read')
+    expect(defaults.find(row => row.key === 'primaryReleaseRadiationLeakingMSvPerH' && row.value === '4')?.read).toBe('not read')
     // A file that serves several kinds gives each call the kind its nearest kind test names.
     const of = (id: string, key: string) => defaults.filter(row => row.id === id && row.key === key).map(row => row.value).sort()
     expect(of('inverter', 'efficiencyFraction')).toEqual(['0.95'])
@@ -311,10 +311,10 @@ describe('the plant library', () => {
     for (const [handler, held] of shared) expect(held.keys.has((handler as { name: string }).name) ? `${[...held.kinds]} share an inline handler` : 'named').toBe('named')
   })
 
-  test('the Pack\'s helper calls: 155 get their kind from a kind test, guard or handler, 18 by registration, 2 by name, 29 as the only kind with the key, 1 none', () => {
+  test('the Pack\'s helper calls: 153 get their kind from a kind test, guard or handler, 18 by registration, 2 by name, 29 as the only kind with the key, 1 none', () => {
     // A guard on how kinds are found: a change in the tests cannot hide behind the sole-key fallback.
     const helpers = packSourceScan().helpers
-    expect((['test', 'registration', 'name', 'sole key', undefined] as const).map(by => helpers.filter(site => site.by === by).length)).toEqual([155, 18, 2, 29, 1])
+    expect((['test', 'registration', 'name', 'sole key', undefined] as const).map(by => helpers.filter(site => site.by === by).length)).toEqual([153, 18, 2, 29, 1])
     for (const site of helpers.filter(found => found.file === 'runtime/behaviors/heat-exchanger-behaviors.ts')) expect(site.by).toBe('test')
   })
 

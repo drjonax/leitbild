@@ -380,10 +380,10 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
         + (currentFuelTemperature - referenceFuelTemperature) * libraryParameterNumber(component, 'fuelTemperatureFeedbackPcmPerC')
       const vessel = primarySystemReactorVessel(system)
       const boronConcentration = vessel === null
-        ? optionalParameterNumber(component, 'referenceBoronConcentrationPpm', 0)
+        ? libraryParameterNumber(component, 'referenceBoronConcentrationPpm')
         : context.readNumber(componentVariablePath(vessel, 'boronConcentrationPpm'))
       const boronFeedbackPcm =
-        (boronConcentration - optionalParameterNumber(component, 'referenceBoronConcentrationPpm', boronConcentration))
+        (boronConcentration - libraryParameterNumber(component, 'referenceBoronConcentrationPpm'))
         * libraryParameterNumber(component, 'boronFeedbackPcmPerPpm')
       // Steam in the coolant takes moderator away: a voiding core shuts itself down.
       const voidFeedbackPcm = vessel === null
@@ -434,7 +434,7 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
       context.write(componentVariablePath(component, 'totalThermalPowerMw'), totalThermalPower)
 
       const primaryFlow = reactorCoreNetInflowKgPerS(system, component, context)
-      const nominalPrimaryFlow = optionalParameterNumber(component, 'nominalPrimaryFlowKgPerS', Math.max(1, primaryFlow))
+      const nominalPrimaryFlow = libraryParameterNumber(component, 'nominalPrimaryFlowKgPerS')
       const minimumCooling = libraryParameterNumber(component, 'minimumNaturalCirculationCoolingFraction')
       context.write(componentVariablePath(component, 'primaryLoopNetFlowKgPerS'), primaryFlow)
       const coolingMargin = clamp(primaryFlow / Math.max(1, nominalPrimaryFlow), minimumCooling, 1.2)
@@ -700,8 +700,8 @@ export const reactorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefiniti
         : clamp(currentBoron + (chargingFlow * (chargingBoron - currentBoron) + primaryInjectionFlow * (injectionBoron - currentBoron)) * dt / systemMass, 0, 20_000)
 
       const primaryReleaseRadiation = primaryLeakFlow <= 0
-        ? 0.02
-        : optionalParameterNumber(component, 'primaryReleaseRadiationMSvPerH', 4)
+        ? libraryParameterNumber(component, 'primaryReleaseRadiationIntactMSvPerH')
+        : libraryParameterNumber(component, 'primaryReleaseRadiationLeakingMSvPerH')
       // A subcooling monitor takes the hottest reading: the core exit, or the
       // hot leg should it ever read hotter.
       const hottestCoolantTemperature = core === null
