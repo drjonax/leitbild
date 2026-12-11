@@ -160,10 +160,9 @@
         "model/build-readiness.md#keys-per-gate",
         "model/reference-cases.md#reference-outputs-6",
         "model/reference-cases.md#how-every-case-runs",
-        "model/reference-cases.md#gate-keys-per-case",
-        "model/reference-cases.md#reference-outputs"
+        "model/reference-cases.md#gate-keys-per-case"
       ],
-      "reason": "plan-RC-03: #reference-outputs is RC-01's subsection; the block's section is #reference-outputs-6 | serves every case key | REL plan-rc03 applied | #reference-outputs kept until gates/references.ts spec lines move to #reference-outputs-6 (codegen-rc03)"
+      "reason": "plan-RC-03: #reference-outputs is RC-01's subsection; the block's section is #reference-outputs-6 | serves every case key | REL plan-rc03 applied"
     },
     "tools/xbuild-check.ts": {
       "estimate": 280,

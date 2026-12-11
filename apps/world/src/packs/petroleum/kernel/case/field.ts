@@ -8,6 +8,7 @@ import type { PropertyTable } from '../properties/table-reader.ts'
 import { trainInputsAt } from '../network/inputs.ts'
 import { createScanGridIntegrator } from '../network/integrator.ts'
 import { createIdleSubsystem, createTrainSubsystem, type PortState } from '../network/subsystem.ts'
+import type { BoundarySource } from '../network/subsystem-f1.ts'
 import { assembleTrain } from '../network/train/topology.ts'
 import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
 
@@ -34,12 +35,18 @@ export interface FieldOptions {
   readonly propertyTable: PropertyTable
   /** A field checkpoint to continue from (Field.checkpoint()). */
   readonly start?: FieldCheckpoint | undefined
+  /** Model fidelity (plan-RC-03). Omitted: the F0 path, unchanged; F1 is built in code-subsystem-f1. */
+  readonly fidelity?: 'F0' | 'F1' | undefined
+  /** F1 only: the boundary's component flows in time (the RC-03 surge, kernel/case/rc03.ts). */
+  readonly boundary?: BoundarySource | undefined
 }
 
 const portOf = ({ portId, kind, usedInS1 }: PortState) => ({ portId, kind, usedInS1 })
 
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const fieldFromPlatforms = (platforms: ReadonlyArray<PlatformInstance>, options: FieldOptions): Field => {
+  if (options.fidelity === 'F1') throw new Error('unsupported: the F1 field is built in code-subsystem-f1')
+  if (options.boundary !== undefined) throw new Error('unsupported at F0: a boundary source needs F1 inventories')
   const subnetworks = platforms.map(platform => {
     if (platform.process === 'none') return createIdleSubsystem(platform.plantId, platform.ports.map(portOf))
     const entries = platform.ports.filter(port => port.usedInS1 && port.feed !== undefined)

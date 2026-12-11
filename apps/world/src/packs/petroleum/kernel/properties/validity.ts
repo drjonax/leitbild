@@ -11,6 +11,11 @@ export type ValidityReasonId =
   | 'network-not-converged'
   | 'tap-overdrawn'
   | 'table-value-refused'
+  // F1 vessel (plan-RC-03): E-5, E-6, E-7 at zero gas space.
+  | 'weir-not-free'
+  | 'water-over-weir'
+  | 'layer-lost'
+  | 'gas-space-lost'
 
 export class ValidityEvent extends Error {
   readonly reasonId: ValidityReasonId

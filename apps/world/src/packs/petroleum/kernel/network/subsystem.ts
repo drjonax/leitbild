@@ -1,7 +1,7 @@
 // One platform instance as its own kernel subnetwork (NUM, owner decision 1). Silvia carries the S1 train; Carl-Gustaf
 // carries its ports and no process until S2. A subnetwork contributes state, evaluation and scans to the field's one
 // system (field.ts); it never steps itself. Subnetworks couple only through ports.
-import { evaluateAlarm, pressureAlarm, type AlarmPoint, type AlarmTransition } from '../logic/alarms.ts'
+import { evaluateAlarm, pressureAlarm, type AlarmPhase, type AlarmPoint, type AlarmTransition } from '../logic/alarms.ts'
 import type { LogicInputs } from '../logic/inputs.ts'
 import { pressureHolds, type LoopState } from '../logic/pressure-holds.ts'
 import { solveNetwork, type NetworkFlows } from './train/solve.ts'
@@ -16,19 +16,25 @@ export interface PortState {
 export interface SubnetworkPort extends PortState {
   readonly at?: Target | undefined
 }
-/** The read port of process truth (SE-04). Variable ids: `pressure.<volumeId>`. Logic reads through it; measurement
- * attaches here when it is built (RC-03). An unknown id raises. */
+/** The read port of process truth (SE-04). Variable ids: `pressure.<volumeId>`; F1 adds `level.`, `interfaceLevel.`,
+ * `oilBayLevel.<volumeId>` (measurement/measurement.ts `VariableId`). Measurement samples it. An unknown id raises. */
 export interface ProcessValues {
   readonly read: (variableId: string) => number
 }
-/** A write in the target's own unit (a loop's `unit`); `commandId` names the Run command that issued it (LB-13). */
-export type WriteCommand = { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
-export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range'
+/** A write, queued and applied at the next control-node scan; `commandId` names the Run command that issued it (LB-13).
+ * `set-point`: in the loop's unit (pressure loops; level loops parked to RC-04). `mode` (F1 CA loops): `output` only
+ * with manual; bumpless both ways. */
+export type WriteCommand =
+  | { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
+  | { readonly kind: 'mode'; readonly mode: 'auto' | 'manual'; readonly output?: number | undefined; readonly commandId?: string | undefined }
+export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed'
 export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: string; readonly message: string }
 export interface LoopTruth { readonly loopTag: string; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number }
 export interface AlarmTruth {
   readonly alarmId: string; readonly tag: string; readonly volumeId: string; readonly direction: 'high' | 'low'
   readonly active: boolean; readonly since_s?: number | undefined; readonly limit: number; readonly priority: string
+  /** F1 only (AS-1). */
+  readonly phase?: AlarmPhase | undefined
 }
 export interface SubsystemTruth {
   readonly pressures_Pa: Readonly<Record<string, number>>
@@ -58,6 +64,8 @@ export interface PlatformSubsystem {
   readonly scan: (t_s: number, emit: (transition: AlarmTransition) => void) => void
   readonly values: ProcessValues
   readonly write: (target: string, command: WriteCommand) => WriteResult
+  /** AS-2 acknowledgement, F1 only (absent at F0); refusal reason ids `unknown-alarm`, `not-unacknowledged`. */
+  readonly acknowledge?: ((alarmId: string, commandId?: string) => WriteResult) | undefined
   readonly truth: () => SubsystemTruth
   readonly checkpoint: () => SubsystemCheckpoint
 }
@@ -125,6 +133,7 @@ export const createTrainSubsystem = (config: {
       const causes = new Map<string, string>()
       for (const write of queued.splice(0)) {
         const hold = holds.find(item => item.loopTag === write.target)!
+        if (write.command.kind !== 'set-point') throw new Error(`unsupported at F0: a ${write.command.kind} write to ${write.target}`)
         hold.setPoint = write.command.value
         if (write.command.commandId !== undefined) causes.set(hold.volumeId, write.command.commandId)
       }
@@ -138,6 +147,7 @@ export const createTrainSubsystem = (config: {
     write: (target, command) => {
       const hold = holds.find(item => item.loopTag === target)
       if (hold === undefined) return refuse('unknown-target', `no pressure loop ${target} on ${config.plantId}`)
+      if (command.kind !== 'set-point') return refuse('mode-not-allowed', `${target} is a pressure hold at F0; it has no ${command.kind} write`)
       if (!(command.value >= hold.rangeLow && command.value <= hold.rangeHigh)) return refuse('out-of-range', `${target} set point ${command.value} ${hold.unit} is outside its range ${hold.rangeLow}–${hold.rangeHigh} ${hold.unit}`)
       queued.push({ target, command })
       return { ok: true }

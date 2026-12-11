@@ -30,7 +30,7 @@ export interface ReferenceBlock {
   readonly require: (key: ReferenceKey, need: string) => unknown
 }
 
-// spec: model/reference-cases.md#reference-outputs
+// spec: model/reference-cases.md#reference-outputs-6
 /** Only `gated` groups count; an item's own tolerance wins over its group's. Context and logged groups never gate. */
 export const referenceLookup = (block: ReferenceBlock, caseId: string): ReferenceLookup => {
   const stem = caseId.replace('-', '').toLowerCase()
@@ -46,7 +46,7 @@ export const referenceLookup = (block: ReferenceBlock, caseId: string): Referenc
   }
 }
 
-// spec: model/reference-cases.md#reference-outputs
+// spec: model/reference-cases.md#reference-outputs-6
 /** Case keys of the block still listed as proposed (reported; a stage exit fails on them). */
 export const proposedReferences = (block: ReferenceBlock): string[] =>
   z.array(z.string()).parse(block.require('proposed', 'the proposed list of the reference outputs'))
