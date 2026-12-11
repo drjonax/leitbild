@@ -12,36 +12,30 @@ export interface PortState {
   readonly kind: string
   readonly usedInS1: boolean
 }
-
 /** A subnetwork's port; `at` is the node a fed port enters, where a connection edge will bind (S2). */
 export interface SubnetworkPort extends PortState {
   readonly at?: Target | undefined
 }
-
 /** The read port of process truth (SE-04). Variable ids: `pressure.<volumeId>`. Logic reads through it; measurement
  * attaches here when it is built (RC-03). An unknown id raises. */
 export interface ProcessValues {
   readonly read: (variableId: string) => number
 }
-
 /** A write in the target's own unit (a loop's `unit`); `commandId` names the Run command that issued it (LB-13). */
 export type WriteCommand = { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
 export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range'
 export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: string; readonly message: string }
-
 export interface LoopTruth { readonly loopTag: string; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number }
 export interface AlarmTruth {
   readonly alarmId: string; readonly tag: string; readonly volumeId: string; readonly direction: 'high' | 'low'
   readonly active: boolean; readonly since_s?: number | undefined; readonly limit: number; readonly priority: string
 }
-
 export interface SubsystemTruth {
   readonly pressures_Pa: Readonly<Record<string, number>>
   readonly loops: ReadonlyArray<LoopTruth>
   readonly alarms: ReadonlyArray<AlarmTruth>
   readonly flows?: NetworkFlows | undefined
 }
-
 /** A subnetwork's part of the field checkpoint: its inventories (F0: held pressures) and its logic. */
 export interface SubsystemCheckpoint {
   readonly inventories: Readonly<Record<string, { readonly pressure_Pa: number }>>
@@ -51,7 +45,6 @@ export interface SubsystemCheckpoint {
     readonly queued: ReadonlyArray<{ readonly target: string; readonly command: WriteCommand }>
   }
 }
-
 export interface PlatformSubsystem {
   readonly plantId: string
   readonly process: 's1-train' | 'none'
@@ -68,9 +61,7 @@ export interface PlatformSubsystem {
   readonly truth: () => SubsystemTruth
   readonly checkpoint: () => SubsystemCheckpoint
 }
-
 const refuse = (reasonId: WriteRefusalId, message: string): WriteResult => ({ ok: false, reasonId, message })
-
 /** F0: every volume is a zero-holdup split node, so a subnetwork has no differential state. */
 const noDifferentialState = {
   size: 0,
@@ -78,7 +69,6 @@ const noDifferentialState = {
   setState: (y: Float64Array) => { if (y.length !== 0) throw new Error('unsupported at F0: a subnetwork has no differential state') },
   derivative: () => {},
 }
-
 /** A wellhead platform in S1: ports only, no process (owner decision 1). */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const createIdleSubsystem = (plantId: string, ports: ReadonlyArray<SubnetworkPort>): PlatformSubsystem => ({
@@ -90,13 +80,11 @@ export const createIdleSubsystem = (plantId: string, ports: ReadonlyArray<Subnet
   truth: () => ({ pressures_Pa: {}, loops: [], alarms: [] }),
   checkpoint: () => ({ inventories: {}, logic: { setPoints: {}, alarms: [], queued: [] } }),
 })
-
 const required = <T>(record: Readonly<Record<string, T>>, key: string, what: string): T => {
   const value = record[key]
   if (value === undefined) throw new Error(`unsupported: the checkpoint lacks ${what} ${key}`)
   return value
 }
-
 /** Writes are validated, queued and applied at the next control-node scan, never mid-solve. At F0 each volume's
  * pressure is held at its loop's set point at the scan; alarms read it through the read port. */
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law

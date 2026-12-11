@@ -7,12 +7,13 @@ import { caseReceiptSchema } from '../../gates/receipt.ts'
 import { referenceLookup } from '../../gates/references.ts'
 import { judgeKey, type Fence } from '../../gates/rules.ts'
 import { fieldFromPlatforms } from './field.ts'
+import { loadPropertyTable } from '../properties/table-reader.ts'
 import { caseMassView, rc01Keys } from './rc01.ts'
 import { rc02Keys, rc02Points } from './rc02.ts'
 
 const feedAt = (fieldLifePoint: string) => ({ streamId: 'wells-inlet', fieldLifePoint })
 const flowsAt = (fieldLifePoint: string) => {
-  const field = fieldFromPlatforms([{ plantId: 'p', process: 's1-train', ports: [{ portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { ...feedAt(fieldLifePoint), rate: 'hot-reference' } }] }], { alarmIds: [] })
+  const field = fieldFromPlatforms([{ plantId: 'p', process: 's1-train', ports: [{ portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { ...feedAt(fieldLifePoint), rate: 'hot-reference' } }] }], { alarmIds: [], propertyTable: loadPropertyTable() })
   field.advance(0.1)
   return field.truth('p').flows!
 }

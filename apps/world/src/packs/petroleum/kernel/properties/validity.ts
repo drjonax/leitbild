@@ -1,0 +1,44 @@
+// The one family of validity events (NUM, SE-26 at repin-3): a state the model may not evaluate. The step stops, the
+// Run pauses and the event is published with its reason (phase-properties, No fallback; AR-11 V6). Construction
+// refusals stay `Error('unsupported: …')`; only the conditions below are validity events.
+
+export type ValidityReasonId =
+  | 'outside-table'
+  | 'validity-event-cell'
+  | 'freezing-unsupported'
+  | 'corner-without-k'
+  | 'split-not-converged'
+  | 'network-not-converged'
+  | 'tap-overdrawn'
+  | 'table-value-refused'
+
+export class ValidityEvent extends Error {
+  readonly reasonId: ValidityReasonId
+  /** The kernel volume whose evaluation raised, where one did. */
+  readonly volumeId?: string
+  /** The condition without the `validity: <reasonId>` prefix. */
+  readonly detail: string
+  constructor(reasonId: ValidityReasonId, detail: string, volumeId?: string) {
+    super(`validity: ${reasonId}${volumeId === undefined ? '' : ` at ${volumeId}`}: ${detail}`)
+    this.name = 'ValidityEvent'
+    this.reasonId = reasonId
+    this.detail = detail
+    if (volumeId !== undefined) this.volumeId = volumeId
+  }
+
+  /** The same event raised at `volumeId`; subclasses keep their class. */
+  located(volumeId: string): ValidityEvent {
+    return new ValidityEvent(this.reasonId, this.detail, volumeId)
+  }
+}
+
+// spec: model/phase-properties.md#online-phase-split
+/** Runs `evaluate` for a volume: a validity event it raises without a volume is raised again at `volumeId`. */
+export const inVolume = <T>(volumeId: string, evaluate: () => T): T => {
+  try {
+    return evaluate()
+  } catch (error) {
+    if (error instanceof ValidityEvent && error.volumeId === undefined) throw error.located(volumeId)
+    throw error
+  }
+}

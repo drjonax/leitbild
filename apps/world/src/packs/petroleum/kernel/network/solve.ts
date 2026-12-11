@@ -4,6 +4,7 @@
 // and enters its return node's feed: machines carry it, only the outlet past its taps (forward) passes on.
 // Flows are in mol/s: the entry is the boundary stream's mole fractions scaled by the port's rate source.
 import { splitToOutlets } from '../properties/node-split.ts'
+import { ValidityEvent } from '../properties/validity.ts'
 import { edgeFlow } from './edges.ts'
 import type { Train } from './topology.ts'
 
@@ -17,9 +18,7 @@ export interface NetworkFlows {
   /** The edges whose flow the kernel imposed (source `imposed`): their ids in `streams` and the outlet they draw from. */
   readonly imposed: ReadonlyArray<{ readonly streamId: string; readonly drawnFrom: string }>
 }
-
 const tolerance = Math.sqrt(Number.EPSILON)
-
 /** The steady component balance of each zero-holdup volume: what enters leaves by its phases. */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 /** `entryScale` multiplies the entry stream's mole fractions into component flows, mol/s. */
@@ -50,7 +49,7 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
         const passed = forward(outlet.streamId)
         for (let i = 0; i < n; i++) feed[i]! += passed[i]!
       }
-      const split = splitToOutlets(feed, node.kset)
+      const split = splitToOutlets(feed, node)
       node.outlets.forEach((outlet, j) => {
         const next = split.moles[j]!
         const before = streams.get(outlet.streamId)!
@@ -63,11 +62,11 @@ export const solveNetwork = (train: Train, entryScale: number, previous?: Networ
     last = change
     if (change <= tolerance * entryScale * (1 - rate)) break
   }
-  if (sweeps >= maxSweeps) throw new Error(`validity: the F0 network did not reach a fixed point in ${maxSweeps} sweeps`)
+  if (sweeps >= maxSweeps) throw new ValidityEvent('network-not-converged', `the F0 network did not reach a fixed point in ${maxSweeps} sweeps`)
   for (const id of tapped) {
     const carried = streams.get(id)!.reduce((sum, value) => sum + value, 0)
     const taken = train.edges.filter(edge => edge.from === id).reduce((sum, edge) => sum + edge.flow.rate_mol_per_s, 0)
-    if (!(carried - taken >= -tolerance * entryScale)) throw new Error(`validity: the edges draw ${taken} mol/s from ${id}, which carries ${carried} mol/s`)
+    if (!(carried - taken >= -tolerance * entryScale)) throw new ValidityEvent('tap-overdrawn', `the edges draw ${taken} mol/s from ${id}, which carries ${carried} mol/s`, train.nodes.find(node => node.outlets.some(outlet => outlet.streamId === id))?.id)
   }
   const boundaries = new Map<string, Float64Array>()
   for (const node of train.nodes) for (const outlet of node.outlets) {

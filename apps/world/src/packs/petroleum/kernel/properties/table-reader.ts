@@ -5,6 +5,7 @@
 // Interface fixed by SE at repin-3 (xbuild 2026-12-09-s1); bodies by LB in code-property-table; moved from blocks/ (D-19..D-21).
 import { phasePropertiesTableS1Receipt, phasePropertiesTableS1Text } from '../../blocks/phase-properties-table-s1.ts'
 import { one } from '../../blocks/reader.ts'
+import { ValidityEvent } from './validity.ts'
 
 export type TablePhase = 'gas' | 'oil' | 'aqueous'
 
@@ -69,6 +70,8 @@ export interface TableLayout {
 
 export interface PropertyTable {
   readonly id: string
+  /** sha256 of the text the table was parsed from (checked against the receipt). */
+  readonly sha256: string
   readonly layout: TableLayout
   readonly families: ReadonlyArray<TableFamily>
 }
@@ -82,13 +85,18 @@ export interface PropertyReceiptRecord {
 }
 
 /** A table value the pack may not use (W-14: NaN in the table); the read stops with the fields named. */
-export class TableValueRefused extends Error {
-  readonly reasonId = 'table-value-refused'
+export class TableValueRefused extends ValidityEvent {
+  readonly what: string
   readonly fields: ReadonlyArray<string>
-  constructor(what: string, fields: ReadonlyArray<string>) {
-    super(`table-value-refused: ${what} holds NaN at ${fields.join(', ')} (W-14); the table carries no value there`)
+  constructor(what: string, fields: ReadonlyArray<string>, volumeId?: string) {
+    super('table-value-refused', `${what} holds NaN at ${fields.join(', ')} (W-14); the table carries no value there`, volumeId)
     this.name = 'TableValueRefused'
+    this.what = what
     this.fields = fields
+  }
+
+  override located(volumeId: string): TableValueRefused {
+    return new TableValueRefused(this.what, this.fields, volumeId)
   }
 }
 
@@ -138,24 +146,32 @@ export const sha256Hex = (text: string): string => {
 // (three, in one boundary-data record at the pin, W-14). JSON.parse refuses the token, so it is carried through as NaN, not nulled.
 const nanToken = '\u0000NaN'
 
-/** Parses table text after checking its sha256; refuses a mismatch. */
+/** Every object and array of a parsed JSON value frozen: fields share one table, so none may change it (SE-27). */
+const deepFreeze = <T>(value: T): T => {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const item of Object.values(value)) deepFreeze(item)
+    Object.freeze(value)
+  }
+  return value
+}
+
+/** Parses table text after checking its sha256; refuses a mismatch. The table is deep-frozen and carries the sha256. */
 export const parseCheckedTable = (text: string, wantedSha256: string): PropertyTable => {
   const found = sha256Hex(text)
   if (found !== wantedSha256) throw new Error(`property table text has sha256 ${found}, not the receipt's ${wantedSha256}; regenerate with tools/generate-table.ts`)
-  return JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|\bNaN\b/g, token => token === 'NaN' ? JSON.stringify(nanToken) : token),
-    (_, value: unknown) => value === nanToken ? Number.NaN : value) as PropertyTable
+  const parsed = JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|\bNaN\b/g, token => token === 'NaN' ? JSON.stringify(nanToken) : token),
+    (_, value: unknown) => value === nanToken ? Number.NaN : value) as Omit<PropertyTable, 'sha256'>
+  return deepFreeze({ ...parsed, sha256: found })
 }
 
 let cached: PropertyTable | undefined
 
-/** The table at the pin, its text checked against the receipt's sha256 on first load; cached after. */
+/** The table at the pin, its text checked against the receipt's sha256 on first load; cached after (a cost, not an
+ * identity: the kernel takes the table as an input, `TrainInputs.propertyTable`, never from here). */
 export const loadPropertyTable = (): PropertyTable => {
   cached ??= parseCheckedTable(phasePropertiesTableS1Text, propertyReceiptRecord().tableSha256)
   return cached
 }
-
-/** Whether this process has loaded the table (a case receipt then names the table artefact among what it consumed). */
-export const propertyTableLoaded = (): boolean => cached !== undefined
 
 /** The receipt record generated beside the table. */
 export const propertyReceiptRecord = (): PropertyReceiptRecord => phasePropertiesTableS1Receipt

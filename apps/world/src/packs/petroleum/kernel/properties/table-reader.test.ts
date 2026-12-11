@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import { phasePropertiesTableS1Text } from '../../blocks/phase-properties-table-s1.ts'
 import { op01PropertyMethod } from '../../blocks/op01-property-method.ts'
+import { ValidityEvent } from './validity.ts'
 import { boundaryRecord, familyOfVolume, loadPropertyTable, parseCheckedTable, propertyReceiptRecord, sha256Hex, TableValueRefused, type PropertyTable } from './table-reader.ts'
 
 describe('sha256Hex (FIPS 180-4)', () => {
@@ -26,10 +27,19 @@ describe('sha256Hex (FIPS 180-4)', () => {
 })
 
 describe('property table at the pin', () => {
-  test('loads once, checked by the receipt hash, and is cached', () => {
+  test('loads checked by the receipt hash and carries it; parsed once per process (a cost test: the kernel takes the table as an input)', () => {
     const table = loadPropertyTable()
     expect(table.id).toBe(propertyReceiptRecord().receiptId.replace(/^receipt:/, ''))
+    expect(table.sha256).toBe(propertyReceiptRecord().tableSha256)
     expect(loadPropertyTable()).toBe(table)
+  })
+
+  test('the parsed table is deep-frozen: no consumer can change what every field reads (SE-27)', () => {
+    const table = loadPropertyTable()
+    const family = table.families[0]!
+    expect([table, table.layout.grid.pressure_Pa, family, family.nodes.lnK.oil[0]!, family.cells.validityEventReason].every(Object.isFrozen)).toBe(true)
+    expect(() => { (family.nodes.lnK.oil[0] as number[][]).push([]) }).toThrow(TypeError)
+    expect(() => { (table.layout.grid.pressure_Pa as number[])[0] = 0 }).toThrow(TypeError)
   })
 
   test('text whose hash differs from the receipt is refused', () => {
@@ -61,6 +71,7 @@ describe('boundaryRecord (D-20, W-14)', () => {
     let refused: unknown
     try { boundaryRecord(table, 'wells-inlet', 'late') } catch (error) { refused = error }
     expect(refused).toBeInstanceOf(TableValueRefused)
+    expect(refused).toBeInstanceOf(ValidityEvent)
     const error = refused as TableValueRefused
     expect(error.reasonId).toBe('table-value-refused')
     expect([...error.fields].sort()).toEqual(['phases.gas.enthalpy_J_per_kg', 'phases.gas.heatCapacityCp_J_per_kg_K', 'phases.gas.heatCapacityRatio_fraction'])

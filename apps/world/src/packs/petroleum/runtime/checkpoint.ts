@@ -25,8 +25,10 @@ const subsystemCheckpointSchema = z.object({
 /** The kernel's field checkpoint (Field.checkpoint()), validated when a restored Run loads it. */
 export const fieldCheckpointSchema = z.object({
   kind: z.literal('petroleum.field-checkpoint'),
-  version: z.literal(1),
+  version: z.literal(2),
   fidelity: z.enum(['F0', 'F1']),
+  /** The property table and K model the field ran on (SE-27); the kernel refuses a start under another. */
+  properties: z.object({ tableId: z.string().min(1), tableSha256: z.string().regex(/^[0-9a-f]{64}$/), kset: z.literal('table-per-state') }).strict(),
   time_s: finite.nonnegative(),
   integrator: z.object({ id: z.string().min(1), state: z.array(finite) }).strict(),
   subsystems: z.record(z.string().min(1), subsystemCheckpointSchema),
@@ -45,6 +47,8 @@ export const createCheckpointStore = (store: PackRuntimeStateStore | undefined):
   load: async plantIds => {
     const raw = await store?.load()
     if (raw === undefined || raw === null) return null
+    // SE-27: a version 1 checkpoint names no property table or K model, so it cannot be continued on this one.
+    if (z.object({ version: z.literal(1) }).safeParse(raw).success) throw new Error('Petroleum kernel checkpoint is version 1 and names no property table or K model. Create a new run.')
     const checkpoint = fieldCheckpointSchema.parse(raw)
     const saved = Object.keys(checkpoint.subsystems).sort()
     const placed = [...plantIds].sort()

@@ -17,7 +17,7 @@ import { caseMassView, rc01Diagnostics, rc01Keys, type Feed } from '../kernel/ca
 import { rc02Keys, rc02Points } from '../kernel/case/rc02.ts'
 import type { FieldEvent } from '../kernel/network/field.ts'
 import type { NetworkFlows } from '../kernel/network/solve.ts'
-import { propertyTableLoaded } from '../kernel/properties/table-reader.ts'
+import { loadPropertyTable } from '../kernel/properties/table-reader.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
@@ -57,7 +57,7 @@ export const runField = async (scenario: { items: unknown[]; config: unknown }, 
   petroleumScenarioSupport.validateInitialObjects!(objects, scenario.config, at as never, [])
   // The train's feed is the kernel's one point source; RC-02 sets it to each point (the codec places plateau only).
   const platforms = platformsOf(objects).map(p => (fieldLifePoint === undefined ? p : { ...p, ports: p.ports.map(port => (port.feed === undefined ? port : { ...port, feed: { ...port.feed, fieldLifePoint } })) }))
-  const field = fieldFromPlatforms(platforms, { alarmIds: petroleumConfigSchema.parse(scenario.config).alarmIds })
+  const field = fieldFromPlatforms(platforms, { alarmIds: petroleumConfigSchema.parse(scenario.config).alarmIds, propertyTable: loadPropertyTable() })
   const events: FieldEvent[] = []
   field.subscribe(event => { events.push(event) })
   const cpu0 = cpuUsage()
@@ -68,7 +68,9 @@ export const runField = async (scenario: { items: unknown[]; config: unknown }, 
   const feed = trainFeed(platforms)
   // F0 flows are algebraic and the run has no commands, so the flows at the end are the flows over the run.
   const truth = field.truth(feed.plantId)
-  return { field, platforms, events, report, truth, wall_s, cpu_s, feed }
+  // D-19 (LB-21): the refusals the scenario's owner waivers turned into recorded breaches, copied into the receipt.
+  const waivers = objects.flatMap(object => platformPackDataSchema.parse(object.packData).fieldCheck.waived)
+  return { field, platforms, events, report, truth, wall_s, cpu_s, feed, waivers }
 }
 
 const main = async () => {
@@ -105,10 +107,11 @@ const main = async () => {
   const views = rc01 === undefined ? runs.map(run => caseMassView(run.truth.flows!, run.feed)) : []
   const platforms = runs[0]!.platforms.map(p => ({ plantId: p.plantId, process: p.process, ports: p.ports.length }))
   const pages = new Map<string, string>()
-  // A run that loaded the property table consumed its owner page and the table artefact (petroKB path, sha256).
-  const table = propertyTableLoaded()
-    ? [{ page: op01PropertyMethod.meta.page, pageSha256: op01PropertyMethod.meta.pageSha256 }, { page: phasePropertiesTableS1Meta.tablePath, pageSha256: phasePropertiesTableS1Meta.tableSha256 }]
-    : []
+  // SE-28: the fields the run built name the table they ran on; it is the pin's table artefact (petroKB path, sha256),
+  // and the run consumed its owner page with it.
+  const tables = [...new Set(runs.map(run => run.field.properties.tableSha256))]
+  if (tables.some(sha256 => sha256 !== phasePropertiesTableS1Meta.tableSha256)) throw new Error(`the run's fields name property tables ${tables.join(', ')}, not the pin's ${phasePropertiesTableS1Meta.tableSha256}`)
+  const table = [{ page: op01PropertyMethod.meta.page, pageSha256: op01PropertyMethod.meta.pageSha256 }, { page: phasePropertiesTableS1Meta.tablePath, pageSha256: phasePropertiesTableS1Meta.tableSha256 }]
   for (const meta of [...read.values(), ...table]) {
     if ((pages.get(meta.page) ?? meta.pageSha256) !== meta.pageSha256) throw new Error(`${meta.page} read at two page hashes`)
     pages.set(meta.page, meta.pageSha256)
@@ -125,6 +128,7 @@ const main = async () => {
     consumedPages: [...pages].sort().map(([page, sha256]) => ({ page, sha256 })),
     commands: rc01Commands,
     keys: rc01?.keys ?? rc02Keys(views),
+    waivers: runs[0]!.waivers,
     perf: { simulated_s: total('simulated_s'), wall_s: total('wall_s'), cpu_s: total('cpu_s'), scans: total('scans'), restarts: total('restarts') },
     diagnostics: rc01 !== undefined
       ? { ...rc01.diagnostics, platforms, ...evidence(runs[0]!) }

@@ -140,7 +140,11 @@ describe('OP-01 skeleton through a World Run', () => {
     expect(after.pressures_Pa[loop.volumeId]).toBe(target)
     const alarm = after.alarms.find(entry => entry.alarmId === pah.alarmId)!
     expect(alarm.active).toBe(target >= pah.limit_Pa)
-    const signals = journal.flatMap(event => event.type === 'interaction.signal.received' ? [event.signal] : [])
+    const received = journal.flatMap(event => event.type === 'interaction.signal.received' ? [event.signal] : [])
+    // LB-21: the Run's start journals Carl-Gustaf's three waived refusals (D-19 and the whole-field waivers).
+    expect(received.filter(signal => signal.type === 'petroleum.waiver.applied').map(signal => signal.payload))
+      .toEqual(['fluid_not_covered', 'topology_outlet_unconnected', 'no_control_path'].map(code => expect.objectContaining({ code, plantId: 'plant:rf1-carl-gustaf' })))
+    const signals = received.filter(signal => signal.type.startsWith('petroleum.alarm.'))
     expect(signals.map(signal => signal.type)).toEqual(alarm.active ? ['petroleum.alarm.annunciated'] : [])
     // The transition the write caused names the command (LB-13); its origin is read from command.issued by that id.
     if (alarm.active) expect(signals[0]).toMatchObject({ causationId: accepted.commandId, payload: { alarmId: pah.alarmId, plantId: silvia, locationId: expect.any(String) } })

@@ -2,6 +2,7 @@
 // F(β) = −Σ z_i ln t_i, t_i = 1 + Σ_{j≠ref} β_j (K_ij − 1); Newton with a backtracking line search that keeps
 // every t_i > 0 and meets the Armijo condition. A negative β is an absent phase (negative flash).
 import type { KSet } from './k-set.ts'
+import { ValidityEvent } from './validity.ts'
 
 export interface Split {
   /** Phase amounts per outlet, in moles of feed; a negative amount is an absent phase. */
@@ -12,10 +13,14 @@ export interface Split {
 }
 
 /** A split that does not converge is a validity event, never a fallback (phase-properties, No fallback). */
-export class SplitNotConvergedError extends Error {
-  constructor(message: string) {
-    super(`validity: ${message}`)
+export class SplitNotConvergedError extends ValidityEvent {
+  constructor(detail: string, volumeId?: string) {
+    super('split-not-converged', detail, volumeId)
     this.name = 'SplitNotConvergedError'
+  }
+
+  override located(volumeId: string): SplitNotConvergedError {
+    return new SplitNotConvergedError(this.detail, volumeId)
   }
 }
 

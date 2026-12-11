@@ -7,7 +7,7 @@ import { op01SAntiSurge } from '../../blocks/op01-s-anti-surge.ts'
 import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SScrubbersCoolers } from '../../blocks/op01-s-scrubbers-coolers.ts'
 import { op01SSeparation } from '../../blocks/op01-s-separation.ts'
-import { loadPropertyTable, type PropertyTable } from '../properties/table-reader.ts'
+import type { PropertyTable } from '../properties/table-reader.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 
 export interface StreamElement {
@@ -51,7 +51,8 @@ export interface TrainInputs {
   readonly minimumFlowReturnStage: string
   /** Per component, kg/mol, in component order. */
   readonly molarMass_kg_per_mol: Float64Array
-  /** The S1 property table (receipt:phase-properties-table-s1): each split node's K-value set (D-17). */
+  /** The S1 property table (receipt:phase-properties-table-s1): each split node's K-value set (D-17). An input of the
+   * field (fieldFromPlatforms' `propertyTable`), never loaded here (SE-27). */
   readonly propertyTable: PropertyTable
 }
 
@@ -67,8 +68,8 @@ const minimumFlowRef = /\.minimumContinuousFlow_m3_per_s$/
  * "returns the difference to the LP" (model/hot-reference.md, Duty booster pump), so the join is kept here as data. */
 const minimumFlowReturnStage = 'lp'
 
-/** The S1 train at a field-life point (the port feed's), entered by the own-entry boundary stream. */
-export const trainInputsAt = (entryStreamId: string, fieldLifePoint: string): TrainInputs => {
+/** The S1 train at a field-life point (the port feed's), entered by the own-entry boundary stream, read with `propertyTable`. */
+export const trainInputsAt = (entryStreamId: string, fieldLifePoint: string, propertyTable: PropertyTable): TrainInputs => {
   const equipment: ReadonlyArray<EquipmentElement> = op01HotReference.get('equipment')
   const atPoint = <T extends { fieldLifePoint: string }>(items: ReadonlyArray<T>) => items.filter(item => item.fieldLifePoint === fieldLifePoint)
   const streams: ReadonlyArray<StreamElement> = atPoint(op01HotReference.get('streams'))
@@ -89,6 +90,6 @@ export const trainInputsAt = (entryStreamId: string, fieldLifePoint: string): Tr
     minimumFlowValveTags: minimumFlowTags,
     minimumFlowReturnStage,
     molarMass_kg_per_mol: molarMassesAtPin(),
-    propertyTable: loadPropertyTable(),
+    propertyTable,
   }
 }

@@ -88,16 +88,44 @@ describe('waivers are recorded, not thrown', () => {
     expect(data.fieldCheck.waived.map(entry => entry.code)).toEqual([...codes])
     if (codes.length > 0) expect(data.fieldCheck.waived[0]!.decision).toBe(ar11.decision)
   })
+
+  test('a waived entry names the platform it was raised for and the waiver scope (LB-21)', () => {
+    const data = platformPackDataSchema.parse(expandAll([carlGustaf], rf1Waivers)[0]!.packData)
+    expect(data.fieldCheck.waived.map(({ code, plantId, scope }) => ({ code, plantId, scope }))).toEqual([
+      { code: 'fluid_not_covered', plantId: carlGustaf.id, scope: 'instance' },
+      { code: 'topology_outlet_unconnected', plantId: carlGustaf.id, scope: 'field' },
+      { code: 'no_control_path', plantId: carlGustaf.id, scope: 'field' },
+    ])
+  })
+})
+
+describe('waiver_unused (SE-29) and unscoped AR-11 waivers (SE-32)', () => {
+  test.each([
+    ['a scoped waiver whose plantId names no platform', [silvia, carlGustaf], [...rf1Waivers, { ...ar11, plantId: 'plant:no-such-plant' }], [3]],
+    ['a field-wide waiver no refusal of the field needs', [silvia], [waiver('AR-01', 'topology_outlet_unconnected')], [0]],
+    ['a scoped waiver of a platform the rule does not refuse', [silvia], [{ ...waiver('AR-11', 'fluid_not_covered'), plantId: silvia.id }], [0]],
+  ] as const)('%s refuses the config', (_, items, waivers, indices) => {
+    const objects = expandAll([...items], [...waivers])
+    const issues = issuesOf(() => validatePlatforms(objects, config([...waivers])))
+    expect(issues.map(issue => (issue as { params?: { code: string } }).params?.code)).toEqual(indices.map(() => 'waiver_unused'))
+    expect(issues.map(issue => issue.path)).toEqual(indices.map(index => ['packs', 'petroleum', 'config', 'ownerWaivers', index]))
+  })
+
+  test('an AR-11 waiver without plantId is refused with waiver_unscoped', () => {
+    const run = () => config([waiver('AR-11', 'fluid_not_covered')])
+    expect(codesOf(run)).toEqual(['waiver_unscoped'])
+    expect(issuesOf(run)[0]!.path).toEqual(['ownerWaivers', 0])
+    expect(() => config([waiver('AR-01', 'topology_outlet_unconnected')])).not.toThrow()
+  })
 })
 
 describe('instance-scoped waivers (D-19)', () => {
-  const unscoped = waiver('AR-11', 'fluid_not_covered')
   const notCovered = withSilvia(() => ({ fluidId: 'FL-CG-A' }))
   test.each([
     ['applies to Carl-Gustaf', carlGustaf, pin, [ar11], []],
     ['the same code on Silvia is not waived', silvia, notCovered, [ar11], ['fluid_not_covered']],
-    ['a scoped waiver with an unknown plantId waives nothing', carlGustaf, pin, [{ ...ar11, plantId: 'plant:no-such-plant' }], ['fluid_not_covered']],
-    ['an unscoped waiver applies to every platform', silvia, notCovered, [unscoped], []],
+    // At item expansion the field is not known; validatePlatforms refuses the waiver as waiver_unused (SE-29, below).
+    ['a scoped waiver with an unknown plantId waives nothing at item expansion', carlGustaf, pin, [{ ...ar11, plantId: 'plant:no-such-plant' }], ['fluid_not_covered']],
   ] as const)('%s', (_, platform, inputs, waivers, codes) => {
     const run = () => platformPackData(platform, inputs, config([...waivers]))
     if (codes.length === 0) expect(platformPackDataSchema.parse(run()).fieldCheck.waived.map(entry => entry.code)).toContain('fluid_not_covered')
@@ -116,12 +144,12 @@ describe('instance-scoped waivers (D-19)', () => {
 
 describe('AR-01 and AR-10 (whole field)', () => {
   test.each([
-    ['AR-01-in / AR-10-in: Silvia alone', [silvia], []],
-    ['AR-01-out / AR-10-out: unconnected Carl-Gustaf', [silvia, carlGustaf], ['topology_outlet_unconnected', 'no_control_path']],
-  ] as const)('%s', (_, items, codes) => {
-    const objects = expandAll([...items], [ar11])
-    if (codes.length === 0) expect(() => validatePlatforms(objects, config([ar11]))).not.toThrow()
-    else expect(codesOf(() => validatePlatforms(objects, config([ar11])))).toEqual([...codes])
+    ['AR-01-in / AR-10-in: Silvia alone', [silvia], [], []],
+    ['AR-01-out / AR-10-out: unconnected Carl-Gustaf', [silvia, carlGustaf], [ar11], ['topology_outlet_unconnected', 'no_control_path']],
+  ] as const)('%s', (_, items, waivers, codes) => {
+    const objects = expandAll([...items], [...waivers])
+    if (codes.length === 0) expect(() => validatePlatforms(objects, config([...waivers]))).not.toThrow()
+    else expect(codesOf(() => validatePlatforms(objects, config([...waivers])))).toEqual([...codes])
   })
 })
 

@@ -11,12 +11,3 @@ export interface KSet {
   readonly carried: ReadonlyMap<number, number>
 }
 
-/** A state the model may not evaluate: the step stops and the event is published (phase-properties, No fallback). */
-export class ValidityEvent extends Error {
-  readonly reasonId: string
-  constructor(reasonId: string, message: string) {
-    super(`validity: ${reasonId}: ${message}`)
-    this.name = 'ValidityEvent'
-    this.reasonId = reasonId
-  }
-}

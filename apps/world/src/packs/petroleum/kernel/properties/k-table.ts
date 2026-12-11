@@ -3,7 +3,8 @@
 // of the split. Leaving the grid or entering a validity-event cell raises; nothing is clamped. Na+ and Cl- (in the
 // component set, not in the table) are carried wholly by the aqueous phase.
 import { phaseBit, type TableFamily, type TableLayout, type TablePhase } from './table-reader.ts'
-import { type KSet, ValidityEvent } from './k-set.ts'
+import type { KSet } from './k-set.ts'
+import { ValidityEvent } from './validity.ts'
 
 /** A K-value set whose rows are table phases (`outletIds` are phase names), with the face and cell it was read from. */
 export interface StateKSet extends KSet {
@@ -30,14 +31,14 @@ const cornerLnK = (family: TableFamily, phase: 'oil' | 'aqueous', reference: Tab
   const where = `[${i}, ${j}, ${family.familyId}]`
   if (reference === 'oil') {
     const value = family.nodes.lnKVsOil.aqueous[i]![j]
-    if (value == null) throw new Error(`unsupported: no ln K of aqueous against oil at node ${where}`)
+    if (value == null) throw new ValidityEvent('corner-without-k', `no ln K of aqueous against oil at node ${where}`)
     return value
   }
   const flagged = (family.nodes.stableAbsent[i]![j]! & (phaseBit[phase] | phaseBit.gas)) !== 0
   const value = flagged
     ? family.lnKExtrapolated.find(entry => entry.node[0] === i && entry.node[1] === j && entry.phase === phase && entry.reference === 'gas')?.lnK
     : family.nodes.lnK[phase][i]![j]
-  if (value == null) throw new Error(`unsupported: no ${flagged ? 'extrapolated ' : ''}ln K of ${phase} at node ${where}`)
+  if (value == null) throw new ValidityEvent('corner-without-k', `no ${flagged ? 'extrapolated ' : ''}ln K of ${phase} at node ${where}`)
   return value
 }
 
@@ -61,7 +62,6 @@ export const tableKSet = (family: TableFamily, grid: TableLayout['grid'], compon
   const corners = [[i, j, (1 - u) * (1 - w)], [i + 1, j, u * (1 - w)], [i, j + 1, (1 - u) * w], [i + 1, j + 1, u * w]] as const
   const K = phases.map(phase => {
     const row = new Float64Array(components.length)
-    // Gas, when in the split, is always phases[0], the reference: only oil and aqueous reach cornerLnK.
     // Gas, when in the split, is always phases[0], the reference: only oil and aqueous reach cornerLnK.
     if (phase === reference) { components.forEach((_, c) => { if (index[c] !== undefined) row[c] = 1 }); return row }
     const lnK = new Float64Array(family.components.length)
@@ -87,10 +87,10 @@ const componentIndex = (family: TableFamily, components: ReadonlyArray<string>):
 
 /** The freezing rule (Interfaces for xbuild, 4) needs its temperature and its 0.005 mol/mol thresholds, which no block
  * holds at the pin (wiki issue). What the table gives, the `belowFreezingAqueous` corner tags, is read: a state in a cell
- * with a tagged corner is refused as unsupported rather than run past an unchecked rule. */
+ * with a tagged corner raises the validity event `freezing-unsupported` rather than run past an unchecked rule. */
 const assertFreezingReadable = (family: TableFamily, i: number, j: number): void => {
   const tags = family.nodes.belowFreezingAqueous
   if (tags[i]![j]! | tags[i + 1]![j]! | tags[i]![j + 1]! | tags[i + 1]![j + 1]!) {
-    throw new Error(`unsupported: cell [${i}, ${j}, ${family.familyId}] has a belowFreezingAqueous corner and the freezing rule's thresholds are in no block`)
+    throw new ValidityEvent('freezing-unsupported', `cell [${i}, ${j}, ${family.familyId}] has a belowFreezingAqueous corner and the freezing rule's thresholds are in no block`)
   }
 }

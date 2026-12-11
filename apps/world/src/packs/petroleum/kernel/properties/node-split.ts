@@ -1,68 +1,128 @@
-// A split node's K-value set and the outlets its phases leave by (NUM, code-kset-table; D-17). At F0 the node holds
-// (p, T) at its hot-reference outlet streams of the feed's field-life point; the set is the table's at that state on the
-// node's family face. Each outlet takes the table phases its hot-reference stream carries.
-import type { TableFamily, TableLayout, TablePhase } from './table-reader.ts'
+// A split node's phases and the outlets they leave by (NUM, code-kset-table; D-17; PRC-23 to PRC-25 at repin-3). The
+// phases each outlet takes are a nozzle fact, the node's block routes; the hot-reference outlet streams are checked
+// against the routes and give the F0 state (p, T) at which the node's K-value set is read.
+import { familyOfVolume, type PropertyTable, type TableFamily, type TablePhase } from './table-reader.ts'
 import { splitOnline, type Split } from './split.ts'
-import { type StateKSet, tableKSet } from './k-table.ts'
+import { tableKSet, type StateKSet } from './k-table.ts'
+import { inVolume } from './validity.ts'
 
 /** The hot-reference fields of an outlet stream the node reads. */
 export interface OutletStream {
   readonly streamId: string
   readonly pressure_Pa: number
   readonly temperature_K: number
-  readonly vapourFraction_mol_per_mol: number
+  readonly gasMassFlow_kg_per_s: number
   readonly oilMassFlow_kg_per_s: number
   readonly aqueousMassFlow_kg_per_s: number
 }
 
-export interface NodeKSet {
+/** A route out of a node (stage gasTo/oilTo/waterTo, scrubber gas/liquidTo) and the table phases it takes. */
+export interface OutletRoute<T> {
+  readonly phases: ReadonlyArray<TablePhase>
+  readonly to: T
+}
+
+/** A vessel's property face (PRC-23): what F0 and F1 read of the table for one kernel volume. */
+export interface VolumeFace {
+  /** The kernel volume (its row in the table's layout.volumeFamilies). */
+  readonly volumeId: string
+  /** The table family face the volume reads. */
+  readonly family: TableFamily
+  /** The K-value set on the face at (p, T); a validity event it raises names the volume. */
+  readonly ksetAt: (pressure_Pa: number, temperature_K: number) => StateKSet
+  /** F0: ksetAt at the hot-reference outlets' (p, T), read once when the face is built. */
   readonly kset: StateKSet
-  /** Per outlet, in the order given, the table phases it takes. */
+}
+
+/** The face of `volumeId` on `table`, its F0 set read at the (p, T) its hot-reference outlet streams share. */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const volumeFace = (table: PropertyTable, components: ReadonlyArray<string>, volumeId: string, outlets: ReadonlyArray<OutletStream>): VolumeFace => {
+  const family = familyOfVolume(table, volumeId)
+  const ksetAt = (pressure_Pa: number, temperature_K: number) => inVolume(volumeId, () => tableKSet(family, table.layout.grid, components, pressure_Pa, temperature_K))
+  const state = hotReferenceState(outlets)
+  return { volumeId, family, ksetAt, kset: ksetAt(state.pressure_Pa, state.temperature_K) }
+}
+
+/** A vessel's liquid routes (stage oilTo/waterTo, scrubber liquidTo): one per named liquid outlet; the only one takes both liquids. */
+// spec: model/phase-properties.md#stream-families
+export const liquidRoutes = <T>(oilTo: T | undefined, waterTo: T | undefined): Array<OutletRoute<T>> => {
+  const named = [['oil', oilTo], ['aqueous', waterTo]] as const
+  const routes = named.flatMap(([phase, to]) => (to === undefined ? [] : [{ phases: [phase] as ReadonlyArray<TablePhase>, to }]))
+  return routes.length === 1 ? [{ ...routes[0]!, phases: ['oil', 'aqueous'] }] : routes
+}
+
+/** What the F0 split of a node reads: its volume, its cached K-value set, the phases each outlet takes. */
+export interface SplitOutlets {
+  readonly volumeId: string
+  readonly kset: StateKSet
   readonly outletPhases: ReadonlyArray<ReadonlyArray<TablePhase>>
 }
 
-const liquids: ReadonlyArray<TablePhase> = ['oil', 'aqueous']
-
-/** Gas outlet (vapour fraction 1) ← gas. A node's one liquid outlet ← oil and aqueous (a mixed liquid). Of two liquid
- * outlets each takes the liquids its hot-reference stream carries, and one carrying nothing at the point takes the
- * other liquid; anything but one outlet per liquid is refused. */
-// spec: model/phase-properties.md#stream-families
-export const outletPhases = (outlets: ReadonlyArray<OutletStream>): ReadonlyArray<ReadonlyArray<TablePhase>> => {
-  const gas = outlets.filter(outlet => outlet.vapourFraction_mol_per_mol === 1)
-  if (gas.length > 1) throw new Error(`unsupported: ${gas.length} gas outlets (${gas.map(outlet => outlet.streamId).join(', ')})`)
-  const liquid = outlets.filter(outlet => !gas.includes(outlet))
-  if (liquid.length > 2) throw new Error(`unsupported: ${liquid.length} liquid outlets`)
-  const carries = liquid.map(outlet => liquids.filter(phase => (phase === 'oil' ? outlet.oilMassFlow_kg_per_s : outlet.aqueousMassFlow_kg_per_s) > 0))
-  const taken = liquid.length === 1 ? [liquids] : carries.map((own, k) => (own.length > 0 ? own : liquids.filter(phase => !carries[1 - k]!.includes(phase))))
-  if (liquid.length === 2 && (taken.flat().length !== 2 || new Set(taken.flat()).size !== 2)) {
-    throw new Error(`unsupported: liquid outlets ${liquid.map(outlet => outlet.streamId).join(', ')} do not take oil and aqueous one each`)
-  }
-  return outlets.map(outlet => (gas.includes(outlet) ? ['gas'] : taken[liquid.indexOf(outlet)]!))
+/** A split's phases, in `kset.phases` order. */
+export interface PhaseSplit extends Split {
+  readonly phases: ReadonlyArray<TablePhase>
 }
 
-/** The node's K-value set at the (p, T) of its outlets (all must agree), on its family's face. */
+/** The phases a hot-reference stream carries. A phase below the rounding floor of the stream's mass flow (√ε of it, the
+ * network solve's tolerance) is the reference flash's rounding, not a carried phase: 27VG001-liquid at early and late
+ * life holds 1e-13 kg/s of gas in 0.2 kg/s. */
+const carriedPhases = (outlet: OutletStream): ReadonlyArray<TablePhase> => {
+  const flows: ReadonlyArray<readonly [TablePhase, number]> = [['gas', outlet.gasMassFlow_kg_per_s], ['oil', outlet.oilMassFlow_kg_per_s], ['aqueous', outlet.aqueousMassFlow_kg_per_s]]
+  const floor = Math.sqrt(Number.EPSILON) * flows.reduce((sum, [, flow]) => sum + flow, 0)
+  return flows.filter(([, flow]) => flow > floor).map(([phase]) => phase)
+}
+
+/** Each hot-reference outlet stream, in the order given, paired with the route that takes every phase it carries; an
+ * outlet carrying nothing at the point takes the one route left. Refused: a stream carrying a phase no route takes,
+ * two streams on one route, or streams and routes that do not pair one to one. */
+// spec: model/phase-properties.md#stream-families
+export const routeOutlets = <T>(outlets: ReadonlyArray<OutletStream>, routes: ReadonlyArray<OutletRoute<T>>): ReadonlyArray<OutletRoute<T>> => {
+  const names = outlets.map(outlet => outlet.streamId).join(', ')
+  if (outlets.length !== routes.length) throw new Error(`unsupported: ${outlets.length} outlet streams (${names}) for ${routes.length} routes`)
+  const taken = outlets.map(outlet => {
+    const carried = carriedPhases(outlet)
+    if (carried.length === 0) return undefined
+    const route = routes.find(candidate => carried.every(phase => candidate.phases.includes(phase)))
+    if (route === undefined) throw new Error(`unsupported: ${outlet.streamId} carries ${carried.join(' and ')}, which no route of its node takes`)
+    return route
+  })
+  const used = taken.filter(route => route !== undefined)
+  if (new Set(used).size !== used.length) throw new Error(`unsupported: outlet streams ${names} share a route`)
+  const left = routes.filter(route => !used.includes(route))
+  if (left.length > 1) throw new Error(`unsupported: ${left.length} idle outlet streams of ${names} for as many routes`)
+  return taken.map(route => route ?? left[0]!)
+}
+
+/** The node's F0 state: the (p, T) its hot-reference outlets share (all must agree). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
-export const nodeKSet = (family: TableFamily, grid: TableLayout['grid'], components: ReadonlyArray<string>, outlets: ReadonlyArray<OutletStream>): NodeKSet => {
+export const hotReferenceState = (outlets: ReadonlyArray<OutletStream>): { readonly pressure_Pa: number; readonly temperature_K: number } => {
   const [first, ...rest] = outlets
   if (first === undefined) throw new Error('a split node needs outlet streams')
   const other = rest.find(outlet => outlet.pressure_Pa !== first.pressure_Pa || outlet.temperature_K !== first.temperature_K)
   if (other !== undefined) throw new Error(`unsupported: outlets ${first.streamId} and ${other.streamId} disagree on (p, T): (${first.pressure_Pa}, ${first.temperature_K}) and (${other.pressure_Pa}, ${other.temperature_K})`)
-  return { kset: tableKSet(family, grid, components, first.pressure_Pa, first.temperature_K), outletPhases: outletPhases(outlets) }
+  return { pressure_Pa: first.pressure_Pa, temperature_K: first.temperature_K }
 }
 
-/** The online split of `feed` with the node's set, its phases summed into the outlets that take them. A phase with
- * moles that no outlet takes, or an ion in the feed with no aqueous phase in the split, is refused. */
+/** The online split of `feed` with a state's set, per phase and before any outlet takes it (an F1 inventory draws its
+ * outlets by valve). An ion in the feed with no aqueous phase in the split is refused. */
 // spec: model/phase-properties.md#online-phase-split
-export const splitToOutlets = (feed: Float64Array, node: NodeKSet): Split => {
-  const { kset } = node
+export const splitPhases = (feed: Float64Array, kset: StateKSet): PhaseSplit => {
   const stray = kset.ions.find(c => feed[c]! > 0 && !kset.carried.has(c))
   if (stray !== undefined) throw new Error(`unsupported: component ${stray} has no K-value and the aqueous phase is held in cell [${kset.cell.join(', ')}, ${kset.familyId}]`)
   // Ions the feed does not carry leave the carried map, so that an absent aqueous phase can leave the split.
   const carried = new Map([...kset.carried].filter(([c]) => feed[c]! > 0))
-  const split = kset.phases.length === 1 ? whole(feed) : splitOnline(feed, { ...kset, carried })
+  return { phases: kset.phases, ...(kset.phases.length === 1 ? whole(feed) : splitOnline(feed, { ...kset, carried })) }
+}
+
+/** F0: the split of `feed` at the node's set, its phases summed into the outlets that take them. A phase with moles
+ * that no outlet takes is refused; a validity event of the split is raised at the node's volume. */
+// spec: model/phase-properties.md#online-phase-split
+export const splitToOutlets = (feed: Float64Array, node: SplitOutlets): Split => {
+  const { kset } = node
+  const split = inVolume(node.volumeId, () => splitPhases(feed, kset))
   const amounts = new Float64Array(node.outletPhases.length)
   const moles = node.outletPhases.map(() => new Float64Array(feed.length))
-  kset.phases.forEach((phase, j) => {
+  split.phases.forEach((phase, j) => {
     const k = node.outletPhases.findIndex(taken => taken.includes(phase))
     const present = split.moles[j]!.some(value => value > 0)
     if (k < 0) {

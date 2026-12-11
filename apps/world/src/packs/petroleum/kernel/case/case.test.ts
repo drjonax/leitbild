@@ -5,6 +5,7 @@ import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { FieldEvent } from '../network/field.ts'
 import { fieldFromPlatforms, type PlatformInstance } from './field.ts'
+import { loadPropertyTable } from '../properties/table-reader.ts'
 import type { CaseKeyResult } from './keys.ts'
 
 const pah = 'OP01.S.ALM.20VA001-PAH'
@@ -13,10 +14,11 @@ const platforms: ReadonlyArray<PlatformInstance> = [
   { plantId: 'plant:rf1-carl-gustaf', process: 'none', ports: [] },
 ]
 const silvia = 'plant:rf1-silvia'
+const propertyTable = loadPropertyTable()
 
 describe('field of platform subnetworks', () => {
   test('the boundary rate is the hot-reference mass flow through the molar masses; flows are in mol/s', () => {
-    const field = fieldFromPlatforms(platforms, { alarmIds: [pah] })
+    const field = fieldFromPlatforms(platforms, { alarmIds: [pah], propertyTable })
     field.advance(0.1)
     const flows = field.truth(silvia).flows!
     const M = molarMassesAtPin()
@@ -25,7 +27,7 @@ describe('field of platform subnetworks', () => {
     expect(field.fidelity).toBe('F0')
   })
   test('a write in range is applied at the next scan; refusals carry reason ids', () => {
-    const field = fieldFromPlatforms(platforms, { alarmIds: [pah] })
+    const field = fieldFromPlatforms(platforms, { alarmIds: [pah], propertyTable })
     const train = field.get(silvia)
     field.advance(1)
     const loop = field.truth(silvia).loops.find(item => item.loopTag === '20PIC1001')!
@@ -41,15 +43,15 @@ describe('field of platform subnetworks', () => {
     expect(train.values.read(`pressure.${loop.volumeId}`)).toBe(target)
   })
   test('a restored field continues as the unbroken one (checkpoint holds field time, integrator, inventories, logic)', () => {
-    const a = fieldFromPlatforms(platforms, { alarmIds: [pah] })
+    const a = fieldFromPlatforms(platforms, { alarmIds: [pah], propertyTable })
     const eventsA: FieldEvent[] = []
     a.subscribe(event => eventsA.push(event))
     a.advance(1)
     const loop = a.truth(silvia).loops[0]!
     a.get(silvia).write(loop.loopTag, { kind: 'set-point', value: loop.rangeHigh })
     const saved = structuredClone(a.checkpoint())
-    expect(saved).toMatchObject({ kind: 'petroleum.field-checkpoint', version: 1, fidelity: 'F0', time_s: 1, integrator: { id: 'f0-scan-grid', state: [] } })
-    const b = fieldFromPlatforms(platforms, { alarmIds: [pah], start: saved })
+    expect(saved).toMatchObject({ kind: 'petroleum.field-checkpoint', version: 2, fidelity: 'F0', time_s: 1, properties: { tableId: propertyTable.id, tableSha256: propertyTable.sha256, kset: 'table-per-state' }, integrator: { id: 'f0-scan-grid', state: [] } })
+    const b = fieldFromPlatforms(platforms, { alarmIds: [pah], propertyTable, start: saved })
     const eventsB: FieldEvent[] = []
     b.subscribe(event => eventsB.push(event))
     expect(b.checkpoint()).toEqual(saved)

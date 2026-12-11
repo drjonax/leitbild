@@ -7,6 +7,7 @@ import { caseReceiptSchema } from '../../gates/receipt.ts'
 import { referenceLookup } from '../../gates/references.ts'
 import { judgeKey, type Fence } from '../../gates/rules.ts'
 import { fieldFromPlatforms } from './field.ts'
+import { loadPropertyTable } from '../properties/table-reader.ts'
 import { massFlows } from './mass.ts'
 import { boundaryStream, massClosureKey, massRateKey, caseMassView, rc01Keys, type CaseMassView, type ReferenceStream, type Source } from './rc01.ts'
 
@@ -61,7 +62,7 @@ describe('RC-01 mass keys on a hand case', () => {
 
 describe('RC-01 at plateau against the reference outputs', () => {
   const platforms = [{ plantId: 'p', process: 's1-train' as const, ports: [{ portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { streamId: 'wells-inlet', fieldLifePoint: 'plateau', rate: 'hot-reference' as const } }] }]
-  const field = fieldFromPlatforms(platforms, { alarmIds: [] })
+  const field = fieldFromPlatforms(platforms, { alarmIds: [], propertyTable: loadPropertyTable() })
   field.advance(0.1)
   const keys = rc01Keys(caseMassView(field.truth('p').flows!, { streamId: 'wells-inlet', fieldLifePoint: 'plateau' }))
   const fence: Fence = { contract: key => key in op01S1Gates.meta.keys, has: key => op01S1Gates.has(key as never), value: key => op01S1Gates.require(key as never, 'test') }

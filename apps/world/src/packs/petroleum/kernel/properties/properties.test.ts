@@ -1,13 +1,13 @@
 // Boundary tests of kernel/properties: the per-state K-value set from the property table, the outlets a node's phases
 // leave by, the online split, molar masses. Synthetic families are test doubles; the last block reads the real table.
 import { describe, expect, test } from 'bun:test'
-import { familyOfVolume, loadPropertyTable, type TableFamily } from './table-reader.ts'
+import { familyOfVolume, loadPropertyTable, TableValueRefused, type TableFamily } from './table-reader.ts'
 import { trainInputsAt } from '../network/inputs.ts'
-import { ValidityEvent } from './k-set.ts'
 import { tableKSet } from './k-table.ts'
 import { molarFlowOf, molarMasses, molarMassesAtPin } from './molar-mass.ts'
-import { nodeKSet, outletPhases, splitToOutlets, type OutletStream } from './node-split.ts'
-import { splitOnline } from './split.ts'
+import { hotReferenceState, routeOutlets, splitPhases, splitToOutlets, type OutletRoute, type OutletStream } from './node-split.ts'
+import { SplitNotConvergedError, splitOnline } from './split.ts'
+import { inVolume, ValidityEvent } from './validity.ts'
 
 // Test double: a 3 × 3 face over components a, b, c; the component set adds the ion X+ (index 3).
 const grid = { pressure_Pa: [1e5, 1e6, 1e7], temperature_K: [300, 400, 500] }
@@ -32,7 +32,7 @@ const p = 3e6
 const T = 450
 const expected = (offsets: number[]) => offsets.map(o => Math.exp(o + 0.3 * Math.log(p) - 0.01 * T))
 const raises = (run: () => unknown): string => {
-  try { run() } catch (error) { return error instanceof ValidityEvent ? `validity ${error.reasonId}` : (error as Error).message }
+  try { run() } catch (error) { return error instanceof ValidityEvent ? `validity ${error.reasonId}` : String(error) }
   return 'no error'
 }
 
@@ -59,14 +59,15 @@ describe('per-state K-value set on a family face', () => {
     const at = (i: number, j: number) => linear(lnOil)(i, j)[0]!
     const lnK = (1 - u) * (1 - w) * at(1, 1) + u * (1 - w) * at(2, 1) + (1 - u) * w * at(1, 2) + u * w * 9
     expect(Math.log(kset.K[1]![0]!)).toBeCloseTo(lnK, 12)
-    expect(raises(() => tableKSet(family({ stableAbsent }), grid, components, p, T))).toBe('unsupported: no extrapolated ln K of oil at node [2, 2, f]')
+    expect(raises(() => tableKSet(family({ stableAbsent }), grid, components, p, T))).toBe('validity corner-without-k')
+    expect(() => tableKSet(family({ stableAbsent }), grid, components, p, T)).toThrow('no extrapolated ln K of oil at node [2, 2, f]')
   })
   test.each([
     ['pressure below the grid', 9e4, T, 'validity outside-table'],
     ['temperature above the grid', p, 501, 'validity outside-table'],
     ['a pressure that is not a number', Number.NaN, T, 'validity outside-table'],
     ['a validity-event cell', 2e5, T, 'validity validity-event-cell'],
-    ['a cell with a belowFreezingAqueous corner (freezing thresholds in no block)', 2e5, 350, 'unsupported: cell [0, 0, f] has a belowFreezingAqueous corner and the freezing rule\'s thresholds are in no block'],
+    ['a cell with a belowFreezingAqueous corner (freezing thresholds in no block)', 2e5, 350, 'validity freezing-unsupported'],
   ] as const)('raised, never clamped: %s', (_, pressure, temperature, message) => {
     const f = family({ validityEvent: [[0, 1], [0, 0]], freezing: nodes((i, j) => (i === 0 && j === 0 ? 4 : 0)) })
     expect(raises(() => tableKSet(f, grid, components, pressure, temperature))).toBe(message)
@@ -79,36 +80,65 @@ describe('per-state K-value set on a family face', () => {
   })
 })
 
-const outlet = (streamId: string, vf: number, oil: number, aq: number, pressure_Pa = p): OutletStream => ({ streamId, pressure_Pa, temperature_K: T, vapourFraction_mol_per_mol: vf, oilMassFlow_kg_per_s: oil, aqueousMassFlow_kg_per_s: aq })
+const outlet = (streamId: string, gas: number, oil: number, aq: number, pressure_Pa = p): OutletStream => ({ streamId, pressure_Pa, temperature_K: T, gasMassFlow_kg_per_s: gas, oilMassFlow_kg_per_s: oil, aqueousMassFlow_kg_per_s: aq })
+const route = (to: string, ...phases: Array<'gas' | 'oil' | 'aqueous'>): OutletRoute<string> => ({ phases, to })
+const node = (patch: Parameters<typeof family>[0], outletPhases: ReadonlyArray<ReadonlyArray<'gas' | 'oil' | 'aqueous'>>) => ({ volumeId: 'V1', kset: tableKSet(family(patch), grid, components, p, T), outletPhases })
 
-describe('the outlets a split node\'s phases leave by', () => {
+describe('the outlets a split node\'s phases leave by (its routes, checked against the hot-reference streams)', () => {
+  const three = [route('G', 'gas'), route('O', 'oil'), route('W', 'aqueous')]
   test.each([
-    ['three outlets', [outlet('g', 1, 0, 0), outlet('o', 0, 1, 0), outlet('w', 0, 0, 1)], [['gas'], ['oil'], ['aqueous']]],
-    ['a mixed liquid outlet takes oil and aqueous', [outlet('g', 1, 0, 0), outlet('l', 0, 1, 0)], [['gas'], ['oil', 'aqueous']]],
-    ['an empty water outlet takes the liquid the oil outlet leaves', [outlet('o', 0, 1, 0), outlet('w', 0, 0, 0)], [['oil'], ['aqueous']]],
-    ['two outlets carrying oil are refused', [outlet('o', 0, 1, 0), outlet('w', 0, 1, 0)], 'unsupported: liquid outlets o, w do not take oil and aqueous one each'],
-  ] as const)('%s', (_, outlets, phases) => {
-    if (typeof phases === 'string') expect(() => outletPhases(outlets)).toThrow(phases)
-    else expect(outletPhases(outlets)).toEqual(phases as never)
+    ['three outlets, streams in another order than the routes', [outlet('w', 0, 0, 1), outlet('g', 1, 0, 0), outlet('o', 0, 1, 0)], three, ['W', 'G', 'O']],
+    ['one liquid route takes oil and aqueous', [outlet('g', 1, 0, 0), outlet('l', 0, 1, 1)], [route('G', 'gas'), route('L', 'oil', 'aqueous')], ['G', 'L']],
+    ['an outlet idle at the point takes the route left', [outlet('o', 0, 1, 0), outlet('w', 0, 0, 0)], [route('W', 'aqueous'), route('O', 'oil')], ['O', 'W']],
+    ['a stream carrying a phase its route does not take is refused', [outlet('g', 1, 0, 0), outlet('o', 0, 1, 1), outlet('w', 0, 0, 1)], three, 'unsupported: o carries oil and aqueous, which no route of its node takes'],
+    ['two streams on one route are refused', [outlet('o', 0, 1, 0), outlet('p', 0, 1, 0)], [route('O', 'oil'), route('W', 'aqueous')], 'unsupported: outlet streams o, p share a route'],
+    ['two idle streams are refused', [outlet('o', 0, 0, 0), outlet('w', 0, 0, 0)], [route('O', 'oil'), route('W', 'aqueous')], 'unsupported: 2 idle outlet streams'],
+    ['streams and routes that do not pair are refused', [outlet('g', 1, 0, 0)], three, 'unsupported: 1 outlet streams (g) for 3 routes'],
+  ] as const)('%s', (_, outlets, routes, expected) => {
+    if (typeof expected === 'string') expect(() => routeOutlets(outlets, routes)).toThrow(expected)
+    else expect(routeOutlets(outlets, routes).map(item => item.to)).toEqual([...expected])
   })
   test('outlets that disagree on (p, T) are refused', () => {
-    expect(() => nodeKSet(family(), grid, components, [outlet('g', 1, 0, 0), outlet('l', 0, 1, 0, 2e6)])).toThrow('outlets g and l disagree on (p, T)')
+    expect(() => hotReferenceState([outlet('g', 1, 0, 0), outlet('l', 0, 1, 0, 2e6)])).toThrow('outlets g and l disagree on (p, T)')
   })
   test('the phases are summed into their outlets: moles are conserved and the ion leaves by the liquid outlet', () => {
-    const node = nodeKSet(family(), grid, components, [outlet('g', 1, 0, 0), outlet('l', 0, 1, 0)])
     const feed = Float64Array.from([0.3, 0.4, 0.3, 0.01])
-    const split = splitToOutlets(feed, node)
+    const split = splitToOutlets(feed, node({}, [['gas'], ['oil', 'aqueous']]))
     feed.forEach((value, c) => expect(split.moles[0]![c]! + split.moles[1]![c]!).toBeCloseTo(value, 12))
     expect([split.moles[0]![3], split.moles[1]![3]]).toEqual([0, 0.01])
     expect(split.amounts[0]! > 0 && split.amounts[1]! > 0).toBe(true)
   })
+  test('splitPhases keeps oil and aqueous apart; splitToOutlets is its sum over the outlet map', () => {
+    const feed = Float64Array.from([0.3, 0.4, 0.3, 0.01])
+    const { kset } = node({}, [])
+    const phases = splitPhases(feed, kset)
+    expect(phases.phases).toEqual(['gas', 'oil', 'aqueous'])
+    expect(phases.moles[2]![3]).toBe(0.01)
+    const outlets = splitToOutlets(feed, node({}, [['gas'], ['oil', 'aqueous']]))
+    feed.forEach((_, c) => expect(outlets.moles[1]![c]!).toBeCloseTo(phases.moles[1]![c]! + phases.moles[2]![c]!, 15))
+  })
   test('a phase the split finds present that no outlet takes is refused', () => {
-    const node = nodeKSet(family(), grid, components, [outlet('o', 0, 1, 0), outlet('w', 0, 0, 1)])
-    expect(() => splitToOutlets(Float64Array.from([0, 1, 0, 0]), node)).toThrow('the split finds gas present in cell [1, 1, f] and no outlet takes it')
+    expect(() => splitToOutlets(Float64Array.from([0, 1, 0, 0]), node({}, [['oil'], ['aqueous']]))).toThrow('the split finds gas present in cell [1, 1, f] and no outlet takes it')
   })
   test('an ion in the feed of a cell whose aqueous phase is held is refused', () => {
-    const node = nodeKSet(family({ held: [[0, 0], [0, 4]] }), grid, components, [outlet('g', 1, 0, 0), outlet('l', 0, 1, 0)])
-    expect(() => splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node)).toThrow('component 3 has no K-value and the aqueous phase is held')
+    expect(() => splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node({ held: [[0, 0], [0, 4]] }, [['gas'], ['oil', 'aqueous']]))).toThrow('component 3 has no K-value and the aqueous phase is held')
+  })
+})
+
+describe('validity events: one family, one reason id each (SE-26)', () => {
+  test.each([
+    ['split-not-converged', () => { throw new SplitNotConvergedError('no convergence') }],
+    ['table-value-refused', () => { throw new TableValueRefused('boundary record s at x', ['a']) }],
+    ['outside-table', () => tableKSet(family(), grid, components, 9e4, T)],
+  ] as const)('%s is a ValidityEvent with its reason id', (reasonId, run) => {
+    const error = (() => { try { run() } catch (caught) { return caught } })()
+    expect(error).toBeInstanceOf(ValidityEvent)
+    expect((error as ValidityEvent).reasonId).toBe(reasonId)
+  })
+  test('raised in a volume, an event names it and keeps its class', () => {
+    const error = (() => { try { inVolume('20VA003', () => { throw new SplitNotConvergedError('no convergence') }) } catch (caught) { return caught } })()
+    expect(error).toBeInstanceOf(SplitNotConvergedError)
+    expect([(error as ValidityEvent).volumeId, (error as Error).message]).toEqual(['20VA003', 'validity: split-not-converged at 20VA003: no convergence'])
   })
 })
 
@@ -126,7 +156,7 @@ describe('online split (hand case)', () => {
 
 describe('the S1 table at the pin', () => {
   const table = loadPropertyTable()
-  const inputs = trainInputsAt('wells-inlet', 'plateau')
+  const inputs = trainInputsAt('wells-inlet', 'plateau', table)
   test('at a node of a clean cell the set is the node\'s ln K; the component set\'s extra components are the ions', () => {
     const f = familyOfVolume(table, '20VA001')
     const [i, j] = [5, 14]
@@ -136,11 +166,11 @@ describe('the S1 table at the pin', () => {
   })
   test('20VA001 at its hot reference splits its hot-reference feed with every outlet present and the salt in the water', () => {
     const outlets = inputs.streams.filter(s => s.tag === '20VA001' && s.streamId !== 'wells-inlet')
-    const node = nodeKSet(familyOfVolume(table, '20VA001'), table.layout.grid, inputs.components, outlets)
+    const state = hotReferenceState(outlets)
+    const kset = tableKSet(familyOfVolume(table, '20VA001'), table.layout.grid, inputs.components, state.pressure_Pa, state.temperature_K)
     const feed = new Float64Array(inputs.components.length)
     for (const s of outlets) s.moleFraction_mol_per_mol.forEach((x, c) => { feed[c]! += x * molarFlowOf(s.massFlow_kg_per_s, s.moleFraction_mol_per_mol, inputs.molarMass_kg_per_mol) })
-    const split = splitToOutlets(feed, node)
-    expect(node.outletPhases).toEqual([['gas'], ['oil'], ['aqueous']])
+    const split = splitToOutlets(feed, { volumeId: '20VA001', kset, outletPhases: [['gas'], ['oil'], ['aqueous']] })
     expect([...split.amounts].every(amount => amount > 0)).toBe(true)
     expect(split.moles[2]![inputs.components.indexOf('Na+')]).toBe(feed[inputs.components.indexOf('Na+')]!)
   })

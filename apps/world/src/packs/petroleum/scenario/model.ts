@@ -29,12 +29,19 @@ export const refusalWaiverSchema = z.object({
   decision: z.string().min(1),
 }).strict()
 
+/** D-19 extends AR-11 waivers narrowly (SE-32): an AR-11 waiver names the one platform it waives for. */
+const scopedWaiverSchema = refusalWaiverSchema.superRefine((waiver, context) => {
+  if (waiver.rule === 'AR-11' && waiver.plantId === undefined) {
+    context.addIssue({ code: 'custom', message: `waiver_unscoped: an AR-11 waiver of ${waiver.code} must name the platform it waives for (plantId, D-19)`, params: { code: 'waiver_unscoped' } })
+  }
+})
+
 /** World requires every Pack configuration to parse from `{}` (assembly, authoring defaults). S1 is the only stage the
  * codec admits, so it is the default. A scenario names the alarms its platforms carry by their op01-alarms ids; the kernel
  * reads each alarm's limit, priority and volume from the blocks and refuses an unknown id. */
 export const petroleumConfigSchema = z.object({
   stage: z.literal('S1').default('S1'),
-  ownerWaivers: z.array(refusalWaiverSchema).default([]),
+  ownerWaivers: z.array(scopedWaiverSchema).default([]),
   alarmIds: z.array(z.string().min(1)).default([]),
 }).strict()
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
@@ -49,8 +56,11 @@ export const portStateSchema = z.object({
 }).strict()
 
 export const fieldCheckSchema = z.object({
-  /** Refusals a rule raised that an owner waiver names: evaluated, not silent. */
-  waived: z.array(z.object({ code: z.string(), rule: z.string(), message: z.string(), decision: z.string() }).strict()),
+  /** Refusals a rule raised that an owner waiver names: evaluated, not silent. `plantId` is the platform the refusal
+   * was raised for; `scope` says whether the waiver named it (`instance`) or every platform (`field`) (LB-21). */
+  waived: z.array(z.object({
+    code: z.string(), rule: z.string(), plantId: z.string(), scope: z.enum(['instance', 'field']), message: z.string(), decision: z.string(),
+  }).strict()),
 }).strict()
 
 export const platformPackDataSchema = z.object({

@@ -19,19 +19,16 @@ export interface KernelSystem {
   /** The logic scans of instant t_s, in the system's own scan order, not the integrator's. */
   readonly scan: (t_s: number) => void
 }
-
 export interface AdvanceReport {
   readonly steps: number
   readonly restarts: number
   readonly scans: number
 }
-
 /** What an integrator carries across a checkpoint so that a restored run continues as the unbroken one. */
 export interface IntegratorState {
   readonly id: string
   readonly state: ReadonlyArray<number>
 }
-
 export interface Integrator {
   readonly id: string
   /** Model fidelity the integrator implements (D-05); the receipt's `fidelity`. */
@@ -42,7 +39,6 @@ export interface Integrator {
   readonly checkpoint: () => IntegratorState
   readonly restore: (saved: IntegratorState) => void
 }
-
 const gridSlack = 1e-9 // xbuild:literal tolerance in scan periods for floating-point division, not a plant value
 
 /** F0 integrator: no differential state, so a step is one network evaluation on the control-node scan grid,

@@ -42,7 +42,26 @@ export const applyWaivers = (refusals: ReadonlyArray<Refusal>, config: Petroleum
   for (const refusal of refusals) {
     const waiver = waiverFor(refusal)
     if (waiver === undefined || refusal.rule === undefined) refused.push(refusal)
-    else waived.push({ code: refusal.code, rule: refusal.rule, message: `${refusal.code}: ${refusal.reason}`, decision: waiver.decision })
+    else {
+      waived.push({
+        code: refusal.code, rule: refusal.rule, plantId: refusal.itemId, scope: waiver.plantId === undefined ? 'field' : 'instance',
+        message: `${refusal.code}: ${refusal.reason}`, decision: waiver.decision,
+      })
+    }
   }
   return { refused, waived }
 }
+
+/** SE-29: a waiver that waived no refusal of the field (S2 now covers it, or its plantId names no platform) refuses the
+ * configuration with the run's code `waiver_unused`, which no waiver can name; one issue per such waiver. */
+// spec: field/assembly-rules.md#refusal-register
+export const unusedWaiverIssues = (config: PetroleumConfig, waived: ReadonlyArray<Waived>) =>
+  config.ownerWaivers.flatMap((waiver, index) => waived.some(entry => entry.code === waiver.code && entry.rule === waiver.rule
+    && (waiver.plantId === undefined ? entry.scope === 'field' : entry.scope === 'instance' && entry.plantId === waiver.plantId))
+    ? []
+    : [{
+        code: 'custom' as const,
+        path: ['packs', petroleumPackId, 'config', 'ownerWaivers', index],
+        message: `waiver_unused: the ${waiver.rule} waiver of ${waiver.code}${waiver.plantId === undefined ? '' : ` for ${waiver.plantId}`} waives no refusal of this field; remove it`,
+        params: { code: 'waiver_unused' },
+      }])
