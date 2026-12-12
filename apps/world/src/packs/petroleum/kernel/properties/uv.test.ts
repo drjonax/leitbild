@@ -46,6 +46,21 @@ describe('solveUV and solvePS on an ideal-gas face', () => {
   })
 })
 
+describe('UV and PS answers do not depend on the start guess (regression: history-dependent f stalled the implicit step)', () => {
+  test('two guesses on either side give the same (p, T) to 8 ulps', () => {
+    const s = (op01FieldHotReference.get('fieldStreams' as never) as ReadonlyArray<{ streamId: string; pointId: string; pressure_Pa: number; temperature_K: number; moleFraction_mol_per_mol: number[] }>).find(x => x.streamId === 'line-arrival' && x.pointId === 'rf1')!
+    const face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.C.rf1-multiphase-pipeline')
+    const n = Float64Array.from(s.moleFraction_mol_per_mol, x => x * 1000)
+    const at = stateAtPT(face, n, s.pressure_Pa, s.temperature_K, true), settings = { tolerance: 1e-14, maxIterations: 30 }
+    const U = at.H_J - s.pressure_Pa * at.V_m3
+    const [a, b] = [{ pressure_Pa: 0.97 * s.pressure_Pa, temperature_K: s.temperature_K - 2 }, { pressure_Pa: 1.03 * s.pressure_Pa, temperature_K: s.temperature_K + 2 }].map(g => solveUV(face, n, U, at.V_m3, g, settings))
+    expect(Math.abs(a!.pressure_Pa / b!.pressure_Pa - 1)).toBeLessThanOrEqual(8 * Number.EPSILON)
+    expect(Math.abs(a!.temperature_K - b!.temperature_K)).toBeLessThanOrEqual(8 * Number.EPSILON * s.temperature_K)
+    const [c, d] = [s.temperature_K - 3, s.temperature_K + 3].map(T => solvePS(face, n, at.S_J_per_K, s.pressure_Pa, T, settings))
+    expect(Math.abs(c!.temperature_K - d!.temperature_K)).toBeLessThanOrEqual(8 * Number.EPSILON * s.temperature_K)
+  })
+})
+
 describe('UV round trip on the S2 face (line-arrival at rf1, three phases)', () => {
   test('stateAtPT then solveUV recovers (p, T)', () => {
     const s = (op01FieldHotReference.get('fieldStreams' as never) as ReadonlyArray<{ streamId: string; pointId: string; pressure_Pa: number; temperature_K: number; moleFraction_mol_per_mol: number[] }>).find(x => x.streamId === 'line-arrival' && x.pointId === 'rf1')!

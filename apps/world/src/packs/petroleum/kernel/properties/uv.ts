@@ -127,6 +127,8 @@ const presence = (e: unknown, face: PropertyFace, phase: TablePhase, beta: numbe
   return new ValidityEvent('presence-mismatch', `${e.detail}; the split gives ${phase} β ${beta} at (${p} Pa, ${T} K), D-8 ${d8} (op01-property-method#presencePresentBeta_mol_per_mol, #presenceAbsentBeta_mol_per_mol; D2-27)`, e.volumeId)
 }
 const fdStep = Math.sqrt(Number.EPSILON)
+/** Newton steps taken inside the tolerance until the residual stops falling (numerical setting). */
+const polishSteps = 3 // xbuild:literal numerical: polish steps at round-off
 const maxLnPStep = 0.5 // xbuild:literal Newton step limit in ln p (numerical safeguard across cell kinks), not a plant value
 const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeguard across cell kinks), not a plant value
 const state = (e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number): FlashState => {
@@ -154,9 +156,13 @@ export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_
   const norm = (r: readonly [number, number]) => Math.max(Math.abs(r[0]), Math.abs(r[1]))
   let x = Math.log(guess.pressure_Pa), T = guess.temperature_K
   let now = residual(x, T)
+  let polished = 0
   for (let k = 0; k <= settings.maxIterations; k++) {
     const size = norm(now.r)
-    if (size <= settings.tolerance) return state(now.e, Math.exp(x), T, V_m3, k)
+    // Inside the tolerance the solve polishes to round-off (until the residual stops falling), so (p, T) does not depend
+    // on the start guess: the guess is the previous evaluation's, and a stiff law downstream (a link at a small drop)
+    // turns a guess-dependent answer into a history-dependent f, which stalls the implicit step's Newton.
+    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(now.e, Math.exp(x), T, V_m3, k)
     if (k === settings.maxIterations) break
     const hx = fdStep * Math.max(1, Math.abs(x)), hT = fdStep * T
     const [a, b] = [residual(x + hx, T).r, residual(x, T + hT).r]
@@ -171,6 +177,7 @@ export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_
     let step = 1
     let next = residual(x + dx, T + dT)
     while (norm(next.r) >= size && step > fdStep) { step /= 2; next = residual(x + step * dx, T + step * dT) }
+    if (size <= settings.tolerance && !(norm(next.r) < size)) return state(now.e, Math.exp(x), T, V_m3, k) // at round-off
     x += step * dx; T += step * dT; now = next
   }
   return fail(`UV solve on ${face.volumeId}`, settings, `residuals ${now.r.join(', ')} at (${Math.exp(x)} Pa, ${T} K)`)
@@ -189,9 +196,9 @@ export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: numb
     return { r: (e.S - S_J_per_K) / scale, e }
   }
   let T = guessTemperature_K
-  let now = residual(T)
+  let now = residual(T), polished = 0
   for (let k = 0; k <= settings.maxIterations; k++) {
-    if (Math.abs(now.r) <= settings.tolerance) return state(now.e, pressure_Pa, T, undefined, k)
+    if (Math.abs(now.r) <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(now.e, pressure_Pa, T, undefined, k) // polished as solveUV
     if (k === settings.maxIterations) break
     const hT = fdStep * T
     const slope = (residual(T + hT).r - now.r) / hT
@@ -201,6 +208,7 @@ export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: numb
     let step = 1
     let next = residual(T + dT)
     while (Math.abs(next.r) >= Math.abs(now.r) && step > fdStep) { step /= 2; next = residual(T + step * dT) }
+    if (Math.abs(now.r) <= settings.tolerance && !(Math.abs(next.r) < Math.abs(now.r))) return state(now.e, pressure_Pa, T, undefined, k) // at round-off
     T += step * dT; now = next
   }
   return fail(`PS solve on ${face.volumeId}`, settings, `residual ${now.r} at ${T} K`)
