@@ -111,10 +111,15 @@ export const createLineF2 = (config: {
       const slip = (a: number) => { const j = W / (A * (a * rg + (1 - a) * rl)); return rg * A * (a * j + a * (1 - a) * driftAtFace(drift, face.faceClass, face.sinTheta, 1 - a, j).s_m_per_s) - mg }
       // α within the HY-7 (a) table's holdup range (the closure's own domain, D2-09; also bounds the riser's search).
       const [low, high] = [1 - Math.exp(drift.logHoldup[1]), 1 - Math.exp(drift.logHoldup[0])]
-      const alpha = Ql > 0 ? bracketedRoot(slip, low, high, Number.EPSILON) ?? unsupported('init-f2 (line start march)', `no HY-7 slip holdup with α in [${low}, ${high}] at cell ${k + 1}`) : 1
+      // The arrival end cell: its only outflow is the 20HV5001 link, which draws the cell's in-situ mixture (OE-15, no
+      // slip in a valve). At steady state its outflow equals the throughput, so its in-situ composition is the
+      // throughput's: the no-slip fill at (p, T), α = Q_g/(Q_g + Q_l). The departure end cell is not so bound: the link
+      // there draws the manifold, and cell 1 drains through face 1 with slip, so it stays on the march.
+      const arrivalEnd = k === N - 1
+      const alpha = arrivalEnd ? Qg / (Qg + Ql) : Ql > 0 ? bracketedRoot(slip, low, high, Number.EPSILON) ?? unsupported('init-f2 (line start march)', `no HY-7 slip holdup with α in [${low}, ${high}] at cell ${k + 1}`) : 1
       const V = geometry.cells[k]!.volume_m3, share = (phase: string) => (Ql > 0 ? sum(x => x.phase === phase, x => x.moles * x.molarVolume_m3_per_mol) / Ql : 0)
       const inv = layout.inventories[k]!
-      f2InventoryStart(inv, lineFace, { pressure_Pa: p, temperature_K: T, feed_mol_per_mol: z, liquids: { oil_m3: (1 - alpha) * V * share('oil'), aqueous_m3: (1 - alpha) * V * share('aqueous') } }, y)
+      f2InventoryStart(inv, lineFace, { pressure_Pa: p, temperature_K: T, feed_mol_per_mol: z, ...(arrivalEnd ? {} : { liquids: { oil_m3: (1 - alpha) * V * share('oil'), aqueous_m3: (1 - alpha) * V * share('aqueous') } }) }, y)
       guesses[k] = { pressure_Pa: p, temperature_K: T }
       alphas[k] = alpha
       return f2InventoryView(inv, y, lineFace, guesses[k]!, flash).state
