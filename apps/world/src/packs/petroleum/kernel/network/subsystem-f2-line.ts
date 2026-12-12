@@ -17,6 +17,7 @@ import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
 import { stateAtPT } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
+import { consistentLineStart } from './line-start.ts'
 import { components, faceOf, fieldStream, heatCapacityFlow, massOf, molesOf, negate, openingRoot, travelStops, travelValve, type F2Context, type F2Steady, type PatternBlock, type Segment } from './subsystem-f2.ts'
 
 export type F2Connection = ConnectionSubsystem & { readonly steady: F2Steady }
@@ -92,7 +93,7 @@ export const createLineF2 = (config: {
   // departure rate W and composition z, every law the line's own: the ESDV link drop, per face the OE-14 momentum at
   // dW/dt = 0 (friction and head), per cell the OE-16 loss in the energy march and the HY-7 slip holdup (in-situ α
   // with A ρ_g (α j + α(1 − α) s) = ṁ_g at j = W/(A ρ_in)). The damped-Newton start then solves the steady state.
-  let startRecord: { readonly arrival_Pa: number; readonly arrival_K: number; readonly inventory_kg: number; readonly gasMassFraction: ReadonlyArray<number>; readonly cells: ReadonlyArray<{ readonly pressure_Pa: number; readonly temperature_K: number; readonly gasVolumeFraction: number }> } | undefined
+  let startRecord: { readonly marchCells?: ReadonlyArray<{ readonly pressure_Pa: number; readonly temperature_K: number }>; readonly arrival_Pa: number; readonly arrival_K: number; readonly inventory_kg: number; readonly gasMassFraction: ReadonlyArray<number>; readonly cells: ReadonlyArray<{ readonly pressure_Pa: number; readonly temperature_K: number; readonly gasVolumeFraction: number }> } | undefined
   const march = (y: Float64Array): void => {
     const W = departure.massFlow_kg_per_s, z = departure.moleFraction_mol_per_mol, n = molesOf(W, z), A = geometry.area_m2, alphas: number[] = []
     const manifold = stateAtPT(fromFace, n, departure.pressure_Pa, departure.temperature_K, false)
@@ -146,8 +147,10 @@ export const createLineF2 = (config: {
     })
     layout.faces.forEach(face => { y[face.offset] = W })
     const masses = layout.inventories.map(inv => massOf({ component_mol_per_s: y.subarray(inv.offset, inv.offset + nc), enthalpy_W: 0 }))
-    startRecord = { cells: guesses.map((g, k) => ({ ...g, gasVolumeFraction: alphas[k]! })), arrival_Pa: p, arrival_K: T, inventory_kg: masses.reduce((s, m) => s + m, 0), gasMassFraction: [0, N - 1].map(k => { const v = f2InventoryView(layout.inventories[k]!, y, lineFace, guesses[k]!, flash).state; const m = (g: boolean) => v.phases.filter(q => (q.phase === 'gas') === g).reduce((s, q) => s + q.moles * q.molarMass_kg_per_mol, 0); return m(true) / (m(true) + m(false)) }) }
+    startRecord = { cells: guesses.map((g, k) => ({ ...g, gasVolumeFraction: alphas[k]! })), marchCells: guesses.map(g => ({ ...g })), arrival_Pa: p, arrival_K: T, inventory_kg: masses.reduce((s, m) => s + m, 0), gasMassFraction: [0, N - 1].map(k => { const v = f2InventoryView(layout.inventories[k]!, y, lineFace, guesses[k]!, flash).state; const m = (g: boolean) => v.phases.filter(q => (q.phase === 'gas') === g).reduce((s, q) => s + q.moles * q.molarMass_kg_per_mol, 0); return m(true) / (m(true) + m(false)) }) }
   }
+  /** The W rows' scale (plan-RC-47 Settings): A Δp / L between the departure and arrival hot-reference pressures. */
+  const faceScale = Math.abs(geometry.area_m2 * (departure.pressure_Pa - arrival.pressure_Pa) / geometry.cells.reduce((s, c) => s + c.length_m, 0))
   const cell = (k: number): readonly [number, number] => [layout.inventories[k]!.offset, layout.inventories[k]!.offset + nc + 1]
   const faceAt = (f: number) => layout.faces[f]!.offset
   const blocks: PatternBlock[] = [[hv, hv + 1, hv, hv + 1], [...cell(N - 1), hv, hv + 1]]
@@ -159,9 +162,16 @@ export const createLineF2 = (config: {
     openingReads: [[...Array.from({ length: nc + 1 }, (_, i) => cell(N - 1)[0] + i), hv]],
     startGuess: (point, y) => {
       if (point !== pointId) throw new Error(`unsupported: the line was built at ${pointId}, not ${point}`)
-      march(y)
-      const at = stateAtPT(lineFace, Float64Array.from(arrival.moleFraction_mol_per_mol), arrival.pressure_Pa, arrival.temperature_K, false)
-      demand = openingRoot(h => massOf(endLinkFlow(links.to, { state: at, face: lineFace }, { pressure_Pa: slugCatcher.pressure_Pa } as F2InventoryView['state'], h, flash).flow) - arrival.massFlow_kg_per_s, 'OP01.S.20HV5001')
+      march(y) // the first guess; then the steady start that inverts the face law (line-start.ts)
+      const W = departure.massFlow_kg_per_s, n = molesOf(W, departure.moleFraction_mol_per_mol), manifold = stateAtPT(fromFace, n, departure.pressure_Pa, departure.temperature_K, false)
+      const start = consistentLineStart({ geometry, drift, lineFace, fromFace, departureLink: links.from, manifold, throughput_mol_per_s: n, W_kg_per_s: W, manifoldEnthalpy_W: manifold.H_J, guess: [...guesses], scales: { ...scales, face_kg_per_s2: faceScale }, flash })
+      // Each cell's moles scaled to fill its volume exactly at its solved (p, T): the face fluxes read only intensive
+      // properties and the volume fractions, so the scale changes none of them, and the UV re-solve returns (p, T).
+      start.cells.forEach((c, k) => { const inv = layout.inventories[k]!, f = geometry.cells[k]!.volume_m3 / c.state.V_m3; y.set(c.N.map(v => v * f), inv.offset); y[inv.offset + nc] = f * (c.state.H_J - c.state.pressure_Pa * c.state.V_m3); guesses[k] = { pressure_Pa: c.state.pressure_Pa, temperature_K: c.state.temperature_K } })
+      layout.faces.forEach((f, k) => { y[f.offset] = start.faces[k]! })
+      startRecord = { ...startRecord!, shots: start.shots, arrival_Pa: start.cells[N - 1]!.state.pressure_Pa, arrival_K: start.cells[N - 1]!.state.temperature_K, cells: start.cells.map(c => ({ pressure_Pa: c.state.pressure_Pa, temperature_K: c.state.temperature_K, gasVolumeFraction: c.state.gasVolumeFraction })) } as typeof startRecord
+      // 20HV5001 at the opening that draws the throughput from the start's end cell into the slug catcher's start pressure.
+      demand = openingRoot(h => massOf(endLinkFlow(links.to, { state: start.cells[N - 1]!.state, face: lineFace }, { pressure_Pa: slugCatcher.pressure_Pa } as F2InventoryView['state'], h, flash).flow) - W, 'OP01.S.20HV5001')
       y[hv] = demand
       y0 = Float64Array.from(y)
     },
@@ -173,7 +183,7 @@ export const createLineF2 = (config: {
       return inv !== undefined ? `${inv.volumeId}.${row - inv.offset < nc ? `N[${row - inv.offset}]` : 'U'}` : `${layout.faces.find(f => f.offset === row)!.faceId}.W`
     },
     scale: () => {
-      const w = Math.abs(geometry.area_m2 * (departure.pressure_Pa - arrival.pressure_Pa) / geometry.cells.reduce((s, c) => s + c.length_m, 0))
+      const w = faceScale
       const out = new Float64Array(layout.size)
       layout.inventories.forEach(inv => { out.fill(scales.inflow_mol_per_s, inv.offset, inv.offset + nc); out[inv.offset + nc] = scales.heatCapacity_W_per_K })
       layout.faces.forEach(f => { out[f.offset] = w })
