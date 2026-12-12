@@ -13,7 +13,6 @@
 //   (held between scans) | HX-6 duty: heater.ts, algebraic, no state; a trip sets it to 0 | wells: well.ts, algebraic,
 //   no state | F0 train beyond 20VA002: the S1 network at held p and T (F0Boundary) | CA state, alarms: logic.
 import type { FlashState } from '../properties/uv.ts'
-import { unsupported } from '../unsupported.ts'
 
 /** Model fidelity (plan.md): F0 split nodes, F1 inventories at held p, F2 N and U per inventory with live p. */
 export type Fidelity = 'F0' | 'F1' | 'F2'
@@ -104,13 +103,38 @@ export interface F0Boundary {
 /** The layout of the given inventories, line faces and valves. */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 // spec: model/operating-equations.md#oe-02-energy-balance-per-volume
-export const f2StateLayout = (inventories: ReadonlyArray<Omit<F2InventoryLayout, 'offset'>>, faceIds: ReadonlyArray<string>, valves: ReadonlyArray<Omit<F2ValveLayout, 'offset'>>): F2StateLayout =>
-  unsupported('case-RC-47 (inventory F2)', `f2StateLayout(${inventories.length} inventories, ${faceIds.length} faces, ${valves.length} valves)`)
+export const f2StateLayout = (inventories: ReadonlyArray<Omit<F2InventoryLayout, 'offset'>>, faceIds: ReadonlyArray<string>, valves: ReadonlyArray<Omit<F2ValveLayout, 'offset'>>): F2StateLayout => {
+  let offset = 0
+  const laid = inventories.map(inventory => {
+    if (!(Number.isInteger(inventory.nc) && inventory.nc > 0 && inventory.volume_m3 > 0)) throw new Error(`unsupported: inventory ${inventory.volumeId} with ${inventory.nc} components in ${inventory.volume_m3} m3`)
+    const at = { ...inventory, offset }
+    offset += inventory.nc + 1 + (inventory.kind === 'weir-vessel' ? 1 : 0)
+    return at
+  })
+  const faces = faceIds.map(faceId => ({ faceId, offset: offset++ }))
+  const laidValves = valves.map(valve => {
+    const at = { ...valve, offset }
+    offset += valve.positioner ? 2 : 1
+    return at
+  })
+  const ids = [...laid.map(i => i.volumeId), ...faceIds, ...valves.map(v => v.valveTag)]
+  if (new Set(ids).size !== ids.length) throw new Error(`unsupported: an id is laid out twice in ${ids.join(', ')}`)
+  return { inventories: laid, faces, valves: laidValves, size: offset }
+}
 
 /** dN, dU into dy from the inflows (each signed, into the inventory); outflows by phase are inflows with negative
  * sign at the drawn phase's composition and molar enthalpy (OE-01, OE-02; rigid V, so no p dV term). A weir vessel
  * also takes dBay = weir overflow − oil draw, mol/s (OE-07, as at F1); any other kind refuses `bay_mol_per_s`. */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 // spec: model/operating-equations.md#oe-02-energy-balance-per-volume
-export const f2InventoryDerivative = (layout: F2InventoryLayout, flows: ReadonlyArray<InventoryFlow>, dy: Float64Array, bay_mol_per_s?: number): void =>
-  unsupported('case-RC-47 (inventory F2)', `f2InventoryDerivative(${layout.volumeId}, ${flows.length} flows, dy ${dy.length}, bay ${bay_mol_per_s})`)
+export const f2InventoryDerivative = (layout: F2InventoryLayout, flows: ReadonlyArray<InventoryFlow>, dy: Float64Array, bay_mol_per_s?: number): void => {
+  const { offset, nc } = layout
+  if ((layout.kind === 'weir-vessel') !== (bay_mol_per_s !== undefined)) throw new Error(`unsupported: bay flow ${bay_mol_per_s} for ${layout.kind} ${layout.volumeId} (only a weir vessel has a bay, and it needs one)`)
+  for (let i = 0; i <= nc; i++) dy[offset + i] = 0
+  for (const flow of flows) {
+    if (flow.component_mol_per_s.length !== nc) throw new Error(`unsupported: a flow over ${flow.component_mol_per_s.length} components into ${layout.volumeId} of ${nc}`)
+    for (let i = 0; i < nc; i++) dy[offset + i]! += flow.component_mol_per_s[i]!
+    dy[offset + nc]! += flow.enthalpy_W
+  }
+  if (bay_mol_per_s !== undefined) dy[offset + nc + 1] = bay_mol_per_s
+}

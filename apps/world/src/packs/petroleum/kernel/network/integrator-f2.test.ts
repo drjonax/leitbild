@@ -1,0 +1,95 @@
+// The F2 integrator at its boundary: colouring of a banded pattern, and the BDF1-then-BDF2 recurrence per scan on a
+// linear stiff chain (hand case: y' = −λ y gives y₁ = y₀/(1 + λh), y₂ = (4/3 y₁ − 1/3 y₀)/(1 + 2/3 λh)), Jacobian
+// reuse across scans, the E-1 and E-12 counts, and the refusals (Newton failing after a refresh, E-2 in RC-47).
+import { describe, expect, test } from 'bun:test'
+import { ValidityEvent } from '../properties/validity.ts'
+import { colourColumns, createBdf2Integrator, type ImplicitKernelSystem, type JacobianPattern } from './integrator-f2.ts'
+
+const banded = (size: number, half: number): JacobianPattern => {
+  const columnStart = new Int32Array(size + 1), rows: number[] = []
+  for (let j = 0; j < size; j++) { for (let i = Math.max(0, j - half); i <= Math.min(size - 1, j + half); i++) rows.push(i); columnStart[j + 1] = rows.length }
+  return { size, columnStart, rows: Int32Array.from(rows) }
+}
+
+describe('colourColumns', () => {
+  test.each([[10, 0, 1], [10, 1, 3], [20, 2, 5]])('a band of %p columns, half-width %p, takes %p colours', (size, half, colours) => {
+    const c = colourColumns(banded(size, half))
+    expect(c.colours).toBe(colours)
+    for (let j = 0; j + half + 1 < size; j++) for (let k = j + 1; k <= j + 2 * half; k++) expect(c.colourOf[j]).not.toBe(c.colourOf[k])
+  })
+})
+
+/** y_i' = −λ_i (y_i − y_{i−1}) (y_{−1} = 0): lower bidiagonal, stiff when λ h ≫ 1. */
+const chain = (lambda: ReadonlyArray<number>, extra: Partial<ImplicitKernelSystem> = {}) => {
+  const n = lambda.length
+  let y = Float64Array.from(lambda, () => 1)
+  const scans: number[] = []
+  const system: ImplicitKernelSystem = {
+    size: n, state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+    derivative: (_, x, dy) => { for (let i = 0; i < n; i++) dy[i] = -lambda[i]! * (x[i]! - (i === 0 ? 0 : x[i - 1]!)) },
+    evaluate: () => {}, scan: t => { scans.push(t) },
+    pattern: () => banded(n, 1), scale: () => new Float64Array(n).fill(1),
+    donorSides: () => new Int8Array(0), endStops: () => [], applyEndStop: () => {}, phaseState: () => [],
+    ...extra,
+  }
+  return { system, scans, y: () => y }
+}
+const newton = { tolerance: 1e-12, maxIterations: 4, contractionLimit: 0.5 }
+
+describe('createBdf2Integrator', () => {
+  test('one scan of two steps is BDF1 then BDF2 (hand recurrence), the scan at its end', () => {
+    const lambda = 1000, h = 0.05
+    const { system, scans, y } = chain([lambda])
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 0.1)
+    const y1 = 1 / (1 + lambda * h)
+    const y2 = (4 / 3 * y1 - 1 / 3) / (1 + 2 / 3 * lambda * h)
+    expect(y()[0]).toBeCloseTo(y2, 12)
+    expect(scans).toEqual([0.1])
+    expect([report.diagnostics.bdf1Steps, report.diagnostics.bdf2Steps, report.scans, report.steps]).toEqual([1, 1, 1, 2])
+  })
+
+  test('the Jacobian is built once and reused across scans; history restarts at each scan', () => {
+    const { system, y } = chain([2, 50, 400])
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 1)
+    expect(report.scans).toBe(10)
+    expect(report.diagnostics.jacobianBuilds).toBe(1)
+    expect(report.diagnostics.jacobianReuses).toBe(19)
+    expect([report.diagnostics.bdf1Steps, report.diagnostics.bdf2Steps]).toEqual([10, 10])
+    let hand = 1
+    for (let k = 0; k < 10; k++) { const y1 = hand / (1 + 2 * 0.05); hand = (4 / 3 * y1 - 1 / 3 * hand) / (1 + 2 / 3 * 2 * 0.05) }
+    expect(y()[0]).toBeCloseTo(hand, 11) // the restarted recurrence; BDF1 at each scan costs accuracy (|y − e^-2| ≈ 0.009)
+  })
+
+  test('E-1 and E-12 are counted between accepted steps, never located', () => {
+    let k = 0
+    const { system } = chain([1], {
+      donorSides: () => Int8Array.of(k % 3 === 0 ? 1 : -1, 1),
+      phaseState: () => [{ volumeId: 'cell-1', phases: k++ % 4 < 2 ? ['gas', 'oil'] : ['gas'], gasVolumeFraction: 0.7, lineCell: true }],
+    })
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 0.4)
+    expect(report.diagnostics.phaseAppearance).toEqual([{ volumeId: 'cell-1', count: 3 }])
+    expect(report.diagnostics.minimumGasFraction).toBe(0.7)
+    expect(report.diagnostics.donorSwitches.drift).toBe(0)
+    expect(report.diagnostics.donorSwitches.convective).toBeGreaterThan(0)
+  })
+
+  test('Newton failing after a refresh raises integrator-not-converged', () => {
+    const { system } = chain([1], { derivative: (_, x, dy) => { dy[0] = Math.sign(x[0]! - 0.5) * 1e6 } })
+    let raised: unknown
+    try { createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 0.1) } catch (error) { raised = error }
+    expect((raised as ValidityEvent).reasonId).toBe('integrator-not-converged')
+  })
+
+  test.each([
+    ['E-2 at a valve stop', { endStops: () => [{ valveTag: '20LV5001', stop: 'closed' as const }] }, 'case-RC-53'],
+    ['an event function', { events: () => new Float64Array(1) }, 'event location'],
+  ])('%s is refused in RC-47', (_, extra, message) => {
+    const { system } = chain([1], extra)
+    expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 0.1)).toThrow(message)
+  })
+
+  test('checkpoint is parked; a boundary step off the scan grid is refused', () => {
+    expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).checkpoint()).toThrow('unsupported')
+    expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [{ kind: 'boundary-step', streamId: 'x', t_s: 0.15 }] })).toThrow('off the')
+  })
+})

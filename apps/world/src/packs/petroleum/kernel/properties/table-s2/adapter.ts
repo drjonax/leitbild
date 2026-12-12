@@ -4,9 +4,17 @@
 // degenerate. Phase flags from each node record (`flag`, `present`); incipient corners dropped from the property
 // weights; extrapolated-corner K formed from the receipt's `fromNodes`; a failed node makes its cells validity events
 // for every phase; a null caloric value the read needs is a validity event (D-31). The S1 reader is not changed.
-import type { ShapedFamilyS2 } from '../../../blocks/reader.ts'
-import type { PropertyFace } from '../face.ts'
-import { unsupported } from '../../unsupported.ts'
+// c_p is ∂h/∂T of the same bilinear route; the gas phase's c_v = c_p − T v α_p²/κ_T from its own v = Z R T/(p M) on
+// the route, M held in the derivatives (D2-13, `derived γ (W2-05)`), bounded by c_v > 0, c_p > c_v, γ ≤ the S1
+// generator's bound.
+import type { ShapedFamilyS2, TablePhaseS2 } from '../../../blocks/reader.ts'
+import { loadPhasePropertiesTableS2, phasePropertiesTableS2Meta as meta } from '../../../blocks/phase-properties-table-s2.ts'
+import { op01PropertyMethodS2 } from '../../../blocks/op01-property-method-s2.ts'
+import { propertyDerivationBasis } from '../../../blocks/property-derivation-basis.ts'
+import { derivedGammaLabel, type FaceField, type PresenceFlag, type PropertyFace } from '../face.ts'
+import { loadPropertyTable } from '../table-reader.ts'
+import { inVolume, ValidityEvent } from '../validity.ts'
+import { assertCellClean, cellLnK, locateCell, presentBlend, type S2Cell } from './stencil.ts'
 
 /** The S2 table as the adapter holds it: the generated payload (blocks/phase-properties-table-s2.ts, families as
  * `ShapedFamilyS2`) and the volume-to-family map of `op01-property-method-s2#streamFamilies` (W2-06). The adapter is
@@ -21,12 +29,96 @@ export interface PropertyTableS2 {
   readonly families: ReadonlyArray<ShapedFamilyS2>
 }
 
+/** plan-RC-47 Properties row: the F2 volumes and the F0 split nodes of RF-1 (`rf1-` + the S1 layout family). The line's
+ * cells read the line item's face. Each is checked against the family's `volumes` text at load (W2-06, W2-20). */
+const volumeMap: ReadonlyArray<readonly [string, string]> = [
+  ['OP01.CG.tree-to-choke', 'cg-wellstream'], ['OP01.CG.production-manifold', 'cg-wellstream'], ['OP01.C.rf1-multiphase-pipeline', 'cg-wellstream'],
+  ['OP01.S.20VA005', 'cg-wellstream'], ['OP01.S.20VA002', 'hub-mixture'], ['OP01.S.20VA001', 'rf1-well-fluid'], ['OP01.S.20VA003', 'rf1-separator-oil'],
+  ['OP01.S.20VA004', 'rf1-stabilised-oil'], ['OP01.S.23VG001', 'rf1-lp-gas'], ['OP01.S.23VG002', 'rf1-lp-gas'], ['OP01.S.23VG003', 'rf1-compressor-stage-gas'],
+  ['OP01.S.27VG001', 'rf1-export-gas'],
+]
+
+let loaded: PropertyTableS2 | undefined
 /** The checked S2 table (sha256 against `receipt:phase-properties-table-s2`), loaded once per caller (SE-27). */
 // spec: model/phase-properties.md#s2-on-the-s12-basis
-export const loadPropertyTableS2 = (): PropertyTableS2 => unsupported('case-RC-47 (table-s2 adapter)', 'loadPropertyTableS2')
+export const loadPropertyTableS2 = (): PropertyTableS2 => {
+  if (loaded !== undefined) return loaded
+  const families = loadPhasePropertiesTableS2()
+  const declared = op01PropertyMethodS2.get('streamFamilies' as never) as ReadonlyArray<{ readonly familyId: string; readonly volumes: ReadonlyArray<string> }>
+  const volumeFamilies = volumeMap.map(([volumeId, familyId]) => {
+    const texts = declared.find(f => f.familyId === familyId)?.volumes ?? []
+    if (!texts.some(text => text.includes(volumeId) || text.includes(volumeId.replace(/^OP01\.S\./, '')))) throw new Error(`unsupported: ${volumeId} is not named in op01-property-method-s2#streamFamilies[familyId=${familyId}].volumes (W2-06)`)
+    if (!families.some(f => f.familyId === familyId)) throw new Error(`unsupported: the S2 table has no family ${familyId}`)
+    return { volumeId, familyId }
+  })
+  return (loaded = { id: meta.receiptId, sha256: meta.tableSha256, components: meta.components, grid: meta.grid, volumeFamilies, families })
+}
+
+const presenceName: Readonly<Record<string, PresenceFlag>> = { '1': 'present', '0': 'incipient', '-1': 'stable-absent', '-2': 'failed-node' }
+const freezing_K = 273.15 // xbuild:literal owner Q-R3-3 freezing-rule temperature, as freezing.ts (W-15, CR-33)
 
 /** The face of `volumeId` on the S2 table, over `components` (op01-fluid-basis#components order). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 // spec: model/phase-properties.md#s2-stream-families
-export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray<string>, volumeId: string): PropertyFace =>
-  unsupported('case-RC-47 (table-s2 adapter)', `s2PropertyFace(${table.id}, ${components.length} components, ${volumeId})`)
+export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray<string>, volumeId: string): PropertyFace => {
+  const familyId = table.volumeFamilies.find(entry => entry.volumeId === volumeId)?.familyId
+  if (familyId === undefined) throw new Error(`unsupported: ${volumeId} has no family on the S2 table (op01-property-method-s2#streamFamilies)`)
+  const family = table.families.find(f => f.familyId === familyId)!
+  const R = loadPropertyTable().layout['gasConstant_J_per_mol_K'] as number
+  if (!(Number.isFinite(R) && R > 0)) throw new Error('unsupported: the S1 layout carries no finite gasConstant_J_per_mol_K (D-21)')
+  const width = table.components.length
+  const index = components.map(name => table.components.indexOf(name))
+  const missing = table.components.filter(name => !components.includes(name))
+  if (missing.length > 0) throw new Error(`unsupported: table components ${missing.join(', ')} are not in the component set`)
+  const ions = components.flatMap((_, c) => (index[c]! < 0 ? [c] : []))
+  const water = components.indexOf('water')
+  const fieldNames = meta.propFields as ReadonlyArray<FaceField>
+  const cellAt = (p: number, T: number): S2Cell => locateCell(family, table.grid, p, T)
+  const blend = (phase: TablePhaseS2, field: FaceField, p: number, T: number) => {
+    const column = fieldNames.indexOf(field)
+    if (column < 0) throw new Error(`unsupported: the S2 table carries no ${field}`)
+    const cell = cellAt(p, T)
+    assertCellClean(cell, phase)
+    return presentBlend(cell, phase, field, column, field === 'viscosity_Pa_s')
+  }
+  const heatCapacityAt = (phase: TablePhaseS2, p: number, T: number) => inVolume(volumeId, () => ({ phase, cp_J_per_kg_K: blend(phase, 'enthalpy_J_per_kg', p, T).dT }))
+  return {
+    volumeId, familyId, adapter: 'table-s2', tableSha256: table.sha256, gasConstant_J_per_mol_K: R, fields: new Set(fieldNames),
+    ksetAt: (p, T) => inVolume(volumeId, () => {
+      if (T < freezing_K) throw new Error(`unsupported: the shaped S2 table carries no belowFreezingAqueous tags (freezing rule at ${T} K)`)
+      const cell = cellAt(p, T)
+      assertCellClean(cell, 'any')
+      const { phases, lnK } = cellLnK(cell, table.grid, width)
+      const K = lnK.map((row, j) => Float64Array.from(components, (_, c) => (index[c]! < 0 ? 0 : j === 0 ? 1 : Math.exp(row[index[c]!]!))))
+      const aqueous = phases.indexOf('aqueous')
+      return {
+        outletIds: phases, phases, reference: 0, K, carried: new Map(aqueous < 0 ? [] : ions.map(c => [c, aqueous] as const)), familyId, cell: [cell.i, cell.j] as const,
+        ions, temperature_K: T, belowFreezingAqueousCorner: false, water: water < 0 ? undefined : water,
+      }
+    }),
+    presenceAt: (p, T) => inVolume(volumeId, () => {
+      const cell = cellAt(p, T)
+      const flags = (phase: TablePhaseS2) => cell.nodes.map(n => presenceName[String(family.presence[phase][n])]!) as unknown as readonly [PresenceFlag, PresenceFlag, PresenceFlag, PresenceFlag]
+      return { familyId, cell: [cell.i, cell.j] as const, corners: { gas: flags('gas'), oil: flags('oil'), aqueous: flags('aqueous') } }
+    }),
+    propertyAt: (phase, field, p, T) => inVolume(volumeId, () => {
+      const { value } = blend(phase, field, p, T)
+      return field === 'viscosity_Pa_s' ? Math.exp(value) : value
+    }),
+    heatCapacityAt,
+    gasGammaAt: (p, T) => inVolume(volumeId, () => {
+      const cp = heatCapacityAt('gas', p, T).cp_J_per_kg_K
+      const Z = blend('gas', 'compressibility_fraction', p, T), M = blend('gas', 'molarMass_kg_per_mol', p, T)
+      // α_p, κ_T at the phase's composition: from Z on the route with M held. M's change between nodes is the
+      // equilibrium gas changing composition, not expansion (in rf1-separator-oil at 0.2 MPa it would make α < 0).
+      const v = (Z.value * R * T) / (p * M.value)
+      const alpha = Z.dT / Z.value + 1 / T // ∂ln v/∂T at p
+      const kappa = (1 - Z.dLnP / Z.value) / p // −∂ln v/∂p at T
+      const cv = cp - (T * v * alpha * alpha) / kappa
+      const gamma = cp / cv
+      const bound = propertyDerivationBasis.gammaUpperBound.value
+      if (!(kappa > 0 && cv > 0 && cp > cv && gamma <= bound)) throw new ValidityEvent('gamma-out-of-bound', `derived γ ${gamma} (c_p ${cp}, c_v ${cv}, κ_T ${kappa}) at (${p} Pa, ${T} K) on ${familyId}: outside c_v > 0, c_p > c_v, γ ≤ ${bound} (${propertyDerivationBasis.gammaUpperBound.source})`)
+      return { cp_J_per_kg_K: cp, cv_J_per_kg_K: cv, gamma, label: derivedGammaLabel }
+    }),
+  }
+}
