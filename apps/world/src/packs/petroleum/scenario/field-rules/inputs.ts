@@ -56,8 +56,9 @@ export interface FieldRuleInputs {
   readonly verifiedStreamRange: StreamRange | undefined
   readonly hubPointAdmission: HubPointAdmission
   readonly resolve: (reference: string) => unknown
-  /** A template's tag prefix where op01-rf1-s2 states none (Silvia): the one prefix its S2 stack volume ids carry (Q14). */
-  readonly templatePrefix: (template: string) => string | undefined
+  /** A template's tag prefix where op01-rf1-s2 states none (Silvia): the one prefix its S2 stack volume ids carry, labelled
+   * as derived (SE-02; owner Q14 (a) confirms only Carl-Gustaf's; wiki issue W2-21); undefined if they give none or several. */
+  readonly templatePrefix: (template: string) => { readonly value: string; readonly source: string } | undefined
 }
 
 const rf1 = op01Rf1S2.get('connections')
@@ -115,7 +116,7 @@ export const readFieldRuleInputs = (): FieldRuleInputs => {
     hubPointAdmission: { source: 'fallback: RF-1\'s Silvia point only (the join receipt\'s silviaPointAdmission is in no block)', points: { [silvia.operatingPoint.fieldLifePoint]: { admitted: true } } },
     templatePrefix: template => {
       const prefixes = new Set(op01DesignBasisS2.get('pressureStacksS2').filter(element => element.template === template).map(element => element.volumeId.replace(/\.[^.]+$/, '')))
-      return prefixes.size === 1 ? [...prefixes][0] : undefined
+      return prefixes.size === 1 ? { value: [...prefixes][0]!, source: 'derived from op01-design-basis-s2#pressureStacksS2 volume ids (W2-21)' } : undefined
     },
     resolve: reference => {
       const [fence, key] = reference.split('#') as [string, string]

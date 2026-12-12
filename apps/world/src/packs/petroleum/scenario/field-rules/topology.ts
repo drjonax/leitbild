@@ -24,13 +24,15 @@ export const hubs = (field: Field) => field.platforms.filter(platform => platfor
 // spec: field/assembly-rules.md#ar-03-instance-parameters-and-operating-point
 export const parameterOf = (platform: FieldPlatform | undefined, name: string): number | undefined => platform?.parameters?.[name]
 
-/** Instance port ids and kinds: `[n]` ports from 1 to the hub's tie-back slots; `wi-in` only with injectors (AR-02). */
+/** Instance ports from template ports (NUM-01, the one expansion; item expansion writes them into packData at S2):
+ * `[n]` ports from 1 to the hub's tie-back slots; `wi-in` only with injectors (AR-02). */
 // spec: templates/parameters-and-ports.md#ports-in-s2
-export const instancePorts = (platform: FieldPlatform): ReadonlyMap<string, string> => new Map(platform.ports.flatMap(({ portId, kind }) => {
-  if (portId === 'wi-in' && (parameterOf(platform, 'injectors_count') ?? 0) < 1) return []
-  if (!portId.endsWith('[n]')) return [[portId, kind] as const]
-  return Array.from({ length: parameterOf(platform, 'tieBackSlots_count') ?? 0 }, (_, i) => [`${portId.slice(0, -2)}${i + 1}]`, kind] as const)
-}))
+export const instancePortsOf = <P extends { readonly portId: string }>(ports: ReadonlyArray<P>, parameters: Readonly<Record<string, number>>): P[] => ports.flatMap(port => {
+  if (port.portId === 'wi-in' && (parameters.injectors_count ?? 0) < 1) return []
+  if (!port.portId.endsWith('[n]')) return [port]
+  return Array.from({ length: parameters.tieBackSlots_count ?? 0 }, (_, i) => ({ ...port, portId: `${port.portId.slice(0, -2)}${i + 1}]` }))
+})
+const instancePorts = (platform: FieldPlatform): ReadonlyMap<string, string> => new Map(platform.ports.map(({ portId, kind }) => [portId, kind]))
 
 /** The production connections of each wellhead, and the hub each wellhead's first production connection feeds. */
 // spec: field/assembly-rules.md#ar-01-topology
@@ -121,9 +123,9 @@ export const controlPathRefusals = (field: Field, matched: ReadonlyArray<FieldCo
 /** AR-12: no two instances share a tag prefix (the duplicate plantId is World core's). */
 // spec: field/assembly-rules.md#ar-12-identity
 export const identityRefusals = (field: Field): Refusal[] => field.platforms.flatMap((platform, index) => {
-  const first = field.platforms.find(other => other.tagPrefix === platform.tagPrefix)!
+  const first = field.platforms.find(other => other.tagPrefix?.value === platform.tagPrefix?.value)!
   return field.platforms.indexOf(first) < index
-    ? [refusal('tag_prefix_collision', 'AR-12', platform.definition.id, ['tagPrefix'], `instances ${first.definition.id} and ${platform.definition.id} share tag prefix ${platform.tagPrefix}`)]
+    ? [refusal('tag_prefix_collision', 'AR-12', platform.definition.id, ['tagPrefix'], `instances ${first.definition.id} and ${platform.definition.id} share tag prefix ${platform.tagPrefix?.value} (${platform.tagPrefix?.source})`)]
     : []
 })
 

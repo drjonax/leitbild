@@ -5,13 +5,22 @@
 import { z } from 'zod'
 import { idSchema } from '../../../core/model/ids.ts'
 import { capacityRefusals, inletSlotRefusals, megSupplyRefusals, overpressureRefusals } from './field-rules/capacity.ts'
+import type { ConnectionInstance } from '../kernel/case/field.ts'
+import type { FieldPlatform } from './assembly-rules.ts'
 import type { FieldRuleInputs } from './field-rules/inputs.ts'
 import { s2Register } from './field-rules/register.ts'
-import { controlPathRefusals, geometryRefusals, identityRefusals, portRefusals, topologyRefusalsS2, type Field } from './field-rules/topology.ts'
+import { controlPathRefusals, geometryRefusals, identityRefusals, portRefusals, topologyRefusalsS2, type Field, type FieldConnection } from './field-rules/topology.ts'
 import { compositionRefusals, connectionRefusals } from './field-rules/validity.ts'
 import type { FluidEntry } from './inputs.ts'
-import { petroleumPackId } from './model.ts'
+import { petroleumPackId, platformPackDataSchema, type PlatformPackData } from './model.ts'
 import type { Refusal } from './refusals.ts'
+
+/** The whole-field check's types, from the boundary (SE-04): a consumer never imports field-rules/. */
+export type { Field, FieldConnection, FieldPlatform, FieldRuleInputs }
+/** The kernel's connection kinds; a kind the block defines narrows to it after AR-02 (SE-03). */
+export type ConnectionKind = ConnectionInstance['connectionKind']
+// spec: field/connection-items.md#item-form
+export const isConnectionKind = (kinds: FieldRuleInputs['kinds'], kind: string): kind is ConnectionKind => kinds.some(spec => spec.connectionKind === kind)
 
 /** An authored parameter: a number in its unit-suffixed field, a `<fence>#<key>` reference (RF-1's items), or the
  * structured `risers`. Derived fields (distance, line design pressure, end depths) are never authored. */
@@ -30,6 +39,7 @@ export const connectionItemSchema = z.object({
   type: z.literal('connection'),
   /** The item's `itemId`, unique in the scenario. */
   id: idSchema,
+  /** World core requires a label on every scenario item (core/scenarios/definition.ts) and its authoring probe sets one. */
   label: z.string().min(1).optional(),
   connectionKind: z.string().min(1),
   from: endpointSchema,
@@ -38,26 +48,37 @@ export const connectionItemSchema = z.object({
 }).strict()
 export type ConnectionItem = z.infer<typeof connectionItemSchema>
 
-/** The connection object's packData: the item with its block references resolved at expansion. */
+const valueSchema = z.union([z.number().finite(), z.array(z.record(z.string(), z.unknown()))])
+/** The register's warning row: admitted with the warning (S2-40, S2-42), removed in S3; `reason` follows `<code>: `. */
+const fieldWarningSchema = z.object({ code: z.literal('connection_restart_unverified'), rule: z.literal('AR-11'), itemId: z.string(), field: z.array(z.string()), reason: z.string() }).strict()
+export type FieldWarning = z.infer<typeof fieldWarningSchema>
+
+/** The connection object's packData: the item, each block reference kept with the value read through it (NUM-02), and
+ * the item's compile log (SE-01): its warnings, which the runtime journals at a fresh Run as it journals waivers. */
 export const connectionPackDataSchema = z.object({
   connection: z.object({
     itemId: z.string(), connectionKind: z.string(), from: endpointSchema, to: endpointSchema,
-    parameters: z.record(z.string(), z.union([z.number().finite(), z.array(z.record(z.string(), z.unknown()))])),
+    parameters: z.record(z.string(), z.union([valueSchema, z.object({ ref: z.string(), value: valueSchema }).strict()])),
   }).strict(),
+  fieldCheck: z.object({ warnings: z.array(fieldWarningSchema) }).strict(),
 }).strict()
+export type ConnectionPackData = z.infer<typeof connectionPackDataSchema>
 
-/** The register's codes (field/assembly-rules.md, S2 refusal register). */
+/** The one discriminator of a petroleum object's packData (LB-01): the scenario check and the runtime both read it. */
+// spec: field/connection-items.md#item-form
+export const petroleumObjectData = (packData: unknown): { readonly kind: 'platform'; readonly data: PlatformPackData } | { readonly kind: 'connection'; readonly data: ConnectionPackData } =>
+  typeof packData === 'object' && packData !== null && 'connection' in packData
+    ? { kind: 'connection', data: connectionPackDataSchema.parse(packData) } : { kind: 'platform', data: platformPackDataSchema.parse(packData) }
+
+/** The item as the field rules read it: each parameter's value (a reference read through its `ref`). */
+// spec: field/connection-items.md#item-form
+export const fieldConnectionOf = ({ connection }: Pick<ConnectionPackData, 'connection'>): FieldConnection => ({
+  ...connection, parameters: Object.fromEntries(Object.entries(connection.parameters).map(([name, p]) => [name, typeof p === 'object' && 'ref' in p ? p.value : p])),
+})
+
+/** The register's codes (field/assembly-rules.md, S2 refusal register); a register refusal names its rule (SE-03). */
 export type S2RefusalCode = (typeof s2Register)[number]['code']
-
-/** The register's warning row: admitted with the warning (owner S2-40, S2-42); removed in S3. */
-export interface FieldWarning {
-  readonly code: 'connection_restart_unverified'
-  readonly rule: 'AR-11'
-  readonly itemId: string
-  readonly field: ReadonlyArray<string>
-  /** The message after the `<code>: ` prefix. */
-  readonly reason: string
-}
+export type S2Refusal = Refusal & { readonly code: S2RefusalCode; readonly rule: `AR-${string}` }
 
 /** A row or leg not evaluated on this field: a register row with no numeric limit, or a stated leg whose value no block
  * holds at this point. It refuses nothing and is never marked passed. */
@@ -95,4 +116,11 @@ export const checkConnectedField = (field: Field, inputs: FieldRuleInputs, fluid
       ...capacity.notEvaluated, ...composition.notEvaluated,
     ],
   }
+}
+
+/** One item's warnings on the item and its two platforms (the joint-region row reads nothing else): the item's compile log. */
+// spec: field/assembly-rules.md#ar-11-validity
+export const connectionWarnings = (connection: FieldConnection, platforms: ReadonlyArray<FieldPlatform>, inputs: FieldRuleInputs): FieldWarning[] => {
+  const field = { platforms: platforms.filter(p => [connection.from.plantId, connection.to.plantId].includes(p.definition.id)), connections: [connection] }
+  return connectionRefusals(field, portRefusals(field, inputs).matched, inputs).warnings
 }

@@ -15,18 +15,20 @@ import type {
   PackRuntimeHealth,
 } from '../../../simulation/protocol.ts'
 import { fieldFromPlatforms } from '../kernel/case/field.ts'
+import { unsupported } from '../kernel/unsupported.ts'
 import type { Field, FieldEvent } from '../kernel/network/field.ts'
 import type { PetroleumRefusalId } from '../kernel/network/subsystem.ts'
 import { loadPropertyTable } from '../kernel/properties/table-reader.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { petroleumObservationDeclarations } from '../observation/declarations.ts'
 import { petroleumObservationRead } from '../observation/read.ts'
+import { petroleumObjectData, type ConnectionPackData } from '../scenario/connections.ts'
 import { petroleumConfigSchema, petroleumPackId, platformPackDataSchema, type PlatformPackData } from '../scenario/model.ts'
 import { createCheckpointStore } from './checkpoint.ts'
 import { MS_PER_S, runClockFor, runTimeMapping } from './clock.ts'
 import { petroleumCommandCapabilities, petroleumWrites } from './commands.ts'
 import { petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, streamFlowsQueryId } from './ids.ts'
-import { alarmSignal, validitySignal, waiverSignal } from './projection.ts'
+import { alarmSignal, validitySignal, waiverSignal, warningSignal } from './projection.ts'
 import { answerPlatformState, answerStreamFlows, platformState, platformStateCapability, streamFlowsCapability } from './queries.ts'
 
 /** A refusal of the Run's own making, named by its reason id. */
@@ -41,8 +43,8 @@ const platformDataOf = (object: OperationalObject): PlatformPackData => {
   return platformPackDataSchema.parse(object.packData)
 }
 /** What the kernel was built from; the location in command may change (canonical packData), these may not (LB-15). */
-const configurationOf = ({ definition, template, fluidId, operatingPoint, ports, process }: PlatformPackData): string =>
-  JSON.stringify({ definition, template, fluidId, operatingPoint, ports, process })
+const configurationOf = ({ definition, template, fluidId, operatingPoint, ports, process, parameters, overpressureProtection, tagPrefix }: PlatformPackData): string =>
+  JSON.stringify({ definition, template, fluidId, operatingPoint, ports, process, parameters, overpressureProtection, tagPrefix })
 
 /** World's runtime protocol for the petroleum kernel: commands enter only through the validated write path. */
 // spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
@@ -58,10 +60,13 @@ export const createPetroleumPackRuntimeAdapter = (
   connect: async config => {
     const objects = new Map<string, OperationalObject>()
     const data = new Map<string, PlatformPackData>()
+    const links = new Map<string, ConnectionPackData>() // LB-01: connection objects, told apart by the scenario's discriminator
     for (const object of config.initialObjects ?? config.scenario.initialObjects) {
       if (object.packId !== petroleumPackId) continue
       objects.set(object.id, object)
-      data.set(object.id, platformDataOf(object))
+      const entry = petroleumObjectData(object.packData)
+      if (entry.kind === 'connection') links.set(object.id, entry.data)
+      else data.set(object.id, platformDataOf(object))
     }
     const store = createCheckpointStore(config.runtimeStateStore)
     const restored = await store.load([...objects.keys()])
@@ -73,14 +78,15 @@ export const createPetroleumPackRuntimeAdapter = (
     const platforms = [...data].map(([plantId, { process, ports }]) => ({ plantId, process, ports }))
     // LB-20: at F0 the K set is read at assembly, so a start outside the table is refused with the event's reason id.
     let field: Field
+    if (links.size > 0) unsupported('case-RC-47 (field)', `the connected field of ${[...links.keys()].join(', ')} (fieldFromConnectedPlatforms)`)
     try { field = (options.buildField ?? fieldFromPlatforms)(platforms, { alarmIds, fidelity, propertyTable: loadPropertyTable(), start: restored ?? undefined }) }
     catch (error) { throw error instanceof ValidityEvent ? refusal(error.reasonId, error.message) : error }
     // The adapter is one subscriber of the field's events; it emits those of each advance after it.
     const pending: FieldEvent[] = []
     field.subscribe(event => { pending.push(event) })
     const time = runTimeMapping(config.scenario.world.startsAt)
-    // LB-21: a fresh Run journals every waived refusal of its platforms with its first emission (no handler listens at connect).
-    const starting = restored ? [] : [...data.values()].flatMap(p => p.fieldCheck.waived.map(waived => waiverSignal(config.simulationRunId, time.toRun(0), waived)))
+    // LB-21, SE-01: a fresh Run journals every waived refusal and every field-check warning with its first emission (no handler listens at connect).
+    const starting = restored ? [] : [...[...data.values()].flatMap(p => p.fieldCheck.waived.map(w => waiverSignal(config.simulationRunId, time.toRun(0), w))), ...[...links.values()].flatMap(l => l.fieldCheck.warnings.map(w => warningSignal(config.simulationRunId, time.toRun(0), w)))]
     /** The validity event that stopped the kernel's step (AR-11 V6); from then on the kernel does not advance. */
     let stopped: ValidityEvent | undefined
     const kernelSeconds = (): number => field.time_s()

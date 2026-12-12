@@ -1,5 +1,5 @@
 {
-  "note": "Case scenario of the connected RF-1 (stage S2, xbuild 2026-12-12-s2 unit assembly-s2): the two platform items of rf1-case.json and RF-1's four connection items as op01-rf1-s2#connections states them, parameters as block references. No owner waiver (D2-05). Locations are scenario authoring data, not plant values.",
+  "note": "Case scenario of the connected RF-1 (stage S2, xbuild 2026-12-12-s2 unit assembly-s2): the two platform items of rf1-case.json and RF-1's four connection items as op01-rf1-s2#connections states them, parameters as block references. No owner waiver (D2-05). Locations and labels (World core requires an item label) are scenario authoring data, not plant values.",
   "items": [
     {
       "pack": "petroleum",
@@ -27,6 +27,7 @@
       "pack": "petroleum",
       "type": "connection",
       "id": "rf1-multiphase-pipeline",
+      "label": "Multiphase pipeline",
       "connectionKind": "multiphase-pipeline",
       "from": {
         "plantId": "plant:rf1-carl-gustaf",
@@ -48,6 +49,7 @@
       "pack": "petroleum",
       "type": "connection",
       "id": "rf1-water-injection-line",
+      "label": "Water injection line",
       "connectionKind": "water-injection-line",
       "from": {
         "plantId": "plant:rf1-silvia",
@@ -63,6 +65,7 @@
       "pack": "petroleum",
       "type": "connection",
       "id": "rf1-chemical-umbilical",
+      "label": "Chemical umbilical",
       "connectionKind": "chemical-umbilical",
       "from": {
         "plantId": "plant:rf1-silvia",
@@ -78,6 +81,7 @@
       "pack": "petroleum",
       "type": "connection",
       "id": "rf1-power-and-fibre-cable",
+      "label": "Power and fibre cable",
       "connectionKind": "power-and-fibre-cable",
       "from": {
         "plantId": "plant:rf1-silvia",

@@ -13,7 +13,7 @@ import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline
 import { op01TemplateParametersS2 } from '../../blocks/op01-template-parameters-s2.ts'
 import rf1Case from '../../kernel/case/rf1-case.json'
 import rf1S2Case from '../../kernel/case/rf1-s2-case.json'
-import { checkConnectedField, connectionItemSchema, connectionPackDataSchema } from '../connections.ts'
+import { checkConnectedField, connectionItemSchema, connectionPackDataSchema, fieldConnectionOf } from '../connections.ts'
 import { createConnectionObject, platformPackData } from '../expand.ts'
 import { petroleumScenarioSupport, validatePlatforms } from '../index.ts'
 import { readScenarioInputs, type ScenarioInputs } from '../inputs.ts'
@@ -114,9 +114,11 @@ type Issue = { readonly code: string; readonly message: string; readonly path: R
 const compile = (field: TestField) => {
   try {
     const platforms = field.items.map(entry => platformPackData(entry, field.inputs, s2))
-    const connections = field.connections.map(c => connectionPackDataSchema.parse(
-      createConnectionObject(connectionItemSchema.parse({ pack: 'petroleum', type: 'connection', ...c }), context(), field.inputs, s2).packData).connection)
-    const check = checkConnectedField({ platforms, connections }, field.inputs.s2, field.inputs.fluids)
+    const objects = field.connections.map(c => connectionPackDataSchema.parse(
+      createConnectionObject(connectionItemSchema.parse({ pack: 'petroleum', type: 'connection', ...c }), context(), field.inputs, s2, platforms).packData))
+    const check = checkConnectedField({ platforms, connections: objects.map(fieldConnectionOf) }, field.inputs.s2, field.inputs.fluids)
+    // SE-01: each connection object stores the warnings the whole-field check gives for it.
+    expect(objects.flatMap(o => o.fieldCheck.warnings)).toEqual(check.warnings.filter(w => objects.some(o => o.connection.itemId === w.itemId)))
     return { issues: check.refusals.map(refusalIssue) as ReadonlyArray<Issue>, warnings: check.warnings.map(w => w.code), notEvaluated: check.notEvaluated }
   } catch (error) {
     if (error instanceof z.ZodError) return { issues: error.issues as ReadonlyArray<Issue>, warnings: [], notEvaluated: [] }
@@ -271,12 +273,26 @@ registerRange.forEach((end, index) => {
   cases.push([`AR-13-in-${tag}`, at13(0, ranges), null], [`AR-13-out-${tag}`, at13(1, ranges), 'connection_shorter_than_distance'])
 })
 
+/** The field each register code's refusal names first (its path after the plantId or itemId). */
+const fieldHeads: Readonly<Record<string, ReadonlyArray<string>>> = {
+  topology_outlet_unconnected: ['ports'], topology_daisy_chain: ['ports'], topology_slot_shared: ['ports'], topology_split_hub: ['ports'],
+  port_unknown: ['from', 'to'], port_kind_mismatch: ['from', 'to'], port_direction: ['from', 'to'], port_no_connection_item: ['from', 'to'], connection_kind_undefined: ['connectionKind'],
+  operating_point_unknown: ['operatingPoint'], parameter_out_of_range: ['parameters'], inlet_slots_exceeded: ['parameters'], capacity_exceeded: ['operatingPoint'],
+  meg_supply_missing: ['ports'], overpressure_unprotected: ['overpressureProtection'], overpressure_rating_insufficient: ['designPressure_Pa', 'to'], no_control_path: ['ports'],
+  fluid_missing: ['fluidId'], fluid_not_in_catalogue: ['fluidId'], property_receipt_missing: ['fluidId'], fluid_not_covered: ['fluidId'], property_receipt_stale: ['fluidId'],
+  inflow_outside_composition_domain: ['fluidId'], connection_parameter_unverified: ['parameters'], connection_stream_unverified: ['from'],
+  tag_prefix_collision: ['tagPrefix'], connection_shorter_than_distance: ['parameters'],
+}
+
 describe('S2 refusal tests (receipt:assembly-rules-refusals-s2 ids)', () => {
   test.each(cases.map(([id, field, expected, warnings]) => [id, field, expected, warnings] as const))('%s', (_, field, expected, warnings) => {
     const { issues, warnings: got } = compile(field)
+    const ids = [...field.items.map(entry => entry.id), ...field.connections.map(c => c.id)]
     for (const issue of issues) {
       const code = (issue as { params?: { code?: string } }).params?.code ?? ''
-      expect(issue).toMatchObject({ code: 'custom', path: expect.arrayContaining(['packs', 'petroleum', 'items']) })
+      // SE-05: the exact form, path ['packs', 'petroleum', 'items', <plantId | itemId>, <the row's field>…].
+      expect(issue).toMatchObject({ code: 'custom' })
+      expect([issue.path.slice(0, 3), ids.includes(String(issue.path[3])), fieldHeads[code]?.includes(String(issue.path[4]))]).toEqual([['packs', 'petroleum', 'items'], true, true])
       expect(issue.message.startsWith(`${code}: `)).toBe(true)
     }
     const codes = issues.map(issue => (issue as { params?: { code?: string } }).params?.code ?? '')
@@ -311,13 +327,32 @@ describe('rows without a numeric limit are never marked passed', () => {
 })
 
 describe('RF-1 at the pin (blocks only, no stand-in)', () => {
-  const objectsOf = async (scenario: { items: ReadonlyArray<unknown>; config: unknown }) =>
-    Promise.all(scenario.items.map(async raw => (await petroleumScenarioSupport.expandItem(raw as never, context(scenario.config))).objects[0]!))
+  /** Item expansion in the scenario's order (platforms first), each item seeing the objects expanded before it. */
+  const objectsOf = async (scenario: { items: ReadonlyArray<unknown>; config: unknown }) => {
+    const objects: OperationalObject[] = []
+    for (const raw of scenario.items) objects.push(...(await petroleumScenarioSupport.expandItem(raw as never, { ...context(scenario.config), objects })).objects)
+    return objects
+  }
   test('the connected RF-1 compiles with no waiver; V4 and nothing else is not evaluated beyond the no-limit rows', async () => {
     const objects: OperationalObject[] = await objectsOf(rf1S2Case)
     const log = validatePlatforms(objects, petroleumConfigSchema.parse(rf1S2Case.config))
     expect(log.warnings).toEqual([])
     expect(log.notEvaluated.map(row => row.rule)).toEqual(['AR-06', 'AR-07', 'AR-08', 'AR-09', 'AR-11'])
+    // SE-02: Silvia's prefix is derived, labelled so in packData and in the compile log; Carl-Gustaf's is the block's.
+    const source = 'derived from op01-design-basis-s2#pressureStacksS2 volume ids (W2-21)'
+    expect(log.derived).toEqual([{ plantId: silviaId, field: 'tagPrefix', value: 'OP01.S', source }]) // xbuild:literal the derived prefix
+    const data = (id: string) => objects.find(object => object.id === id)!.packData as { ports: { portId: string }[]; tagPrefix: unknown; connection: { parameters: Record<string, unknown> } }
+    expect(data(cgId).tagPrefix).toEqual({ value: 'OP01.CG', source: `op01-rf1-s2 instance ${cgId} tagPrefix` }) // xbuild:literal owner Q14 (a)
+    // NUM-01: instance ports (RF-1's one slot; wi-in with one injector), never a template `[n]`.
+    const ports = [silviaId, cgId].flatMap(id => data(id).ports.map(port => port.portId))
+    expect(ports).toEqual(expect.arrayContaining(['prod-in[1]', 'wi-out[1]', 'chem-out[1]', 'wi-in']))
+    expect(ports.filter(portId => portId.endsWith('[n]'))).toEqual([])
+    // NUM-02: a block reference is kept beside the value read through it.
+    expect(data('rf1-multiphase-pipeline').connection.parameters.innerDiameter_m).toEqual({ ref: 'op01-c-multiphase-pipeline#rf1InnerDiameter_m', value: op01CMultiphasePipeline.get('rf1InnerDiameter_m') })
+  })
+  test('an unread block reference fails the connection packData schema (REL: no run code of its own)', () => {
+    const raw = { ...rf1S2Case.items[2]!, parameters: { innerDiameter_m: 'op01-c-multiphase-pipeline#noSuchKey' } }
+    expect(() => createConnectionObject(connectionItemSchema.parse(raw), context(), pin, s2, [])).toThrow(z.ZodError)
   })
   test.each([[lo, ['connection_restart_unverified']], [rf1Producers, []], [hi, []]] as const)('RF-1 with %p producers: warnings %p', (n, warnings) => {
     const { issues, warnings: got } = compile(rf1(pin, n, false))
@@ -333,7 +368,12 @@ describe('RF-1 at the pin (blocks only, no stand-in)', () => {
     }
     throw new Error('expected waiver_unused')
   })
-  test('a connection item in stage S1 is refused', () => {
-    expect(() => petroleumScenarioSupport.expandItem({ ...rf1S2Case.items[2]! } as never, context({ stage: 'S1' }))).toThrow(/connection_not_in_stage/)
+  test('a connection item in stage S1 is refused (run code, no rule, exact path)', () => {
+    const item = connectionItemSchema.parse(rf1S2Case.items[2]!)
+    try { createConnectionObject(item, context(), pin, petroleumConfigSchema.parse({ stage: 'S1' }), []) } catch (error) {
+      expect((error as z.ZodError).issues).toEqual([expect.objectContaining({ code: 'custom', path: ['packs', 'petroleum', 'items', item.id, 'type'], params: { code: 'connection_not_in_stage' } })])
+      return
+    }
+    throw new Error('expected connection_not_in_stage')
   })
 })

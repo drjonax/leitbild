@@ -1,9 +1,10 @@
-// Alarm transitions, validity events and applied owner waivers as Run interaction signals: the alarm-log entries,
-// the reason a Run stopped advancing, and the waivers it started under, as the operator surface and the Run journal read them.
+// Alarm transitions, validity events, owner waivers and field-check warnings as Run interaction signals: the alarm-log entries,
+// the reason a Run stopped advancing, and the waivers and warnings it started under, as the operator surface and the journal read them.
 import type { IsoTimestamp, SignalId, SimulationRunId } from '../../../core/model/index.ts'
 import type { PackRuntimeEvent } from '../../../simulation/protocol.ts'
 import type { AlarmTransition } from '../kernel/logic/alarms.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
+import type { FieldWarning } from '../scenario/connections.ts'
 import { petroleumPackId, type PlatformPackData } from '../scenario/model.ts'
 import type { RunTimeMapping } from './clock.ts'
 import { petroleumAdapterId, petroleumRuntimeId } from './ids.ts'
@@ -47,3 +48,8 @@ export const validitySignal = (simulationRunId: SimulationRunId, time: RunTimeMa
 // spec: interfaces/io-pack-contract.md#events-plant--io
 export const waiverSignal = (simulationRunId: SimulationRunId, at: IsoTimestamp, waived: PlatformPackData['fieldCheck']['waived'][number]): PackRuntimeEvent =>
   signal(simulationRunId, at, `${waived.plantId}:${waived.rule}:${waived.code}:waived:${at}`, `${petroleumPackId}.waiver.applied`, { ...waived })
+
+/** SE-01: a connection item admitted with a warning (AR-11, S2-40), journaled at the Run's start as a waiver is. */
+// spec: interfaces/io-pack-contract.md#events-plant--io
+export const warningSignal = (simulationRunId: SimulationRunId, at: IsoTimestamp, warning: FieldWarning): PackRuntimeEvent =>
+  signal(simulationRunId, at, `${warning.itemId}:${warning.rule}:${warning.code}:warning:${at}`, `${petroleumPackId}.field-check.warning`, { ...warning })

@@ -40,10 +40,7 @@ export const petroleumPack: WorldPack = {
         placement: { kind: 'point', path: ['location'] },
         fields: [],
       },
-      { id: 'connection', label: 'Connection', idPrefix: 'conn', defaultItem: { connectionKind: 'multiphase-pipeline', from: { portId: 'prod-out' }, to: { portId: 'prod-in[1]' }, parameters: {} },
-        description: 'Stage S2: one connection item between two placed platforms, ports with their index; the field assembly rules check it.',
-        fields: [{ path: ['connectionKind'], label: 'Connection kind', control: { kind: 'text' } }, ...(['from', 'to'] as const).flatMap(end => [
-          { path: [end, 'plantId'], label: `${end} platform`, control: { kind: 'reference', itemTypes: ['platform'] } } as const, { path: [end, 'portId'], label: `${end} port`, control: { kind: 'text' } } as const])] },
+      { id: 'connection', label: 'Connection', description: 'Stage S2: a connection item between two placed platforms.', idPrefix: 'conn', defaultItem: { connectionKind: 'multiphase-pipeline', from: { portId: 'prod-out' }, to: { portId: 'prod-in[1]' } }, fields: (['from', 'to'] as const).map(end => ({ path: [end, 'plantId'], label: `${end} platform`, control: { kind: 'reference', itemTypes: ['platform'] } }) as const) },
     ],
   },
   runtime: {

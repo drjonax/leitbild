@@ -79,10 +79,11 @@ export const platformPackDataSchema = z.object({
   fluidId: z.string().min(1),
   /** D-11 (LB-14): in S1 `producing` is the only start the codec admits; in S2 AR-03's list (the Run refuses any other start). */
   operatingPoint: z.object({ fieldLifePoint: z.string(), initialState: z.string().min(1) }).strict().optional(),
-  /** S2: the instance's counted parameters, its overpressure selector and its tag prefix (AR-03, AR-07, AR-12). */
+  /** S2: counted parameters, overpressure selector, tag prefix with its source (AR-03, AR-07, AR-12; a derived one says so, SE-02). */
   parameters: z.record(z.string(), z.number()).optional(),
   overpressureProtection: z.string().optional(),
-  tagPrefix: z.string().optional(),
+  tagPrefix: z.object({ value: z.string(), source: z.string() }).strict().optional(),
+  /** S1 the template's ports; S2 the instance's (NUM-01): `[n]` expanded to the hub's slots, `wi-in` only with injectors. */
   ports: z.array(portStateSchema),
   controlLocation: z.object({ inCommand: z.string().min(1), state: z.literal('in-command') }).strict(),
   /** What the instance carries (expand.ts, per template and stage); S1: Silvia the S1 train, Carl-Gustaf none (owner decision 1). */

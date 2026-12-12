@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto'
 import { geoPointFromLonLat, type OperationalObject, type PackId } from '../../../core/model/index.ts'
 import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.ts'
 import { one } from '../blocks/reader.ts'
-import { checkField } from './assembly-rules.ts'
-import { connectionPackDataSchema, type ConnectionItem } from './connections.ts'
+import { checkField, type FieldPlatform } from './assembly-rules.ts'
+import { connectionPackDataSchema, connectionWarnings, fieldConnectionOf, type ConnectionItem } from './connections.ts'
+import { instancePortsOf } from './field-rules/topology.ts'
 import type { Rf1Instance, ScenarioInputs } from './inputs.ts'
 import { petroleumPackId, platformPackDataSchema, type PetroleumConfig, type PlatformItem, type PlatformPackData } from './model.ts'
 import { applyWaivers, refusalError, type Refusal } from './refusals.ts'
@@ -105,12 +106,13 @@ export const portsOf = (template: Template, inputs: ScenarioInputs): Port[] => {
 
 /** S2: op01-rf1-s2's point, parameters and tag prefix over the S1 element, and the item's own parameters over both. */
 // spec: field/reference-configurations.md#rf-1-instances-at-the-rf-1-point-s2
-export const s2Element = (item: PlatformItem, element: Rf1Instance, template: Template, inputs: ScenarioInputs): Rf1Instance & { readonly parameters: Readonly<Record<string, number>>; readonly tagPrefix?: string | undefined } => {
+export const s2Element = (item: PlatformItem, element: Rf1Instance, template: Template, inputs: ScenarioInputs): Rf1Instance & { readonly parameters: Readonly<Record<string, number>>; readonly tagPrefix?: PlatformPackData['tagPrefix'] } => {
   const s2 = inputs.s2.rf1.instances.find(instance => instance.plantId === element.plantId)
   const point = s2?.operatingPoint ?? element.operatingPoint
   return {
     ...element, ...(point === undefined ? {} : { operatingPoint: point }),
-    parameters: { ...element.parameters, ...s2?.parameters, ...item.parameters }, tagPrefix: s2?.tagPrefix ?? inputs.s2.templatePrefix(template),
+    parameters: { ...element.parameters, ...s2?.parameters, ...item.parameters },
+    tagPrefix: s2?.tagPrefix === undefined ? inputs.s2.templatePrefix(template) : { value: s2.tagPrefix, source: `op01-rf1-s2 instance ${element.plantId} tagPrefix` },
   }
 }
 
@@ -153,7 +155,7 @@ export const platformPackData = (item: PlatformItem, inputs: ScenarioInputs, con
     template,
     fluidId: element.fluidId,
     ...(point === undefined ? {} : { operatingPoint: { fieldLifePoint: point.fieldLifePoint, initialState: point.initialState } }),
-    ports: portsOf(template, inputs),
+    ports: s2 === undefined ? portsOf(template, inputs) : instancePortsOf(portsOf(template, inputs), s2.parameters),
     controlLocation: controlLocationOf(template, inputs),
     process: processOf[template],
     ...(s2 === undefined ? {} : { parameters: s2.parameters, ...(s2.overpressureProtection === undefined ? {} : { overpressureProtection: s2.overpressureProtection }), ...(s2.tagPrefix === undefined ? {} : { tagPrefix: s2.tagPrefix }) }),
@@ -164,21 +166,18 @@ export const platformPackData = (item: PlatformItem, inputs: ScenarioInputs, con
   return platformPackDataSchema.parse({ ...base, fieldCheck: { waived: [...expansion.waived, ...field] } })
 }
 
-/** A connection item (S2) as an object: its `<fence>#<key>` references resolved from the blocks the pack carries. */
+/** A connection item (S2) as an object: each `<fence>#<key>` reference kept with the value read through it (an unread
+ * one fails the schema), and the item's warnings on its two placed platforms (expanded first: index.ts referencedObjects). */
 // spec: field/connection-items.md#item-form
-export const createConnectionObject = (item: ConnectionItem, context: PackScenarioExpansionContext, inputs: ScenarioInputs, config: PetroleumConfig): OperationalObject => {
+export const createConnectionObject = (item: ConnectionItem, context: PackScenarioExpansionContext, inputs: ScenarioInputs, config: PetroleumConfig, platforms: ReadonlyArray<FieldPlatform>): OperationalObject => {
   if (config.stage === 'S1') throw refusalError([refusal('connection_not_in_stage', undefined, item.id, ['type'], `stage S1 has no connection items; ${item.id} needs stage S2`)])
-  const parameters = Object.fromEntries(Object.entries(item.parameters).map(([name, value]) => {
-    if (typeof value !== 'string') return [name, value]
-    const resolved = inputs.s2.resolve(value)
-    if (resolved === undefined) throw refusalError([refusal('parameter_reference_unresolved', undefined, item.id, ['parameters', name], `${value} is no key of a block the pack carries`)])
-    return [name, resolved]
-  }))
+  const parameters = Object.fromEntries(Object.entries(item.parameters).map(([name, value]) => [name, typeof value === 'string' ? { ref: value, value: inputs.s2.resolve(value) } : value]))
+  const connection = connectionPackDataSchema.shape.connection.parse({ itemId: item.id, connectionKind: item.connectionKind, from: item.from, to: item.to, parameters })
   return {
     id: item.id as OperationalObject['id'], kind: 'facility', packId: petroleumPackId as PackId, label: `${item.connectionKind} ${item.id}`, lifecycle: 'active', revision: 0,
     spatial: { frame: { kind: 'wgs84' } }, operational: { status: 'active', priority: 'normal', mode: 'simulated' }, alerts: [],
     provenance: { source: 'simulator', externalId: item.id }, timestamps: { createdAt: context.at, updatedAt: context.at },
-    packData: connectionPackDataSchema.parse({ connection: { itemId: item.id, connectionKind: item.connectionKind, from: item.from, to: item.to, parameters } }),
+    packData: connectionPackDataSchema.parse({ connection, fieldCheck: { warnings: connectionWarnings(fieldConnectionOf({ connection }), platforms, inputs.s2) } }),
   }
 }
 
