@@ -4,7 +4,7 @@
   "pin": "52253d0aff43343bf8df2aac3a936d1ca31316be",
   "modules": {
     "scenario/": {
-      "estimate": 800,
+      "estimate": 1100,
       "keys": [
         "assemblyRefusalUntested_count",
         "assemblyRulesWithoutLimitMarkedPassed_count",
@@ -45,7 +45,7 @@
         "templates/parameters-and-ports.md#ports-in-s1",
         "templates/parameters-and-ports.md#ports-in-s2"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit): S2 field rules (split into field-rules/ per group)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit): S2 field rules (split into field-rules/ per group) | REL assembly-s2: 1100"
     },
     "kernel/properties/molar-mass.ts": {
       "estimate": 60,
@@ -201,7 +201,7 @@
       "headings": []
     },
     "tools/": {
-      "estimate": 575,
+      "estimate": 760,
       "plumbing": true,
       "keys": [
         "codegen",
@@ -209,7 +209,7 @@
       ],
       "headings": [],
       "note": "260 from 200 (lead, RC-02): run-case serves RC-01 and RC-02; split per case at plan-RC-03",
-      "reason": "plan-RC-03: receipt-input codegen (D-28), RC-03 and the F1 envelope run (+60) | serves codegen, headless case | REL plan-rc03 applied | 2026-12-12-s2 codegen: S2 fences, table shaping (+200 per plan 0a)"
+      "reason": "plan-RC-03: receipt-input codegen (D-28), RC-03 and the F1 envelope run (+60) | serves codegen, headless case | REL plan-rc03 applied | 2026-12-12-s2 codegen: S2 fences, table shaping (+200 per plan 0a) | REL plan-rc47 (2026-12-12-s2)"
     },
     "blocks/": {
       "generated": true,
@@ -306,7 +306,7 @@
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
     },
     "kernel/equipment/vessel.ts": {
-      "estimate": 150,
+      "estimate": 180,
       "headings": [
         "model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel",
         "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
@@ -314,23 +314,25 @@
         "systems/separation/hp-separator.md#equipment-and-sizing-basis",
         "systems/separation/hp-separator.md#selected-values"
       ],
-      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied"
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/equipment/valve.ts": {
-      "estimate": 60,
+      "estimate": 160,
       "headings": [
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "model/valves-and-actuators.md#check-valves",
         "model/valves-and-actuators.md#control-valves",
-        "model/valves-and-actuators.md#valve-opening",
+        "model/valves-and-actuators.md#gas-and-vapour-flow",
         "model/valves-and-actuators.md#inherent-characteristics",
         "model/valves-and-actuators.md#liquid-flow",
         "model/valves-and-actuators.md#validity-and-events",
-        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "model/valves-and-actuators.md#valve-opening",
         "systems/separation/hp-separator.md#selected-values"
       ],
-      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | lane A: held-drop reference flow reads the hot-reference opening | reads the vessel valve list of op01-s-hp-separator"
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | lane A: held-drop reference flow reads the hot-reference opening | reads the vessel valve list of op01-s-hp-separator | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/inventory/": {
-      "estimate": 280,
+      "estimate": 350,
       "headings": [
         "model/operating-equations.md#events-and-restart-from-the-conserved-state",
         "model/operating-equations.md#initialisation-from-the-hot-reference",
@@ -342,7 +344,7 @@
         "model/phase-properties.md#online-phase-split",
         "model/phase-properties.md#phase-properties-at-runtime"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit): F2 kinds",
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit): F2 kinds | REL plan-rc47 (2026-12-12-s2)",
       "keys": [
         "rc47FieldEnergyClosureError_K",
         "rc47FieldMassClosureError_fraction",
@@ -370,15 +372,15 @@
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied | join: 120 → 150 (lead; the F1 scan, surge source, acknowledgement and refusals in one join)"
     },
     "kernel/measurement/": {
-      "estimate": 40,
+      "estimate": 80,
       "headings": [
         "systems/separation/hp-separator.md#instrumentation-and-visibility",
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law"
       ],
-      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied"
+      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/logic/controllers.ts": {
-      "estimate": 100,
+      "estimate": 170,
       "headings": [
         "control/loops-separation.md#level-and-interface-loops",
         "control/loops-separation.md#split-ranges-of-the-water-valves",
@@ -386,7 +388,7 @@
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
         "systems/separation/hp-separator.md#control"
       ],
-      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied"
+      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/logic/alarms.ts": {
       "estimate": 100,
@@ -437,10 +439,11 @@
         "rc14LinePeakPressureError_Pa"
       ],
       "headings": [
-        "model/operating-equations.md#s2-the-interfield-line-as-one-inventory",
-        "model/operating-equations.md#stiffness-and-integration-of-the-line",
+        "connections/multiphase-pipeline.md#equations-and-validity",
+        "model/hydraulics.md#hy-4-multiphase-choke",
         "model/hydraulics.md#hy-7-drift-closure-for-oe-14",
-        "connections/multiphase-pipeline.md#equations-and-validity"
+        "model/operating-equations.md#s2-the-interfield-line-as-one-inventory",
+        "model/operating-equations.md#stiffness-and-integration-of-the-line"
       ],
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
     },
@@ -477,7 +480,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
     },
     "kernel/equipment/choke.ts": {
-      "estimate": 180,
+      "estimate": 220,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -488,10 +491,11 @@
         "rc14LinePeakPressureError_Pa"
       ],
       "headings": [
-        "systems/wells/trees-and-chokes.md#equations-and-validity",
-        "systems/wells/trees-and-chokes.md#dynamics-of-interest"
+        "model/hydraulics.md#hy-4-multiphase-choke",
+        "systems/wells/trees-and-chokes.md#dynamics-of-interest",
+        "systems/wells/trees-and-chokes.md#equations-and-validity"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/equipment/slug-catcher.ts": {
       "estimate": 120,
@@ -511,7 +515,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
     },
     "kernel/equipment/heater.ts": {
-      "estimate": 80,
+      "estimate": 40,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -522,7 +526,7 @@
       "headings": [
         "connections/hub-inlet-and-slug-catcher.md#equations-and-validity"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/network/integrator-f2.ts": {
       "estimate": 250,
@@ -543,7 +547,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
     },
     "kernel/network/init-f2.ts": {
-      "estimate": 180,
+      "estimate": 200,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -554,10 +558,10 @@
         "model/computational-design-review.md#field-coupling-and-integrator",
         "model/operating-equations.md#initialisation-from-the-hot-reference"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/network/field.ts": {
-      "estimate": 200,
+      "estimate": 250,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -580,7 +584,7 @@
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
         "model/computational-design-review.md#field-coupling-and-integrator"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/properties/uv.ts": {
       "estimate": 150,
@@ -591,13 +595,14 @@
         "rc47SegmentEnergyClosureError_K"
       ],
       "headings": [
-        "model/phase-properties.md#phase-properties-at-runtime",
-        "model/operating-equations.md#oe-02-energy-balance-per-volume"
+        "model/hydraulics.md#hy-4-multiphase-choke",
+        "model/operating-equations.md#oe-02-energy-balance-per-volume",
+        "model/phase-properties.md#phase-properties-at-runtime"
       ],
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
     },
     "kernel/properties/face.ts": {
-      "estimate": 60,
+      "estimate": 80,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -610,7 +615,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
     },
     "kernel/properties/table-s2/": {
-      "estimate": 250,
+      "estimate": 290,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -624,7 +629,39 @@
         "model/phase-properties.md#s2-on-the-s12-basis",
         "model/phase-properties.md#phase-presence"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
+    },
+    "kernel/network/train/boundary.ts": {
+      "estimate": 90,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life"
+      ],
+      "reason": "REL plan-rc47: F0 boundary node at 20VA002 and 27VG001 (D2-08, D2-12)"
+    },
+    "kernel/case/rc47.ts": {
+      "estimate": 150,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-47-field-and-segment-closure",
+        "model/reference-cases.md#s2-reference-outputs",
+        "model/reference-cases.md#s2-gate-keys-per-case"
+      ],
+      "reason": "plan-RC-47"
     }
   }
 }

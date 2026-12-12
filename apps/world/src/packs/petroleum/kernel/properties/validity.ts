@@ -26,6 +26,8 @@ export type ValidityReasonId =
   | 'line-cell-liquid-full'
   | 'integrator-not-converged'
   | 'start-not-converged'
+  // D2-13: a derived gas γ outside c_v > 0, c_p > c_v, γ ≤ the generator's bound (never clamped).
+  | 'gamma-out-of-bound'
 
 export class ValidityEvent extends Error {
   readonly reasonId: ValidityReasonId

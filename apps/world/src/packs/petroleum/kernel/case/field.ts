@@ -1,6 +1,7 @@
 // Builds the kernel field from the compiled scenario's platform data (NUM, owner decision 1): one subnetwork per
 // platform instance; the S1 train on the instance whose process is 's1-train', fed at its own-entry port. The port
 // feed is the one source of the field-life point and of the boundary rate.
+import type { LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
 import { heldDropValve } from '../equipment/valve.ts'
@@ -140,8 +141,9 @@ export interface ConnectedFieldOptions {
   readonly propertyTable: PropertyTableS2
   /** `op01-field-hot-reference` point the start is solved at (rf1, or an RC-48 to RC-50 point). */
   readonly pointId: string
-  /** Seabed cells of the line (the lead's grid-convergence choice) and the numerical settings plan-RC-47 names. */
-  readonly seabedCells: number
+  /** The line's cell grid, `lineClosureInputs.cells` (D2-09; the doubling diagnostic is parked, REL), and the
+   * numerical settings plan-RC-47 names. */
+  readonly cells: LineClosureInputs['cells']
   readonly integrator: Bdf2Options
   readonly start: DampedNewtonSettings
   readonly flash: FlashSettings

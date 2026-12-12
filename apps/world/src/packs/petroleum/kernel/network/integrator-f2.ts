@@ -1,6 +1,6 @@
 // F2 field integrator (NUM; interface by SE, xbuild 2026-12-12-s2; body in case-RC-47). One implicit integrator for the
 // whole field (owner Q3 (a)): BDF2 at a fixed step on the scan grid (REL: Radau IIA only on a red receipt), Newton on
-// the step equation with a coloured finite-difference Jacobian (columns grouped by the system's sparsity pattern),
+// the step equation (a dense LU, two cached factorisations, BDF1 and BDF2; sparse.ts parked with plan-RC-13, REL) with a coloured finite-difference Jacobian (columns grouped by the system's sparsity pattern),
 // reused across scan restarts and refreshed only when Newton fails, its contraction degrades, or an event
 // re-initialises the state (CDR, the requirement on the runtime). Restart rule at every scan and event: y kept, history
 // discarded, the first step after it is BDF1. Validity events stop the step (the field keeps its last scan). E-12 is
@@ -46,8 +46,9 @@ export interface NewtonSettings {
 
 export interface Bdf2Options {
   readonly scanPeriod_s: number
-  /** Fixed steps per scan interval (1 in production; 2 only for the step-halving convergence diagnostic). */
-  readonly stepsPerScan: number
+  /** Fixed steps per scan interval. History is discarded at every scan, so 1 is BDF1 throughout; RC-47 runs 2 (BDF1,
+   * then BDF2). 4, the halving diagnostic, is parked with plan-RC-13 (REL). */
+  readonly stepsPerScan: 1 | 2
   readonly newton: NewtonSettings
   /** Boundary steps (RC-52's CG inflow step); each on the scan grid, else the run is refused (assertOnScanGrid). */
   readonly boundarySteps: ReadonlyArray<Extract<KernelEvent, { kind: 'boundary-step' }>>
@@ -69,6 +70,10 @@ export interface F2Diagnostics {
   readonly endStops: ReadonlyArray<Extract<F2KernelEvent, { kind: 'valve-end-stop' }>>
   /** Roots crossed twice within one control-node period (OE Chattering), listed, never damped. */
   readonly chattering: number
+  /** E-1: β sign changes per volume between accepted steps, counted, not located (a non-zero count in RC-47 is a finding). */
+  readonly phaseAppearance: ReadonlyArray<{ readonly volumeId: string; readonly count: number }>
+  /** E-13: the smallest α^g over the run's cells; at 0 the `zero-gas bound (CDR Field closure item 4)` applies. */
+  readonly minimumGasFraction: number
 }
 
 export interface F2AdvanceReport extends AdvanceReport { readonly diagnostics: F2Diagnostics }

@@ -14,7 +14,8 @@ export type FaceAdapter = 'table-s1' | 'table-s2'
 /** Node presence of a phase (table `presence`): 1 present, 0 incipient, -1 stable-absent, -2 failed node. */
 export type PresenceFlag = 'present' | 'incipient' | 'stable-absent' | 'failed-node'
 
-/** The fields a face may read per phase. The S2 table carries no Cp, Cv or gamma (W2-05): reading one is refused. */
+/** The fields a face may read per phase. The S2 table carries no Cp, Cv or gamma (W2-05): reading one is refused;
+ * the derived caloric values below take their place (D2-13). */
 export type FaceField =
   | 'density_kg_per_m3'
   | 'molarMass_kg_per_mol'
@@ -34,6 +35,24 @@ export interface FacePresence {
   readonly corners: Readonly<Record<TablePhase, readonly [PresenceFlag, PresenceFlag, PresenceFlag, PresenceFlag]>>
 }
 
+/** D2-13 (OQ-1): the label every derived c_v and γ carries until CR-37 tabulates them. */
+export const derivedGammaLabel = 'derived γ (W2-05)'
+
+/** c_p of one phase, J/(kg K): ∂h/∂T of the face's own bilinear route (differencing the enthalpy rows). The energy
+ * key's denominator sums ṁ c_p over phases (rc47). */
+export interface HeatCapacity { readonly phase: TablePhase; readonly cp_J_per_kg_K: number }
+
+/** The gas phase's derived caloric values (D2-13): from the gas phase's own h and v on the face, never the mixture's;
+ * c_p as `HeatCapacity`, c_v = c_p − T v α_p²/κ_T with α_p, κ_T from the same route's v. Admissible only with c_v > 0,
+ * c_p > c_v and γ ≤ `propertyDerivationBasis.gammaUpperBound` (blocks/property-derivation-basis.ts); outside, the read
+ * raises `gamma-out-of-bound`, never clamped. */
+export interface DerivedGamma {
+  readonly cp_J_per_kg_K: number
+  readonly cv_J_per_kg_K: number
+  readonly gamma: number
+  readonly label: typeof derivedGammaLabel
+}
+
 /** One kernel volume's face on one table. S2: the salt axis has one node (0 mol/kg); the face reads it and AR-11 V4
  * judges the molality, so no read takes a salt argument. */
 export interface PropertyFace {
@@ -42,8 +61,8 @@ export interface PropertyFace {
   readonly adapter: FaceAdapter
   /** sha256 of the table text the adapter checked (the receipt's), for the case receipt. */
   readonly tableSha256: string
-  /** R the table's Z was formed with (S1: `layout.gasConstant_J_per_mol_K`, D-21); never a separate constant. The
-   * generated S2 table carries none yet: open (interfaces.md), the S2 adapter refuses until it has a source. */
+  /** R the table's Z was formed with: `loadPropertyTable().layout.gasConstant_J_per_mol_K` (S1 layout, D-21) on both
+   * adapters; D2-10: the S2 table's receipt records the same generating model (codegen asserts it). */
   readonly gasConstant_J_per_mol_K: number
   /** The fields this adapter carries; a read of any other raises `unsupported`. */
   readonly fields: ReadonlySet<FaceField>
@@ -52,4 +71,8 @@ export interface PropertyFace {
   readonly presenceAt: (pressure_Pa: number, temperature_K: number) => FacePresence
   /** One field of one phase at (p, T), at the table's node compositions. The guard runs on this field only. */
   readonly propertyAt: (phase: TablePhase, field: FaceField, pressure_Pa: number, temperature_K: number) => number
+  /** c_p of `phase` at (p, T); the D-31 guard covers the enthalpy corners it differences. */
+  readonly heatCapacityAt: (phase: TablePhase, pressure_Pa: number, temperature_K: number) => HeatCapacity
+  /** The gas phase's derived c_p, c_v and γ at (p, T) (every F2 gas flow law's γ). */
+  readonly gasGammaAt: (pressure_Pa: number, temperature_K: number) => DerivedGamma
 }

@@ -72,20 +72,31 @@ export interface HeaterTripPort { readonly setTripped: (heaterTag: string, tripp
 /** D2-08 reason, verbatim; the gate shows `green (boundary-limited)` / `green-ref (boundary-limited)`. */
 export const boundaryLimitedReason = 'flow across the F0 boundary at 20VA002'
 
-/** One stream crossing the F2/F0 boundary at the MP separator. `f2-to-f0`: 20VA002's outflows (its outlet valves at
- * live MP pressure against the F0 held downstream pressure); `f0-to-f2`: the F0 train's streams into 20VA002 (the HP
- * oil, and any return), at the F0 network's flows and the held T. */
+/** The F2/F0 boundary nodes of RF-1 (D2-08, D2-12): 20VA002 (its outlets and the train's returns) and 27VG001 (the inlet
+ * gas from 20PV5001, the second crossing). */
+export type F0BoundaryVolumeId = 'OP01.S.20VA002' | 'OP01.S.27VG001'
+
+/** The reason a key reading each node's crossings carries (D2-12 extends D2-08's label to 27VG001). */
+export const boundaryLimitedReasons: Readonly<Record<F0BoundaryVolumeId, string>> = {
+  'OP01.S.20VA002': boundaryLimitedReason,
+  'OP01.S.27VG001': 'flow across the F0 boundary at 27VG001 (20PV5001 gas, D2-12)',
+}
+
+/** One stream crossing the F2/F0 boundary. `f2-to-f0`: an F2 outflow at live F2 pressure against F0's held downstream
+ * pressure (20VA002's outlets; 20PV5001's gas into 27VG001); `f0-to-f2`: the F0 train's streams into 20VA002 (the HP
+ * oil, the scrubber liquid with `liquidTo: 20VA002`) at the F0 network's flows and held T. Held per accepted step in
+ * integration (zero-order hold); solved inside f in the steady residual. */
 export interface F0BoundaryCrossing {
+  readonly volumeId: F0BoundaryVolumeId
   readonly streamId: string
   readonly direction: 'f2-to-f0' | 'f0-to-f2'
   readonly flow: InventoryFlow
 }
 
-/** The F0 boundary of the Silvia train at 20VA002 (Q2, D2-08). Every key that reads a crossing carries
+/** The F0 boundary of the Silvia train (Q2, D2-08, D2-12). Every key that reads a crossing carries
  * `boundaryLimited: true` (plan-RC lists the keys per case). */
 export interface F0Boundary {
-  readonly volumeId: string
-  readonly reason: typeof boundaryLimitedReason
+  readonly volumeIds: ReadonlyArray<F0BoundaryVolumeId>
   /** The crossings at the last evaluation. */
   readonly crossings: () => ReadonlyArray<F0BoundaryCrossing>
 }

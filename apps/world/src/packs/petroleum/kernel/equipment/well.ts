@@ -5,7 +5,8 @@
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import type { FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
-import type { Choke, ChokeRegime } from './choke.ts'
+import type { PropertyFace } from '../properties/face.ts'
+import type { Choke, ChokeCurveProps, ChokeRegime } from './choke.ts'
 
 /** One producer as the curve gives it: flowing wellhead pressure and temperature against rate. */
 export interface Well {
@@ -32,8 +33,13 @@ export interface WellPoint {
 export const wellAtPoint = (wellId: string, fieldLifePoint: string): Well =>
   unsupported('case-RC-47 (well)', `wellAtPoint(${wellId}, ${fieldLifePoint})`)
 
+/** Per flowing curve point, the choke inlet properties on the `cg-wellstream` face (once, at init; plan-RC-47 Wells). */
+// spec: systems/wells/carl-gustaf-wells.md#equations-and-validity
+export const wellCurveProps = (well: Well, face: PropertyFace): ReadonlyArray<ChokeCurveProps> =>
+  unsupported('case-RC-47 (well)', `wellCurveProps(${well.wellId}, ${face.volumeId})`)
+
 /** Rate q with choke flow(wellhead(q), manifold, travel) = q; zero when the choke or a tree valve is shut. A rate
  * outside the curve's flowing points raises `unsupported` (no extrapolation). */
 // spec: systems/wells/carl-gustaf-wells.md#equations-and-validity
-export const wellPoint = (well: Well, choke: Choke, travel_fraction: number, manifold: FlashState): WellPoint =>
-  unsupported('case-RC-47 (well)', `wellPoint(${well.wellId}, ${choke.tag}, ${travel_fraction}, ${manifold.pressure_Pa})`)
+export const wellPoint = (well: Well, curve: ReadonlyArray<ChokeCurveProps>, choke: Choke, travel_fraction: number, manifold: FlashState): WellPoint =>
+  unsupported('case-RC-47 (well)', `wellPoint(${well.wellId}, ${curve.length} curve points, ${choke.tag}, ${travel_fraction}, ${manifold.pressure_Pa})`)
