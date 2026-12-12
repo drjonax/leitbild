@@ -3,7 +3,7 @@
 // Silvia train at F0 (train/boundary.ts) with its crossings at 20VA002 and 27VG001 (D2-08, D2-12). Outlets: 20PV5001
 // with the direction-only 20NRV5001 to 27VG001 at its held pressure (D2-14); the held-drop liquid valves (W-17), each
 // drop live until the start and frozen there; 20LV5002 and 20LV2002, which discharge to boundaries with no stated
-// pressure, by Q = Q_ref f(h)/f(h_ref) at the point's hot-reference outlet flow and opening (D2-24, W2-26); 20VA002's gas to F0 at the MP set point (`MP p held (W2-23)`, D2-17: in
+// pressure, by Q = Q_ref f(h)/f(h_ref) at the point's hot-reference outlet flow and h_ref = 0.8 (D2-24, D2-26, W2-26); 20VA002's gas to F0 at the MP set point (`MP p held (W2-23)`, D2-17: in
 // the steady solve its rate is the unknown that holds 20VA002 at the set point; in the run it is held at that rate).
 // Five CA loops on the scan; measurement is truth sampled at the scan. F0 is solved inside f in the steady residual
 // and held between scans in integration (the integrator's scan hook is the only per-step hook it gives).
@@ -33,8 +33,12 @@ import type { SubnetworkPort } from './subsystem.ts'
 import { solveF0WithBoundaries, type F0Solution, type TrainEntry } from './train/boundary.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { assembleTrain, gasRoute } from './train/topology.ts'
-import { components, f2Idle, molesOf, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, negate, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from './subsystem-f2.ts'
+import { components, f2Idle, streamFaceOf, molesOf, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, negate, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from './subsystem-f2.ts'
 
+/** D2-26: h_ref of 20LV5002 and 20LV2002, the duty opening of a linear valve sized at C_max = 1.25 × C at duty
+ * (connections/hub-inlet-and-slug-catcher.md, Equipment and sizing basis; systems/separation/mp-lp-separators.md,
+ * Selected values; both outside this module's headings). */
+const referenceOpening = 1 / 1.25 // xbuild:literal derived h_ref = 1/1.25 (owner D2-26, CR-44 item 6)
 /** D2-24's label on the two outlets to boundaries with no stated pressure. */
 export const referenceReferencedLabel = 'reference-referenced (W-17, W2-26)'
 type Row = Readonly<Record<string, unknown>>
@@ -84,7 +88,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const streams = s1.streams.map(s => { const at = recycles.has(s.tag) ? s2Streams.find(x => x.streamId === s.streamId) : undefined; return at === undefined ? s : { ...s, massFlow_kg_per_s: at.massFlow_kg_per_s, moleFraction_mol_per_mol: at.moleFraction_mol_per_mol } })
   const train = assembleTrain({ ...s1, streams })
   const held = (node: string) => heldStateAt(node, pointId, feed.fieldLifePoint)
-  const trainFace = (volumeId: string) => faceOf(table, volumeId)
+  const trainFace = (volumeId: string, streamId?: string) => (streamId === undefined ? faceOf(table, volumeId) : streamFaceOf(table, volumeId, streamId))
   const silviaFeed = silviaFeedAt(feed, pointId, table)
   const feedEntry: TrainEntry = { streamId: feed.streamId, to: train.entry.to, component_mol_per_s: silviaFeed.moles, enthalpy_W: silviaFeed.state.H_J }
   const [p27, p3] = [held('27VG001').pressure_Pa, held('20VA003').pressure_Pa]
@@ -93,14 +97,12 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const downstreamOf: Readonly<Record<string, () => number>> = { 'OP01.S.20LV5001': () => v2!.state.pressure_Pa, '20LV2001': () => p3 }
   const dropOf = (tag: string, upstream: number): number => drops.get(tag) ?? upstream - downstreamOf[tag]!()
   const references = new Map<string, { readonly flow_m3_per_s: number; readonly opening_fraction: number; readonly characteristic: string }>()
-  /** D2-24: Q_ref (the point's hot-reference outlet stream, its phase density on the volume's face) and h_ref (the
-   * point's hot-reference opening, op01-field-hot-reference#fieldEquipment); absent is absent. */
-  const referenceOf = (tag: string, face: typeof face5, phase: 'aqueous') => references.get(tag) ?? (() => {
-    const s = fieldStream(streamOf[tag]!, pointId)
-    const row = (op01FieldHotReference.get('fieldEquipment') as ReadonlyArray<Row>).find(e => e.pointId === pointId && (e.tag === tag || e.tag === `OP01.S.${tag}`))
-    const h = row?.valveOpening_fraction
-    if (typeof h !== 'number') throw new Error(`unsupported: D2-24 (W2-26) reads the hot-reference opening of ${tag} at ${pointId}; op01-field-hot-reference#fieldEquipment carries none (openings are solved at runtime initialisation, OA Q61, S2-1): h_ref needs a ruling`)
-    const ref = { flow_m3_per_s: s.massFlow_kg_per_s / face.propertyAt(phase, 'density_kg_per_m3', s.pressure_Pa, s.temperature_K), opening_fraction: h, characteristic: String(tank(tag).characteristic) }
+  /** D2-24: Q_ref (the point's hot-reference outlet stream, its phase density on the volume's face) and h_ref (owner
+   * D2-26: the duty opening of the sizing rule C_max = 1.25 × C at duty on a linear valve; no block key carries 1.25). */
+  const referenceOf = (tag: string, volumeId: string, phase: 'aqueous') => references.get(tag) ?? (() => {
+    const s = fieldStream(streamOf[tag]!, pointId), face = streamFaceOf(table, volumeId, streamOf[tag]!), characteristic = String(tank(tag).characteristic) // face: D2-28
+    if (characteristic !== 'linear') throw new Error(`unsupported: D2-26's h_ref is the linear duty opening; ${tag} is ${characteristic}`)
+    const ref = { flow_m3_per_s: s.massFlow_kg_per_s / face.propertyAt(phase, 'density_kg_per_m3', s.pressure_Pa, s.temperature_K), opening_fraction: referenceOpening, characteristic }
     references.set(tag, ref)
     return ref
   })()
@@ -125,8 +127,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     const q = heldDropLiquidFlow(heldDropLiquid(tag, dropOf(tag, v.state.pressure_Pa)), h, at.massDensity_kg_per_m3)
     return drawPhase(v.state, phase, (q * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
   }
-  const referenced = (tag: string, v: F2InventoryView, h: number) => {
-    const ref = referenceOf(tag, v === v5 ? face5 : face2, 'aqueous'), at = phaseOf(v, 'aqueous')
+  const referenced =(tag: string, v: F2InventoryView, h: number) => {
+    const ref = referenceOf(tag, v.volumeId, 'aqueous'), at = phaseOf(v, 'aqueous')
     const q = ref.flow_m3_per_s * inherentCharacteristic(ref.characteristic, h) / inherentCharacteristic(ref.characteristic, ref.opening_fraction)
     return drawPhase(v.state, 'aqueous', (q * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
   }
@@ -204,7 +206,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       const o = last!, out = f0!, heatedAt = fieldStream('20HA5001-outlet', pointId)
       return {
         flows: [
-          { streamId: '20PV5001-gas', from: 'hub-inlet-train' as const, to: 'silvia-train' as const, flow: negate(o.pv), heatCapacity_W_per_K: heatCapacityFlow(face5, gasOnly(v5!.state), massOf(negate(o.pv))) },
+          { streamId: '20PV5001-gas', from: 'hub-inlet-train' as const, to: 'silvia-train' as const, flow: negate(o.pv), heatCapacity_W_per_K: heatCapacityFlow(streamFaceOf(table, slug, '20VA005-gas'), gasOnly(v5!.state), massOf(negate(o.pv))) },
           { streamId: '20LV5002-aqueous', from: 'hub-inlet-train' as const, to: 'outside' as const, flow: negate(o.aq5) },
           { streamId: '20HA5001-outlet', from: 'hub-inlet-train' as const, to: 'silvia-train' as const, flow: o.heated.flow,
             heatCapacity_W_per_K: heatCapacityFlow(face2, stateAtPT(face2, o.heated.flow.component_mol_per_s, heatedAt.pressure_Pa, heatedAt.temperature_K, false), massOf(o.heated.flow)) },

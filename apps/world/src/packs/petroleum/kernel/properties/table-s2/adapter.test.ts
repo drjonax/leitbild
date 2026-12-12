@@ -11,7 +11,7 @@ import { loadPropertyTable } from '../table-reader.ts'
 import { ValidityEvent } from '../validity.ts'
 import { freezingRule } from '../freezing.ts'
 import { op01PropertyMethod } from '../../../blocks/op01-property-method.ts'
-import { loadPropertyTableS2, s2PropertyFace, type PropertyTableS2 } from './adapter.ts'
+import { loadPropertyTableS2, s2PropertyFace, streamFamilyOf, type PropertyTableS2 } from './adapter.ts'
 
 const components = op01FluidBasis.get('components') as ReadonlyArray<string>
 const tableComponents = phasePropertiesTableS2Meta.components
@@ -154,5 +154,23 @@ describe('s2PropertyFace on the generated table (plan-RC-47 states at rf1)', () 
     const f = s2PropertyFace(table, components, 'OP01.S.20VA002')
     expect(f.presenceAt(1.47e6, 343).cell).toEqual([7, 18])
     expect(f.heatCapacityAt('oil', 1.47e6, 343).cp_J_per_kg_K).toBeGreaterThan(0)
+  })
+})
+
+describe('D2-28: outlet stream families from op01-property-method-s2#streamFamilies volumes text', () => {
+  const cases: ReadonlyArray<readonly [string, string | undefined]> = [
+    ['23VG001-liquid', 'rf1-scrubber-liquid'], ['23VG002-liquid', 'rf1-scrubber-liquid'], ['23VG003-liquid', 'rf1-scrubber-liquid'], ['27VG001-liquid', 'rf1-scrubber-liquid'],
+    ['20VA001-water', 'rf1-produced-water'], ['20VA002-water', 'rf1-produced-water'], ['20VA004-water', 'rf1-produced-water'],
+    ['20VA005-condensate', 'inlet-condensate'], ['20VA005-aqueous', 'inlet-aqueous'], ['20VA005-gas', 'inlet-gas'],
+    ['23VG001-gas', undefined], ['20VA002-gas', undefined], ['20VA002-oil', undefined], ['20VA003-liquid', undefined],
+  ]
+  test.each(cases)('%s → %s', (streamId, family) => expect(streamFamilyOf(streamId)).toBe(family))
+  test('a stream two families name is refused, none picked', () => {
+    const declared = [{ familyId: 'a', volumes: ['water legs of 20VA002'] }, { familyId: 'b', volumes: ['20VA002 water leg'] }]
+    expect(() => streamFamilyOf('20VA002-water', declared)).toThrow('unsupported: 20VA002-water is named by op01-property-method-s2#streamFamilies a and b')
+  })
+  test('every mapped family is a family of the S2 table', () => {
+    const table = loadPropertyTableS2()
+    for (const [, family] of cases) if (family !== undefined) expect(table.families.some(f => f.familyId === family)).toBe(true)
   })
 })

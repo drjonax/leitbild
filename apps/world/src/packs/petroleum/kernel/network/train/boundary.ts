@@ -35,8 +35,9 @@ export interface F0Solution {
   readonly boundaryOutflows: ReadonlyArray<{ readonly target: string; readonly flow: InventoryFlow }>
 }
 
-/** The face provider the F0 nodes read (the S2 face per volume at RF-1; the S1 adapter is untouched). */
-export type TrainFaceProvider = (volumeId: string) => PropertyFace
+/** The face provider the F0 nodes read (the S2 face per volume at RF-1; the S1 adapter is untouched); with a
+ * `streamId`, the face that outlet stream is read on (D2-28). */
+export type TrainFaceProvider = (volumeId: string, streamId?: string) => PropertyFace
 /** Each F0 node's held (p, T) at the point (NUM addition: the train's S1 nodes do not carry it). */
 export type HeldState = (nodeId: string) => { readonly pressure_Pa: number; readonly temperature_K: number }
 
@@ -81,7 +82,7 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
   }
   // Enthalpy of each node's outlets at its held state; the node's held-T heat is out − in.
   const H = new Map<string, number>()
-  for (const { node, state, face } of nodes) for (const outlet of node.outlets) H.set(outlet.streamId, stateAtPT(face, streams.get(outlet.streamId)!, state.pressure_Pa, state.temperature_K, false).H_J)
+  for (const { node, state } of nodes) for (const outlet of node.outlets) H.set(outlet.streamId, stateAtPT(faces(qualified(node.id), outlet.streamId), streams.get(outlet.streamId)!, state.pressure_Pa, state.temperature_K, false).H_J)
   const share = (id: string, flow: Float64Array) => { const all = streams.get(id)!.reduce((a, b) => a + b, 0); return all > 0 ? (H.get(id)! * flow.reduce((a, b) => a + b, 0)) / all : 0 }
   const heldTemperatureHeat_W = nodes.map(({ node }) => {
     let inflow = entries.filter(e => e.to === node.id).reduce((sum, e) => sum + e.enthalpy_W, 0)

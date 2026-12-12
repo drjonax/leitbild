@@ -68,13 +68,30 @@ const hasBelowFreezingAqueousCorner = (cell: S2Cell, temperature_K: ReadonlyArra
   })
 }
 
-/** The face of `volumeId` on the S2 table, over `components` (op01-fluid-basis#components order). */
+type DeclaredFamily = { readonly familyId: string; readonly volumes: ReadonlyArray<string> }
+/** The phrase an outlet role takes in a family's `volumes` text (D2-28); a role without one keeps its node's family. */
+const rolePhrases: Readonly<Record<string, ReadonlyArray<string>>> = { liquid: ['liquid leg'], water: ['water leg'], aqueous: ['water leg', 'aqueous outlet'], condensate: ['condensate leg'], gas: ['gas outlet line'] }
+
+/** D2-28: the family an outlet stream `<tag>-<role>` is read on, where a family's `volumes` text names both the tag and
+ * the role's leg; undefined (the node's family) where none does; two families naming it raise (none is picked). */
+// spec: model/phase-properties.md#s2-stream-families
+export const streamFamilyOf = (streamId: string, declared: ReadonlyArray<DeclaredFamily> = op01PropertyMethodS2.get('streamFamilies' as never)): string | undefined => {
+  const m = /^([0-9A-Z]+)-([a-z]+)$/.exec(streamId)
+  if (m === null) throw new Error(`unsupported: outlet stream id ${streamId} is not <tag>-<role>`)
+  const phrases = rolePhrases[m[2]!] ?? []
+  const hits = declared.filter(f => f.volumes.some(text => text.includes(m[1]!) && phrases.some(phrase => text.includes(phrase))))
+  if (hits.length > 1) throw new Error(`unsupported: ${streamId} is named by op01-property-method-s2#streamFamilies ${hits.map(f => f.familyId).join(' and ')} (D2-28: none is picked)`)
+  return hits[0]?.familyId
+}
+
+/** The face of `volumeId` on the S2 table, over `components` (op01-fluid-basis#components order); with `streamFamily`
+ * (D2-28) on that family instead of the volume's. */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 // spec: model/phase-properties.md#s2-stream-families
-export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray<string>, volumeId: string): PropertyFace => {
-  const familyId = table.volumeFamilies.find(entry => entry.volumeId === volumeId)?.familyId
+export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray<string>, volumeId: string, streamFamily?: string): PropertyFace => {
+  const familyId = streamFamily ?? table.volumeFamilies.find(entry => entry.volumeId === volumeId)?.familyId
   if (familyId === undefined) throw new Error(`unsupported: ${volumeId} has no family on the S2 table (op01-property-method-s2#streamFamilies)`)
-  const family = table.families.find(f => f.familyId === familyId)!
+  const family = table.families.find(f => f.familyId === familyId) ?? (() => { throw new Error(`unsupported: the S2 table has no family ${familyId}`) })()
   const R = loadPropertyTable().layout['gasConstant_J_per_mol_K'] as number
   if (!(Number.isFinite(R) && R > 0)) throw new Error('unsupported: the S1 layout carries no finite gasConstant_J_per_mol_K (D-21)')
   const width = table.components.length

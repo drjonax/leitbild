@@ -28,7 +28,7 @@ const measured = z.object({
   /** S2, plan-RC-47: the interim forms the key's value passed through (each a label, not a status change). */
   /** `MP p held (W2-23)` (D2-17): the key reads the MP gas link's hydraulics at its held pressure; boundary-limited and
    * not counted as evidence (the gate reports it, never passes it). */
-  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)'])).optional(),
+  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'reference-referenced (W-17, W2-26)'])).optional(),
 }).strict()
 
 /** S2, D2-07: how steadiness was judged (kernel/network/init-f2.ts `SteadinessRecord`). */

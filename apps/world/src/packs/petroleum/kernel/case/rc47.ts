@@ -17,6 +17,7 @@ import type { F2AdvanceReport } from '../network/integrator-f2.ts'
 import { massOf, type Segment, type SegmentBalance } from '../network/subsystem-f2.ts'
 import { referenceReferencedLabel } from '../network/subsystem-f2-silvia.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
+import { takePresenceMismatches } from '../properties/uv.ts'
 import { connectionInstanceOf, fieldFromConnectedPlatforms, type PlatformInstance } from './field.ts'
 import type { CaseKeyResult } from './keys.ts'
 
@@ -38,7 +39,7 @@ export const rc47PreRun_s = 60 // xbuild:literal lead value D2-07 (60 s window),
 const segments: ReadonlyArray<Segment> = ['cg-topsides', 'interfield-line', 'hub-inlet-train', 'silvia-train']
 const tenth = 0.1 // xbuild:literal plan-RC-47 Settings: the plan's tenth rule (ε_N = 0.1 × min tolerance / inventories; ε_UV = 0.1 ε_N)
 const uvIterations = 30 // xbuild:literal UV iteration cap (plan-RC-47 Settings)
-const lawLabels = ['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'MP p held (W2-23)'] // D2-24's label is in diagnostics (receipt.ts's label enum lacks it)
+const lawLabels = ['derived γ (W2-05)', 'held-drop (W-17)', referenceReferencedLabel, 'direction-only (W2-16)', 'MP p held (W2-23)']
 
 /** The point's held parameters: a template case sets its own parameter to the range end it names; all else is RF-1's. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
@@ -74,6 +75,7 @@ export const runRc47Point = (input: Rc47PointInput): Rc47PointRun => {
   const newton = { tolerance, maxIterations: 4, contractionLimit: 0.5 } // xbuild:literal numerical settings (plan-RC-47 Settings)
   const start = { ...newton, maxIterations: 50, minimumDamping_fraction: 2 ** -6, preIntegration_s: lineClosureInputs.steadyPreIntegration_s } // xbuild:literal numerical settings (plan-RC-47 Settings)
   const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
+  takePresenceMismatches() // D2-27: this point's log starts empty
   const field = fieldFromConnectedPlatforms(input.platforms, held.connections.map(c => connectionInstanceOf(c)), {
     alarmIds: input.alarmIds, propertyTable: table, pointId, cells, start, producers: held.producers,
     integrator: { scanPeriod_s, stepsPerScan: 2, newton, boundarySteps: [] }, flash: { tolerance: tenth * tolerance, maxIterations: uvIterations },
@@ -105,6 +107,6 @@ export const runRc47Point = (input: Rc47PointInput): Rc47PointRun => {
     gasMassFraction: field.parts.flatMap(p => p.steady.lawRecords()).map(r => ({ linkId: r.linkId, minimum: r.minGasMassFraction, maximum: r.maxGasMassFraction, crossings: r.crossings.map(c => ({ step: c.step, t_s: c.step * scanPeriod_s })) })),
     openings: { valveTag: 'OP01.S.20PV5001', records: [{ state: 'start', opening_fraction: pv }, { state: 'run-max', opening_fraction: records.opening.runMax }, { state: 'run-min', opening_fraction: records.opening.runMin }, { state: 'steady', opening_fraction: steady.start.openings.find(o => o.valveTag === 'OP01.S.20PV5001')!.opening_fraction }] },
     directionOnly: { valveTag: records.directionOnly.valveTag, setting: records.directionOnly.setting as DirectionOnlySetting, reverseFlowBlocked: records.directionOnly.reverseBlocked, switches: records.directionOnly.switches },
-    diagnostics: { closure: items, settings: { newton, start, flash: { tolerance: tenth * tolerance, maxIterations: uvIterations }, stepsPerScan: 2 }, heldDrops: records.heldDrops, referenceReferenced: { label: referenceReferencedLabel, valveTags: ['OP01.S.20LV5002', '20LV2002'] }, mpGas_mol_per_s: records.mpGas_mol_per_s, steadyIterations: steady.start.residual.iterations },
+    diagnostics: { closure: items, settings: { newton, start, flash: { tolerance: tenth * tolerance, maxIterations: uvIterations }, stepsPerScan: 2 }, heldDrops: records.heldDrops, presenceMismatches: takePresenceMismatches(), mpGas_mol_per_s: records.mpGas_mol_per_s, steadyIterations: steady.start.residual.iterations },
   }
 }

@@ -15,7 +15,7 @@ import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type Invent
 import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
-import { s2PropertyFace, type PropertyTableS2 } from '../properties/table-s2/adapter.ts'
+import { s2PropertyFace, streamFamilyOf, type PropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { stateAtPT, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import type { ConnectedPlatform, PortVolumeState } from './field.ts'
 import type { OpeningTarget } from './init-f2.ts'
@@ -84,6 +84,15 @@ export const faceOf = (table: PropertyTableS2, volumeId: string): PropertyFace =
   const byId = faces.get(table) ?? new Map<string, PropertyFace>()
   faces.set(table, byId)
   return byId.get(volumeId) ?? (byId.set(volumeId, s2PropertyFace(table, components(), volumeId)), byId.get(volumeId)!)
+}
+/** D2-28: the face an outlet stream of `volumeId` is read on: its own family where streamFamilies names it, else the volume's. */
+// spec: model/phase-properties.md#stream-families
+export const streamFaceOf = (table: PropertyTableS2, volumeId: string, streamId: string): PropertyFace => {
+  const family = streamFamilyOf(streamId)
+  if (family === undefined) return faceOf(table, volumeId)
+  const byId = faces.get(table) ?? new Map<string, PropertyFace>(), key = `${volumeId}|${family}`
+  faces.set(table, byId)
+  return byId.get(key) ?? (byId.set(key, s2PropertyFace(table, components(), volumeId, family)), byId.get(key)!)
 }
 type FieldStream = { readonly streamId: string; readonly tag: string; readonly pointId: string; readonly massFlow_kg_per_s: number; readonly pressure_Pa: number; readonly temperature_K: number; readonly moleFraction_mol_per_mol: ReadonlyArray<number> }
 // spec: model/hot-reference.md#hot-reference-point-and-field-life-points

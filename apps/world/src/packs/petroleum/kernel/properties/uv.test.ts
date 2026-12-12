@@ -6,7 +6,8 @@ import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import type { FaceField, PropertyFace } from './face.ts'
 import { molarMassesAtPin } from './molar-mass.ts'
 import { loadPropertyTableS2, s2PropertyFace } from './table-s2/adapter.ts'
-import { solvePS, solveUV, stateAtPT } from './uv.ts'
+import { d8Split, solvePS, solveUV, stateAtPT, takePresenceMismatches } from './uv.ts'
+import { splitPhases } from './node-split.ts'
 import { ValidityEvent } from './validity.ts'
 
 const components = op01FluidBasis.get('components') as ReadonlyArray<string>
@@ -58,25 +59,66 @@ describe('UV round trip on the S2 face (line-arrival at rf1, three phases)', () 
   })
 })
 
-describe('D2-23: a split phase no table corner carries is a presence mismatch, classed by the CR-33 keys', () => {
-  // Methane and water, aqueous K (against the gas) 1e-3 for methane and 1e3 for water: both phases; the face double
-  // carries no aqueous corner.
+describe('D2-27: presence by D-8 (CR-33 keys); an absent phase leaves the split, a mismatch is logged', () => {
+  // Methane and water; aqueous K against the gas: 1e9 for water, 1e-3 for methane, so the aqueous β follows the water.
   const water = components.indexOf('water')
-  const mixed = Float64Array.from(N); mixed[water] = 1
-  const twoPhase: PropertyFace = {
+  const feed = (w: number) => { const n = Float64Array.from(N); n[water] = w; return n }
+  const flags = (f: 'present' | 'stable-absent') => [f, f, f, f] as const
+  const faceWith = (table: 'present' | 'stable-absent'): PropertyFace => ({
     ...idealGas,
-    ksetAt: (_, T) => ({ outletIds: ['gas', 'aqueous'], phases: ['gas', 'aqueous'], reference: 0, K: [Float64Array.from(components, () => 1), Float64Array.from(components, (_, i) => (i === water ? 1e3 : 1e-3))], carried: new Map(), familyId: 'ideal', cell: [0, 0], ions: [], temperature_K: T, belowFreezingAqueousCorner: false, water }),
+    ksetAt: (_, T) => ({ outletIds: ['gas', 'aqueous'], phases: ['gas', 'aqueous'], reference: 0, K: [Float64Array.from(components, () => 1), Float64Array.from(components, (_, i) => (i === water ? 1e9 : 1e-3))], carried: new Map(), familyId: 'ideal', cell: [0, 0], ions: [], temperature_K: T, belowFreezingAqueousCorner: false, water }),
+    presenceAt: () => ({ familyId: 'ideal', cell: [0, 0], corners: { gas: flags('present'), oil: flags('stable-absent'), aqueous: flags(table) } }),
     propertyAt: (phase, field, p, T) => {
-      if (phase === 'aqueous') throw new ValidityEvent('presence-mismatch', 'no weighted corner of cell [0,0, ideal] carries aqueous as present')
+      if (phase === 'aqueous' && table === 'stable-absent') throw new ValidityEvent('presence-mismatch', 'no weighted corner of cell [0,0, ideal] carries aqueous as present')
       return idealGas.propertyAt(phase, field, p, T)
     },
-  }
-  test('raised with the phase β and its D-8 class, never kept or dropped', () => {
+  })
+  const raw = (w: number) => { const s = splitPhases(feed(w), faceWith('present').ksetAt(5e6, 300)); return s.amounts[1]! / feed(w).reduce((a, b) => a + b, 0) }
+  test('the fixture: a D-8-absent aqueous β (0 < β ≤ 1e-6) at w = 1e-5, a boundary one at w = 0.1', () => {
+    expect(raw(1e-5) > 0 && raw(1e-5) <= 1e-6).toBe(true)
+    expect(raw(0.1) > 1e-6 && raw(0.1) < 0.005).toBe(true)
+  })
+  test('D-8 absent where the table holds it absent: agrees, leaves the split, nothing logged', () => {
+    takePresenceMismatches()
+    expect(stateAtPT(faceWith('stable-absent'), feed(1e-5), 5e6, 300, false).phases.map(p => p.phase)).toEqual(['gas'])
+    expect(takePresenceMismatches()).toEqual([])
+  })
+  test('D-8 absent where the table holds it present: logged, not raised, and it leaves the split', () => {
+    takePresenceMismatches()
+    expect(stateAtPT(faceWith('present'), feed(1e-5), 5e6, 300, false).phases.map(p => p.phase)).toEqual(['gas'])
+    expect(takePresenceMismatches().map(m => [m.volumeId, m.phase, m.split, m.table, m.evaluations])).toEqual([['ideal', 'aqueous', 'absent', 'present', 1]])
+  })
+  test('the re-split conserves component moles to round-off', () => {
+    const n = feed(1e-5), s = d8Split(faceWith('stable-absent'), n, 5e6, 300)
+    expect(s.phases).toEqual(['gas'])
+    n.forEach((v, i) => expect(Math.abs(s.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(4 * Number.EPSILON * Math.max(v, 1)))
+  })
+  test('a boundary-class phase no corner carries raises presence-mismatch with its class', () => {
     let raised: unknown
-    try { stateAtPT(twoPhase, mixed, 5e6, 300, false) } catch (error) { raised = error }
-    const event = raised as ValidityEvent
-    if (!(event instanceof ValidityEvent)) return expect(String(raised)).toBe('a presence-mismatch event')
-    expect([event.reasonId, event.volumeId]).toEqual(['presence-mismatch', 'ideal'])
-    expect(event.detail).toMatch(/aqueous β [0-9.e-]+ at \(5000000 Pa, 300 K\), D-8 (present|boundary|absent) \(op01-property-method#presencePresentBeta_mol_per_mol/)
+    try { stateAtPT(faceWith('stable-absent'), feed(0.1), 5e6, 300, false) } catch (error) { raised = error }
+    expect(raised instanceof ValidityEvent && raised.reasonId === 'presence-mismatch' && /D-8 boundary/.test(raised.detail)).toBe(true)
+  })
+})
+
+describe('D2-27: the reference phase leaving re-bases K', () => {
+  // Gas reference; oil K (against the gas) 0.3 methane, 1e3 TEG, 1e-2 water; aqueous K 1e-3, 1e-3, 100. At 42.261 mol
+  // methane, 100 TEG and 50 water the gas β is 5e-7 (D-8 absent), so the gas leaves and K is re-based on the oil.
+  const [water, teg] = [components.indexOf('water'), components.indexOf('TEG')]
+  const n = new Float64Array(components.length); n[methane] = 42.261020533884476; n[teg] = 100; n[water] = 50
+  const all = ['present', 'present', 'present', 'present'] as const
+  const face: PropertyFace = {
+    ...idealGas,
+    ksetAt: (_, T) => ({ outletIds: ['gas', 'oil', 'aqueous'], phases: ['gas', 'oil', 'aqueous'], reference: 0, K: [Float64Array.from(components, () => 1), Float64Array.from(components, (_, i) => (i === water ? 1e-2 : i === teg ? 1e3 : 0.3)), Float64Array.from(components, (_, i) => (i === water ? 100 : 1e-3))], carried: new Map(), familyId: 'ideal', cell: [0, 0], ions: [], temperature_K: T, belowFreezingAqueousCorner: false, water }),
+    presenceAt: () => ({ familyId: 'ideal', cell: [0, 0], corners: { gas: all, oil: all, aqueous: all } }),
+  }
+  test('gas leaves, oil and aqueous stay, component moles conserved to round-off, the mismatch logged', () => {
+    const raw = splitPhases(n, face.ksetAt(5e6, 300))
+    const beta = raw.amounts[0]! / n.reduce((a, b) => a + b, 0)
+    expect(beta > 0 && beta <= 1e-6).toBe(true)
+    takePresenceMismatches()
+    const s = d8Split(face, n, 5e6, 300)
+    expect(s.phases).toEqual(['oil', 'aqueous'])
+    n.forEach((v, i) => expect(Math.abs(s.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
+    expect(takePresenceMismatches().map(m => [m.phase, m.split, m.table])).toEqual([['gas', 'absent', 'present']])
   })
 })

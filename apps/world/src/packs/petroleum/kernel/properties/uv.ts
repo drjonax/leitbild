@@ -10,6 +10,7 @@
 import type { PropertyFace } from './face.ts'
 import { molarMassesAtPin } from './molar-mass.ts'
 import { splitPhases, type PhaseSplit } from './node-split.ts'
+import type { StateKSet } from './k-table.ts'
 import type { TablePhase } from './table-reader.ts'
 import { presenceOf } from './freezing.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
@@ -46,7 +47,7 @@ let molarMass: Float64Array | undefined
 /** The phases of N at (p, T) on the face; entropy only when `entropy` (the D-31 guard runs on the fields read). */
 const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, entropy: boolean): Evaluated => {
   const M = (molarMass ??= molarMassesAtPin())
-  const split = splitPhases(N, face.ksetAt(p, T))
+  const split = d8Split(face, N, p, T)
   let V = 0, H = 0, S = 0
   const phases: PhaseAtState[] = []
   split.phases.forEach((phase, j) => {
@@ -59,7 +60,7 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
       v = phase === 'gas' ? face.propertyAt('gas', 'compressibility_fraction', p, T) * face.gasConstant_J_per_mol_K * T / p
         : phase === 'oil' ? face.propertyAt('oil', 'molarVolume_m3_per_mol', p, T) : Mj / face.propertyAt('aqueous', 'density_kg_per_m3', p, T)
       h = face.propertyAt(phase, 'enthalpy_J_per_kg', p, T) * Mj
-    } catch (e) { throw presence(e, phase, split.amounts[j]! / total(N), p, T) }
+    } catch (e) { throw presence(e, face, phase, split.amounts[j]! / total(N), p, T) }
     V += moles * v; H += moles * h
     if (entropy) S += moles * face.propertyAt(phase, 'entropy_J_per_kg_K', p, T) * Mj
     phases.push({ phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v })
@@ -67,10 +68,62 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
   return { split, phases, V, H, S }
 }
 
-/** A phase the split gives where no table corner carries it (D2-23, W2-27): its D-8 class by the CR-33 keys, reported
- * as the validity event `presence-mismatch`; the phase is never kept on a stand-in nor dropped. */
-const presence = (e: unknown, phase: string, beta: number, p: number, T: number): unknown =>
-  e instanceof ValidityEvent && e.reasonId === 'presence-mismatch' ? new ValidityEvent('presence-mismatch', `${e.detail}; the split gives ${phase} β ${beta} at (${p} Pa, ${T} K), D-8 ${presenceOf(beta)} (op01-property-method#presencePresentBeta_mol_per_mol, #presenceAbsentBeta_mol_per_mol; W2-27, D2-23)`, e.volumeId) : e
+/** D2-27: a state where the split's D-8 class and the table disagree on a phase (the gate unit counts them for
+ * `propertyPhasePresenceMismatch_count`), one entry per volume and phase with its first state and β range. */
+export interface PresenceMismatch { readonly volumeId: string; readonly phase: TablePhase; readonly split: 'present' | 'absent'; readonly table: 'present' | 'absent'; readonly pressure_Pa: number; readonly temperature_K: number; betaMin: number; betaMax: number; evaluations: number }
+const mismatches = new Map<string, PresenceMismatch>()
+const logMismatch = (face: PropertyFace, phase: TablePhase, split: 'present' | 'absent', beta: number, p: number, T: number) => {
+  const key = `${face.volumeId}|${phase}`, at = mismatches.get(key)
+  if (at === undefined) mismatches.set(key, { volumeId: face.volumeId, phase, split, table: split === 'present' ? 'absent' : 'present', pressure_Pa: p, temperature_K: T, betaMin: beta, betaMax: beta, evaluations: 1 })
+  else { at.betaMin = Math.min(at.betaMin, beta); at.betaMax = Math.max(at.betaMax, beta); at.evaluations++ }
+}
+/** The logged mismatches since the last take (a case run takes them at its start and end). */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const takePresenceMismatches = (): ReadonlyArray<PresenceMismatch> => { const out = [...mismatches.values()]; mismatches.clear(); return out }
+
+/** D2-27 (page *Phase properties at runtime* item 6, D-8): the split at (p, T) with every D-8-absent phase removed and
+ * the split solved again without it (component moles conserved); where the table holds that phase present at a corner
+ * of the cell the state is logged as a mismatch, never raised. Where the reference phase leaves, K is re-based. */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const d8Split = (face: PropertyFace, N: Float64Array, p: number, T: number): PhaseSplit => {
+  let kset = face.ksetAt(p, T), split = splitPhases(N, kset)
+  const n = total(N)
+  for (;;) {
+    const absent = split.phases.flatMap((phase, j) => (split.amounts[j]! > 0 && presenceOf(split.amounts[j]! / n) === 'absent' ? [{ phase, beta: split.amounts[j]! / n }] : []))
+    if (absent.length === 0) return split
+    const corners = face.presenceAt(p, T).corners
+    for (const a of absent) if (corners[a.phase].includes('present')) logMismatch(face, a.phase, 'absent', a.beta, p, T)
+    kset = without(kset, absent.map(a => a.phase), N, `(${p} Pa, ${T} K) on ${face.volumeId}`)
+    split = splitPhases(N, kset)
+  }
+}
+
+/** The K-set without `absent` phases. Where the reference leaves, K is re-based on the first kept phase
+ * (K'_j,i = K_j,i / K_ref',i); a component the new reference holds none of is carried by the one kept phase that
+ * holds it (two or none raise, not picked); a component the feed lacks is skipped. */
+const without = (from: StateKSet, absent: ReadonlyArray<string>, N: Float64Array, where: string): StateKSet => {
+  const keep = from.phases.flatMap((phase, i) => (absent.includes(phase) ? [] : [i]))
+  const ref = keep.includes(from.reference) ? from.reference : keep[0]!
+  const Kref = from.K[ref]!
+  const K = keep.map(i => from.K[i]!.map((k, c) => (Kref[c]! > 0 ? k / Kref[c]! : 0)))
+  const carried = new Map([...from.carried].flatMap(([c, j]) => (keep.includes(j) ? [[c, keep.indexOf(j)] as const] : [])))
+  if (ref !== from.reference) Kref.forEach((k, c) => {
+    if (k > 0 || !(N[c]! > 0) || carried.has(c) || from.ions.includes(c)) return
+    const holders = keep.filter(i => from.K[i]![c]! > 0)
+    if (holders.length !== 1) throw new Error(`unsupported: component ${c} is held by ${holders.length} kept phases once ${from.phases[from.reference]} leaves the split at ${where} (D2-27)`)
+    carried.set(c, keep.indexOf(holders[0]!))
+  })
+  return { ...from, phases: keep.map(i => from.phases[i]!), outletIds: keep.map(i => from.outletIds[i]!), K, reference: keep.indexOf(ref), carried }
+}
+
+/** A present- or boundary-class phase that no table corner carries for properties: the validity event
+ * `presence-mismatch` (D2-27); a present-class one is also logged as a mismatch. */
+const presence = (e: unknown, face: PropertyFace, phase: TablePhase, beta: number, p: number, T: number): unknown => {
+  if (!(e instanceof ValidityEvent && e.reasonId === 'presence-mismatch')) return e
+  const d8 = presenceOf(beta)
+  if (d8 === 'present') logMismatch(face, phase, 'present', beta, p, T)
+  return new ValidityEvent('presence-mismatch', `${e.detail}; the split gives ${phase} β ${beta} at (${p} Pa, ${T} K), D-8 ${d8} (op01-property-method#presencePresentBeta_mol_per_mol, #presenceAbsentBeta_mol_per_mol; D2-27)`, e.volumeId)
+}
 const fdStep = Math.sqrt(Number.EPSILON)
 const maxLnPStep = 0.5 // xbuild:literal Newton step limit in ln p (numerical safeguard across cell kinks), not a plant value
 const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeguard across cell kinks), not a plant value
