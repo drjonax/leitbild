@@ -65,10 +65,12 @@ export interface SubsystemCheckpoint {
     readonly queued: ReadonlyArray<{ readonly target: string; readonly command: WriteCommand }>
   }
 }
-/** What a platform instance carries in its subnetwork; the one place the kinds are listed (the scenario codec's
- * `platformProcesses` is checked against it). S1 builds `s1-train` and `none`; an S2 kind is added with its body. An F2
- * platform of a connected field keeps its instance's kind (case-RC-47: the runtime's process enum is LB's to widen). */
-export type PlatformProcess = 's1-train' | 'none'
+/** What a platform carries in its subnetwork; the one place the kinds are listed (the scenario codec's
+ * `platformProcesses` lists exactly these). S1 builds `s1-train` and `none`. The F2 platforms of the connected RF-1
+ * field (case-RC-47 join, repin-1) report their own kinds, never their instance's S1 kind: `cg-wells-f2` (Carl-Gustaf:
+ * producers, chokes, production manifold) and `silvia-hub-f2` (Silvia: slug catcher, HX-6, 20VA002 at F2, the train
+ * beyond at F0). The instance keeps the codec's kind (`fieldFromConnectedPlatforms` checks it). */
+export type PlatformProcess = 's1-train' | 'none' | 'cg-wells-f2' | 'silvia-hub-f2'
 export interface PlatformSubsystem {
   readonly plantId: string
   readonly process: PlatformProcess

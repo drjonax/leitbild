@@ -53,8 +53,11 @@ export const petroleumConfigSchema = z.object({
 }).strict()
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
 
-/** The process kinds the codec admits, each a kernel `PlatformProcess` (an S2 kind is added with its body). */
-export const platformProcesses = ['s1-train', 'none'] as const satisfies ReadonlyArray<PlatformProcess>
+/** The process kinds, exactly the kernel's `PlatformProcess` (the F2 kinds are the connected field's platforms; the
+ * item expansion gives an instance `s1-train` or `none`, expand.ts). */
+export const platformProcesses = ['s1-train', 'none', 'cg-wells-f2', 'silvia-hub-f2'] as const satisfies ReadonlyArray<PlatformProcess>
+/** Compile-time: every kernel kind is listed (a kind added to `PlatformProcess` alone fails the type check). */
+export const platformProcessesComplete: Exclude<PlatformProcess, typeof platformProcesses[number]> extends never ? true : never = true
 
 export const portStateSchema = z.object({
   portId: z.string().min(1),

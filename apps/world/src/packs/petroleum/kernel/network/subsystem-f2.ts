@@ -207,7 +207,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     gammaStates: () => points.map(p => gasGamma(`${chokes[wells.findIndex(w => w.wellId === p.wellId)]!.tag} inlet`, wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false))),
   }
   return {
-    plantId, process: 'none' /* the instance's kind; its F2 body is this platform */, ports: config.ports, size: layout.size, steady,
+    plantId, process: 'cg-wells-f2', ports: config.ports, size: layout.size, steady,
     state: () => Float64Array.from(held),
     setState: y => { held = Float64Array.from(y) },
     evaluate: (_, y) => evaluate(y),

@@ -12,6 +12,7 @@ import { loadPhasePropertiesTableS2, phasePropertiesTableS2Meta as meta } from '
 import { op01PropertyMethodS2 } from '../../../blocks/op01-property-method-s2.ts'
 import { propertyDerivationBasis } from '../../../blocks/property-derivation-basis.ts'
 import { derivedGammaLabel, type FaceField, type PresenceFlag, type PropertyFace } from '../face.ts'
+import { isBelowFreezingAqueousNode } from '../freezing.ts'
 import { loadPropertyTable } from '../table-reader.ts'
 import { inVolume, ValidityEvent } from '../validity.ts'
 import { assertCellClean, cellLnK, locateCell, presentBlend, type S2Cell } from './stencil.ts'
@@ -55,7 +56,17 @@ export const loadPropertyTableS2 = (): PropertyTableS2 => {
 }
 
 const presenceName: Readonly<Record<string, PresenceFlag>> = { '1': 'present', '0': 'incipient', '-1': 'stable-absent', '-2': 'failed-node' }
-const freezing_K = 273.15 // xbuild:literal owner Q-R3-3 freezing-rule temperature, as freezing.ts (W-15, CR-33)
+
+/** Whether a corner of `cell` is a `belowFreezingAqueous` node: the S2 table carries the base's aqueous β, not the tag,
+ * so the tag is formed as the page defines it (freezing.ts#isBelowFreezingAqueousNode; CR-33 keys). */
+const hasBelowFreezingAqueousCorner = (cell: S2Cell, temperature_K: ReadonlyArray<number>): boolean => {
+  const nT = temperature_K.length
+  const rows = cell.family.beta.aqueous
+  return cell.nodes.some(n => {
+    const r = rows.rowOf[n]! // β rows exist only where the base's aqueous phase is in the table's `present`
+    return isBelowFreezingAqueousNode(temperature_K[n % nT]!, r < 0 ? undefined : rows.values[r * rows.width]!)
+  })
+}
 
 /** The face of `volumeId` on the S2 table, over `components` (op01-fluid-basis#components order). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
@@ -85,7 +96,6 @@ export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray
   return {
     volumeId, familyId, adapter: 'table-s2', tableSha256: table.sha256, gasConstant_J_per_mol_K: R, fields: new Set(fieldNames),
     ksetAt: (p, T) => inVolume(volumeId, () => {
-      if (T < freezing_K) throw new Error(`unsupported: the shaped S2 table carries no belowFreezingAqueous tags (freezing rule at ${T} K)`)
       const cell = cellAt(p, T)
       assertCellClean(cell, 'any')
       const { phases, lnK } = cellLnK(cell, table.grid, width)
@@ -93,7 +103,7 @@ export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray
       const aqueous = phases.indexOf('aqueous')
       return {
         outletIds: phases, phases, reference: 0, K, carried: new Map(aqueous < 0 ? [] : ions.map(c => [c, aqueous] as const)), familyId, cell: [cell.i, cell.j] as const,
-        ions, temperature_K: T, belowFreezingAqueousCorner: false, water: water < 0 ? undefined : water,
+        ions, temperature_K: T, belowFreezingAqueousCorner: hasBelowFreezingAqueousCorner(cell, table.grid.temperature_K), water: water < 0 ? undefined : water,
       }
     }),
     presenceAt: (p, T) => inVolume(volumeId, () => {

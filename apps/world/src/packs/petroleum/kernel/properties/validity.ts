@@ -5,7 +5,7 @@
 export type ValidityReasonId =
   | 'outside-table'
   | 'validity-event-cell'
-  | 'freezing-rule-not-built'
+  | 'aqueous-freezing'
   | 'corner-without-k'
   | 'split-not-converged'
   | 'network-not-converged'

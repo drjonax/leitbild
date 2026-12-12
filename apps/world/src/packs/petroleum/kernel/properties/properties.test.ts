@@ -10,6 +10,8 @@ import { hotReferenceState, routeOutlets, splitPhases, splitToOutlets, type Outl
 import { SplitNotConvergedError, splitOnline } from './split.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
 import { nullCaloricCells } from './null-caloric.ts'
+import { freezingRule } from './freezing.ts'
+import { op01PropertyMethod } from '../../blocks/op01-property-method.ts'
 
 // Test double: a 3 × 3 face over components a, b, c; the component set adds the ion X+ (index 3).
 const grid = { pressure_Pa: [1e5, 1e6, 1e7], temperature_K: [300, 400, 500] }
@@ -155,36 +157,50 @@ describe('the outlets a split node\'s phases leave by (its routes, checked again
   })
 })
 
-describe('the freezing rule (W-15, D-25): below 273.15 K, aqueous β ≥ 0.005, or water ≥ 0.005 in a cell with a belowFreezingAqueous corner', () => {
-  // Test double: constant ln K on a face whose first temperature interval straddles 273.15 K; c is water.
-  const cold = { pressure_Pa: grid.pressure_Pa, temperature_K: [250, 300, 350] }
+describe('the freezing rule (W-15, D-25, CR-33): below #freezingTemperature_K, aqueous β ≥ #freezingAqueousBeta_mol_per_mol, or water ≥ #freezingWaterContent_mol_per_mol in a cell with a belowFreezingAqueous corner', () => {
+  // The rule's values are the op01-property-method keys at the pin; the cases sit relative to them.
+  const { temperature_K: Tf, aqueousBeta_mol_per_mol: betaKey, waterContent_mol_per_mol: waterKey } = freezingRule
+  test('the rule reads its three keys from op01-property-method (CR-33)', () => {
+    expect(Tf).toBe(op01PropertyMethod.get('freezingTemperature_K'))
+    expect(betaKey).toBe(op01PropertyMethod.get('freezingAqueousBeta_mol_per_mol'))
+    expect(waterKey).toBe(op01PropertyMethod.get('freezingWaterContent_mol_per_mol'))
+  })
+  // Test double: constant ln K on a face whose first temperature interval straddles Tf; c is water.
+  const cold = { pressure_Pa: grid.pressure_Pa, temperature_K: [Tf - 23.15, Tf + 26.85, Tf + 76.85] }
+  const below = Tf - 13.15, above = Tf + 6.85
   const coldFamily = (tagged: boolean): TableFamily => {
     const base = family({ freezing: nodes((_, j) => (tagged && j === 0 ? 4 : 0)) })
     return { ...base, components: ['a', 'b', 'water'], nodes: { ...base.nodes, lnK: { oil: nodes(() => lnOil), aqueous: nodes(() => lnAq) } } }
   }
   const set = ['a', 'b', 'water', 'X+']
+  const withWater = (water: number) => Float64Array.from([0.5, 0.5 - water, water, 0])
   const wet = Float64Array.from([0.3, 0.4, 0.3, 0.01])
-  const damp = Float64Array.from([0.5, 0.49, 0.01, 0])
-  const dry = Float64Array.from([0.5, 0.4975, 0.0025, 0])
+  const damp = withWater(2 * waterKey)
+  const dry = withWater(waterKey / 2)
+  const justOver = withWater(waterKey * (1 + 1e-9))
+  const justUnder = withWater(waterKey * (1 - 1e-9))
   const run = (tagged: boolean, temperature: number, feed: Float64Array) => raises(() => splitPhases(feed, tableKSet(coldFamily(tagged), cold, set, p, temperature)))
-  test('the test feeds: wet splits an aqueous phase, damp and dry do not', () => {
-    const beta = (feed: Float64Array) => { const s = splitPhases(feed, tableKSet(coldFamily(false), cold, set, p, 280)); return s.amounts[2]! / feed.reduce((a, b) => a + b, 0) }
-    expect(beta(wet)).toBeGreaterThan(0.005)
-    expect(beta(damp)).toBeLessThan(0.005)
-    expect(beta(dry)).toBeLessThan(0.005)
+  test('the test feeds: wet splits an aqueous phase at or above the β key; the others split none at or above it', () => {
+    const beta = (feed: Float64Array) => { const s = splitPhases(feed, tableKSet(coldFamily(false), cold, set, p, above)); return s.amounts[2]! / feed.reduce((a, b) => a + b, 0) }
+    expect(beta(wet)).toBeGreaterThan(betaKey)
+    for (const feed of [damp, dry, justOver, justUnder]) expect(beta(feed)).toBeLessThan(betaKey)
   })
   test.each([
-    ['inside: below 273.15 K with an aqueous phase from the split', false, 260, wet, 'validity freezing-rule-not-built'],
-    ['outside: the same aqueous phase above 273.15 K', false, 280, wet, 'no error'],
-    ['outside: below 273.15 K, no aqueous phase, no tagged corner', false, 260, damp, 'no error'],
-    ['inside: below 273.15 K, water 0.01 in a cell with a tagged corner', true, 260, damp, 'validity freezing-rule-not-built'],
-    ['outside: below 273.15 K, water 0.0025 in a cell with a tagged corner', true, 260, dry, 'no error'],
-    ['outside: water 0.01 in a tagged cell above 273.15 K', true, 280, damp, 'no error'],
+    ['inside: below Tf with an aqueous phase from the split', false, below, wet, 'validity aqueous-freezing'],
+    ['outside: the same aqueous phase above Tf', false, above, wet, 'no error'],
+    ['outside: the same aqueous phase at Tf (the rule is strictly below)', false, Tf, wet, 'no error'],
+    ['outside: below Tf, no aqueous phase, no tagged corner', false, below, damp, 'no error'],
+    ['inside: below Tf, water 2 × key in a cell with a tagged corner', true, below, damp, 'validity aqueous-freezing'],
+    ['inside: below Tf, water just over the key in a tagged cell', true, below, justOver, 'validity aqueous-freezing'],
+    ['outside: below Tf, water just under the key in a tagged cell', true, below, justUnder, 'no error'],
+    ['outside: below Tf, water key / 2 in a cell with a tagged corner', true, below, dry, 'no error'],
+    ['outside: water 2 × key in a tagged cell above Tf', true, above, damp, 'no error'],
   ] as const)('%s', (_, tagged, temperature, feed, expected) => {
     expect(run(tagged, temperature, feed)).toBe(expected)
   })
-  test('the event names the rule', () => {
-    expect(() => splitPhases(wet, tableKSet(coldFamily(false), cold, set, p, 260))).toThrow('freezing rule not built (W-15)')
+  test('the event names the rule and its key', () => {
+    expect(() => splitPhases(wet, tableKSet(coldFamily(false), cold, set, p, below))).toThrow('op01-property-method#freezingAqueousBeta_mol_per_mol')
+    expect(() => splitPhases(damp, tableKSet(coldFamily(true), cold, set, p, below))).toThrow('op01-property-method#freezingWaterContent_mol_per_mol')
   })
 })
 

@@ -9,6 +9,8 @@ import { phasePropertiesTableS2Meta } from '../../../blocks/phase-properties-tab
 import { splitPhases } from '../node-split.ts'
 import { loadPropertyTable } from '../table-reader.ts'
 import { ValidityEvent } from '../validity.ts'
+import { freezingRule } from '../freezing.ts'
+import { op01PropertyMethod } from '../../../blocks/op01-property-method.ts'
 import { loadPropertyTableS2, s2PropertyFace, type PropertyTableS2 } from './adapter.ts'
 
 const components = op01FluidBasis.get('components') as ReadonlyArray<string>
@@ -89,6 +91,27 @@ describe('s2PropertyFace on a synthetic 2 × 2 family', () => {
   })
 })
 
+describe('the S2 face forms the belowFreezingAqueous tag from the base β (page item 4; CR-33 keys)', () => {
+  // Nodes n = i * 2 + j: j = 0 at Tf − 10 K, j = 1 at Tf + 10 K; gas, oil and aqueous present at every node.
+  const Tf = freezingRule.temperature_K, present = op01PropertyMethod.get('presencePresentBeta_mol_per_mol') as number
+  const tagged = (aqueousBeta: ReadonlyArray<number>) => {
+    const f = family()
+    const g: ShapedFamilyS2 = {
+      ...f,
+      presence: { ...f.presence, aqueous: Int8Array.from([1, 1, 1, 1]) },
+      beta: { ...f.beta, aqueous: rows(1, aqueousBeta.map(b => [b])) },
+      lnK: { ...f.lnK, aqueous: rows(nc, [0, 1, 2, 3].map(() => tableComponents.map(() => -5))) },
+    }
+    const t: PropertyTableS2 = { ...synthetic(g), grid: { pressure_Pa: [1e5, 1e6], temperature_K: [Tf - 10, Tf + 10], aqueousNaClMolality_mol_per_kg: [0] } }
+    return s2PropertyFace(t, components, 'V').ksetAt(pm, Tf - 5).belowFreezingAqueousCorner
+  }
+  test.each([
+    ['a cold node at the presence key is tagged', [present, 0, 0, 0], true],
+    ['a cold node just under the presence key is not', [present * (1 - 1e-9), 0, present * (1 - 1e-9), 0], false],
+    ['β above the key only at nodes above Tf is not', [0, 0.5, 0, 0.5], false],
+  ] as const)('%s', (_, beta, expected) => { expect(tagged(beta)).toBe(expected) })
+})
+
 describe('s2PropertyFace on the generated table (plan-RC-47 states at rf1)', () => {
   const table = loadPropertyTableS2()
   const stream = (id: string) => (op01FieldHotReference.get('fieldStreams' as never) as ReadonlyArray<{ streamId: string; pointId: string; pressure_Pa: number; temperature_K: number; vapourFraction_mol_per_mol: number; moleFraction_mol_per_mol: number[] }>).find(s => s.streamId === id && s.pointId === 'rf1')!
@@ -114,6 +137,17 @@ describe('s2PropertyFace on the generated table (plan-RC-47 states at rf1)', () 
     const total = s.moleFraction_mol_per_mol.reduce((a, b) => a + b, 0)
     expect(split.amounts[0]! / total).toBeCloseTo(s.vapourFraction_mol_per_mol, 2)
     expect(f.gasGammaAt(s.pressure_Pa, s.temperature_K).gamma).toBeGreaterThan(1)
+  })
+
+  test('a Joule–Thomson end at 4.43 MPa (JT01, 223.14 K, cg-wellstream base) raises aqueous-freezing (page, S2 on the S1.2 basis)', () => {
+    const f = s2PropertyFace(table, components, 'OP01.C.rf1-multiphase-pipeline')
+    const base = table.families.find(x => x.familyId === 'cg-wellstream')!
+    const feed = Float64Array.from(components, name => (tableComponents.indexOf(name) < 0 ? 0 : base.z[tableComponents.indexOf(name)]!))
+    const kset = f.ksetAt(4.43e6, 223.14)
+    expect(kset.belowFreezingAqueousCorner).toBe(true)
+    let raised: unknown
+    try { splitPhases(feed, kset) } catch (error) { raised = error }
+    expect((raised as ValidityEvent).reasonId).toBe('aqueous-freezing')
   })
 
   test('the heater outlet c_p reads hub-mixture cell [7,18] (W2-19)', () => {

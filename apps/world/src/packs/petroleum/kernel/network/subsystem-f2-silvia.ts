@@ -217,7 +217,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   }
   const boundary: F0Boundary = { volumeIds: [mp, 'OP01.S.27VG001'], crossings: (): ReadonlyArray<F0BoundaryCrossing> => f0?.crossings ?? [] }
   return {
-    plantId, process: 's1-train' /* the instance's kind: the train beyond 20VA002 stays F0 */, ports: config.ports, size: layout.size, steady, f0Boundary: boundary, values,
+    plantId, process: 'silvia-hub-f2' /* the train beyond 20VA002 stays F0 */, ports: config.ports, size: layout.size, steady, f0Boundary: boundary, values,
     state: () => Float64Array.from(y), setState: yy => { y = Float64Array.from(yy) },
     evaluate: (_, yy) => evaluate(yy),
     derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },

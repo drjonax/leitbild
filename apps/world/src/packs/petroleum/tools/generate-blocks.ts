@@ -26,6 +26,8 @@ export const pinnedFences = [
   'op01-alarms-s2', 'op01-field-hot-reference', 'op01-rc-reference-outputs-s2',
   // assembly-s2 (0c): AR-05's summed inflow and AR-11 V5's stream rate read the two profiles (REL's "only if a key reads it").
   'op01-production-profiles', 'op01-production-profiles-cg',
+  // repin-1 (D2-20): the line's sea temperature, op01-site-seabed#seabedTemperatureOperating_K (OE-16).
+  'op01-site-seabed',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */
