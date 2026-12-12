@@ -1,0 +1,33 @@
+# Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
+# The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
+
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
+
+[properties]
+initialPrimaryInletTemperatureC = { value = 322, evidence = "Moved from runtime/initializers/steam-generator-initializers.ts:18 and runtime/initializers/steam-generator-initializers.ts:21 at b554c28f9; no file names a source for it." }
+initialPrimaryOutletTemperatureC = { value = 290, evidence = "Moved from runtime/initializers/steam-generator-initializers.ts:19 at b554c28f9; no file names a source for it." }
+initialSteamFlowFraction = { value = 0, evidence = "Moved from runtime/initializers/steam-generator-initializers.ts:12 at b554c28f9, and steam-generator-operating-level.ts:62 at a7631b5e6; no file names a source for it." }
+minimumUncoveredTubeHeatTransferFraction = { value = 0.12, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:86 at b554c28f9; no file names a source for it." }
+narrowRangeLowerFraction = { value = 0, evidence = "Moved from steam-generator-operating-level.ts:10 at a7631b5e6; no file names a source for it." }
+narrowRangeUpperFraction = { value = 1, evidence = "Moved from steam-generator-operating-level.ts:11 at a7631b5e6; no file names a source for it." }
+nominalSecondaryInventoryKg = { value = 56000, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:281 and runtime/initializers/steam-generator-initializers.ts:31 and runtime/initializers/steam-generator-initializers.ts:42 and runtime/steam-generator-dome.ts:12 at b554c28f9; no file names a source for it." }
+nominalSteamFlowKgPerS = { value = 760, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:115 and runtime/behaviors/steam-generator-behaviors.ts:299 and runtime/initializers/steam-generator-initializers.ts:11 and runtime/links/link-flow-source-strategy.ts:62 at b554c28f9; no file names a source for it." }
+nominalSteamMassKg = { value = 12000, evidence = "Moved from runtime/initializers/steam-generator-initializers.ts:38 and runtime/initializers/steam-generator-initializers.ts:44 and runtime/steam-generator-dome.ts:14 at b554c28f9; no file names a source for it." }
+primaryThermalTimeConstantS = { value = 10, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:236 at b554c28f9; no file names a source for it." }
+recirculationRatio = { value = 4.2, evidence = "The value the reference PWR runs with (specs/pwr-reference-template.graph.json states 4.2 for every steam generator). It replaced the code defaults 4 (assembly/pwr-operating-point.ts:58, runtime/behaviors/steam-generator-behaviors.ts:83) and 1 (runtime/behaviors/steam-generator-behaviors.ts:293, steam-generator-operating-level.ts:60) at a13694335, which gave the key two numbers; no file names a source for it." }
+secondaryThermalTimeConstantS = { value = 25, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:249 at b554c28f9; no file names a source for it." }
+steamQualityTimeConstantS = { value = 8, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:278 at b554c28f9; no file names a source for it." }
+swellLevelGainPercent = { value = 26, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:315 at b554c28f9, and steam-generator-operating-level.ts:63 at a7631b5e6; no file names a source for it." }
+tubeBundleBottomLevelPercent = { value = 0.01, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:82 at b554c28f9; no file names a source for it." }
+tubeLeakFlowCoefficientKgPerSPerSqrtMPa = { value = 0, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:132 at b554c28f9; no file names a source for it." }
+tubeLeakRadiationGainMSvPerHPerKgS = { value = 0.7, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:142 at b554c28f9; no file names a source for it." }
+tubeLeakRadiationTimeConstantS = { value = 5, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:150 at b554c28f9; no file names a source for it." }
+tubeMetalThermalCapacityMjPerK = { value = 8000, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:105 and runtime/behaviors/steam-generator-behaviors.ts:240 at b554c28f9; no file names a source for it." }
+voidFractionAtNominalBoiling = { value = 0.16, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:302 at b554c28f9, and steam-generator-operating-level.ts:62 at a7631b5e6; no file names a source for it." }
+voidFractionTimeConstantS = { value = 6, evidence = "Moved from runtime/behaviors/steam-generator-behaviors.ts:312 at b554c28f9; no file names a source for it." }
+wideRangeLowerFraction = { value = 0, evidence = "Moved from steam-generator-operating-level.ts:10 at a7631b5e6; no file names a source for it." }
+wideRangeUpperFraction = { value = 1, evidence = "Moved from steam-generator-operating-level.ts:11 at a7631b5e6; no file names a source for it." }

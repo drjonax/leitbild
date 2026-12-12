@@ -6,7 +6,7 @@ import { physicalDesignRefSchema } from './model.ts'
 
 const listInput = z.object({ modelRef: z.string().min(1).optional() }).strict()
 const entry = z.object({ design: physicalDesignRefSchema,
-  modelRequirement: z.object({ modelRef: z.string(), modelDigest: z.string() }).strict(),
+  modelRequirement: z.object({ modelRef: z.string(), targetsDigest: z.string() }).strict(),
   ownerRole: z.string(), relatedRoles: z.array(z.string()),
 }).strict()
 const describeInput = z.object({ design: physicalDesignRefSchema }).strict()

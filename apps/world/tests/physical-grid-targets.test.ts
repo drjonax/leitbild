@@ -3,6 +3,7 @@ import { compileScenarioDefinition } from '../src/core/scenarios/compiler.ts'
 import { createDirectRoutingAdapter } from '../src/routing/direct-adapter.ts'
 import { electricGridPack } from '../src/packs/electric-grid/pack.ts'
 import { describeElectricGridPhysicalTargets } from '../src/packs/electric-grid/physical-targets.ts'
+import { physicalTargetsDigest } from '../src/core/packs/physical-targets.ts'
 
 const gridObject = async () => (await compileScenarioDefinition({
   id: 'physical-grid-targets', title: 'Physical Grid targets',
@@ -19,7 +20,7 @@ describe('Grid-owned physical correspondence', () => {
     const description = await describeElectricGridPhysicalTargets(owner)
     expect(description.objectId).toBe(owner.id)
     expect(description.modelRef).toBe('electric-grid.halden.four-unit')
-    expect(description.modelDigest).toBe('3551eb6c70f93b5aa9bc98f1d64a3ce51d5187ce158bc54df4e394cddbaf5173')
+    expect(physicalTargetsDigest(description)).toBe('0d3e28fed78e39906c86ca35e8e122231a23c32c803324ebe0511c6079edb381')
     expect(description.subjects).toHaveLength(6405)
     const subjects = new Map(description.subjects.map(subject => [subject.id, subject]))
     expect(subjects.get('bus:curated-halden-pwr-switchyard@420')?.location).toEqual([11.48, 59.08])
@@ -31,10 +32,10 @@ describe('Grid-owned physical correspondence', () => {
     const owner = await gridObject()
     const before = await describeElectricGridPhysicalTargets(owner)
     const changedPoint = { ...owner, packData: { ...owner.packData as Record<string, unknown>, operatingPoint: { ref: 'electric-grid.norway.winter-weekday-peak' } } }
-    expect((await describeElectricGridPhysicalTargets(changedPoint)).modelDigest).toBe(before.modelDigest)
+    expect(physicalTargetsDigest(await describeElectricGridPhysicalTargets(changedPoint))).toBe(physicalTargetsDigest(before))
     const otherModel = { ...owner, packData: { ...owner.packData as Record<string, unknown>, model: { ref: 'electric-grid.norway.transmission' } } }
     const other = await describeElectricGridPhysicalTargets(otherModel)
-    expect(other.modelDigest).not.toBe(before.modelDigest)
+    expect(physicalTargetsDigest(other)).not.toBe(physicalTargetsDigest(before))
     expect(other.subjects.some(subject => subject.id === 'bus:curated-halden-pwr-switchyard@420')).toBe(false)
   })
 })

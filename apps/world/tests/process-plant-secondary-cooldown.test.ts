@@ -32,7 +32,7 @@ describe('secondary cooldown physical boundaries', () => {
   test('dome calibration reproduces the authored full-power pressure and responds to actual vapor mass', () => {
     const sg = system.graph.components.find(component => String(component.id) === 'sgA')!
     const parameters = sg.parameters as Record<string, number>
-    const nominal = { liquidInventoryKg: parameters.nominalSecondaryInventoryKg! * steamGeneratorOperatingLevel(sg.parameters as Record<string, unknown>).collapsed / 100,
+    const nominal = { liquidInventoryKg: parameters.nominalSecondaryInventoryKg! * steamGeneratorOperatingLevel(sg).collapsed / 100,
       liquidTemperatureC: parameters.initialSecondaryTemperatureC!, steamMassKg: parameters.nominalSteamMassKg!, pressureMPa: parameters.nominalPressureMPa! }
     const atPower = steamGeneratorDomeState(sg, nominal)
     expect(atPower.pressureMPa).toBeCloseTo(nominal.pressureMPa, 8)

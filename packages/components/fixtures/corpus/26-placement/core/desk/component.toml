@@ -1,0 +1,16 @@
+label = "Desk with a lifting top"
+roles = ["desk"]
+[origin]
+made = "generated"
+class = "document"
+evidence = "The drawing's sizes."
+[properties]
+lift = { value = 0, unit = "m", allowed = [-0.1, 0.1], evidence = "Neutral at the middle of its travel." }
+[frames.D_floor]
+label = "Floor point under the front edge"
+[frames.J_lift]
+pos = [0, 0, 0.7]
+joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", locked = false, position = "lift" }
+[frames.D_top]
+parent = "J_lift"
+pos = [0, 0.3, 0.02]

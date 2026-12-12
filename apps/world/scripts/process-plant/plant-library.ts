@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { processPlantDefinitionSchema, type ProcessPlantDefinition } from '../../src/packs/process-plant/config.ts'
-import { builtinPlantDefinitions, plantFiles, plantFolder, plantLibraryFiles } from '../../src/packs/process-plant/library.ts'
+import { builtinPlantDefinitions, handWrittenLibraryFile, plantFiles, plantFolder, plantLibraryFiles } from '../../src/packs/process-plant/library.ts'
 import { processPlantReadRecord, readRecordFullText } from '../../src/packs/process-plant/read-record.ts'
 import { builtinScenarioDefinitions } from '../../src/scenarios/definitions.ts'
 
@@ -36,7 +36,8 @@ if (mode === '--record') {
 if (mode !== undefined && mode !== '--check') throw new Error(`unknown option ${mode}; use --check, --describe or --record`)
 
 const files = plantLibraryFiles(builtinScenarioDefinitions)
-const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].sort()
+// A kind's defaults file and the root's units file are written by hand (step 8); they are not generated.
+const committed = [...new Bun.Glob('{library,read-records}/**/*').scanSync({ cwd: pack, onlyFiles: true })].filter(path => !handWrittenLibraryFile(path)).sort()
 const stale = [...new Set([...committed, ...files.keys()])].filter(path => !existsSync(join(pack, path)) || files.get(path) !== readFileSync(join(pack, path), 'utf8')).sort()
 if (mode === '--check') {
   for (const path of stale) console.log(`${files.has(path) ? (committed.includes(path) ? 'differs' : 'missing') : 'not generated'}: src/packs/process-plant/${path}`)

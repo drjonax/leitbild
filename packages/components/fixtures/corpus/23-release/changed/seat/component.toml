@@ -1,0 +1,16 @@
+label = "Seat"
+roles = ["seat"]
+[origin]
+made = "agent"
+class = "document"
+evidence = "Data sheet of the seat."
+[properties]
+seat-height = { value = "0.48 m", range = 0.01, allowed = [0.42, 0.54] }
+[frames.cushion]
+pos = [0, 0, 0.47]
+joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", position = "seat-height" }
+[shape.model]
+purpose = "display"
+how = "generated"
+file = "seat.glb"
+checksum = "sha256:1111111111111111111111111111111111111111111111111111111111111111"

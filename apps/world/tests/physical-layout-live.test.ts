@@ -15,7 +15,7 @@ import { valueRows } from '../src/ui/embed/vignette/value-rows.ts'
 import { faceplateHeight } from '../src/ui/embed/vignette/popover.ts'
 import { physicalExplorerFitPadding } from '../src/ui/physical-layout/explorer-viewport.ts'
 
-const expected = layoutLiveExpectedSchema.parse({ runId: 'run-layout', layoutObjectId: 'layout:one', objectId: 'plant:one', packId: 'process-plant', modelDigest: 'a'.repeat(64), revision: 'physical-two-room-r1' })
+const expected = layoutLiveExpectedSchema.parse({ runId: 'run-layout', layoutObjectId: 'layout:one', objectId: 'plant:one', packId: 'process-plant', targetsDigest: 'a'.repeat(64), revision: 'physical-two-room-r1' })
 const at = isoTimestampSchema.parse('2026-10-24T12:00:00.000Z')
 const subject: PhysicalLayoutSubject = { packId: expected.packId, objectId: expected.objectId, elementId: 'pump', label: 'Feed pump' }
 const value: VignetteValue = { ref: 'plant:one#running', label: 'PWR · Feed pump · Running', quantity: 'state', unit: '', valueType: 'boolean', thresholds: [], series: null, states: [{ value: 'true', label: 'Running', active: true }, { value: 'false', label: 'Stopped' }] }
@@ -79,7 +79,7 @@ describe('layout acquisition stays inside the real owner scope', () => {
   })
 
   test('rejects wrong Run/model/plant/Pack/revision replies and out-of-order sequences', async () => {
-    for (const patch of [{ runId: 'run-another' as typeof expected.runId }, { modelDigest: 'b'.repeat(64) }, { objectId: objectIdSchema.parse('plant:two') }, { packId: 'another-pack' }, { revision: 'another-revision' }]) {
+    for (const patch of [{ runId: 'run-another' as typeof expected.runId }, { targetsDigest: 'b'.repeat(64) }, { objectId: objectIdSchema.parse('plant:two') }, { packId: 'another-pack' }, { revision: 'another-revision' }]) {
       const run = harness(); run.setReading(reading(patch)); run.session.start(); await settle()
       expect(run.last().phase).toBe('failed')
       expect(run.last().latest).toBeNull()

@@ -113,7 +113,7 @@ describe('Real PWR layout display boundary', () => {
       const response = await route(registry, run.id)
       expect(response.status).toBe(200)
       const parsed = layoutLiveResponseSchema.parse(response.body)
-      expect(parsed.scope).toMatchObject({ runId: run.id, layoutObjectId: 'layout:proof', revision: pwrShutdownCoolingUnitPhysicalDesignRef.digest, objectId: 'plant:proof', packId: 'process-plant', modelDigest: 'b7d6924f768f44bf2b7c965b85aae723386c7e47dff6908b95bb1ae581425cb5', sequence: run.snapshot().seq })
+      expect(parsed.scope).toMatchObject({ runId: run.id, layoutObjectId: 'layout:proof', revision: pwrShutdownCoolingUnitPhysicalDesignRef.digest, objectId: 'plant:proof', packId: 'process-plant', targetsDigest: '3671b7b5535cca495c0fd6a09dd4891c7020d6044569d6b27b24f5c1c5b8cba5', sequence: run.snapshot().seq })
       expect(parsed.subjects.length).toBeGreaterThan(7)
       expect(parsed.sample.observations.length).toBeGreaterThan(0)
       expect(parsed.sample.at).toMatchObject({ at: run.snapshot().clock!.currentTime, clock: 'simulation', paused: true })
@@ -171,9 +171,10 @@ describe('Real PWR layout display boundary', () => {
     } finally { await registry.shutdown() }
   })
 
-  test('changed model is refused before any live observation read', async () => withRun(async (registry, run) => {
+  test('a changed subject of the owner model is refused before any live observation read', async () => withRun(async (registry, run) => {
     const original = run.packs()
-    const packsSpy = spyOn(run, 'packs').mockImplementation(() => original.map(pack => pack.descriptor.id !== 'process-plant' ? pack : { ...pack, physicalTargets: async object => ({ ...await processPlantPack.physicalTargets!(object), modelDigest: '0'.repeat(64) }) }))
+    // One subject fewer: a change to what the layout reads (step 8).
+    const packsSpy = spyOn(run, 'packs').mockImplementation(() => original.map(pack => pack.descriptor.id !== 'process-plant' ? pack : { ...pack, physicalTargets: async object => { const description = await processPlantPack.physicalTargets!(object); return { ...description, subjects: description.subjects.slice(1) } } }))
     let reads = 0
     const observations = wrapObservations(run, original => ({ ...original, read: async request => { reads++; return original.read(request) } }))
     try {

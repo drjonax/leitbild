@@ -1,6 +1,4 @@
 export * from './builder.ts'
-export * from './compiler.ts'
-export * from './component-registry.ts'
 export * from './flow-rating.ts'
 export * from './flow-routes.ts'
 export * from './mermaid.ts'

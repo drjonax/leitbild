@@ -1,6 +1,6 @@
 import type { CompiledComponent } from '../graph/index.ts'
 import { nuclearInstrumentSpans } from '../graph/reactor-component-definitions.ts'
-import { clamp, optionalParameterNumber, parameterNumber } from './component-helpers.ts'
+import { clamp, parameterNumber, libraryParameterNumber } from './component-helpers.ts'
 
 // The ex-core nuclear instrumentation reads neutron flux, in proportion to a
 // core's fission power, on three overlapping ranges, each pinned at the ends
@@ -33,7 +33,7 @@ export const nuclearInstrumentationReading = (core: CompiledComponent, fissionPo
   const fluxFraction = Math.max(0, fissionPowerMw / parameterNumber(core, 'ratedPowerMw'))
   const powerRange = clamp(fluxFraction * 100, nuclearInstrumentSpans.powerRangePercent.min, nuclearInstrumentSpans.powerRangePercent.max)
   // The current the chamber would carry for this flux, before its span pins the indication.
-  const current = fluxFraction * optionalParameterNumber(core, 'nominalIntermediateRangeCurrentAmps', 5e-4)
+  const current = fluxFraction * libraryParameterNumber(core, 'nominalIntermediateRangeCurrentAmps')
   const p6 = parameterNumber(core, 'p6IntermediateRangeCurrentAmps')
   const aboveP6 = current >= p6
   const aboveP10 = powerRange >= parameterNumber(core, 'p10PowerRangePercent')
@@ -45,7 +45,7 @@ export const nuclearInstrumentationReading = (core: CompiledComponent, fissionPo
     aboveP6,
     sourceRangeEnergized,
     sourceRangeCountRateCps: sourceRangeEnergized
-      ? clamp(sourceCountsCps + optionalParameterNumber(core, 'nominalSourceRangeCountRateCps', 100_000) * current / p6, nuclearInstrumentSpans.sourceRangeCountRateCps.min, nuclearInstrumentSpans.sourceRangeCountRateCps.max)
+      ? clamp(sourceCountsCps + libraryParameterNumber(core, 'nominalSourceRangeCountRateCps') * current / p6, nuclearInstrumentSpans.sourceRangeCountRateCps.min, nuclearInstrumentSpans.sourceRangeCountRateCps.max)
       : 0,
   }
 }

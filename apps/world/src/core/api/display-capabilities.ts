@@ -79,7 +79,7 @@ export const handleLayoutDisplay = async (registry: SimulationRunRegistry, runti
     return apiError(409, 'layout_read_superseded', 'The Run changed during the layout read; acquire a complete new sample')
   }
   return json({
-    scope: { runId: runtime.id, layoutObjectId: descriptor.id, revision: descriptor.revision, objectId: descriptor.targetObjectId, packId: visibleObject(run, descriptor.targetObjectId)!.packId, modelDigest: descriptor.modelDigest, ...identity },
+    scope: { runId: runtime.id, layoutObjectId: descriptor.id, revision: descriptor.revision, objectId: descriptor.targetObjectId, packId: visibleObject(run, descriptor.targetObjectId)!.packId, targetsDigest: descriptor.targetsDigest, ...identity },
     acquiredAt: new Date().toISOString(), ...reading,
   })
   } catch (error) {

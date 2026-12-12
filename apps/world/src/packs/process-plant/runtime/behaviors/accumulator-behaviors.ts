@@ -1,5 +1,5 @@
 import { componentVariablePath, processLinkVariablePath, type ComponentBehaviorDefinition } from '../behavior-contract.ts'
-import { clamp, optionalParameterBoolean, optionalParameterNumber, parameterNumber } from '../component-helpers.ts'
+import { clamp, optionalParameterBoolean, parameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 import { inventoryBalanceStep } from '../physics.ts'
 import { averageIncomingLinkValue, sumIncomingLinkValue } from '../links/link-flow-helpers.ts'
 
@@ -37,15 +37,15 @@ export const accumulatorBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefi
       'temperatureC',
     ],
     update: ({ system, component, context }): void => {
-      const liquidDensity = optionalParameterNumber(component, 'liquidDensityKgPerM3', 950)
+      const liquidDensity = libraryParameterNumber(component, 'liquidDensityKgPerM3')
       const totalVolume = parameterNumber(component, 'totalVolumeM3')
-      const minimumInventory = optionalParameterNumber(component, 'minimumUsableInventoryKg', 0)
+      const minimumInventory = libraryParameterNumber(component, 'minimumUsableInventoryKg')
       const currentInventory = context.readNumber(componentVariablePath(component, 'liquidInventoryKg'))
       const liquidVolume = currentInventory / liquidDensity
       const gasVolume = Math.max(0.001, totalVolume - liquidVolume)
       const initialInventory = parameterNumber(component, 'initialLiquidInventoryKg')
       const initialGasVolume = Math.max(0.001, totalVolume - initialInventory / liquidDensity)
-      const exponent = optionalParameterNumber(component, 'gasPolytropicExponent', 1.2)
+      const exponent = libraryParameterNumber(component, 'gasPolytropicExponent')
       const gasPressure = parameterNumber(component, 'initialGasPressureMPa') * Math.pow(initialGasVolume / gasVolume, exponent)
       // The check valve opens once the pressure it injects into falls below the
       // gas pressure, and the accumulator then injects until the expanding gas

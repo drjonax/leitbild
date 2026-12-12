@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { OperationalObject } from '../../core/model/index.ts'
 import type { PackPhysicalTargetDescription } from '../../core/packs/protocol.ts'
 import { electricGridPackDataSchema, electricGridPackId } from './model.ts'
@@ -15,13 +14,14 @@ export const describeElectricGridPhysicalTargets = async (object: OperationalObj
     // read-only catalog use and is also available while the simulator is closed.
     const { gridModelV2 } = await import('./definitions.ts')
     const model = gridModelV2(selection.ref)
-    const subjects = [
-      ...model.buses, ...model.branches, ...model.hvdcLinks, ...model.externalSystems,
-      ...model.generators, ...model.loads, ...model.shunts, ...model.storage, ...model.connectionPoints,
-    ].map(subject => Object.freeze({ id: subject.id, label: 'label' in subject ? subject.label : subject.id,
-      ...('location' in subject ? { location: Object.freeze([...subject.location]) as readonly [number, number] } : {}) }))
+    // A subject's kind is the part of the model it is in: a bus, a branch, a generator, ...
+    const parts = { bus: model.buses, branch: model.branches, hvdcLink: model.hvdcLinks, externalSystem: model.externalSystems,
+      generator: model.generators, load: model.loads, shunt: model.shunts, storage: model.storage, connectionPoint: model.connectionPoints }
+    const subjects = Object.entries(parts).flatMap(([kind, members]) => (members as ReadonlyArray<{ readonly id: string; readonly label?: string; readonly location?: readonly [number, number] }>).map(subject => Object.freeze({
+      id: subject.id, label: subject.label ?? subject.id, kind,
+      ...(subject.location === undefined ? {} : { location: Object.freeze([...subject.location]) as readonly [number, number] }) })))
     if (new Set(subjects.map(subject => subject.id)).size !== subjects.length) throw new Error(`Grid physical targets have duplicate identities: ${selection.ref}`)
-    description = Object.freeze({ modelRef: model.id, modelDigest: createHash('sha256').update(JSON.stringify(model)).digest('hex'), subjects: Object.freeze(subjects) })
+    description = Object.freeze({ modelRef: model.id, subjects: Object.freeze(subjects) })
     descriptions.set(selection.ref, description)
   }
   return { objectId: object.id, ...description }

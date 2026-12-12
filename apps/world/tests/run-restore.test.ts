@@ -84,18 +84,29 @@ describe('T03: saved Runs restore', () => {
     } finally { await rm(dataDir, { recursive: true, force: true }) }
   })
 
-  test('the retained historical PWR checkpoint refuses a different model without reinterpreting its slots', async () => {
+  test('the retained historical PWR checkpoint of another model is refused whole, as failed, with every file unchanged', async () => {
     const { dataDir, runDir, meta } = await unpackFixtureRun('halden-loop')
     const registry = registryFor(dataDir, meta.workspaceId as WorkspaceId)
     cleanups.push(async () => { await registry.shutdown(); await rm(dataDir, { recursive: true, force: true }) })
-    const path = join(runDir, 'runtimes', 'process-plant.local.json')
-    const before = await Bun.file(path).text()
-    const historical = processPlantRuntimeStateSchema.parse(JSON.parse(before).state)
+    const files = async (): Promise<Record<string, string>> => {
+      const out: Record<string, string> = {}
+      for (const path of new Bun.Glob('**/*').scanSync({ cwd: runDir, onlyFiles: true, dot: true })) out[path] = new Bun.CryptoHasher('sha256').update(await Bun.file(join(runDir, path)).arrayBuffer()).digest('hex')
+      return out
+    }
+    const before = await files()
+    const historical = processPlantRuntimeStateSchema.parse((await Bun.file(join(runDir, 'runtimes', 'process-plant.local.json')).json()).state)
     expect(meta.commit).toBe('37e4431bb')
     expect(new Set(historical.plants.map(plant => 'modelDigest' in plant.runtime ? plant.runtime.modelDigest : plant.runtime.engine))).toEqual(new Set(['47b82339adddd913ef20d24294ae9c595b104d1c10148bcfb5943bc30aeaf3ea']))
-    await expect(registry.load(meta.runId as SimulationRunId)).rejects.toThrow('restored process plant model 47b82339adddd913ef20d24294ae9c595b104d1c10148bcfb5943bc30aeaf3ea does not match Plant model')
-    expect(await Bun.file(path).text()).toBe(before)
-  })
+    // Refused before any engine starts, every time, naming the Plant and the saved digest; never converted.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const refusal = await registry.load(meta.runId as SimulationRunId).then(() => null, (error: unknown) => error)
+      expect(refusal).toBeInstanceOf(Error)
+      expect((refusal as Error & { code?: string }).code).toBe('simulation_run_failed')
+      expect((refusal as Error).message).toStartWith('This Run was saved with an earlier plant model and cannot be restored: plant:halden-1 (saved 47b82339addd, now ')
+    }
+    // Nothing half-restored: no file written, added or removed.
+    expect(await files()).toEqual(before)
+  }, PLANT_HANG_GUARD_MS)
 
   test('a fresh four-unit Halden loss restores its actual saved clock, journal, objects and controller selections', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'leitbild-restore-current-pwr-'))

@@ -5,7 +5,7 @@ the more general type it says it `is`. A *document* (an exercise, a room) uses l
 entries that say only what differs here.
 
 A **component** is a folder of TOML files under a library root. The folder name is its name: small letters, digits and
-hyphens. All the folder's `.toml` files are read as one. A root may hold a `library.toml` that lists its roles and any
+hyphens. All the folder's `.toml` files are read as one. A root may hold a `library.toml` that lists its roles, any retired names and any
 extra units.
 
 ```toml
@@ -39,7 +39,7 @@ seat-height    = { value = "0.47 m", range = 0.01, allowed = [0.42, 0.54] }
 ```
 
 A property in table form may have `value`, `unit`, `class`, `evidence`, `made`, `range` (plus or minus, zero or more),
-`allowed` ([low, high]), `required`, `replaces` and `label` (a plain name for people). Anything else is a fault. `class`,
+`allowed` ([low, high]), `required`, `replaces`, `label` (a plain name for people) and `was` (its earlier names, see Renames). Anything else is a fault. `class`,
 `evidence` and `made` written on a property override `[origin]` for that property alone. A value is a word, a number,
 `true` or `false`, or a list of those; nothing else (a date, for example) is accepted.
 
@@ -159,6 +159,86 @@ bases' parts. A part is stated once, like a frame.
 A second root may add parts to a component of the first, in a file of its own: inner parts a person names (a pump's
 motor, flywheel and seals) beside a generated kind. A type with a base may not state parts yet, and the digest locks
 each part's type.
+
+## Placement: a document's parts
+
+An app's document (Synergon's scene) is a tree of parts placed in one another, and joined by connections. The package
+reads only a part's `is`, `kind`, `label`, `at` and `parts`, and a connection's `a` and `b`; every other key is the
+app's (src/place.ts). Nothing here enters a release or a digest.
+
+```json
+"workstation-a": {"kind": "workstation", "at": {"pos": [2.58, 7.0, 0], "turn": 75}, "parts": {
+  "desk-a": {"is": "operator-desk@1", "at": {"pos": [0, 0, 0], "frame": "D_floor"}}}}
+```
+
+- `at = { pos = [x, y, z], turn, frame }` puts the part's frame `frame` (default `origin`) at `pos` in its parent's
+  frame, turned `turn` degrees about +z, counter-clockwise seen from above. The frame a part is placed by is also the
+  frame its own parts are placed in. A tilt lives inside a type, never in `at`.
+- A part is a type (`is`, the app's name for a release) or an untyped part of the app (`kind`, a word the app defines,
+  such as `room` or `person`): one of the two, never both. This `kind` is not a port's `kind`, its connector class.
+  A part's id is a name, as a library part's is (`PART`).
+- `tree(parts, offerOf)` gives each part's path, parent and **pose**, depth-first in key order (JavaScript's order:
+  integer-like ids come first). The pose is that of the frame the part is placed by (`at.frame`, its origin when none),
+  in the root: an asset placed by `D_floor` has its `D_floor` there, which is not its origin when `D_floor` is offset in
+  the type. A part without `at` is placed by the app, and so are its parts; they are still checked. Its faults:
+  `bad-name`, `same-name`, `bad-shape`, `no-kind` (neither `is` nor `kind`), `is-and-kind`, `bad-at`,
+  `no-frame` (a frame its type lacks, or any frame but `origin` on an untyped part) and `moving-frame` (a frame a
+  joint moves, its own joint included).
+- `offerOf(is)` is the app's answer for a type, `{ frames: { <name>: { moves } }, ports: { <name>: { count } } }`, made
+  by `offer()` from the type's frames and ports (a library body, or a release's frozen sections). Without it frames and
+  ports are not checked. For a type it cannot answer for, the app reports the unknown type: the package checks no frame
+  or port of it.
+- `compose(parent, child)` and its inverse `relative` do the arithmetic. Turns add up and are never wrapped; a parent at
+  z = 0 keeps the child's z as it is.
+- A document's connection end names a **socket**: `<port>` when the port has one place, `<port>#<k>` exactly when it has
+  more, k from 1 written plainly (no sign, no leading zero, no decimals): one spelling per socket (`socket`). A
+  composite's connection above names a bare port. `ends(tree, connections, offerOf)` reports `bad-shape` (connections
+  not a table), `bad-connection`, `no-part`, `no-port` (an untyped part has none) and `bad-socket`.
+
+Leitbild's documents do not use it yet; adopting it converts Leitbild's yaw from radians and nests its hosts, a store
+conversion of its own.
+
+## Renames and retired names
+
+A name is an id: rename only with `was`, which lists the earlier names.
+
+```toml
+# road-unit/component.toml
+label = "Road unit"
+was = ["car"]                                   # this type was called "car"
+[properties]
+mobilisation-time = { value = "60 s", was = ["mobilize-time"] }
+[frames.worktop]
+pos = [0, 0, 0.72]
+was = ["top"]                                   # frames and ports may say it too
+```
+
+When roots are read, a use of an old name is read as the new one, once, with a warning that says what to write: an
+`is = "car"`, a part's `is = "car"`, and a local type's statement of `mobilize-time`. A name that is no longer used at all
+is listed in the root's `library.toml`, `retired = ["old-name"]`. `check` reports an earlier name that is still in use, one
+that two types or members both claim (it then has no successor, whatever the order of the files), and a retired name used
+again.
+
+## Releases
+
+A release freezes a compiled component: everything its type digest covers (the type, every type it reaches through a base,
+a local type or a part, and the word lists), a lock with each of those types' own digest, the checksum of every file a
+section names, each property's limits and its unit, the release format, and the one further key its app may give it
+(`build`). The formats are one list (`FORMATS` in `src/release.ts`, the one place that says what a release holds); a release
+is written in the last, and `open` verifies one of any format on the list, so that a new format leaves every pinned document
+readable and `follow` takes it on. Its digest covers all of that, and nothing else: an edit of this
+package that changes neither what a release holds nor the format changes no release. A component with an error is not
+released. A document that uses a release holds a pin, `{ id, digest }`; `open` verifies a pin against the stored record
+(the id, the digest, the record and the lock) and never trusts it. Where releases are kept is the app's affair.
+
+`follow` is the one way from a release to a newer one, and it is explicit: given what a document holds (names of
+properties, frames and ports, and values of properties) it returns the new pin, each name through the new release's
+earlier names, each value set within the new limits, and counts both. It refuses when a held name is gone, or
+when a held value's property is in another unit in the new release (limits or none); then nothing may be applied. Nothing follows by itself, and nothing changes when a release is opened.
+
+```
+bun cli.ts release desk-station --lib core     # its digest, its lock and its files; refused on an error
+```
 
 ## Checking
 

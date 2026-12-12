@@ -1,0 +1,9 @@
+label = "Road unit"
+was = ["car"]
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "Carried over from the exercise files."
+[properties]
+mobilisation-time = { value = "60 s", allowed = [0, 600], was = ["mobilize-time"] }
+seats = "4 count"

@@ -1,0 +1,15 @@
+# Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
+# The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
+
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
+
+[properties]
+collapsedLevelReferenceInventoryFraction = { value = 1, evidence = "Moved from runtime/initializers/reactor-initializers.ts:88 at b554c28f9; no file names a source for it." }
+initialBoronConcentrationPpm = { value = 1200, evidence = "Moved from runtime/initializers/reactor-initializers.ts:104 at b554c28f9; no file names a source for it." }
+normalLetdownFlowKgPerS = { value = 0, evidence = "Moved from runtime/initializers/reactor-initializers.ts:102 and runtime/initializers/reactor-initializers.ts:98 and runtime/links/link-flow-source-strategy.ts:192 at b554c28f9; no file names a source for it." }
+primaryReleaseRadiationIntactMSvPerH = { value = 0.02, evidence = "The release path's radiation while the primary boundary is intact: the reference PWR's initial value and its value without a leak. Moved from runtime/initializers/reactor-initializers.ts:105 (the default of primaryReleaseRadiationMSvPerH) and runtime/behaviors/reactor-behaviors.ts:703 (the no-leak branch) at a13694335; no file names a source for it." }
+primaryReleaseRadiationLeakingMSvPerH = { value = 4, evidence = "The release path's radiation while the primary boundary leaks: the reference PWR's value in a leak. Moved from runtime/behaviors/reactor-behaviors.ts:704 (the default of primaryReleaseRadiationMSvPerH) at a13694335; no file names a source for it." }

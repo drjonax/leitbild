@@ -203,7 +203,7 @@
     if (inspected === null || activeInspection === null || inspectedOwner === null) return null
     return {
       layoutObjectId: objectIdSchema.parse(activeInspection.descriptor.id), revision: activeInspection.descriptor.revision, objectId: inspectedOwner.id,
-      packId: inspectedOwner.packId, modelDigest: activeInspection.descriptor.modelDigest, elementId: inspected.elementId, label: inspected.label,
+      packId: inspectedOwner.packId, targetsDigest: activeInspection.descriptor.targetsDigest, elementId: inspected.elementId, label: inspected.label,
       delivery: 'host', channel: inspected.channel,
     }
   })
@@ -341,7 +341,7 @@
     const needed = new Set<string>()
     for (const [id, snapshot] of snapshots) {
       const descriptor = scenes.find(scene => scene.descriptor.id === id)?.descriptor
-      if (descriptor === undefined || snapshot.latest !== null && (snapshot.latest.scope.revision !== descriptor.revision || snapshot.latest.scope.modelDigest !== descriptor.modelDigest)) snapshots = new Map([...snapshots].filter(([key]) => key !== id))
+      if (descriptor === undefined || snapshot.latest !== null && (snapshot.latest.scope.revision !== descriptor.revision || snapshot.latest.scope.targetsDigest !== descriptor.targetsDigest)) snapshots = new Map([...snapshots].filter(([key]) => key !== id))
     }
     for (const scene of scenes) {
       // A floor/representation change retains the validated source and exact
@@ -349,7 +349,7 @@
       if (!physicalExplorerNeedsLive({ active, documentVisible, suspended, sourceLoaded: Boolean(controller?.scene(scene.descriptor.id)), locationValid: scene.descriptor.locationValid, representation: scene.status, statusLayer: scene.view.live, sceneId: scene.descriptor.id, inspectedSceneId: inspected?.sceneId ?? null })) continue
       const owner = objects.find(object => object.id === scene.descriptor.targetObjectId)
       if (owner === undefined) continue
-      const expected = { runId, layoutObjectId: objectIdSchema.parse(scene.descriptor.id), revision: scene.descriptor.revision, objectId: owner.id, packId: owner.packId, modelDigest: scene.descriptor.modelDigest }
+      const expected = { runId, layoutObjectId: objectIdSchema.parse(scene.descriptor.id), revision: scene.descriptor.revision, objectId: owner.id, packId: owner.packId, targetsDigest: scene.descriptor.targetsDigest }
       const key = JSON.stringify([expected, perspectiveEpoch])
       needed.add(scene.descriptor.id)
       if (sessions.get(scene.descriptor.id)?.key === key) continue

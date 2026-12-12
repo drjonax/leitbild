@@ -1,0 +1,6 @@
+{
+  "panel-1": {"is": "panel", "at": {"pos": [0, 0, 0]}},
+  "panel-2": {"is": "panel", "at": {"pos": [2, 0, 0]}},
+  "ws": {"kind": "workstation", "at": {"pos": [4, 0, 0]}},
+  "loose": {"is": "panel"}
+}

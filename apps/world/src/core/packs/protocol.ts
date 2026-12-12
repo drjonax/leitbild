@@ -488,6 +488,12 @@ export interface PackKnowledgeContribution {
   readonly wikiRefs: ReadonlyArray<PackWikiRef>
   /** One line (≤ 200 characters) the Run context shows fenced as this Pack's guidance. */
   readonly guidance?: string
+  /**
+   * The current identities (a model's or an automation's ref and digest) that this Pack's published procedures pin.
+   * Publication refuses a procedure that pins one of these refs with another digest, or pins a ref no Pack names:
+   * any change to the model, its library defaults or its automation repins the procedures (component library step 8).
+   */
+  readonly pinnedIdentities?: () => ReadonlyArray<{ readonly ref: string; readonly digest: string }>
 }
 
 /**
@@ -861,8 +867,9 @@ export interface WorldPackView {
 export interface PackPhysicalTargetDescription {
   readonly objectId: string
   readonly modelRef: string
-  readonly modelDigest: string
-  readonly subjects: ReadonlyArray<{ readonly id: string; readonly label: string; readonly location?: readonly [number, number] }>
+  /** A physical layout is admitted by the digest of what it reads here (physical-targets.ts), not by the model's whole digest. */
+  /** kind: what the subject is in its owner's model (a process component's kind, a grid bus or branch, ...). */
+  readonly subjects: ReadonlyArray<{ readonly id: string; readonly label: string; readonly kind: string; readonly location?: readonly [number, number] }>
   /** Exact graph edges, independently selectable by a physical Design. The
    * owning Pack supplies endpoint identities; layouts cannot invent links. */
   readonly connections?: ReadonlyArray<{

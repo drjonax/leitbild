@@ -59,8 +59,8 @@ component	core	coreBypassFlowFraction	0.05	graph	unsourced	read
 component	core	reactorCoolantPumpHeatMw	18.14209485330374	operating point	computed	read
 component	core	nominalSourceRangeCountRateCps	25000	graph	unsourced	read
 component	core	nominalIntermediateRangeCurrentAmps	0.0005	graph	unsourced	read
-component	core	p6IntermediateRangeCurrentAmps	1e-10	graph	unsourced	read
-component	core	p10PowerRangePercent	10	graph	unsourced	read
+component	core	p6IntermediateRangeCurrentAmps	1e-10	stated in specs/reference-setpoints.ts	decided	read
+component	core	p10PowerRangePercent	10	stated in specs/reference-setpoints.ts	decided	read
 component	core	minimumNaturalCirculationCoolingFraction	0.08	graph	unsourced	read
 component	core	variables.powerMw.limits.hardRange.min	0	graph	unsourced	-
 component	core	variables.powerMw.limits.hardRange.max	4500	graph	unsourced	-
@@ -123,17 +123,17 @@ component	vessel	collapsedLevelReferenceInventoryFraction	1	graph	unsourced	read
 component	pressurizer	nominalPressureMPa	15.5	graph	unsourced	read
 component	pressurizer	nominalLevelPercent	0.55	graph	unsourced	read
 component	pressurizer	volumeM3	51	graph	unsourced	read
-component	pressurizer	reliefSetpointMPa	16.2	graph	unsourced	read
+component	pressurizer	reliefSetpointMPa	16.2	stated in specs/reference-setpoints.ts	decided	read
 component	pressurizer	reliefCapacityKgPerS	26.5	graph	unsourced	read
 component	pressurizer	reliefRatedPressureMPa	16.2	graph	unsourced	read
 component	pressurizer	flashingTimeConstantS	1	graph	unsourced	read
 component	pressurizer	condensationTimeConstantS	20	graph	unsourced	read
 component	pressurizer	blockValveStrokeTimeS	10	graph	unsourced	read
-component	pressurizer	safetyValveSetpointMPa	17.24	graph	unsourced	read
+component	pressurizer	safetyValveSetpointMPa	17.24	stated in specs/reference-setpoints.ts	decided	read
 component	pressurizer	safetyValvesCapacityKgPerS	158.8	graph	unsourced	read
 component	pressurizer	safetyValveAccumulationFraction	0.03	graph	unsourced	read
 component	pressurizer	safetyValveBlowdownFraction	0.05	graph	unsourced	read
-component	pressurizer	heaterCutoffLevelPercent	17	graph	unsourced	read
+component	pressurizer	heaterCutoffLevelPercent	17	stated in specs/reference-setpoints.ts	decided	read
 component	pressurizer	backupHeaterCapacityMw	1.4	graph	unsourced	not read
 component	pressurizer	reliefFlowMonitorThresholdKgPerS	0.5	graph	unsourced	read
 component	pressurizer	levelControl.noLoadAverageTemperatureC	291.7	operating point (equal to the graph)	computed	not read
@@ -295,7 +295,6 @@ component	feedwaterControlValveA	valveMode	?	decided in code, graph/compiler.ts	
 kind	process-valve	reseatMPa	?	decided in code, graph/compiler.ts	unsourced	read
 component	feedwaterControlValveA	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	feedwaterControlValveA	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	feedwaterControlValveA	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 kind	process-valve	fullLiftMPa	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	feedwaterControlValveA	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 kind	process-valve	variables.positionFraction.limits.hardRange.min	0	code, graph/junction-component-definitions.ts	unsourced	-
@@ -320,7 +319,6 @@ component	feedwaterControlValveB	controller.permissive	?	decided in code, graph/
 component	feedwaterControlValveB	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
 component	feedwaterControlValveB	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	feedwaterControlValveB	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	feedwaterControlValveB	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	feedwaterControlValveB	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	feedwaterControlValveB	variables.controllerSetpoint.limits.hardRange.min	0	from parameters; the kind makes this limit from its parameters; their rows give the source	unsourced	-
 component	feedwaterControlValveB	variables.controllerSetpoint.limits.hardRange.max	100	from parameters; the kind makes this limit from its parameters; their rows give the source	unsourced	-
@@ -340,7 +338,6 @@ component	feedwaterControlValveC	controller.permissive	?	decided in code, graph/
 component	feedwaterControlValveC	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
 component	feedwaterControlValveC	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	feedwaterControlValveC	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	feedwaterControlValveC	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	feedwaterControlValveC	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	feedwaterControlValveC	variables.controllerSetpoint.limits.hardRange.min	0	from parameters; the kind makes this limit from its parameters; their rows give the source	unsourced	-
 component	feedwaterControlValveC	variables.controllerSetpoint.limits.hardRange.max	100	from parameters; the kind makes this limit from its parameters; their rows give the source	unsourced	-
@@ -360,7 +357,6 @@ component	feedwaterControlValveD	controller.permissive	?	decided in code, graph/
 component	feedwaterControlValveD	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
 component	feedwaterControlValveD	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	feedwaterControlValveD	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	feedwaterControlValveD	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	feedwaterControlValveD	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	feedwaterControlValveD	variables.controllerSetpoint.limits.hardRange.min	0	from parameters; the kind makes this limit from its parameters; their rows give the source	unsourced	-
 component	feedwaterControlValveD	variables.controllerSetpoint.limits.hardRange.max	100	from parameters; the kind makes this limit from its parameters; their rows give the source	unsourced	-
@@ -416,32 +412,27 @@ component	auxFeedwaterValveA	cvKgPerSPerSqrtMPa	22.5	graph	unsourced	read
 component	auxFeedwaterValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	auxFeedwaterValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	auxFeedwaterValveA	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
-component	auxFeedwaterValveA	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	auxFeedwaterValveB	initialPositionFraction	0	graph	unsourced	read
 component	auxFeedwaterValveB	cvKgPerSPerSqrtMPa	22.5	graph	unsourced	read
 component	auxFeedwaterValveB	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	auxFeedwaterValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	auxFeedwaterValveB	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
-component	auxFeedwaterValveB	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	auxFeedwaterValveC	initialPositionFraction	0	graph	unsourced	read
 component	auxFeedwaterValveC	cvKgPerSPerSqrtMPa	22.5	graph	unsourced	read
 component	auxFeedwaterValveC	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	auxFeedwaterValveC	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	auxFeedwaterValveC	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
-component	auxFeedwaterValveC	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	auxFeedwaterValveD	initialPositionFraction	0	graph	unsourced	read
 component	auxFeedwaterValveD	cvKgPerSPerSqrtMPa	22.5	graph	unsourced	read
 component	auxFeedwaterValveD	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	auxFeedwaterValveD	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	auxFeedwaterValveD	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
-component	auxFeedwaterValveD	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveA	initialPositionFraction	1	graph	unsourced	read
 component	mainSteamIsolationValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamIsolationValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
 kind	steam-valve	reseatMPa	?	decided in code, graph/compiler.ts	unsourced	read
 component	mainSteamIsolationValveA	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	mainSteamIsolationValveA	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	mainSteamIsolationValveA	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveA	fullLiftMPa	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveA	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 kind	steam-valve	variables.positionFraction.limits.hardRange.min	0	code, graph/junction-component-definitions.ts	unsourced	-
@@ -453,7 +444,6 @@ component	mainSteamIsolationValveB	controller	?	decided in code, graph/valve-con
 component	mainSteamIsolationValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	mainSteamIsolationValveB	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	mainSteamIsolationValveB	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	mainSteamIsolationValveB	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveB	fullLiftMPa	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveB	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveC	initialPositionFraction	1	graph	unsourced	read
@@ -461,7 +451,6 @@ component	mainSteamIsolationValveC	controller	?	decided in code, graph/valve-con
 component	mainSteamIsolationValveC	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	mainSteamIsolationValveC	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	mainSteamIsolationValveC	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	mainSteamIsolationValveC	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveC	fullLiftMPa	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveC	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveD	initialPositionFraction	1	graph	unsourced	read
@@ -469,7 +458,6 @@ component	mainSteamIsolationValveD	controller	?	decided in code, graph/valve-con
 component	mainSteamIsolationValveD	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	mainSteamIsolationValveD	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	mainSteamIsolationValveD	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	mainSteamIsolationValveD	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveD	fullLiftMPa	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	mainSteamIsolationValveD	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	steamGeneratorReliefValveA	initialPositionFraction	0	graph	unsourced	read
@@ -477,7 +465,7 @@ component	steamGeneratorReliefValveA	strokeOpenTimeS	3	graph	unsourced	read
 component	steamGeneratorReliefValveA	strokeCloseTimeS	5	graph	unsourced	not read
 component	steamGeneratorReliefValveA	cvKgPerSPerSqrtMPa	21	graph	unsourced	read
 component	steamGeneratorReliefValveA	reverseFlowAllowed	false	graph	unsourced	read
-component	steamGeneratorReliefValveA	controller.setpoint	7.86	graph	unsourced	not read
+component	steamGeneratorReliefValveA	controller.setpoint	7.86	stated in specs/reference-setpoints.ts	decided	not read
 component	steamGeneratorReliefValveA	controller.biasPositionFraction	0	graph	unsourced	not read
 component	steamGeneratorReliefValveA	controller.gainPerUnit	10	graph	unsourced	not read
 component	steamGeneratorReliefValveA	controller.deadband	0.02	graph	unsourced	not read
@@ -496,7 +484,7 @@ component	steamGeneratorReliefValveB	strokeOpenTimeS	3	graph	unsourced	read
 component	steamGeneratorReliefValveB	strokeCloseTimeS	5	graph	unsourced	not read
 component	steamGeneratorReliefValveB	cvKgPerSPerSqrtMPa	21	graph	unsourced	read
 component	steamGeneratorReliefValveB	reverseFlowAllowed	false	graph	unsourced	read
-component	steamGeneratorReliefValveB	controller.setpoint	7.86	graph	unsourced	not read
+component	steamGeneratorReliefValveB	controller.setpoint	7.86	stated in specs/reference-setpoints.ts	decided	not read
 component	steamGeneratorReliefValveB	controller.biasPositionFraction	0	graph	unsourced	not read
 component	steamGeneratorReliefValveB	controller.gainPerUnit	10	graph	unsourced	not read
 component	steamGeneratorReliefValveB	controller.deadband	0.02	graph	unsourced	not read
@@ -515,7 +503,7 @@ component	steamGeneratorReliefValveC	strokeOpenTimeS	3	graph	unsourced	read
 component	steamGeneratorReliefValveC	strokeCloseTimeS	5	graph	unsourced	not read
 component	steamGeneratorReliefValveC	cvKgPerSPerSqrtMPa	21	graph	unsourced	read
 component	steamGeneratorReliefValveC	reverseFlowAllowed	false	graph	unsourced	read
-component	steamGeneratorReliefValveC	controller.setpoint	7.86	graph	unsourced	not read
+component	steamGeneratorReliefValveC	controller.setpoint	7.86	stated in specs/reference-setpoints.ts	decided	not read
 component	steamGeneratorReliefValveC	controller.biasPositionFraction	0	graph	unsourced	not read
 component	steamGeneratorReliefValveC	controller.gainPerUnit	10	graph	unsourced	not read
 component	steamGeneratorReliefValveC	controller.deadband	0.02	graph	unsourced	not read
@@ -534,7 +522,7 @@ component	steamGeneratorReliefValveD	strokeOpenTimeS	3	graph	unsourced	read
 component	steamGeneratorReliefValveD	strokeCloseTimeS	5	graph	unsourced	not read
 component	steamGeneratorReliefValveD	cvKgPerSPerSqrtMPa	21	graph	unsourced	read
 component	steamGeneratorReliefValveD	reverseFlowAllowed	false	graph	unsourced	read
-component	steamGeneratorReliefValveD	controller.setpoint	7.86	graph	unsourced	not read
+component	steamGeneratorReliefValveD	controller.setpoint	7.86	stated in specs/reference-setpoints.ts	decided	not read
 component	steamGeneratorReliefValveD	controller.biasPositionFraction	0	graph	unsourced	not read
 component	steamGeneratorReliefValveD	controller.gainPerUnit	10	graph	unsourced	not read
 component	steamGeneratorReliefValveD	controller.deadband	0.02	graph	unsourced	not read
@@ -553,7 +541,6 @@ component	turbineStopValve	controller	?	decided in code, graph/valve-controller.
 component	turbineStopValve	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	turbineStopValve	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	turbineStopValve	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	turbineStopValve	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	turbineStopValve	fullLiftMPa	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	turbineStopValve	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	turbineBypassValve	initialPositionFraction	0	graph	unsourced	read
@@ -573,7 +560,6 @@ component	turbineBypassValve	controller.operator.setpoint.measurand	?	decided in
 component	turbineBypassValve	controller.operator.setpoint.limits	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	turbineBypassValve	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	turbineBypassValve	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	turbineBypassValve	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	turbineBypassValve	fullLiftMPa	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	turbineBypassValve	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	turbine	nominalElectricMw	1162.1683122501233	operating point	computed	read
@@ -656,7 +642,6 @@ component	hotwellRejectValve	controller.permissive	?	decided in code, graph/comp
 component	hotwellRejectValve	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
 component	hotwellRejectValve	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	hotwellRejectValve	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	hotwellRejectValve	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	hotwellRejectValve	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	volumeControlTank	nominalInventoryKg	120000	graph	unsourced	read
 component	volumeControlTank	initialInventoryFraction	0.7	graph	unsourced	read
@@ -696,7 +681,6 @@ component	letdownValve	controller	?	decided in code, graph/compiler.ts	unsourced
 component	letdownValve	valveMode	?	decided in code, graph/compiler.ts	unsourced	read
 component	letdownValve	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
 component	letdownValve	cvKgPerSPerSqrtMPa	?	decided in code, runtime/links/link-flow-helpers.ts	unsourced	read
-component	letdownValve	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	letdownValve	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	boricAcidInjectionValve	initialPositionFraction	0	graph	unsourced	read
 component	boricAcidInjectionValve	strokeOpenTimeS	3	graph	unsourced	read
@@ -779,28 +763,24 @@ component	rhrShutdownSuctionValveA1	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrShutdownSuctionValveA1	cvKgPerSPerSqrtMPa	900	graph	unsourced	read
 component	rhrShutdownSuctionValveA1	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrShutdownSuctionValveA1	controller	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrShutdownSuctionValveA1	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrShutdownSuctionValveA2	initialPositionFraction	0	graph	unsourced	read
 component	rhrShutdownSuctionValveA2	strokeOpenTimeS	8	graph	unsourced	read
 component	rhrShutdownSuctionValveA2	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrShutdownSuctionValveA2	cvKgPerSPerSqrtMPa	900	graph	unsourced	read
 component	rhrShutdownSuctionValveA2	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrShutdownSuctionValveA2	controller	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrShutdownSuctionValveA2	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrShutdownSuctionValveB1	initialPositionFraction	0	graph	unsourced	read
 component	rhrShutdownSuctionValveB1	strokeOpenTimeS	8	graph	unsourced	read
 component	rhrShutdownSuctionValveB1	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrShutdownSuctionValveB1	cvKgPerSPerSqrtMPa	900	graph	unsourced	read
 component	rhrShutdownSuctionValveB1	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrShutdownSuctionValveB1	controller	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrShutdownSuctionValveB1	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrShutdownSuctionValveB2	initialPositionFraction	0	graph	unsourced	read
 component	rhrShutdownSuctionValveB2	strokeOpenTimeS	8	graph	unsourced	read
 component	rhrShutdownSuctionValveB2	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrShutdownSuctionValveB2	cvKgPerSPerSqrtMPa	900	graph	unsourced	read
 component	rhrShutdownSuctionValveB2	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrShutdownSuctionValveB2	controller	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrShutdownSuctionValveB2	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrPumpA	nominalFlowKgPerS	520	graph	unsourced	read
 component	rhrPumpA	nominalHeadPa	800000	graph	unsourced	read
 component	rhrPumpA	initialRunning	false	graph	unsourced	read
@@ -829,7 +809,6 @@ component	rhrRwstSuctionValveA	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrRwstSuctionValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrRwstSuctionValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	rhrRwstSuctionValveA	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrRwstSuctionValveA	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrRwstSuctionValveA	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrSumpSuctionValveA	initialPositionFraction	0	graph	unsourced	read
 component	rhrSumpSuctionValveA	strokeOpenTimeS	8	graph	unsourced	read
@@ -837,7 +816,6 @@ component	rhrSumpSuctionValveA	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrSumpSuctionValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrSumpSuctionValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	rhrSumpSuctionValveA	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrSumpSuctionValveA	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrSumpSuctionValveA	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrSuctionHeaderA	initialTemperatureC	25	graph	unsourced	read
 component	rhrSuctionHeaderA	initialPressureMPa	0.101325	graph	unsourced	read
@@ -851,7 +829,6 @@ component	rhrInjectionValveA	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrInjectionValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrInjectionValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	rhrInjectionValveA	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrInjectionValveA	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrInjectionValveA	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siPiggybackValveA	initialPositionFraction	0	graph	unsourced	read
 component	siPiggybackValveA	strokeOpenTimeS	8	graph	unsourced	read
@@ -859,7 +836,6 @@ component	siPiggybackValveA	strokeCloseTimeS	8	graph	unsourced	not read
 component	siPiggybackValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	siPiggybackValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	siPiggybackValveA	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	siPiggybackValveA	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siPiggybackValveA	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siRwstSuctionValveA	initialPositionFraction	1	graph	unsourced	read
 component	siRwstSuctionValveA	strokeOpenTimeS	8	graph	unsourced	read
@@ -867,7 +843,6 @@ component	siRwstSuctionValveA	strokeCloseTimeS	8	graph	unsourced	not read
 component	siRwstSuctionValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	siRwstSuctionValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	siRwstSuctionValveA	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	siRwstSuctionValveA	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siRwstSuctionValveA	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siSuctionHeaderA	initialTemperatureC	25	graph	unsourced	read
 component	siSuctionHeaderA	initialPressureMPa	0.101325	graph	unsourced	read
@@ -878,7 +853,6 @@ component	rhrRwstSuctionValveB	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrRwstSuctionValveB	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrRwstSuctionValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	rhrRwstSuctionValveB	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrRwstSuctionValveB	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrRwstSuctionValveB	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrSumpSuctionValveB	initialPositionFraction	0	graph	unsourced	read
 component	rhrSumpSuctionValveB	strokeOpenTimeS	8	graph	unsourced	read
@@ -886,7 +860,6 @@ component	rhrSumpSuctionValveB	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrSumpSuctionValveB	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrSumpSuctionValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	rhrSumpSuctionValveB	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrSumpSuctionValveB	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrSumpSuctionValveB	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrSuctionHeaderB	initialTemperatureC	25	graph	unsourced	read
 component	rhrSuctionHeaderB	initialPressureMPa	0.101325	graph	unsourced	read
@@ -900,7 +873,6 @@ component	rhrInjectionValveB	strokeCloseTimeS	8	graph	unsourced	not read
 component	rhrInjectionValveB	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	rhrInjectionValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	rhrInjectionValveB	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	rhrInjectionValveB	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	rhrInjectionValveB	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siPiggybackValveB	initialPositionFraction	0	graph	unsourced	read
 component	siPiggybackValveB	strokeOpenTimeS	8	graph	unsourced	read
@@ -908,7 +880,6 @@ component	siPiggybackValveB	strokeCloseTimeS	8	graph	unsourced	not read
 component	siPiggybackValveB	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	siPiggybackValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	siPiggybackValveB	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	siPiggybackValveB	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siPiggybackValveB	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siRwstSuctionValveB	initialPositionFraction	1	graph	unsourced	read
 component	siRwstSuctionValveB	strokeOpenTimeS	8	graph	unsourced	read
@@ -916,7 +887,6 @@ component	siRwstSuctionValveB	strokeCloseTimeS	8	graph	unsourced	not read
 component	siRwstSuctionValveB	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	siRwstSuctionValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
 component	siRwstSuctionValveB	powerLossBehavior	?	decided in code, graph/compiler.ts	unsourced	read
-component	siRwstSuctionValveB	reverseFlowAllowed	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siRwstSuctionValveB	powerLossBehavior	?	decided in code, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
 component	siSuctionHeaderB	initialTemperatureC	25	graph	unsourced	read
 component	siSuctionHeaderB	initialPressureMPa	0.101325	graph	unsourced	read
@@ -1115,7 +1085,7 @@ component	rcsInventoryBalance	averagingTimeConstantS	10	graph	unsourced	read
 component	pressurizerReliefHeader	initialTemperatureC	50	graph	unsourced	read
 component	pressurizerReliefHeader	initialPressureMPa	0.1	graph	unsourced	read
 component	pressurizerReliefHeader	headerVolumeM3	1	graph	unsourced	read
-component	safetyInjectionBlockLogic	p11PressureMPa	13.3	graph	unsourced	read
+component	safetyInjectionBlockLogic	p11PressureMPa	13.3	stated in specs/reference-setpoints.ts	decided	read
 component	manualReactorTrip	actedWhen.0.equals	false	graph	unsourced	read
 component	manualReactorTrip	actedWhen.1.equals	false	graph	unsourced	read
 component	manualTurbineTrip	actedWhen.0.equals	false	graph	unsourced	read
@@ -1144,7 +1114,7 @@ component	mainSteamSafetyValveA	strokeOpenTimeS	0.25	graph	unsourced	read
 component	mainSteamSafetyValveA	strokeCloseTimeS	1.5	graph	unsourced	not read
 component	mainSteamSafetyValveA	cvKgPerSPerSqrtMPa	170	graph	unsourced	read
 component	mainSteamSafetyValveA	reverseFlowAllowed	false	graph	unsourced	read
-component	mainSteamSafetyValveA	setpointMPa	8.27	graph	unsourced	read
+component	mainSteamSafetyValveA	setpointMPa	8.27	stated in specs/reference-setpoints.ts	decided	read
 component	mainSteamSafetyValveA	fullLiftMPa	8.62	graph	unsourced	read
 component	mainSteamSafetyValveA	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamSafetyValveA	controller	?	decided in code, graph/compiler.ts	unsourced	read
@@ -1155,7 +1125,7 @@ component	mainSteamSafetyValveB	strokeOpenTimeS	0.25	graph	unsourced	read
 component	mainSteamSafetyValveB	strokeCloseTimeS	1.5	graph	unsourced	not read
 component	mainSteamSafetyValveB	cvKgPerSPerSqrtMPa	170	graph	unsourced	read
 component	mainSteamSafetyValveB	reverseFlowAllowed	false	graph	unsourced	read
-component	mainSteamSafetyValveB	setpointMPa	8.27	graph	unsourced	read
+component	mainSteamSafetyValveB	setpointMPa	8.27	stated in specs/reference-setpoints.ts	decided	read
 component	mainSteamSafetyValveB	fullLiftMPa	8.62	graph	unsourced	read
 component	mainSteamSafetyValveB	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamSafetyValveB	controller	?	decided in code, graph/compiler.ts	unsourced	read
@@ -1166,7 +1136,7 @@ component	mainSteamSafetyValveC	strokeOpenTimeS	0.25	graph	unsourced	read
 component	mainSteamSafetyValveC	strokeCloseTimeS	1.5	graph	unsourced	not read
 component	mainSteamSafetyValveC	cvKgPerSPerSqrtMPa	170	graph	unsourced	read
 component	mainSteamSafetyValveC	reverseFlowAllowed	false	graph	unsourced	read
-component	mainSteamSafetyValveC	setpointMPa	8.27	graph	unsourced	read
+component	mainSteamSafetyValveC	setpointMPa	8.27	stated in specs/reference-setpoints.ts	decided	read
 component	mainSteamSafetyValveC	fullLiftMPa	8.62	graph	unsourced	read
 component	mainSteamSafetyValveC	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamSafetyValveC	controller	?	decided in code, graph/compiler.ts	unsourced	read
@@ -1177,7 +1147,7 @@ component	mainSteamSafetyValveD	strokeOpenTimeS	0.25	graph	unsourced	read
 component	mainSteamSafetyValveD	strokeCloseTimeS	1.5	graph	unsourced	not read
 component	mainSteamSafetyValveD	cvKgPerSPerSqrtMPa	170	graph	unsourced	read
 component	mainSteamSafetyValveD	reverseFlowAllowed	false	graph	unsourced	read
-component	mainSteamSafetyValveD	setpointMPa	8.27	graph	unsourced	read
+component	mainSteamSafetyValveD	setpointMPa	8.27	stated in specs/reference-setpoints.ts	decided	read
 component	mainSteamSafetyValveD	fullLiftMPa	8.62	graph	unsourced	read
 component	mainSteamSafetyValveD	controller	?	decided in code, graph/valve-controller.ts	unsourced	read
 component	mainSteamSafetyValveD	controller	?	decided in code, graph/compiler.ts	unsourced	read
@@ -1224,142 +1194,158 @@ component	componentCoolingTankB	initialSoluteConcentrationPpm	0	graph	unsourced	
 component	componentCoolingTankB	makeupFlowKgPerS	0	graph	unsourced	read
 component	componentCoolingTankB	maxOutletFlowKgPerS	350	graph	unsourced	read
 component	componentCoolingTankB	inletLevelControl	?	decided in code, runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	read
-kind	accumulator	liquidDensityKgPerM3	950	code default, runtime/behaviors/accumulator-behaviors.ts and runtime/initializers/support-system-initializers.ts	unsourced	not read
-kind	accumulator	minimumUsableInventoryKg	0	code default, runtime/behaviors/accumulator-behaviors.ts	unsourced	not read
-kind	accumulator	gasPolytropicExponent	1.2	code default, runtime/behaviors/accumulator-behaviors.ts	unsourced	not read
+kind	centrifugal-pump	loopResistanceCoefficient	0	library default, library/centrifugal-pump/defaults.toml and assembly/pwr-operating-point.ts and runtime/primary-loop-hydraulics.ts	unsourced	not read
+kind	centrifugal-pump	fluidDensityKgPerM3	800	library default, library/centrifugal-pump/defaults.toml and assembly/pwr-operating-point.ts and runtime/behaviors/pump-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	read
+kind	centrifugal-pump	hydraulicEfficiencyFraction	0.82	library default, library/centrifugal-pump/defaults.toml and assembly/pwr-operating-point.ts and runtime/behaviors/pump-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	read
+kind	steam-generator	recirculationRatio	4.2	library default, library/steam-generator/defaults.toml and assembly/pwr-operating-point.ts and runtime/behaviors/steam-generator-behaviors.ts and steam-generator-operating-level.ts	unsourced	not read
+kind	turbine-load-sink	exhaustTemperatureAtFullLoadC	145	library default, library/turbine-load-sink/defaults.toml and assembly/pwr-operating-point.ts and runtime/behaviors/balance-of-plant-behaviors.ts and runtime/initializers/balance-of-plant-initializers.ts	unsourced	read
+kind	accumulator	liquidDensityKgPerM3	950	library default, library/accumulator/defaults.toml and graph/compiler.ts and runtime/behaviors/accumulator-behaviors.ts and runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	diesel-generator	startDelayS	10	library default, library/diesel-generator/defaults.toml and graph/electrical-component-definitions.ts and runtime/behaviors/electrical-behaviors.ts and runtime/initializers/electrical-initializers.ts	unsourced	not read
+kind	process-valve	strokeTimeConstantS	0.1	library default, library/process-valve/defaults.toml and graph/junction-component-definitions.ts and runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	strokeTimeConstantS	0.1	library default, library/steam-valve/defaults.toml and graph/junction-component-definitions.ts and runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	reactor-core	nominalPrimaryFlowKgPerS	17000	library default, library/reactor-core/defaults.toml and reactor-initial-conditions.ts and runtime/behaviors/reactor-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	not read
+kind	reactor-core	initialCoolantInletTemperatureC	290	library default, library/reactor-core/defaults.toml and reactor-initial-conditions.ts and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	reactorCoolantPumpHeatMw	0	library default, library/reactor-core/defaults.toml and reactor-initial-conditions.ts	unsourced	not read
+kind	reactor-core	coreBypassFlowFraction	0	library default, library/reactor-core/defaults.toml and reactor-initial-conditions.ts and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	fuelTemperatureRiseAtRatedPowerC	140	library default, library/reactor-core/defaults.toml and reactor-initial-conditions.ts and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	accumulator	minimumUsableInventoryKg	0	library default, library/accumulator/defaults.toml and runtime/behaviors/accumulator-behaviors.ts	unsourced	not read
+kind	accumulator	gasPolytropicExponent	1.2	library default, library/accumulator/defaults.toml and runtime/behaviors/accumulator-behaviors.ts	unsourced	not read
 kind	accumulator	checkValveEnabled	true	code default, runtime/behaviors/accumulator-behaviors.ts	unsourced	not read
-kind	turbine-load-sink	nominalBackPressurePa	12000	code default, runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
-kind	turbine-load-sink	nominalSteamPressureMPa	6.9	code default, runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
-kind	turbine-load-sink	exhaustTemperatureAtNoLoadC	105	code default, runtime/behaviors/balance-of-plant-behaviors.ts and runtime/initializers/balance-of-plant-initializers.ts	unsourced	read
-kind	turbine-load-sink	exhaustTemperatureAtFullLoadC	145	code default, runtime/behaviors/balance-of-plant-behaviors.ts and runtime/initializers/balance-of-plant-initializers.ts	unsourced	read
-kind	turbine-load-sink	electricalTimeConstantS	5	code default, runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
+kind	turbine-load-sink	nominalBackPressurePa	12000	library default, library/turbine-load-sink/defaults.toml and runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
+kind	turbine-load-sink	nominalSteamPressureMPa	6.9	library default, library/turbine-load-sink/defaults.toml and runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
+kind	turbine-load-sink	exhaustTemperatureAtNoLoadC	105	library default, library/turbine-load-sink/defaults.toml and runtime/behaviors/balance-of-plant-behaviors.ts and runtime/initializers/balance-of-plant-initializers.ts	unsourced	read
+kind	turbine-load-sink	electricalTimeConstantS	5	library default, library/turbine-load-sink/defaults.toml and runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
 kind	process-tank	makeupSoluteConcentrationPpm	`currentSolute`	code default, runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	read
-kind	process-tank	thermalTimeConstantS	30	code default, runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
-kind	condenser-sink	exhaustCondensationTemperatureC	120	code default, runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
-kind	condenser-sink	condenserThermalTimeConstantS	12	code default, runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
-kind	containment-volume	initialTemperatureC	30	code default, runtime/behaviors/containment-behaviors.ts and runtime/initializers/support-system-initializers.ts	unsourced	not read
-kind	containment-volume	heatLossMwPerC	0	code default, runtime/behaviors/containment-behaviors.ts	unsourced	not read
+kind	process-tank	thermalTimeConstantS	30	library default, library/process-tank/defaults.toml and runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
+kind	condenser-sink	exhaustCondensationTemperatureC	120	library default, library/condenser-sink/defaults.toml and runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
+kind	condenser-sink	condenserThermalTimeConstantS	12	library default, library/condenser-sink/defaults.toml and runtime/behaviors/balance-of-plant-behaviors.ts	unsourced	not read
+kind	containment-volume	initialTemperatureC	30	library default, library/containment-volume/defaults.toml and runtime/behaviors/containment-behaviors.ts and runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	containment-volume	heatLossMwPerC	0	library default, library/containment-volume/defaults.toml and runtime/behaviors/containment-behaviors.ts	unsourced	not read
 kind	containment-volume	ventSetpointMPa	Infinity	code default, runtime/behaviors/containment-behaviors.ts	unsourced	not read
-kind	containment-volume	ventCapacityKgPerS	0	code default, runtime/behaviors/containment-behaviors.ts	unsourced	not read
-kind	containment-volume	sumpLevelReferenceInventoryKg	100000	code default, runtime/behaviors/containment-behaviors.ts and runtime/initializers/support-system-initializers.ts	unsourced	not read
-kind	containment-volume	freeVolumeM3	1	code default, runtime/behaviors/containment-behaviors.ts	unsourced	not read
-kind	inverter	efficiencyFraction	0.95	code default, runtime/behaviors/electrical-behaviors.ts	unsourced	not read
-kind	electrical-transformer	efficiencyFraction	0.99	code default, runtime/behaviors/electrical-behaviors.ts	unsourced	not read
-kind	electrical-bus	degradedVoltageFraction	0.9	code default, runtime/behaviors/electrical-behaviors.ts	unsourced	not read
-kind	electrical-breaker	degradedVoltageTripFraction	0	code default, runtime/behaviors/electrical-behaviors.ts	unsourced	read
-kind	diesel-generator	startDelayS	10	code default, runtime/behaviors/electrical-behaviors.ts and runtime/initializers/electrical-initializers.ts	unsourced	not read
-kind	battery	nominalVoltageVdc	125	code default, runtime/behaviors/electrical-behaviors.ts and runtime/initializers/electrical-initializers.ts	unsourced	not read
-kind	heat-exchanger	uaMwPerC	0	code default, runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
-kind	heat-exchanger	foulingFactor	0	code default, runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	read
-kind	heat-exchanger	bypassFraction	0	code default, runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	read
-kind	heat-exchanger	effectivenessLimit	0.92	code default, runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	read
-kind	heat-exchanger	coldSideDesignFlowKgPerS	1	code default, runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
-kind	heat-exchanger	hotSideDesignFlowKgPerS	1	code default, runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
-kind	heat-exchanger	hotSideNominalPressureDropMPa	0	code default, runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
-kind	heat-exchanger	coldSideNominalPressureDropMPa	0	code default, runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
-kind	process-header or steam-header	mixingTimeConstantS	1	code default, runtime/behaviors/junction/header-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-header or steam-header	pressureTimeConstantS	1	code default, runtime/behaviors/junction/header-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-header or steam-header	nominalDensityKgPerM3	`component.kind === 'steamHeader' ? 35 : 950`	code default, runtime/behaviors/junction/header-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-header or steam-header	headerVolumeM3	1	code default, runtime/behaviors/junction/header-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	centrifugal-pump	nominalSpeedRpm	3600	code default, runtime/behaviors/junction/header-pressure-balance.ts and runtime/behaviors/pump-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	read
-kind	process-header or process-valve or steam-header or steam-valve or relief-tank or containment-volume	initialPressureMPa	`component.kind === 'steamValve' ? 6.9 : 1`	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-valve or steam-valve	cvKgPerSPerSqrtMPa	Infinity	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-valve or steam-valve	leakageFractionClosed	0	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-valve or steam-valve	valveMode	control	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-valve or steam-valve	setpointMPa	Infinity	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-valve or steam-valve	reseatMPa	`setpoint * 0.98`	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-valve or steam-valve	strokeOpenTimeS	`optionalParameterNumber(component, 'strokeTimeConstantS', 0.1)`	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-valve or steam-valve	strokeTimeConstantS	0.1	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-valve or steam-valve	strokeCloseTimeS	`optionalParameterNumber(component, 'strokeTimeConstantS', 0.1)`	code default, runtime/behaviors/junction/valve-behaviors.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	not read
-kind	centrifugal-pump	fluidDensityKgPerM3	800	code default, runtime/behaviors/pump-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	read
-kind	centrifugal-pump	hydraulicEfficiencyFraction	0.82	code default, runtime/behaviors/pump-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	read
-kind	centrifugal-pump	flowTimeConstantS	0	code default, runtime/behaviors/pump-behaviors.ts	unsourced	read
+kind	containment-volume	ventCapacityKgPerS	0	library default, library/containment-volume/defaults.toml and runtime/behaviors/containment-behaviors.ts	unsourced	not read
+kind	containment-volume	sumpLevelReferenceInventoryKg	100000	library default, library/containment-volume/defaults.toml and runtime/behaviors/containment-behaviors.ts and runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	containment-volume	freeVolumeM3	1	library default, library/containment-volume/defaults.toml and runtime/behaviors/containment-behaviors.ts	unsourced	not read
+kind	inverter	efficiencyFraction	0.95	library default, library/inverter/defaults.toml and runtime/behaviors/electrical-behaviors.ts	unsourced	not read
+kind	electrical-transformer	efficiencyFraction	0.99	library default, library/electrical-transformer/defaults.toml and runtime/behaviors/electrical-behaviors.ts	unsourced	not read
+kind	electrical-bus	degradedVoltageFraction	0.9	library default, library/electrical-bus/defaults.toml and runtime/behaviors/electrical-behaviors.ts	unsourced	not read
+kind	electrical-breaker	degradedVoltageTripFraction	0	library default, library/electrical-breaker/defaults.toml and runtime/behaviors/electrical-behaviors.ts	unsourced	read
+kind	battery	nominalVoltageVdc	125	library default, library/battery/defaults.toml and runtime/behaviors/electrical-behaviors.ts and runtime/initializers/electrical-initializers.ts	unsourced	not read
+kind	heat-exchanger	uaMwPerC	0	library default, library/heat-exchanger/defaults.toml and runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
+kind	heat-exchanger	foulingFactor	0	library default, library/heat-exchanger/defaults.toml and runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	read
+kind	heat-exchanger	bypassFraction	0	library default, library/heat-exchanger/defaults.toml and runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	read
+kind	heat-exchanger	effectivenessLimit	0.92	library default, library/heat-exchanger/defaults.toml and runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	read
+kind	heat-exchanger	coldSideDesignFlowKgPerS	1	library default, library/heat-exchanger/defaults.toml and runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
+kind	heat-exchanger	hotSideDesignFlowKgPerS	1	library default, library/heat-exchanger/defaults.toml and runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
+kind	heat-exchanger	hotSideNominalPressureDropMPa	0	library default, library/heat-exchanger/defaults.toml and runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
+kind	heat-exchanger	coldSideNominalPressureDropMPa	0	library default, library/heat-exchanger/defaults.toml and runtime/behaviors/heat-exchanger-behaviors.ts	unsourced	not read
+kind	process-header	mixingTimeConstantS	1	library default, library/process-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts	unsourced	read
+kind	steam-header	mixingTimeConstantS	1	library default, library/steam-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts	unsourced	read
+kind	process-header	pressureTimeConstantS	1	library default, library/process-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts	unsourced	read
+kind	steam-header	pressureTimeConstantS	1	library default, library/steam-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts	unsourced	read
+kind	process-header	nominalDensityKgPerM3	950	library default, library/process-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	steam-header	nominalDensityKgPerM3	35	library default, library/steam-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	process-header	headerVolumeM3	1	library default, library/process-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	steam-header	headerVolumeM3	1	library default, library/steam-header/defaults.toml and runtime/behaviors/junction/header-behaviors.ts and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	centrifugal-pump	nominalSpeedRpm	3600	library default, library/centrifugal-pump/defaults.toml and runtime/behaviors/junction/header-pressure-balance.ts and runtime/behaviors/pump-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	read
+kind	process-valve	initialPressureMPa	1	library default, library/process-valve/defaults.toml and runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	initialPressureMPa	6.9	library default, library/steam-valve/defaults.toml and runtime/behaviors/junction/valve-behaviors.ts	unsourced	not read
+kind	process-valve	cvKgPerSPerSqrtMPa	Infinity	code default, runtime/behaviors/junction/valve-behaviors.ts and runtime/directed-fluid-delivery.ts	unsourced	read
+kind	steam-valve	cvKgPerSPerSqrtMPa	Infinity	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	process-valve	leakageFractionClosed	0	library default, library/process-valve/defaults.toml and runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	leakageFractionClosed	0	library default, library/steam-valve/defaults.toml and runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	process-valve	valveMode	control	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	valveMode	control	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	not read
+kind	process-valve	reverseFlowAllowed	true	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	reverseFlowAllowed	true	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	process-valve	setpointMPa	Infinity	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	setpointMPa	Infinity	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	process-valve	reseatMPa	`setpoint * 0.98`	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	reseatMPa	`setpoint * 0.98`	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	process-valve	strokeOpenTimeS	`libraryParameterNumber(component, 'strokeTimeConstantS')`	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	steam-valve	strokeOpenTimeS	`libraryParameterNumber(component, 'strokeTimeConstantS')`	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	read
+kind	process-valve	strokeCloseTimeS	`libraryParameterNumber(component, 'strokeTimeConstantS')`	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	not read
+kind	steam-valve	strokeCloseTimeS	`libraryParameterNumber(component, 'strokeTimeConstantS')`	code default, runtime/behaviors/junction/valve-behaviors.ts	unsourced	not read
+kind	centrifugal-pump	flowTimeConstantS	0	library default, library/centrifugal-pump/defaults.toml and runtime/behaviors/pump-behaviors.ts	unsourced	read
 kind	centrifugal-pump	maxFlowRampKgPerS2	Infinity	code default, runtime/behaviors/pump-behaviors.ts	unsourced	read
-kind	reactor-core	rodWorthPcm	1200	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	referenceCoolantOutletTemperatureC	`optionalParameterNumber(component, 'initialCoolantInletTemperatureC', 290) + 32`	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	initialCoolantInletTemperatureC	290	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	referenceFuelTemperatureC	`referenceCoolantOutlet + optionalParameterNumber(component, 'fuelTemperatureRiseAtRatedPowerC', 140) * parameterNumber(component, 'initialPowerFraction')`	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	fuelTemperatureRiseAtRatedPowerC	140	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	coolantTemperatureFeedbackPcmPerC	0	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	fuelTemperatureFeedbackPcmPerC	0	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	referenceBoronConcentrationPpm	0	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	referenceBoronConcentrationPpm	`boronConcentration`	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	boronFeedbackPcmPerPpm	0	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	voidFeedbackPcmPerPercent	0	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	kineticsPcmPerEfoldPerSecond	600	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	maxPowerRampFractionPerS	0.18	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	nominalPrimaryFlowKgPerS	`Math.max(1, primaryFlow)`	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	minimumNaturalCirculationCoolingFraction	0.08	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	fuelThermalTimeConstantS	20	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	coreBypassFlowFraction	0	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-core	coolantThermalTimeConstantS	8	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	reactor-vessel	primaryReleaseRadiationMSvPerH	4	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
-kind	steam-generator	tubeBundleBottomLevelPercent	0.01	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	reactor-core	rodWorthPcm	1200	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	referenceCoolantOutletTemperatureC	`libraryParameterNumber(component, 'initialCoolantInletTemperatureC') + 32`	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	referenceFuelTemperatureC	`referenceCoolantOutlet + libraryParameterNumber(component, 'fuelTemperatureRiseAtRatedPowerC') * parameterNumber(component, 'initialPowerFraction')`	code default, runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	coolantTemperatureFeedbackPcmPerC	0	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	fuelTemperatureFeedbackPcmPerC	0	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	referenceBoronConcentrationPpm	1200	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	boronFeedbackPcmPerPpm	0	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	voidFeedbackPcmPerPercent	0	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	kineticsPcmPerEfoldPerSecond	600	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	maxPowerRampFractionPerS	0.18	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	minimumNaturalCirculationCoolingFraction	0.08	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	fuelThermalTimeConstantS	20	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-core	coolantThermalTimeConstantS	8	library default, library/reactor-core/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	reactor-vessel	primaryReleaseRadiationIntactMSvPerH	0.02	library default, library/reactor-vessel/defaults.toml and runtime/behaviors/reactor-behaviors.ts and runtime/initializers/reactor-initializers.ts	unsourced	read
+kind	reactor-vessel	primaryReleaseRadiationLeakingMSvPerH	4	library default, library/reactor-vessel/defaults.toml and runtime/behaviors/reactor-behaviors.ts	unsourced	not read
+kind	steam-generator	tubeBundleBottomLevelPercent	0.01	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
 kind	steam-generator	tubeBundleTopLevelPercent	`tubeBottomLevel + 0.05`	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	minimumUncoveredTubeHeatTransferFraction	0.12	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	read
-kind	steam-generator	recirculationRatio	4	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	tubeMetalThermalCapacityMjPerK	8000	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	nominalSteamFlowKgPerS	760	code default, runtime/behaviors/steam-generator-behaviors.ts and runtime/initializers/steam-generator-initializers.ts	unsourced	not read
-kind	steam-generator	tubeLeakFlowCoefficientKgPerSPerSqrtMPa	0	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	tubeLeakRadiationGainMSvPerHPerKgS	0.7	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	tubeLeakRadiationTimeConstantS	5	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	primaryThermalTimeConstantS	10	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	secondaryThermalTimeConstantS	25	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	steamQualityTimeConstantS	8	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	nominalSecondaryInventoryKg	56000	code default, runtime/behaviors/steam-generator-behaviors.ts and runtime/initializers/steam-generator-initializers.ts and runtime/steam-generator-dome.ts	unsourced	not read
-kind	steam-generator	recirculationRatio	1	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	voidFractionAtNominalBoiling	0.16	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	voidFractionTimeConstantS	6	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	steam-generator	swellLevelGainPercent	26	code default, runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
-kind	containment-volume	maxSumpOutflowKgPerS	0	code default, runtime/directed-fluid-delivery.ts and runtime/links/link-flow-source-strategy.ts	unsourced	not read
-kind	process-valve	cvKgPerSPerSqrtMPa	Infinity	code default, runtime/directed-fluid-delivery.ts	unsourced	read
-kind	process-tank	initialSoluteConcentrationPpm	0	code default, runtime/initializers/balance-of-plant-initializers.ts	unsourced	not read
-kind	condenser-sink	initialSteamFlowFraction	0	code default, runtime/initializers/balance-of-plant-initializers.ts	unsourced	not read
-kind	condenser-sink	initialSteamTemperatureC	145	code default, runtime/initializers/balance-of-plant-initializers.ts	unsourced	not read
+kind	steam-generator	minimumUncoveredTubeHeatTransferFraction	0.12	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	read
+kind	steam-generator	tubeMetalThermalCapacityMjPerK	8000	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	steam-generator	nominalSteamFlowKgPerS	760	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts and runtime/initializers/steam-generator-initializers.ts and runtime/links/link-flow-source-strategy.ts	unsourced	not read
+kind	steam-generator	tubeLeakFlowCoefficientKgPerSPerSqrtMPa	0	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	steam-generator	tubeLeakRadiationGainMSvPerHPerKgS	0.7	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	steam-generator	tubeLeakRadiationTimeConstantS	5	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	steam-generator	primaryThermalTimeConstantS	10	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	steam-generator	secondaryThermalTimeConstantS	25	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	steam-generator	steamQualityTimeConstantS	8	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	steam-generator	nominalSecondaryInventoryKg	56000	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts and runtime/initializers/steam-generator-initializers.ts and runtime/steam-generator-dome.ts	unsourced	not read
+kind	steam-generator	voidFractionAtNominalBoiling	0.16	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts and steam-generator-operating-level.ts	unsourced	not read
+kind	steam-generator	voidFractionTimeConstantS	6	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts	unsourced	not read
+kind	steam-generator	swellLevelGainPercent	26	library default, library/steam-generator/defaults.toml and runtime/behaviors/steam-generator-behaviors.ts and steam-generator-operating-level.ts	unsourced	not read
+kind	containment-volume	maxSumpOutflowKgPerS	0	library default, library/containment-volume/defaults.toml and runtime/directed-fluid-delivery.ts and runtime/links/link-flow-source-strategy.ts	unsourced	not read
+kind	process-tank	initialSoluteConcentrationPpm	0	library default, library/process-tank/defaults.toml and runtime/initializers/balance-of-plant-initializers.ts	unsourced	not read
+kind	condenser-sink	initialSteamFlowFraction	0	library default, library/condenser-sink/defaults.toml and runtime/initializers/balance-of-plant-initializers.ts and steam-generator-operating-level.ts	unsourced	not read
+kind	condenser-sink	initialSteamTemperatureC	145	library default, library/condenser-sink/defaults.toml and runtime/initializers/balance-of-plant-initializers.ts	unsourced	not read
 kind	electrical-grid-source	initialAvailable	true	code default, runtime/initializers/electrical-initializers.ts	unsourced	not read
-kind	electrical-grid-source	initialVoltageFraction	1	code default, runtime/initializers/electrical-initializers.ts	unsourced	not read
-kind	electrical-grid-source	initialFrequencyHz	50	code default, runtime/initializers/electrical-initializers.ts	unsourced	not read
+kind	electrical-grid-source	initialVoltageFraction	1	library default, library/electrical-grid-source/defaults.toml and runtime/initializers/electrical-initializers.ts	unsourced	not read
+kind	electrical-grid-source	initialFrequencyHz	50	library default, library/electrical-grid-source/defaults.toml and runtime/initializers/electrical-initializers.ts	unsourced	not read
 kind	electrical-bus	initialEnergized	false	code default, runtime/initializers/electrical-initializers.ts	unsourced	read
 kind	electrical-breaker	initialClosed	true	code default, runtime/initializers/electrical-initializers.ts	unsourced	not read
 kind	electrical-breaker	initialTripped	false	code default, runtime/initializers/electrical-initializers.ts	unsourced	read
 kind	diesel-generator	initialRunning	false	code default, runtime/initializers/electrical-initializers.ts	unsourced	not read
 kind	diesel-generator	initialAvailable	true	code default, runtime/initializers/electrical-initializers.ts	unsourced	not read
-kind	battery	initialStateOfChargeFraction	1	code default, runtime/initializers/electrical-initializers.ts	unsourced	not read
+kind	battery	initialStateOfChargeFraction	1	library default, library/battery/defaults.toml and runtime/initializers/electrical-initializers.ts	unsourced	not read
 kind	electrical-load	initialConnected	true	code default, runtime/initializers/electrical-initializers.ts	unsourced	read
-kind	process-header or process-valve or steam-header or steam-valve	nominalDensityKgPerM3	`steam ? 35 : 950`	code default, runtime/initializers/junction-initializers.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-header or process-valve or steam-header or steam-valve	headerVolumeM3	1	code default, runtime/initializers/junction-initializers.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-header or process-valve or steam-header or steam-valve or relief-tank or process-tank or containment-volume or accumulator	initialTemperatureC	`steam ? 285 : 220`	code default, runtime/initializers/junction-initializers.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-header or process-valve or steam-header or steam-valve or relief-tank or containment-volume	initialPressureMPa	`steam ? 6.9 : 1`	code default, runtime/initializers/junction-initializers.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
-kind	process-header or process-valve or steam-header or steam-valve	initialPositionFraction	1	code default, runtime/initializers/junction-initializers.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	not read
-kind	process-header or process-valve or steam-header or steam-valve	failPositionFraction	`initialPosition`	code default, runtime/initializers/junction-initializers.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	read
+kind	process-header	initialTemperatureC	220	library default, library/process-header/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	steam-header	initialTemperatureC	285	library default, library/steam-header/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	process-header	initialPressureMPa	1	library default, library/process-header/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	steam-header	initialPressureMPa	6.9	library default, library/steam-header/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	read
+kind	process-valve	initialPositionFraction	1	library default, library/process-valve/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	not read
+kind	steam-valve	initialPositionFraction	1	library default, library/steam-valve/defaults.toml and runtime/initializers/junction-initializers.ts	unsourced	not read
+kind	process-valve	failPositionFraction	`initialPosition`	code default, runtime/initializers/junction-initializers.ts	unsourced	read
+kind	steam-valve	failPositionFraction	`initialPosition`	code default, runtime/initializers/junction-initializers.ts	unsourced	read
 kind	reactor-core	criticalRodInsertionFraction	`clamp(1 - initialPowerFraction, 0, 1)`	code default, runtime/initializers/reactor-initializers.ts	unsourced	not read
-kind	reactor-core	nominalPrimaryFlowKgPerS	0	code default, runtime/initializers/reactor-initializers.ts	unsourced	not read
-kind	reactor-vessel	collapsedLevelReferenceInventoryFraction	1	code default, runtime/initializers/reactor-initializers.ts	unsourced	not read
-kind	reactor-vessel	normalLetdownFlowKgPerS	0	code default, runtime/initializers/reactor-initializers.ts and runtime/links/link-flow-source-strategy.ts	unsourced	not read
-kind	reactor-vessel	initialBoronConcentrationPpm	1200	code default, runtime/initializers/reactor-initializers.ts	unsourced	not read
-kind	reactor-vessel	primaryReleaseRadiationMSvPerH	0.02	code default, runtime/initializers/reactor-initializers.ts	unsourced	read
+kind	reactor-vessel	collapsedLevelReferenceInventoryFraction	1	library default, library/reactor-vessel/defaults.toml and runtime/initializers/reactor-initializers.ts	unsourced	not read
+kind	reactor-vessel	normalLetdownFlowKgPerS	0	library default, library/reactor-vessel/defaults.toml and runtime/initializers/reactor-initializers.ts and runtime/links/link-flow-source-strategy.ts	unsourced	not read
+kind	reactor-vessel	initialBoronConcentrationPpm	1200	library default, library/reactor-vessel/defaults.toml and runtime/initializers/reactor-initializers.ts	unsourced	not read
 kind	centrifugal-pump	initialRunning	true	code default, runtime/initializers/reactor-initializers.ts	unsourced	read
-kind	steam-generator	initialSteamFlowFraction	0	code default, runtime/initializers/steam-generator-initializers.ts	unsourced	not read
-kind	steam-generator	initialPrimaryInletTemperatureC	322	code default, runtime/initializers/steam-generator-initializers.ts	unsourced	not read
-kind	steam-generator	initialPrimaryOutletTemperatureC	290	code default, runtime/initializers/steam-generator-initializers.ts	unsourced	not read
-kind	steam-generator	initialSecondaryTemperatureC	285	code default, runtime/initializers/steam-generator-initializers.ts	unsourced	not read
+kind	steam-generator	initialSteamFlowFraction	0	library default, library/steam-generator/defaults.toml and runtime/initializers/steam-generator-initializers.ts and steam-generator-operating-level.ts	unsourced	not read
+kind	steam-generator	initialPrimaryInletTemperatureC	322	library default, library/steam-generator/defaults.toml and runtime/initializers/steam-generator-initializers.ts	unsourced	not read
+kind	steam-generator	initialPrimaryOutletTemperatureC	290	library default, library/steam-generator/defaults.toml and runtime/initializers/steam-generator-initializers.ts	unsourced	not read
 kind	steam-generator	tubeMetalInitialTemperatureC	`(primary + secondary) / 2`	code default, runtime/initializers/steam-generator-initializers.ts	unsourced	not read
-kind	steam-generator	nominalSteamMassKg	12000	code default, runtime/initializers/steam-generator-initializers.ts and runtime/steam-generator-dome.ts	unsourced	not read
-kind	heat-exchanger	initialHotTemperatureC	120	code default, runtime/initializers/support-system-initializers.ts	unsourced	not read
-kind	heat-exchanger	initialColdTemperatureC	35	code default, runtime/initializers/support-system-initializers.ts	unsourced	not read
-kind	containment-volume	initialPressureMPa	0.101325	code default, runtime/initializers/support-system-initializers.ts	unsourced	not read
-kind	containment-volume	initialHumidityFraction	0.35	code default, runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	steam-generator	nominalSteamMassKg	12000	library default, library/steam-generator/defaults.toml and runtime/initializers/steam-generator-initializers.ts and runtime/steam-generator-dome.ts	unsourced	not read
+kind	heat-exchanger	initialHotTemperatureC	120	library default, library/heat-exchanger/defaults.toml and runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	heat-exchanger	initialColdTemperatureC	35	library default, library/heat-exchanger/defaults.toml and runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	containment-volume	initialPressureMPa	0.101325	library default, library/containment-volume/defaults.toml and runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	containment-volume	initialHumidityFraction	0.35	library default, library/containment-volume/defaults.toml and runtime/initializers/support-system-initializers.ts	unsourced	not read
 kind	containment-volume	initialSumpTemperatureC	`temperatureC`	code default, runtime/initializers/support-system-initializers.ts	unsourced	read
-kind	containment-volume	initialSumpSoluteConcentrationPpm	0	code default, runtime/initializers/support-system-initializers.ts	unsourced	read
-kind	containment-volume	initialSumpInventoryKg	0	code default, runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	containment-volume	initialSumpSoluteConcentrationPpm	0	library default, library/containment-volume/defaults.toml and runtime/initializers/support-system-initializers.ts	unsourced	read
+kind	containment-volume	initialSumpInventoryKg	0	library default, library/containment-volume/defaults.toml and runtime/initializers/support-system-initializers.ts	unsourced	not read
 kind	accumulator	initialDischargeIsolationOpen	true	code default, runtime/initializers/support-system-initializers.ts	unsourced	read
-kind	accumulator	initialTemperatureC	35	code default, runtime/initializers/support-system-initializers.ts	unsourced	not read
-kind	reactor-vessel or steam-valve or pressurizer or steam-generator or centrifugal-pump or process-tank or turbine-load-sink or condenser-sink or containment-volume or accumulator	nominalSteamFlowKgPerS	760	code default, runtime/links/link-flow-source-strategy.ts; kind not attributed, no kind test encloses the call; the kinds that have the key or that its file names	unsourced	not read
-kind	reactor-core	nominalIntermediateRangeCurrentAmps	0.0005	code default, runtime/nuclear-instrumentation.ts	unsourced	not read
-kind	reactor-core	nominalSourceRangeCountRateCps	100000	code default, runtime/nuclear-instrumentation.ts	unsourced	not read
-kind	centrifugal-pump	loopResistanceCoefficient	0	code default, runtime/primary-loop-hydraulics.ts	unsourced	not read
+kind	accumulator	initialTemperatureC	35	library default, library/accumulator/defaults.toml and runtime/initializers/support-system-initializers.ts	unsourced	not read
+kind	reactor-core	nominalIntermediateRangeCurrentAmps	0.0005	library default, library/reactor-core/defaults.toml and runtime/nuclear-instrumentation.ts	unsourced	not read
+kind	reactor-core	nominalSourceRangeCountRateCps	100000	library default, library/reactor-core/defaults.toml and runtime/nuclear-instrumentation.ts	unsourced	not read
 kind	reactor-core	criticalRodInsertionFraction	`clamp(1 - parameterNumber(core, 'initialPowerFraction'), 0, 1)`	code default, runtime/rod-position-indication.ts	unsourced	not read
-kind	steam-generator	initialSecondaryTemperatureC	`saturation.temperatureC`	code default, runtime/steam-generator-dome.ts	unsourced	not read
+kind	steam-generator	narrowRangeLowerFraction	0	library default, library/steam-generator/defaults.toml and steam-generator-operating-level.ts	unsourced	not read
+kind	steam-generator	narrowRangeUpperFraction	1	library default, library/steam-generator/defaults.toml and steam-generator-operating-level.ts	unsourced	not read
+kind	steam-generator	wideRangeLowerFraction	0	library default, library/steam-generator/defaults.toml and steam-generator-operating-level.ts	unsourced	not read
+kind	steam-generator	wideRangeUpperFraction	1	library default, library/steam-generator/defaults.toml and steam-generator-operating-level.ts	unsourced	not read
+kind	steam-generator	initialSecondaryTemperatureC	`saturationTemperatureCFromPressureMPa(parameterNumber(generator, 'nominalPressureMPa'))`	code default, steam-generator-operating-level.ts	unsourced	not read
 connection	rcs-to-rhr-shutdown-suction-a	physical.diameterM	0.32	graph	unsourced	not read
 connection	rcs-to-rhr-shutdown-suction-a	physical.nominalFlowKgPerS	?	decided in code, runtime/links/process-link-physical.ts	unsourced	read
 connection	rhr-shutdown-suction-a-inner-to-outer	physical.diameterM	0.32	graph	unsourced	not read
@@ -2022,14 +2008,14 @@ safetyFunctions	heat-sink	tree.condition.conditions.0.value	10	entry defined in 
 safetyFunctions	heat-sink	tree.condition.conditions.1.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.condition.conditions.2.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.condition.conditions.3.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.condition.conditions.0.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.condition.conditions.1.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.condition.conditions.2.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.condition.conditions.3.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.0.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.1.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.2.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.3.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
+safetyFunctions	heat-sink	tree.yes.condition.conditions.0.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.condition.conditions.1.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.condition.conditions.2.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.condition.conditions.3.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.0.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.1.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.2.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.yes.yes.condition.conditions.3.value	82	stated in specs/reference-setpoints.ts	decided	-
 safetyFunctions	heat-sink	tree.yes.yes.yes.condition.conditions.0.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.yes.yes.yes.condition.conditions.1.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.yes.yes.yes.condition.conditions.2.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
@@ -2039,14 +2025,14 @@ safetyFunctions	heat-sink	tree.yes.yes.yes.yes.condition.conditions.1.value	10	e
 safetyFunctions	heat-sink	tree.yes.yes.yes.yes.condition.conditions.2.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.yes.yes.yes.yes.condition.conditions.3.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.no.condition.value	27.8	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.condition.conditions.0.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.condition.conditions.1.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.condition.conditions.2.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.condition.conditions.3.value	8.27	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.0.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.1.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.2.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.3.value	82	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
+safetyFunctions	heat-sink	tree.no.yes.condition.conditions.0.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.condition.conditions.1.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.condition.conditions.2.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.condition.conditions.3.value	8.27	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.0.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.1.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.2.value	82	stated in specs/reference-setpoints.ts	decided	-
+safetyFunctions	heat-sink	tree.no.yes.yes.condition.conditions.3.value	82	stated in specs/reference-setpoints.ts	decided	-
 safetyFunctions	heat-sink	tree.no.yes.yes.yes.condition.conditions.0.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.no.yes.yes.yes.condition.conditions.1.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	heat-sink	tree.no.yes.yes.yes.condition.conditions.2.value	8.1	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
@@ -2061,10 +2047,10 @@ safetyFunctions	rcs-integrity	tree.condition.conditions.1.value	141	entry define
 safetyFunctions	rcs-integrity	tree.condition.conditions.2.value	141	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	rcs-integrity	tree.condition.conditions.3.value	141	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	containment	tree.condition.value	0.42	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	containment	tree.yes.condition.value	0.186	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
+safetyFunctions	containment	tree.yes.condition.value	0.186	stated in specs/reference-setpoints.ts	decided	-
 safetyFunctions	containment	tree.yes.yes.condition.value	0.5	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	rcs-inventory	tree.condition.value	92	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
-safetyFunctions	rcs-inventory	tree.yes.condition.value	17	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
+safetyFunctions	rcs-inventory	tree.yes.condition.value	17	stated in specs/reference-setpoints.ts	decided	-
 safetyFunctions	rcs-inventory	tree.yes.yes.condition.value	99.5	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 safetyFunctions	rcs-inventory	checks.0.condition.value	10	entry defined in specs/reference-ic-safety-functions.ts	unsourced	-
 rules	delta-t-channel-*-supply-lost	delayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
@@ -2073,7 +2059,7 @@ rules	reactor-power-high	condition.value	105.9	entry defined in specs/reference-
 rules	reactor-power-high	delayMs	1000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-power-high	clearCondition.value	102.9	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-power-high	clearDelayMs	1000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-high-power-trip	condition.value	110.3	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-high-power-trip	condition.value	110.3	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-high-power-trip	delayMs	1000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-high-power-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-high-power-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
@@ -2096,30 +2082,30 @@ rules	reactor-overpower-delta-t-trip	delayMs	1000	entry defined in specs/referen
 rules	reactor-overpower-delta-t-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-overpower-delta-t-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-overpower-delta-t-trip	effects.3.value	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-primary-flow-trip	condition.value	-250	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-low-primary-flow-trip	condition.value	-250	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-low-primary-flow-trip	delayMs	2000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-primary-flow-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-primary-flow-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-primary-flow-trip	effects.3.value	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-turbine-trip	condition.conditions.0.value	0.05	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-turbine-trip	condition.conditions.1.value	50	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-turbine-trip	condition.conditions.1.value	50	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-turbine-trip	delayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-turbine-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-turbine-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-turbine-trip	effects.3.value	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-rcp-breaker-open-trip	condition.conditions.0.conditions.0.value	48	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-rcp-breaker-open-trip	condition.conditions.0.conditions.0.value	48	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-rcp-breaker-open-trip	condition.conditions.0.conditions.1.required	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-rcp-breaker-open-trip	condition.conditions.1.conditions.0.value	10	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-rcp-breaker-open-trip	condition.conditions.1.conditions.0.value	10	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-rcp-breaker-open-trip	condition.conditions.1.conditions.1.required	2	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-rcp-breaker-open-trip	delayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-rcp-breaker-open-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-rcp-breaker-open-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-rcp-breaker-open-trip	effects.3.value	1	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-rcp-flow-trip	condition.required	3	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-rcp-flow-trip	condition.conditions.0.value	3000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-rcp-flow-trip	condition.conditions.1.value	3000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-rcp-flow-trip	condition.conditions.2.value	3000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
-rules	reactor-low-rcp-flow-trip	condition.conditions.3.value	3000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
+rules	reactor-low-rcp-flow-trip	condition.conditions.0.value	3000	stated in specs/reference-setpoints.ts	decided	-
+rules	reactor-low-rcp-flow-trip	condition.conditions.1.value	3000	stated in specs/reference-setpoints.ts	decided	-
+rules	reactor-low-rcp-flow-trip	condition.conditions.2.value	3000	stated in specs/reference-setpoints.ts	decided	-
+rules	reactor-low-rcp-flow-trip	condition.conditions.3.value	3000	stated in specs/reference-setpoints.ts	decided	-
 rules	reactor-low-rcp-flow-trip	delayMs	2000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-rcp-flow-trip	clearDelayMs	0	entry defined in specs/reference-ic-reactor.ts	unsourced	-
 rules	reactor-low-rcp-flow-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-reactor.ts	unsourced	-
@@ -2143,7 +2129,7 @@ rules	pzr-pressure-high	condition.value	16	entry defined in specs/reference-ic-p
 rules	pzr-pressure-high	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high	clearCondition.value	15.9	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high	clearDelayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-pressure-high-relief	condition.value	16.18	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-pressure-high-relief	condition.value	16.18	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-pressure-high-relief	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-relief	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-relief	effects.0.value	1	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
@@ -2167,17 +2153,17 @@ rules	prt-level-high	clearCondition.value	78	entry defined in specs/reference-ic
 rules	prt-level-high	clearDelayMs	2000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-safety-valve-open	delayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-safety-valve-open	clearDelayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-pressure-low-reactor-trip	condition.value	13.8	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-pressure-low-reactor-trip	condition.value	13.8	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-pressure-low-reactor-trip	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-low-reactor-trip	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-low-reactor-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-low-reactor-trip	effects.3.value	1	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-pressure-high-reactor-trip	condition.value	16.55	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-pressure-high-reactor-trip	condition.value	16.55	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-pressure-high-reactor-trip	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-reactor-trip	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-reactor-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-high-reactor-trip	effects.3.value	1	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-pressure-relief-reset	condition.value	15.85	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-pressure-relief-reset	condition.value	15.85	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-pressure-relief-reset	delayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-relief-reset	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-pressure-relief-reset	effects.0.value	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
@@ -2201,13 +2187,13 @@ rules	pzr-level-deviation-low	condition.value	-5	entry defined in specs/referenc
 rules	pzr-level-deviation-low	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-deviation-low	clearCondition.value	-4	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-deviation-low	clearDelayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-level-low-letdown-isolation	condition.value	17	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-level-low-letdown-isolation	condition.value	17	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-level-low-letdown-isolation	delayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-low-letdown-isolation	clearDelayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-low-letdown-isolation	effects.0.value	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-level-low-heaters-off	condition.value	17	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-level-low-heaters-off	condition.value	17	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-level-low-heaters-off	delayMs	0	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
-rules	pzr-level-low-heaters-off	clearCondition.value	17	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
+rules	pzr-level-low-heaters-off	clearCondition.value	17	stated in specs/reference-setpoints.ts	decided	-
 rules	pzr-level-low-heaters-off	clearDelayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-high	condition.value	75	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
 rules	pzr-level-high	delayMs	1000	entry defined in specs/reference-ic-pressurizer.ts	unsourced	-
@@ -2248,7 +2234,7 @@ rules	sg-*-level-low	delayMs	1000	entry defined in specs/reference-ic-steam-gene
 rules	sg-*-level-low	clearCondition.value	35	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low	clearDelayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-*-level-low-low-afw-actuation	condition.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
+rules	sg-*-level-low-low-afw-actuation	condition.value	20	stated in specs/reference-setpoints.ts	decided	-
 rules	sg-*-level-low-low-afw-actuation	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-afw-actuation	clearDelayMs	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-afw-actuation	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
@@ -2257,7 +2243,7 @@ rules	sg-*-level-low-low-afw-actuation	effects.4.value	1	entry defined in specs/
 rules	sg-*-level-low-low-afw-actuation	effects.5.value	1	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-afw-actuation	effects.6.value	1	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-afw-actuation	throttleFloor.value	0.2	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-*-level-low-low-reactor-trip	condition.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
+rules	sg-*-level-low-low-reactor-trip	condition.value	20	stated in specs/reference-setpoints.ts	decided	-
 rules	sg-*-level-low-low-reactor-trip	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-reactor-trip	clearDelayMs	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-low-low-reactor-trip	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
@@ -2266,7 +2252,7 @@ rules	sg-*-level-high	condition.value	75	entry defined in specs/reference-ic-ste
 rules	sg-*-level-high	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-high	clearCondition.value	72	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-high	clearDelayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-*-level-high-high-feedwater-isolation	condition.value	82	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
+rules	sg-*-level-high-high-feedwater-isolation	condition.value	82	stated in specs/reference-setpoints.ts	decided	-
 rules	sg-*-level-high-high-feedwater-isolation	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-high-high-feedwater-isolation	clearDelayMs	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-level-high-high-feedwater-isolation	effects.8.value	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
@@ -2296,10 +2282,10 @@ rules	sg-*-feedwater-flow-low	delayMs	3000	entry defined in specs/reference-ic-s
 rules	sg-*-feedwater-flow-low	clearCondition.value	225	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-*-feedwater-flow-low	clearDelayMs	2000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-level-low-low-turbine-afw-start	condition.required	2	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-level-low-low-turbine-afw-start	condition.conditions.0.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-level-low-low-turbine-afw-start	condition.conditions.1.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-level-low-low-turbine-afw-start	condition.conditions.2.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
-rules	sg-level-low-low-turbine-afw-start	condition.conditions.3.value	20	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
+rules	sg-level-low-low-turbine-afw-start	condition.conditions.0.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	sg-level-low-low-turbine-afw-start	condition.conditions.1.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	sg-level-low-low-turbine-afw-start	condition.conditions.2.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	sg-level-low-low-turbine-afw-start	condition.conditions.3.value	20	stated in specs/reference-setpoints.ts	decided	-
 rules	sg-level-low-low-turbine-afw-start	delayMs	1000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-level-low-low-turbine-afw-start	clearDelayMs	0	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
 rules	sg-level-low-low-turbine-afw-start	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-steam-generator.ts	unsourced	-
@@ -2318,7 +2304,7 @@ rules	accumulator-*-injecting	clearDelayMs	1000	entry defined in specs/reference
 rules	accumulator-*-depleted	condition.value	0.9	entry defined in specs/reference-ic-accumulator.ts	unsourced	-
 rules	accumulator-*-depleted	delayMs	1000	entry defined in specs/reference-ic-accumulator.ts	unsourced	-
 rules	accumulator-*-depleted	clearDelayMs	0	entry defined in specs/reference-ic-accumulator.ts	unsourced	-
-rules	safety-injection-low-pzr-pressure	condition.conditions.0.value	12.7	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
+rules	safety-injection-low-pzr-pressure	condition.conditions.0.value	12.7	stated in specs/reference-setpoints.ts	decided	-
 rules	safety-injection-low-pzr-pressure	delayMs	1000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-low-pzr-pressure	clearDelayMs	0	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-low-pzr-pressure	effects.1.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
@@ -2329,7 +2315,7 @@ rules	safety-injection-low-pzr-pressure	effects.19.value	1	entry defined in spec
 rules	safety-injection-low-pzr-pressure	effects.20.value	1	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-low-pzr-pressure	throttleFloor.value	0.2	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-low-pzr-pressure	resetAfterMs	60000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
-rules	safety-injection-containment-pressure-high-1	condition.value	0.128	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
+rules	safety-injection-containment-pressure-high-1	condition.value	0.128	stated in specs/reference-setpoints.ts	decided	-
 rules	safety-injection-containment-pressure-high-1	delayMs	1000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-containment-pressure-high-1	clearDelayMs	0	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
 rules	safety-injection-containment-pressure-high-1	effects.1.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-safety-injection.ts	unsourced	-
@@ -2363,14 +2349,14 @@ rules	containment-pressure-high	clearDelayMs	2000	entry defined in specs/referen
 rules	containment-radiation-high	condition.value	0.5	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-radiation-high	delayMs	2000	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-radiation-high	clearDelayMs	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
-rules	containment-pressure-high-2-steam-line-isolation	condition.value	0.147	entry defined in specs/reference-ic-containment.ts	unsourced	-
+rules	containment-pressure-high-2-steam-line-isolation	condition.value	0.147	stated in specs/reference-setpoints.ts	decided	-
 rules	containment-pressure-high-2-steam-line-isolation	delayMs	1000	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	clearDelayMs	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	effects.1.value	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	effects.2.value	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	effects.3.value	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-2-steam-line-isolation	effects.4.value	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
-rules	containment-pressure-high-3-spray	condition.value	0.186	entry defined in specs/reference-ic-containment.ts	unsourced	-
+rules	containment-pressure-high-3-spray	condition.value	0.186	stated in specs/reference-setpoints.ts	decided	-
 rules	containment-pressure-high-3-spray	delayMs	1000	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-pressure-high-3-spray	clearDelayMs	0	entry defined in specs/reference-ic-containment.ts	unsourced	-
 rules	containment-sump-inventory-high	condition.value	20000	entry defined in specs/reference-ic-containment.ts	unsourced	-
@@ -2437,10 +2423,10 @@ rules	reactor-trip-low-tavg-feedwater-isolation	condition.conditions.1.value	295
 rules	reactor-trip-low-tavg-feedwater-isolation	delayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	reactor-trip-low-tavg-feedwater-isolation	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	reactor-trip-low-tavg-feedwater-isolation	effects.0.annunciator.expectedAfter.withinMs	300000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	feedwater-isolation-release	condition.conditions.2.value	82	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	feedwater-isolation-release	condition.conditions.3.value	82	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	feedwater-isolation-release	condition.conditions.4.value	82	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	feedwater-isolation-release	condition.conditions.5.value	82	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	feedwater-isolation-release	condition.conditions.2.value	82	stated in specs/reference-setpoints.ts	decided	-
+rules	feedwater-isolation-release	condition.conditions.3.value	82	stated in specs/reference-setpoints.ts	decided	-
+rules	feedwater-isolation-release	condition.conditions.4.value	82	stated in specs/reference-setpoints.ts	decided	-
+rules	feedwater-isolation-release	condition.conditions.5.value	82	stated in specs/reference-setpoints.ts	decided	-
 rules	feedwater-isolation-release	delayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	feedwater-isolation-release	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	main-feedwater-pumps-tripped-afw-start	delayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
@@ -2455,10 +2441,10 @@ rules	condensate-storage-tank-level-low	delayMs	2000	entry defined in specs/refe
 rules	condensate-storage-tank-level-low	clearCondition.value	64	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	condensate-storage-tank-level-low	clearDelayMs	2000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.required	1	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.0.value	20	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.1.value	20	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.2.value	20	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.3.value	20	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.0.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.1.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.2.value	20	stated in specs/reference-setpoints.ts	decided	-
+rules	motor-driven-afw-pump-*-dead-bus-hold	condition.conditions.1.conditions.3.value	20	stated in specs/reference-setpoints.ts	decided	-
 rules	motor-driven-afw-pump-*-dead-bus-hold	delayMs	1000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	motor-driven-afw-pump-*-dead-bus-hold	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	motor-driven-afw-pump-*-fails-to-start	delayMs	5000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
@@ -2469,22 +2455,22 @@ rules	turbine-trip-on-loss-of-load	delayMs	0	entry defined in specs/reference-ic
 rules	turbine-trip-on-loss-of-load	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-loss-of-load	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-loss-of-load	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	turbine-trip-on-grid-underfrequency	condition.conditions.1.value	47.5	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	turbine-trip-on-grid-underfrequency	condition.conditions.1.value	47.5	stated in specs/reference-setpoints.ts	decided	-
 rules	turbine-trip-on-grid-underfrequency	delayMs	500	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-underfrequency	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-underfrequency	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-underfrequency	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	turbine-trip-on-grid-overfrequency	condition.conditions.1.value	51.5	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	turbine-trip-on-grid-overfrequency	condition.conditions.1.value	51.5	stated in specs/reference-setpoints.ts	decided	-
 rules	turbine-trip-on-grid-overfrequency	delayMs	500	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-overfrequency	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-overfrequency	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-grid-overfrequency	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	turbine-trip-on-sustained-low-grid-frequency	condition.conditions.1.value	49	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	turbine-trip-on-sustained-low-grid-frequency	condition.conditions.1.value	49	stated in specs/reference-setpoints.ts	decided	-
 rules	turbine-trip-on-sustained-low-grid-frequency	delayMs	1800000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-low-grid-frequency	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-low-grid-frequency	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-low-grid-frequency	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
-rules	turbine-trip-on-sustained-high-grid-frequency	condition.conditions.1.value	51	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+rules	turbine-trip-on-sustained-high-grid-frequency	condition.conditions.1.value	51	stated in specs/reference-setpoints.ts	decided	-
 rules	turbine-trip-on-sustained-high-grid-frequency	delayMs	1800000	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-high-grid-frequency	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-trip-on-sustained-high-grid-frequency	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
@@ -2509,3 +2495,19 @@ rules	turbine-manual-trip	delayMs	0	entry defined in specs/reference-ic-balance-
 rules	turbine-manual-trip	clearDelayMs	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-manual-trip	effects.1.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
 rules	turbine-manual-trip	effects.2.value	0	entry defined in specs/reference-ic-balance-of-plant.ts	unsourced	-
+order	safety-injection-low-pressure < p-11	verdict	met	stated in specs/reference-setpoints.ts; safety-injection-low-pressure 12.7 at safety-injection-low-pzr-pressure, p-11 13.3 at safetyInjectionBlockLogic	decided	-
+order	p-11 < low-pressure-reactor-trip	verdict	met	stated in specs/reference-setpoints.ts; p-11 13.3 at safetyInjectionBlockLogic, low-pressure-reactor-trip 13.8 at pzr-pressure-low-reactor-trip	decided	-
+order	low-pressure-reactor-trip < porv-reseat	verdict	met	stated in specs/reference-setpoints.ts; low-pressure-reactor-trip 13.8 at pzr-pressure-low-reactor-trip, porv-reseat 15.85 at pzr-pressure-relief-reset	decided	-
+order	porv-reseat < porv-open	verdict	met	stated in specs/reference-setpoints.ts; porv-reseat 15.85 at pzr-pressure-relief-reset, porv-open 16.18 at pzr-pressure-high-relief	decided	-
+order	porv-open < pressurizer-relief-opening	verdict	met	stated in specs/reference-setpoints.ts; porv-open 16.18 at pzr-pressure-high-relief, pressurizer-relief-opening 16.2 at pressurizer	decided	-
+order	pressurizer-relief-opening < high-pressure-reactor-trip	verdict	met	stated in specs/reference-setpoints.ts; pressurizer-relief-opening 16.2 at pressurizer, high-pressure-reactor-trip 16.55 at pzr-pressure-high-reactor-trip	decided	-
+order	high-pressure-reactor-trip < pressurizer-safety-valves-opening	verdict	met	stated in specs/reference-setpoints.ts; high-pressure-reactor-trip 16.55 at pzr-pressure-high-reactor-trip, pressurizer-safety-valves-opening 17.24 at pressurizer	decided	-
+order	steam-generator-relief-valve-opening < main-steam-safety-valves-opening	verdict	met	stated in specs/reference-setpoints.ts; steam-generator-relief-valve-opening 7.86 at steamGeneratorReliefValveA, main-steam-safety-valves-opening 8.27 at mainSteamSafetyValveA	decided	-
+order	steam-generator-low-low-level-reactor-trip < steam-generator-high-high-level	verdict	met	stated in specs/reference-setpoints.ts; steam-generator-low-low-level-reactor-trip 20 at sg-a-level-low-low-reactor-trip, steam-generator-high-high-level 82 at sg-a-level-high-high-feedwater-isolation	decided	-
+order	p-7 < p-8	verdict	met	stated in specs/reference-setpoints.ts; p-7 10 at reactor-rcp-breaker-open-trip, p-8 48 at reactor-rcp-breaker-open-trip	decided	-
+order	p-8 < p-9	verdict	met	stated in specs/reference-setpoints.ts; p-8 48 at reactor-rcp-breaker-open-trip, p-9 50 at reactor-turbine-trip	decided	-
+order	containment-pressure-hi-1 < containment-pressure-hi-2	verdict	met	stated in specs/reference-setpoints.ts; containment-pressure-hi-1 0.128 at safety-injection-containment-pressure-high-1, containment-pressure-hi-2 0.147 at containment-pressure-high-2-steam-line-isolation	decided	-
+order	containment-pressure-hi-2 < containment-pressure-hi-3	verdict	met	stated in specs/reference-setpoints.ts; containment-pressure-hi-2 0.147 at containment-pressure-high-2-steam-line-isolation, containment-pressure-hi-3 0.186 at containment-pressure-high-3-spray	decided	-
+order	grid-underfrequency-turbine-trip < grid-sustained-low-frequency-turbine-trip	verdict	met	stated in specs/reference-setpoints.ts; grid-underfrequency-turbine-trip 47.5 at turbine-trip-on-grid-underfrequency, grid-sustained-low-frequency-turbine-trip 49 at turbine-trip-on-sustained-low-grid-frequency	decided	-
+order	grid-sustained-low-frequency-turbine-trip < grid-sustained-high-frequency-turbine-trip	verdict	met	stated in specs/reference-setpoints.ts; grid-sustained-low-frequency-turbine-trip 49 at turbine-trip-on-sustained-low-grid-frequency, grid-sustained-high-frequency-turbine-trip 51 at turbine-trip-on-sustained-high-grid-frequency	decided	-
+order	grid-sustained-high-frequency-turbine-trip < grid-overfrequency-turbine-trip	verdict	met	stated in specs/reference-setpoints.ts; grid-sustained-high-frequency-turbine-trip 51 at turbine-trip-on-sustained-high-grid-frequency, grid-overfrequency-turbine-trip 51.5 at turbine-trip-on-grid-overfrequency	decided	-
