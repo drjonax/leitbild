@@ -19,6 +19,8 @@ export const platformItemSchema = z.object({
   location: geoJsonPosition2DSchema,
   /** The reference configuration this instance is read from. */
   configuration: z.literal('RF-1'),
+  /** S2: counted parameters set on the instance over RF-1's (a range-end case's held parameters); AR-03 bounds them. */
+  parameters: z.record(z.string(), z.number()).optional(),
 }).strict()
 export type PlatformItem = z.infer<typeof platformItemSchema>
 
@@ -75,8 +77,12 @@ export const platformPackDataSchema = z.object({
   definition: platformItemSchema,
   template: z.enum(['silvia', 'carl-gustaf']),
   fluidId: z.string().min(1),
-  /** D-11 (LB-14): `producing` is the only start the codec admits until the post-trip start is built (unit 5). */
-  operatingPoint: z.object({ fieldLifePoint: z.string(), initialState: z.literal('producing') }).strict().optional(),
+  /** D-11 (LB-14): in S1 `producing` is the only start the codec admits; in S2 AR-03's list (the Run refuses any other start). */
+  operatingPoint: z.object({ fieldLifePoint: z.string(), initialState: z.string().min(1) }).strict().optional(),
+  /** S2: the instance's counted parameters, its overpressure selector and its tag prefix (AR-03, AR-07, AR-12). */
+  parameters: z.record(z.string(), z.number()).optional(),
+  overpressureProtection: z.string().optional(),
+  tagPrefix: z.string().optional(),
   ports: z.array(portStateSchema),
   controlLocation: z.object({ inCommand: z.string().min(1), state: z.literal('in-command') }).strict(),
   /** What the instance carries (expand.ts, per template and stage); S1: Silvia the S1 train, Carl-Gustaf none (owner decision 1). */

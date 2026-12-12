@@ -1,0 +1,104 @@
+{
+  "note": "Case scenario of the connected RF-1 (stage S2, xbuild 2026-12-12-s2 unit assembly-s2): the two platform items of rf1-case.json and RF-1's four connection items as op01-rf1-s2#connections states them, parameters as block references. No owner waiver (D2-05). Locations are scenario authoring data, not plant values.",
+  "items": [
+    {
+      "pack": "petroleum",
+      "type": "platform",
+      "id": "plant:rf1-silvia",
+      "label": "Silvia",
+      "location": [
+        1.9,
+        58.4
+      ],
+      "configuration": "RF-1"
+    },
+    {
+      "pack": "petroleum",
+      "type": "platform",
+      "id": "plant:rf1-carl-gustaf",
+      "label": "Carl-Gustaf",
+      "location": [
+        1.95,
+        58.45
+      ],
+      "configuration": "RF-1"
+    },
+    {
+      "pack": "petroleum",
+      "type": "connection",
+      "id": "rf1-multiphase-pipeline",
+      "connectionKind": "multiphase-pipeline",
+      "from": {
+        "plantId": "plant:rf1-carl-gustaf",
+        "portId": "prod-out"
+      },
+      "to": {
+        "plantId": "plant:rf1-silvia",
+        "portId": "prod-in[1]"
+      },
+      "parameters": {
+        "routeLength_m": "op01-c-multiphase-pipeline#rf1RouteLength_m",
+        "routingFactor_fraction": "op01-c-multiphase-pipeline#rf1RoutingFactor_fraction",
+        "innerDiameter_m": "op01-c-multiphase-pipeline#rf1InnerDiameter_m",
+        "overallHeatTransferCoefficient_W_per_m2_K": "op01-c-multiphase-pipeline#rf1OverallHeatTransferCoefficient_W_per_m2_K",
+        "risers": "op01-c-multiphase-pipeline#risers"
+      }
+    },
+    {
+      "pack": "petroleum",
+      "type": "connection",
+      "id": "rf1-water-injection-line",
+      "connectionKind": "water-injection-line",
+      "from": {
+        "plantId": "plant:rf1-silvia",
+        "portId": "wi-out[1]"
+      },
+      "to": {
+        "plantId": "plant:rf1-carl-gustaf",
+        "portId": "wi-in"
+      },
+      "parameters": {}
+    },
+    {
+      "pack": "petroleum",
+      "type": "connection",
+      "id": "rf1-chemical-umbilical",
+      "connectionKind": "chemical-umbilical",
+      "from": {
+        "plantId": "plant:rf1-silvia",
+        "portId": "chem-out[1]"
+      },
+      "to": {
+        "plantId": "plant:rf1-carl-gustaf",
+        "portId": "chem-in"
+      },
+      "parameters": {}
+    },
+    {
+      "pack": "petroleum",
+      "type": "connection",
+      "id": "rf1-power-and-fibre-cable",
+      "connectionKind": "power-and-fibre-cable",
+      "from": {
+        "plantId": "plant:rf1-silvia",
+        "portId": [
+          "ac-out[1]",
+          "fibre-out[1]"
+        ]
+      },
+      "to": {
+        "plantId": "plant:rf1-carl-gustaf",
+        "portId": [
+          "ac-in",
+          "fibre-in"
+        ]
+      },
+      "parameters": {}
+    }
+  ],
+  "config": {
+    "stage": "S2",
+    "ownerWaivers": [],
+    "alarmIds": []
+  }
+}
