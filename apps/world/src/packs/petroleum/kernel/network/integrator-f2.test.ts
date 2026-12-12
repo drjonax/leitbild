@@ -3,6 +3,7 @@
 // reuse across scans, the E-1 and E-12 counts, and the refusals (Newton failing after a refresh, E-2 in RC-47).
 import { describe, expect, test } from 'bun:test'
 import { ValidityEvent } from '../properties/validity.ts'
+import { UnsupportedError } from '../unsupported.ts'
 import { colourColumns, createBdf2Integrator, type ImplicitKernelSystem, type JacobianPattern } from './integrator-f2.ts'
 
 const banded = (size: number, half: number): JacobianPattern => {
@@ -92,4 +93,22 @@ describe('createBdf2Integrator', () => {
     expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).checkpoint()).toThrow('unsupported')
     expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [{ kind: 'boundary-step', streamId: 'x', t_s: 0.15 }] })).toThrow('off the')
   })
+})
+
+describe('Newton iterates outside a law’s domain (damped, never accepted)', () => {
+  // y' = −λ y, one BDF1 step to y* = 1/(1 + λh) = 1/6; the law refuses (unsupported) at states below 0.9 `faults`
+  // times, as an end link refuses a reverse drop at an iterate.
+  const run = (faults: number, below = 0.9, error: () => Error = () => new UnsupportedError('plan-RC-13 (link reverse flow)', 'a reverse drop')) => {
+    let left = faults
+    const { system, y } = chain([50], { derivative: (_, x, dy) => { if (x[0]! < below && left-- > 0) throw error(); dy[0] = -50 * x[0]! } })
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, boundarySteps: [] }).advance(system, 0, 0.1)
+    return { y: y()[0]!, damped: report.diagnostics.dampedIterates }
+  }
+  test('one refused iterate: the update is halved, the step converges to the same y*', () => {
+    const r = run(1)
+    expect(r.y).toBeCloseTo(1 / 6, 12)
+    expect(r.damped).toBe(1)
+  })
+  test('refused down to the damping floor: the iterate’s own error stands', () => expect(() => run(1000, 0.9999)).toThrow('unsupported'))
+  test('an error that is not a domain refusal is never damped', () => expect(() => run(1, 0.9, () => new Error('boom'))).toThrow('boom'))
 })

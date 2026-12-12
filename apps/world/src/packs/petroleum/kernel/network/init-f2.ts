@@ -9,6 +9,7 @@
 // is coloured on the f pattern for y (each opening row reads one volume, whose states never share a colour) and
 // dense for the openings, refreshed when the residual's contraction exceeds the limit.
 import { ValidityEvent } from '../properties/validity.ts'
+import { UnsupportedError } from '../unsupported.ts'
 import { colourColumns, colouredJacobian, createBdf2Integrator, factorDense, solveDense, type ImplicitKernelSystem, type NewtonSettings } from './integrator-f2.ts'
 
 /** What closes an opening solved at t = 0 (`#field-hot-reference-s2-1`): a CA loop's CV = SP; a CG choke's producer
@@ -99,6 +100,7 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
     return size
   }
   const r = new Float64Array(N), trial = new Float64Array(N)
+  let refused: Error | undefined
   let size = residual(y, u, r), lu: { A: Float64Array; pivot: Int32Array } | undefined, iterations = 0, previous = Number.POSITIVE_INFINITY, fresh = false
   for (; size > settings.tolerance && iterations < settings.maxIterations; iterations++) {
     if (lu === undefined || size / previous > settings.contractionLimit) {
@@ -122,10 +124,11 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
     for (; lambda >= settings.minimumDamping_fraction; lambda /= 2) {
       for (let i = 0; i < n; i++) yt[i] = y[i]! + lambda * step[i]!
       for (let k = 0; k < m; k++) ut[k] = u[k]! + lambda * step[n + k]!
-      next = residual(yt, ut, trial)
+      // A trial outside a law's domain (an `unsupported` or validity event at the iterate) is a failed trial (numerics); at the floor its error stands.
+      try { next = residual(yt, ut, trial) } catch (error) { if (!(error instanceof UnsupportedError || error instanceof ValidityEvent)) throw error; next = Number.POSITIVE_INFINITY; refused = error }
       if (next < size) break
     }
-    if (!(next < size)) { if (fresh) break; lu = undefined; continue } // a stale Jacobian failed the line search: refresh once
+    if (!(next < size)) { if (fresh) { if (refused !== undefined && !Number.isFinite(next)) throw refused; break } lu = undefined; continue } // a stale Jacobian failed the line search: refresh once
     y = Float64Array.from(yt); u = Float64Array.from(ut); r.set(trial); previous = size; size = next; fresh = false
   }
   const order = [...r.keys()].sort((a, b) => Math.abs(r[b]!) - Math.abs(r[a]!)).slice(0, worstRows)

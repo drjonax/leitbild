@@ -78,7 +78,7 @@ export const propertyPhasePresenceMismatch = (limit: unknown, rc47: CaseReceipt 
   const states = new Map<string, string[]>()
   for (const m of rc47.presenceMismatches) {
     const at = `${m.volumeId}@${m.pointId} (${m.pressure_Pa} Pa, ${m.temperature_K} K)`
-    states.set(at, [...(states.get(at) ?? []), `${m.phase} ${m.split} vs table ${m.table}`])
+    states.set(at, [...(states.get(at) ?? []), ...m.phases.map(x => `${x.phase} ${x.split} vs table ${x.table}`)])
   }
   return countVerdict(key, limit, states.size, [...states].map(([at, phases]) => `${at}: ${phases.join(', ')}`))
 }

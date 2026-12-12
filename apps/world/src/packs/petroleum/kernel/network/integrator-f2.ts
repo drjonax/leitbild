@@ -7,7 +7,7 @@
 // counted, not located; E-2 is detected at the accepted step's end and applied there (not located; interfaces.md).
 import type { TablePhase } from '../properties/table-reader.ts'
 import { ValidityEvent, type ValidityReasonId } from '../properties/validity.ts'
-import { unsupported } from '../unsupported.ts'
+import { unsupported, UnsupportedError } from '../unsupported.ts'
 import type { AdvanceReport, IntegratorState, KernelSystem } from './integrator.ts'
 import { assertOnScanGrid, type KernelEvent } from './integrator-f1.ts'
 
@@ -73,6 +73,9 @@ export interface F2Diagnostics {
   readonly refreshes: { readonly newtonFailed: number; readonly rateDegraded: number; readonly event: number }
   readonly donorSwitches: { readonly convective: number; readonly drift: number }
   readonly endStops: ReadonlyArray<Extract<F2KernelEvent, { kind: 'valve-end-stop' }>>
+  /** Newton updates halved because the full update left a law's domain (an `unsupported` or validity event at the
+   * iterate, never at an accepted state); the full update is always tried first. */
+  readonly dampedIterates: number
   /** Roots crossed twice within one control-node period (OE Chattering), listed, never damped. */
   readonly chattering: number
   /** E-1: β sign changes per volume between accepted steps, counted, not located (a non-zero count in RC-47 is a finding). */
@@ -165,6 +168,8 @@ export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: 
   return J
 }
 
+/** The smallest fraction of a Newton update tried when the full one leaves a law's domain (numerical setting). */
+const minimumIterateDamping = 2 ** -10 // xbuild:literal numerical: iterate damping floor, not a plant value
 const gridSlack = 1e-9 // xbuild:literal tolerance in scan periods for floating-point division, not a plant value (as integrator.ts)
 // BDF coefficients at a constant step: y_{n+1} = a_0 y_n + a_1 y_{n-1} + γ h f(y_{n+1}).
 const bdf1 = { history: [1, 0], gamma: 1 } as const
@@ -185,7 +190,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
     advance: (system, from_s, to_s) => {
       if (system.events !== undefined) throw new Error('unsupported: event location is not built in f2-bdf2-scan (E-2 is located in case-RC-53)')
       const n = system.size
-      const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, chattering: 0 }
+      const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, chattering: 0, dampedIterates: 0 }
       const appearance = new Map<string, number>(), phasesOf = new Map<string, string>()
       let minimumGasFraction = Number.POSITIVE_INFINITY
       if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), lu: new Map(), fresh: false } }
@@ -215,9 +220,9 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           const lu = c.lu.get(method.gamma)!
           const x = yPrev === undefined ? Float64Array.from(y) : Float64Array.from(y, (v, i) => 2 * v - yPrev[i]!)
           let last = Number.POSITIVE_INFINITY
-          let degraded = false
+          let degraded = false, damped = false
+          f(t, x, fy)
           for (let k = 0; k <= newton.maxIterations; k++) {
-            f(t, x, fy)
             let size = 0
             for (let i = 0; i < n; i++) { G[i] = x[i]! - base[i]! - method.gamma * h * fy[i]!; size = Math.max(size, Math.abs(G[i]!) / (method.gamma * h * scale[i]!)) }
             if (size <= newton.tolerance) {
@@ -227,12 +232,25 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             }
             if (k === newton.maxIterations) break
             solveDense(lu.A, lu.pivot, G)
+            // The full update first; where its iterate leaves a law's domain, halve it (the iterate is not a state of
+            // the run). At the floor the iterate's own error stands.
+            let lambda = 1
+            for (;;) {
+              const trial = Float64Array.from(x, (v, i) => v - lambda * G[i]!)
+              try { f(t, trial, fy); x.set(trial); break } catch (error) {
+                if (!(error instanceof UnsupportedError || error instanceof ValidityEvent) || lambda <= minimumIterateDamping) throw error
+                lambda /= 2; d.dampedIterates++
+              }
+            }
+            const wasDamped = damped
+            damped = lambda < 1
             let dx = 0
-            for (let i = 0; i < n; i++) { x[i]! -= G[i]!; dx = Math.max(dx, Math.abs(G[i]!) / (h * scale[i]!)) }
+            for (let i = 0; i < n; i++) dx = Math.max(dx, Math.abs(lambda * G[i]!) / (h * scale[i]!))
             const rate = dx / last
             if (k > 0) d.worstContraction = Math.max(d.worstContraction, rate)
             last = dx
-            if (k > 0 && rate > newton.contractionLimit) { degraded = true; break }
+            // After a damped update the contraction is not measured (the iteration is not in its contraction regime).
+            if (k > 0 && !wasDamped && rate > newton.contractionLimit) { degraded = true; break }
           }
           if (c.fresh) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after a Jacobian refresh (BDF${yPrev === undefined ? 1 : 2})`)
           if (degraded) d.refreshes.rateDegraded++; else d.refreshes.newtonFailed++

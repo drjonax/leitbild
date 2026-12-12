@@ -113,11 +113,12 @@ const directionOnly = z.object({
   points: z.array(z.object({ pointId: z.string().min(1), reverseFlowBlocked: z.boolean(), switches: z.number().int().nonnegative() }).strict()),
 }).strict()
 
-/** S2, D2-27/D2-30: the runtime states where a split phase's D-8 class and the table disagree, per point (one entry
- * per volume and phase, its first state, β range and evaluation count); the gate counts states. */
+/** S2, D2-27/D2-30: every distinct runtime state (point, volume, p, T) where a split phase's D-8 class and the table
+ * disagree, with its phases; the gate counts states. */
 const presenceMismatch = z.object({
-  pointId: z.string().min(1), volumeId: z.string().min(1), phase: z.enum(['gas', 'oil', 'aqueous']), split: z.enum(['present', 'absent']), table: z.enum(['present', 'absent']),
-  pressure_Pa: finite, temperature_K: finite, betaMin: finite, betaMax: finite, evaluations: z.number().int().positive(),
+  pointId: z.string().min(1), volumeId: z.string().min(1), pressure_Pa: finite, temperature_K: finite,
+  phases: z.array(z.object({ phase: z.enum(['gas', 'oil', 'aqueous']), split: z.enum(['present', 'absent']), table: z.enum(['present', 'absent']), beta: finite }).strict()).min(1),
+  evaluations: z.number().int().positive(),
 }).strict()
 
 const boundaryNode = z.object({

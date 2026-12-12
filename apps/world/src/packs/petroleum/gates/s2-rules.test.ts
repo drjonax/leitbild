@@ -91,11 +91,13 @@ describe('slice counts', () => {
 })
 
 describe('propertyPhasePresenceMismatch_count (D2-30): counted per state from the RC-47 receipt', () => {
-  const m = (over: Record<string, unknown> = {}) => ({ pointId: 'rf1', volumeId: 'OP01.S.23VG001', phase: 'aqueous', split: 'absent', table: 'present', pressure_Pa: 2e5, temperature_K: 333.3, betaMin: 1e-12, betaMax: 2e-12, evaluations: 4, ...over })
+  const aq = { phase: 'aqueous', split: 'absent', table: 'present', beta: 2e-12 }, oil = { phase: 'oil', split: 'present', table: 'absent', beta: 0.01 }
+  const m = (over: Record<string, unknown> = {}) => ({ pointId: 'rf1', volumeId: 'OP01.S.23VG001', pressure_Pa: 2e5, temperature_K: 333.3, phases: [aq], evaluations: 4, ...over })
   test.each([
     ['no mismatch: green at 0', [], 'green', 0],
-    ['two phases at one state count once', [m(), m({ phase: 'oil', split: 'present', table: 'absent' })], 'red', 1],
-    ['two states count twice', [m(), m({ volumeId: 'OP01.S.23VG002' })], 'red', 2],
+    ['two phases at one state count once', [m({ phases: [aq, oil] })], 'red', 1],
+    ['two volumes count twice', [m(), m({ volumeId: 'OP01.S.23VG002' })], 'red', 2],
+    ['one volume and phase at two distinct states counts twice', [m(), m({ temperature_K: 333.4 })], 'red', 2],
   ] as const)('%s', (_, log, status, count) => {
     const verdict = propertyPhasePresenceMismatch(0, receipt({ presenceMismatches: log }))
     expect([verdict.status, verdict.measured]).toEqual([status, count])

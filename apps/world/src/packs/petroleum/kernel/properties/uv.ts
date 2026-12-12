@@ -68,14 +68,16 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
   return { split, phases, V, H, S }
 }
 
-/** D2-27: a state where the split's D-8 class and the table disagree on a phase (the gate unit counts them for
- * `propertyPhasePresenceMismatch_count`), one entry per volume and phase with its first state and β range. */
-export interface PresenceMismatch { readonly volumeId: string; readonly phase: TablePhase; readonly split: 'present' | 'absent'; readonly table: 'present' | 'absent'; readonly pressure_Pa: number; readonly temperature_K: number; betaMin: number; betaMax: number; evaluations: number }
+/** D2-27/D2-30: every distinct evaluated state (volume, p, T exactly) where the split's D-8 class and the table
+ * disagree on a phase, its phases listed (the gate counts states for `propertyPhasePresenceMismatch_count`). */
+export interface PresenceMismatch { readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly phases: Array<{ readonly phase: TablePhase; readonly split: 'present' | 'absent'; readonly table: 'present' | 'absent'; readonly beta: number }>; evaluations: number }
 const mismatches = new Map<string, PresenceMismatch>()
 const logMismatch = (face: PropertyFace, phase: TablePhase, split: 'present' | 'absent', beta: number, p: number, T: number) => {
-  const key = `${face.volumeId}|${phase}`, at = mismatches.get(key)
-  if (at === undefined) mismatches.set(key, { volumeId: face.volumeId, phase, split, table: split === 'present' ? 'absent' : 'present', pressure_Pa: p, temperature_K: T, betaMin: beta, betaMax: beta, evaluations: 1 })
-  else { at.betaMin = Math.min(at.betaMin, beta); at.betaMax = Math.max(at.betaMax, beta); at.evaluations++ }
+  const key = `${face.volumeId}|${p}|${T}`
+  const at = mismatches.get(key) ?? (mismatches.set(key, { volumeId: face.volumeId, pressure_Pa: p, temperature_K: T, phases: [], evaluations: 0 }), mismatches.get(key)!)
+  const known = at.phases.some(x => x.phase === phase)
+  if (!known) at.phases.push({ phase, split, table: split === 'present' ? 'absent' : 'present', beta })
+  if (!known || at.phases[0]!.phase === phase) at.evaluations++
 }
 /** The logged mismatches since the last take (a case run takes them at its start and end). */
 // spec: model/phase-properties.md#phase-properties-at-runtime

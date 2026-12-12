@@ -86,7 +86,12 @@ describe('D2-27: presence by D-8 (CR-33 keys); an absent phase leaves the split,
   test('D-8 absent where the table holds it present: logged, not raised, and it leaves the split', () => {
     takePresenceMismatches()
     expect(stateAtPT(faceWith('present'), feed(1e-5), 5e6, 300, false).phases.map(p => p.phase)).toEqual(['gas'])
-    expect(takePresenceMismatches().map(m => [m.volumeId, m.phase, m.split, m.table, m.evaluations])).toEqual([['ideal', 'aqueous', 'absent', 'present', 1]])
+    expect(takePresenceMismatches().map(m => [m.volumeId, m.phases.map(x => [x.phase, x.split, x.table]), m.evaluations])).toEqual([['ideal', [['aqueous', 'absent', 'present']], 1]])
+  })
+  test('D2-30: one volume and phase at two distinct states logs two states; a repeat of a state logs none', () => {
+    takePresenceMismatches()
+    for (const T of [300, 301, 300]) stateAtPT(faceWith('present'), feed(1e-5), 5e6, T, false)
+    expect(takePresenceMismatches().map(m => [m.temperature_K, m.evaluations])).toEqual([[300, 2], [301, 1]])
   })
   test('the re-split conserves component moles to round-off', () => {
     const n = feed(1e-5), s = d8Split(faceWith('stable-absent'), n, 5e6, 300)
@@ -119,6 +124,6 @@ describe('D2-27: the reference phase leaving re-bases K', () => {
     const s = d8Split(face, n, 5e6, 300)
     expect(s.phases).toEqual(['oil', 'aqueous'])
     n.forEach((v, i) => expect(Math.abs(s.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
-    expect(takePresenceMismatches().map(m => [m.phase, m.split, m.table])).toEqual([['gas', 'absent', 'present']])
+    expect(takePresenceMismatches().map(m => m.phases.map(x => [x.phase, x.split, x.table]))).toEqual([[['gas', 'absent', 'present']]])
   })
 })
