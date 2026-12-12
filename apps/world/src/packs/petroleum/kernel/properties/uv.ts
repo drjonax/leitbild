@@ -11,6 +11,7 @@ import type { PropertyFace } from './face.ts'
 import { molarMassesAtPin } from './molar-mass.ts'
 import { splitPhases, type PhaseSplit } from './node-split.ts'
 import type { TablePhase } from './table-reader.ts'
+import { presenceOf } from './freezing.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
 
 /** Newton settings of a UV or PH solve; no default (absent is absent). `tolerance` is on the scaled residuals
@@ -53,9 +54,12 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
     const moles = x.reduce((sum, n) => sum + n, 0)
     if (!(split.amounts[j]! > 0 && moles > 0)) return
     const Mj = x.reduce((sum, n, i) => sum + n * M[i]!, 0) / moles
-    const v = phase === 'gas' ? face.propertyAt('gas', 'compressibility_fraction', p, T) * face.gasConstant_J_per_mol_K * T / p
-      : phase === 'oil' ? face.propertyAt('oil', 'molarVolume_m3_per_mol', p, T) : Mj / face.propertyAt('aqueous', 'density_kg_per_m3', p, T)
-    const h = face.propertyAt(phase, 'enthalpy_J_per_kg', p, T) * Mj
+    let v = 0, h = 0
+    try {
+      v = phase === 'gas' ? face.propertyAt('gas', 'compressibility_fraction', p, T) * face.gasConstant_J_per_mol_K * T / p
+        : phase === 'oil' ? face.propertyAt('oil', 'molarVolume_m3_per_mol', p, T) : Mj / face.propertyAt('aqueous', 'density_kg_per_m3', p, T)
+      h = face.propertyAt(phase, 'enthalpy_J_per_kg', p, T) * Mj
+    } catch (e) { throw presence(e, phase, split.amounts[j]! / total(N), p, T) }
     V += moles * v; H += moles * h
     if (entropy) S += moles * face.propertyAt(phase, 'entropy_J_per_kg_K', p, T) * Mj
     phases.push({ phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v })
@@ -63,6 +67,10 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
   return { split, phases, V, H, S }
 }
 
+/** A phase the split gives where no table corner carries it (D2-23, W2-27): its D-8 class by the CR-33 keys, reported
+ * as the validity event `presence-mismatch`; the phase is never kept on a stand-in nor dropped. */
+const presence = (e: unknown, phase: string, beta: number, p: number, T: number): unknown =>
+  e instanceof ValidityEvent && e.reasonId === 'presence-mismatch' ? new ValidityEvent('presence-mismatch', `${e.detail}; the split gives ${phase} β ${beta} at (${p} Pa, ${T} K), D-8 ${presenceOf(beta)} (op01-property-method#presencePresentBeta_mol_per_mol, #presenceAbsentBeta_mol_per_mol; W2-27, D2-23)`, e.volumeId) : e
 const fdStep = Math.sqrt(Number.EPSILON)
 const maxLnPStep = 0.5 // xbuild:literal Newton step limit in ln p (numerical safeguard across cell kinks), not a plant value
 const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeguard across cell kinks), not a plant value

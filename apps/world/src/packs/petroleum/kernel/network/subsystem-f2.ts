@@ -8,9 +8,9 @@ import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { op01ProductionProfilesCg } from '../../blocks/op01-production-profiles-cg.ts'
-import { chokeOf, chokeTravelDerivative, createLawMonitor, type Choke, type ChokeCurveProps, type hemCriticalRatio } from '../equipment/choke.ts'
+import { chokeOf, chokeTravelDerivative, createLawMonitor, type Choke } from '../equipment/choke.ts'
 import { bracketedRoot } from '../equipment/drift.ts'
-import { wellAtPoint, wellCurveProps, wellPoint, type WellPoint } from '../equipment/well.ts'
+import { curveAt, wellAtPoint, wellChokeFlow, wellCurve, wellPoint, type WellPoint } from '../equipment/well.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
 import type { PropertyFace } from '../properties/face.ts'
@@ -73,11 +73,7 @@ export type F2Platform = ConnectedPlatform & { readonly steady: F2Steady }
 
 /** Field-wide row scales (plan-RC-47 Settings): N rows by the point's field inflow, U rows by Σ ṁ c_p × 1 K. */
 export interface F2Scales { readonly inflow_mol_per_s: number; readonly heatCapacity_W_per_K: number }
-export interface F2Context {
-  readonly table: PropertyTableS2; readonly pointId: string; readonly flash: FlashSettings; readonly scales: F2Scales
-  /** A test double for the HEM critical-ratio search at init (choke.ts `hemCriticalRatio`); absent: that search. */
-  readonly criticalRatio?: typeof hemCriticalRatio | undefined
-}
+export interface F2Context { readonly table: PropertyTableS2; readonly pointId: string; readonly flash: FlashSettings; readonly scales: F2Scales }
 
 // spec: basis/fluid-characterisation.md#component-set-and-index-order
 export const components = (): ReadonlyArray<string> => op01FluidBasis.get('components')
@@ -146,7 +142,7 @@ export const f2Idle = (plantId: string) => ({
  * rate at `op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s`. */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
-export const createCarlGustafF2 = (config: { readonly plantId: string; readonly ports: ReadonlyArray<SubnetworkPort>; readonly producers: number; readonly curve?: ReadonlyArray<ChokeCurveProps> | undefined }, context: F2Context): F2Platform => {
+export const createCarlGustafF2 = (config: { readonly plantId: string; readonly ports: ReadonlyArray<SubnetworkPort>; readonly producers: number }, context: F2Context): F2Platform => {
   const { plantId, producers } = config, { table, pointId, flash, scales } = context
   if (!(Number.isInteger(producers) && producers > 0)) throw new Error(`unsupported: ${producers} producers on ${plantId}`)
   const manifold = op01CgTreesChokes.get('productionManifold') as { readonly tag: string; readonly internalVolume_m3: number }
@@ -155,7 +151,8 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   const chokes = wells.map(w => chokeOf(w.chokeTag))
   const layout = f2StateLayout([{ volumeId: manifold.tag, kind: 'manifold', nc, volume_m3: manifold.internalVolume_m3 }], [], chokes.map(c => ({ valveTag: c.tag, positioner: false })))
   const inventory = layout.inventories[0]!, travelAt = layout.valves.map(v => v.offset)
-  const curve = config.curve ?? wellCurveProps(wells[0]!, faceOf(table, 'OP01.CG.tree-to-choke'), flash) // a test passes a double; one curve: every producer carries the point's wellstream
+  const curve = wellCurve(wells[0]!, faceOf(table, 'OP01.CG.tree-to-choke'), chokes[0]!, flash) // one curve: every producer carries the point's wellstream
+  if (chokes.some(c => c.pressureDropRatioFactor_fraction !== chokes[0]!.pressureDropRatioFactor_fraction)) throw new Error(`unsupported: chokes of ${plantId} with different x_T`)
   if (wells.some(w => w.moleFraction_mol_per_mol.some((x, i) => x !== wells[0]!.moleFraction_mol_per_mol[i]))) throw new Error(`unsupported: producers of ${plantId} with different wellstreams`)
   const target = op01ProductionProfilesCg.get('plateauGasRatePerWell_Sm3_per_s')
   const face = faceOf(table, manifold.tag), wellFace = faceOf(table, 'OP01.CG.tree-to-choke')
@@ -181,9 +178,8 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       const s = fieldStream('cg-manifold-outlet', point)
       f2InventoryStart(inventory, face, { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, feed_mol_per_mol: s.moleFraction_mol_per_mol }, y)
       guess = { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K }
-      const pm = { pressure_Pa: s.pressure_Pa } as FlashState
-      // The guess's excess by sign where the point leaves the curve (past it: too open; below it: too shut).
-      const excess = (w: typeof wells[number], k: number) => (h: number) => { try { return wellPoint(w, curve, chokes[k]!, h, pm).rate_Sm3_per_s - target } catch (e) { if (String(e).includes('past the curve')) return target; if (String(e).includes('below the curve')) return -target; throw e } }
+      // The opening that passes the target rate with the wellhead at the target's curve state (only its points read).
+      const excess = (w: typeof wells[number], k: number) => (h: number) => wellChokeFlow(curve, chokes[k]!, h, target, s.pressure_Pa).massFlow_kg_per_s - target * w.massPerStandardVolume_kg_per_Sm3
       demands = Float64Array.from(wells, (w, k) => openingRoot(excess(w, k), chokes[k]!.tag))
       travelAt.forEach((o, k) => { y[o] = demands[k]! })
     },
@@ -220,11 +216,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     ...f2Idle(plantId),
   }
   /** The inlet gas mass fraction at the producer's point, linear in rate between the curve's points (as its other props). */
-  function gasMassFractionAt(p: WellPoint): number {
-    const k = curve.findIndex((c, i) => i < curve.length - 1 && p.rate_Sm3_per_s <= curve[i + 1]!.rate_Sm3_per_s)
-    const [a, b] = [curve[k]!, curve[k + 1]!]
-    return a.gasMassFraction + (p.rate_Sm3_per_s - a.rate_Sm3_per_s) / (b.rate_Sm3_per_s - a.rate_Sm3_per_s) * (b.gasMassFraction - a.gasMassFraction)
-  }
+  function gasMassFractionAt(p: WellPoint): number { return curveAt(curve, p.rate_Sm3_per_s).gasMassFraction }
 }
 /** The gas phase of a state with the face's derived γ (D2-13, `derived γ (W2-05)`). */
 // spec: model/phase-properties.md#phase-properties-at-runtime

@@ -5,7 +5,7 @@ import type { StateKSet } from './k-table.ts'
 import type { PhaseSplit } from './node-split.ts'
 import { ValidityEvent } from './validity.ts'
 
-type RuleKey = 'freezingTemperature_K' | 'freezingAqueousBeta_mol_per_mol' | 'freezingWaterContent_mol_per_mol' | 'presencePresentBeta_mol_per_mol'
+type RuleKey = 'freezingTemperature_K' | 'freezingAqueousBeta_mol_per_mol' | 'freezingWaterContent_mol_per_mol' | 'presencePresentBeta_mol_per_mol' | 'presenceAbsentBeta_mol_per_mol'
 const ruleKey = (key: RuleKey): number => {
   const value = op01PropertyMethod.require(key, 'model/phase-properties.md, Phase properties at runtime (items 4 and 6; CR-33)')
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`unsupported: op01-property-method#${key} is not a finite number`)
@@ -18,7 +18,14 @@ export const freezingRule = {
   aqueousBeta_mol_per_mol: ruleKey('freezingAqueousBeta_mol_per_mol'),
   waterContent_mol_per_mol: ruleKey('freezingWaterContent_mol_per_mol'),
   presentBeta_mol_per_mol: ruleKey('presencePresentBeta_mol_per_mol'),
+  absentBeta_mol_per_mol: ruleKey('presenceAbsentBeta_mol_per_mol'),
 } as const
+
+/** D-8 (item 6, CR-33 keys): present at β ≥ `#presencePresentBeta_mol_per_mol`, absent at β ≤
+ * `#presenceAbsentBeta_mol_per_mol`, at the boundary between. */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const presenceOf = (beta: number): 'present' | 'boundary' | 'absent' =>
+  beta >= freezingRule.presentBeta_mol_per_mol ? 'present' : beta <= freezingRule.absentBeta_mol_per_mol ? 'absent' : 'boundary'
 
 /** A `belowFreezingAqueous` node: below `#freezingTemperature_K`, where the base's aqueous phase is present
  * (β ≥ `#presencePresentBeta_mol_per_mol`, D-8). For a table that carries the base β but not the tag (S2). */

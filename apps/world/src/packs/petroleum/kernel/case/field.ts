@@ -21,16 +21,16 @@ import { assembleTrain, type Train } from '../network/train/topology.ts'
 import type { TrainInputs } from '../network/inputs.ts'
 import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
 import type { LineParameters } from '../equipment/line.ts'
-import type { ChokeCurveProps } from '../equipment/choke.ts'
 import { createConnectedField, type ConnectedField } from '../network/field.ts'
 import { createBdf2Integrator } from '../network/integrator-f2.ts'
-import { createCarlGustafF2, f2Scales, type F2Context } from '../network/subsystem-f2.ts'
+import { createCarlGustafF2, f2Scales } from '../network/subsystem-f2.ts'
 import { createLineF2 } from '../network/subsystem-f2-line.ts'
-import { createSilviaF2, silviaFeedAt, type BoundaryOutletDrop } from '../network/subsystem-f2-silvia.ts'
+import { createSilviaF2, silviaFeedAt } from '../network/subsystem-f2-silvia.ts'
 import { lineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline.ts'
 import { op01ConnectionItems } from '../../blocks/op01-connection-items.ts'
 import { op01Rf1S2 } from '../../blocks/op01-rf1-s2.ts'
+import { op01SiteSeabed } from '../../blocks/op01-site-seabed.ts'
 import type { DampedNewtonSettings } from '../network/init-f2.ts'
 import type { Bdf2Options } from '../network/integrator-f2.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
@@ -158,29 +158,19 @@ export interface ConnectedFieldOptions {
   readonly flash: FlashSettings
   /** A template case's producer count (RC-48, RC-49); RF-1's otherwise. */
   readonly producers?: number | undefined
-  /** Held drops of the valves that discharge to a boundary with no stated pressure (W-17, W2-18): a lead ruling; absent, they raise. */
-  readonly boundaryOutletDrop?: BoundaryOutletDrop | undefined
-  /** A test double for the producers' choke curve properties (wellCurveProps at init); absent: computed. */
-  readonly wellCurve?: ReadonlyArray<ChokeCurveProps> | undefined
-  /** A test double for the end links' HEM critical-ratio search at init; absent: choke.ts `hemCriticalRatio`. */
-  readonly criticalRatio?: F2Context['criticalRatio']
 }
-
-/** The site values the line reads that no block carries at the pin: `op01-site-seabed` is not generated (codegen, LB).
- * Absent is absent: without them the mapping raises; a test passes a double. */
-export interface SiteSeabed { readonly seabedTemperatureOperating_K: number }
 
 /** NUM-03: a connection item (its references read to values, `fieldConnectionOf`) as the kernel's instance. The line's
  * end depths and topsides elevations come from each riser's `verticalHeight_m` (as `op01-c-multiphase-pipeline#risers`
- * names it) split at the riser top of `#rf1Profile`; wall roughness `#rf1WallRoughness_m`; spools `lineClosureInputs`. */
+ * names it) split at the riser top of `#rf1Profile`; wall roughness `#rf1WallRoughness_m`; spools `lineClosureInputs`;
+ * sea temperature `op01-site-seabed#seabedTemperatureOperating_K` (OE-16). */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
-export const connectionInstanceOf = (item: { readonly itemId: string; readonly connectionKind: string; readonly from: { readonly plantId: string; readonly portId: string | readonly [string, string] }; readonly to: { readonly plantId: string; readonly portId: string | readonly [string, string] }; readonly parameters: Readonly<Record<string, unknown>> }, site: SiteSeabed | undefined): ConnectionInstance => {
+export const connectionInstanceOf = (item: { readonly itemId: string; readonly connectionKind: string; readonly from: { readonly plantId: string; readonly portId: string | readonly [string, string] }; readonly to: { readonly plantId: string; readonly portId: string | readonly [string, string] }; readonly parameters: Readonly<Record<string, unknown>> }): ConnectionInstance => {
   const kind = one(op01ConnectionItems.get('connectionKinds'), k => k.connectionKind === item.connectionKind, `op01-connection-items#connectionKinds[connectionKind=${item.connectionKind}]`)
   const ends = (e: typeof item.from) => ({ plantId: e.plantId, portIds: typeof e.portId === 'string' ? [e.portId] : [...e.portId] })
   const base = { itemId: item.itemId, connectionKind: kind.connectionKind as ConnectionInstance['connectionKind'], from: ends(item.from), to: ends(item.to), physicsInS2: kind.physicsInS2 }
   if (!kind.physicsInS2) return base
   const number = (name: string) => (typeof item.parameters[name] === 'number' ? item.parameters[name] : unsupported('a CR on the item', `${item.itemId}.${name} (absent)`))
-  if (site === undefined) return unsupported('codegen (op01-site-seabed is not a block at the pin)', `the sea temperature of ${item.itemId} (op01-site-seabed#seabedTemperatureOperating_K, OE-16)`)
   const profile = op01CMultiphasePipeline.get('rf1Profile') as ReadonlyArray<{ readonly z_m: number; readonly label: string }>
   const risers = (item.parameters.risers as ReadonlyArray<{ readonly end: string; readonly riserType: string; readonly verticalHeight_m: number }>).map(r => {
     const end = item.from.plantId.endsWith(r.end) ? 'from' as const : item.to.plantId.endsWith(r.end) ? 'to' as const : unsupported('a CR on the item', `riser end ${r.end} of ${item.itemId}`)
@@ -191,7 +181,7 @@ export const connectionInstanceOf = (item: { readonly itemId: string; readonly c
   const spool = lineClosureInputs.topsidesSpool_m
   return { ...base, line: {
     itemId: op01CMultiphasePipeline.get('pressureVolumeId'), routeLength_m: number('routeLength_m'), innerDiameter_m: number('innerDiameter_m'), wallRoughness_m: op01CMultiphasePipeline.get('rf1WallRoughness_m'),
-    overallHeatTransferCoefficient_W_per_m2_K: number('overallHeatTransferCoefficient_W_per_m2_K'), seaTemperature_K: site.seabedTemperatureOperating_K,
+    overallHeatTransferCoefficient_W_per_m2_K: number('overallHeatTransferCoefficient_W_per_m2_K'), seaTemperature_K: op01SiteSeabed.get('seabedTemperatureOperating_K'),
     fromEndWaterDepth_m: depth('from'), toEndWaterDepth_m: depth('to'), risers: risers.map(({ end, riserType, topsidesElevation_m }) => ({ end, riserType, topsidesElevation_m })), spoolLength_m: { from: spool.carlGustaf, to: spool.silvia },
   } }
 }
@@ -215,10 +205,10 @@ export const fieldFromConnectedPlatforms = (platforms: ReadonlyArray<PlatformIns
   const feed = { streamId: own[0]!.feed!.streamId, fieldLifePoint: op01Rf1S2.get('silviaInstance').operatingPoint.fieldLifePoint }
   const producers = options.producers ?? op01Rf1S2.get('carlGustafInstance').parameters.producers_count
   const table = options.propertyTable, silviaFeed = silviaFeedAt(feed, options.pointId, table)
-  const context = { table, pointId: options.pointId, flash: options.flash, criticalRatio: options.criticalRatio, scales: f2Scales(table, options.pointId, producers, silviaFeed) }
+  const context = { table, pointId: options.pointId, flash: options.flash, scales: f2Scales(table, options.pointId, producers, silviaFeed) }
   const ports = (p: PlatformInstance) => p.ports.map(port => ({ ...portOf(port), ...(port.feed === undefined ? {} : { at: { kind: 'node' as const, id: silviaFeed.node } }) }))
-  const carlGustaf = createCarlGustafF2({ plantId: cg.plantId, ports: ports(cg), producers, curve: options.wellCurve }, context)
-  const hub = createSilviaF2({ plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, feed, boundaryOutletDrop: options.boundaryOutletDrop }, context)
+  const carlGustaf = createCarlGustafF2({ plantId: cg.plantId, ports: ports(cg), producers }, context)
+  const hub = createSilviaF2({ plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, feed }, context)
   const lineF2 = createLineF2({ itemId: item.itemId, from: { plantId: cg.plantId, portId: item.from.portIds[0]! }, to: { plantId: silvia.plantId, portId: item.to.portIds[0]! }, line, cells: options.cells,
     volumes: { from: 'OP01.CG.production-manifold', to: 'OP01.S.20VA005' }, segments: { from: 'cg-topsides', line: 'interfield-line', to: 'hub-inlet-train' } }, context)
   return createConnectedField([carlGustaf, hub], [lineF2], { integrator: createBdf2Integrator(options.integrator), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId: options.pointId, start: options.start })

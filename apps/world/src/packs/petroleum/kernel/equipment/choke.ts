@@ -1,10 +1,11 @@
 // Carl-Gustaf production chokes and the multiphase law of the two-phase end links (FA, case-RC-47; interface by SE,
 // xbuild 2026-12-12-s2, plan-RC-47). One law (HY-4): at gas mass fraction >= 0.8 the IEC 60534 gas form on the
 // homogeneous inlet density with x_s = min(x, x_cap), x_cap = min(F_γ x_T, 1 − p_t* / p_1) (OA Q24), γ the inlet gas
-// phase's derived γ (D2-13); below 0.8 HY-4 HEM, subcritical only (REL: p_t = p_2, one PS flash per evaluation); a drop
-// at or past the HEM critical ratio computed at init raises `unsupported` (runtime critical search parked, plan-RC-13).
-// C_dA_t = C/√2 (W2-14, CR-39). Travel: one state h, the full-stroke rate limit; the positioner state is cut (REL) and
-// its time constant only sets the rate limit's linear zone, so f stays Lipschitz. E-2 (a stop reached) raises in RC-47.
+// phase's derived γ (D2-13); below 0.8 HY-4 HEM. At a well choke (D2-22) HEM is the page's law, critical where G no
+// longer rises at p_2; at an end link it is subcritical only (critical raises, plan-RC-13). D2-21: every critical
+// search reads only the drops its caller needs (F_γ x_T for the gas cap, p_2 for HEM), and the freezing rule runs
+// on every throat state read. C_dA_t = C/√2 (W2-14, CR-39). Travel: one state h, the full-stroke rate limit; the
+// positioner state is cut (REL) and its time constant only sets the rate limit's linear zone. E-2 raises in RC-47.
 import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import type { PropertyFace } from '../properties/face.ts'
@@ -17,7 +18,7 @@ import { unsupported } from '../unsupported.ts'
 export type MultiphaseLaw = 'iec-gas-capped' | 'hy4-hem-subcritical'
 
 /** Which flow form a point used; recorded per point (receipt diagnostics). */
-export type ChokeRegime = MultiphaseLaw | 'shut'
+export type ChokeRegime = MultiphaseLaw | 'hy4-hem-critical' | 'shut'
 
 /** D2-15: HY-4's switch, typed once on the owner's word (as D-25); CR-42 asks for the block key and a band. */
 export const hy4GasMassFractionSwitch = 0.8 // xbuild:literal D2-15 owner ruling, model/hydraulics.md#hy-4-multiphase-choke (CR-42)
@@ -27,8 +28,9 @@ export const equalPercentageRangeability = 50 // xbuild:literal R = 50, systems/
 /** IEC 60534-2-1 eq. 38: F_γ = γ/1.40, the air reference of x_T. */
 const airGamma = 1.4 // xbuild:literal IEC 60534-2-1 clause 8.7 eq. 38
 
-/** The inlet mixture at one flowing curve point, computed once at init on `cg-wellstream` and interpolated in rate.
- * `hemCriticalRatio_fraction` is the drop ratio 1 − p_t* / p_1 at the HEM argmax. */
+/** The inlet mixture at one flowing curve point, computed on first read on `cg-wellstream` and interpolated in rate.
+ * `hemCriticalRatio_fraction` is the drop ratio 1 − p_t* / p_1 at the HEM argmax searched on [0, F_γ x_T] (D2-21:
+ * the gas cap needs no more; the bound itself where G still rises there). */
 export interface ChokeCurveProps {
   readonly rate_Sm3_per_s: number
   readonly inletPressure_Pa: number
@@ -79,22 +81,29 @@ export const chokeOf = (tag: string): Choke => {
 /** IEC gas form W = C Y √(x_s p_1 ρ_1), Y = 1 − x_s/(3 F_γ x_T), x_s = min(x, x_cap), x_cap = min(F_γ x_T, cap). */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 export const iecGasFlow = (C: number, xT: number, gamma: number, p1: number, rho1: number, x: number, cap = Infinity): number => {
-  const fgxt = gamma / airGamma * xT
+  const fgxt = gammaXT(gamma, xT)
   const xs = Math.min(x, fgxt, cap)
   return C * (1 - xs / (3 * fgxt)) * Math.sqrt(xs * p1 * rho1) // xbuild:literal IEC 60534-2-1 eq. 36, Y = 1 − x/(3 F_γ x_T)
 }
 
-/** Mass flow through the choke, kg/s, from the curve properties at the well's rate. Δp ≤ 0 raises. Below 0.8 the
- * HEM form needs a runtime PS flash at a choke, which RC-47 does not build (the CG chokes run at 0.96). */
+/** F_γ x_T, IEC 60534-2-1 eq. 38 with the air reference γ = 1.40. */
+// spec: model/hydraulics.md#hy-4-multiphase-choke
+export const gammaXT = (gamma: number, xT: number): number => gamma / airGamma * xT
+
+/** Mass flow through the choke, kg/s, from the curve properties at the well's rate. Δp ≤ 0 raises. Below 0.8 HEM
+ * (D2-22) on `hem`'s inlet at the same rate; without it the HEM branch raises. */
 // spec: systems/wells/trees-and-chokes.md#equations-and-validity
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
+export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number, hem?: () => HemInlet): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
   const x = (inlet.inletPressure_Pa - downstream_Pa) / inlet.inletPressure_Pa
   if (!(x > 0)) return unsupported('plan-RC-13 (choke reverse flow)', `${choke.tag} drop ratio ${x}`)
   const f = inherentCharacteristic(choke.characteristic, travel_fraction)
   if (f === 0) return { massFlow_kg_per_s: 0, regime: 'shut' }
-  if (!(inlet.gasMassFraction >= hy4GasMassFractionSwitch)) return unsupported('plan-RC-13 (HEM at a well choke)', `${choke.tag} at gas mass fraction ${inlet.gasMassFraction}`)
-  return { massFlow_kg_per_s: iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, x, inlet.hemCriticalRatio_fraction), regime: 'iec-gas-capped' }
+  if (inlet.gasMassFraction >= hy4GasMassFractionSwitch) return { massFlow_kg_per_s: iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, x, inlet.hemCriticalRatio_fraction), regime: 'iec-gas-capped' }
+  if (hem === undefined) return unsupported('case-RC-47 (HEM inlet)', `${choke.tag} at gas mass fraction ${inlet.gasMassFraction} without its HEM inlet`)
+  const { ps, mixture } = hem()
+  const G = hemChokeFlux(ps, mixture, downstream_Pa)
+  return { massFlow_kg_per_s: choke.flowCoefficientMax_m2 * f / Math.SQRT2 * G.flux_kg_per_m2_s, regime: G.regime }
 }
 
 /** dh/dt toward the demand at the full-stroke rate limit (linear zone of width τ_p/T); a stop reached raises (E-2). */
@@ -153,6 +162,10 @@ export const mixtureAt = (face: PropertyFace, N_mol: Float64Array, pressure_Pa: 
 
 /** A PS flash bound to a face and its settings (uv.ts `solvePS`; tests pass a double). */
 export type PsFlash = (N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number) => FlashState
+/** What HEM reads at a choke: the inlet mixture and the PS flash on its face. */
+export interface HemInlet { readonly ps: PsFlash; readonly mixture: Mixture }
+/** The relative pressure step of the rise test (numerical setting, D2-21): G rises at p_2 when G(p_2 − ε p_1) > G(p_2). */
+const riseStep = 2 ** -20 // xbuild:literal numerical setting (D2-21 rise test), not a plant value
 
 /** HEM mass flux G(p_t) = ρ_t √(2 (h_1 − h(p_t, s_1))), kg/(m² s). */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
@@ -164,19 +177,17 @@ export const hemFlux = (ps: PsFlash, inlet: Mixture, throat_Pa: number): number 
   return mass / volume * Math.sqrt(2 * drop)
 }
 
-/** The HEM critical drop ratio 1 − p_t* / p_1 (argmax of G): bracketed at x = 1 − 2^-k, then golden-section search. */
+/** Whether G still rises at p_2 (one more throat state, ε p_1 below p_2): below the HEM maximum, so subcritical. */
+const rises = (ps: PsFlash, inlet: Mixture, downstream_Pa: number, G2: number): boolean => hemFlux(ps, inlet, downstream_Pa - riseStep * inlet.pressure_Pa) > G2
+
+/** The HEM critical drop ratio 1 − p_t* / p_1 (argmax of G) by golden-section search on [0, bound] (D2-21: the
+ * search reads only throat states the caller needs); `bound` itself (to the search's width) where G still rises there. */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const hemCriticalRatio = (ps: PsFlash, inlet: Mixture): number => {
+export const hemCriticalRatio = (ps: PsFlash, inlet: Mixture, bound: number): number => {
+  if (!(bound > 0 && bound < 1)) throw new Error(`unsupported: HEM search bound ${bound} outside (0, 1)`)
   const G = (x: number) => hemFlux(ps, inlet, inlet.pressure_Pa * (1 - x))
-  let [a, b, c] = [0, 1 / 2, 3 / 4] // xbuild:literal first bracket nodes x = 1 − 2^-k
-  let [gb, gc] = [G(b), G(c)]
-  while (gc > gb) {
-    [a, b, gb] = [b, c, gc]
-    c = (1 + c) / 2
-    if (1 - c < Number.EPSILON) throw new Error('unsupported: HEM flux has no maximum below p_1')
-    gc = G(c)
-  }
   const r = (Math.sqrt(5) - 1) / 2 // xbuild:literal golden ratio conjugate
+  let [a, c] = [0, bound]
   let [x1, x2] = [c - r * (c - a), a + r * (c - a)]
   let [g1, g2] = [G(x1), G(x2)]
   while (c - a > Math.sqrt(Number.EPSILON)) {
@@ -185,13 +196,27 @@ export const hemCriticalRatio = (ps: PsFlash, inlet: Mixture): number => {
   return (a + c) / 2
 }
 
-/** Subcritical HEM mass flow, kg/s: C_dA_t = C/√2 (W2-14) times G(p_2); a drop at or past the init critical ratio raises. */
+/** HY-4 HEM mass flux at a choke, kg/(m² s): G(p_2) where G still rises at p_2 (subcritical), else G(p_t*) with the
+ * argmax searched between p_2 and p_1 only (critical). */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number, criticalRatio: number): number => {
+export const hemChokeFlux = (ps: PsFlash, inlet: Mixture, downstream_Pa: number): { readonly flux_kg_per_m2_s: number; readonly regime: 'hy4-hem-subcritical' | 'hy4-hem-critical' } => {
+  const x = (inlet.pressure_Pa - downstream_Pa) / inlet.pressure_Pa
+  if (!(x > 0)) return unsupported('plan-RC-13 (choke reverse flow)', `HEM drop ratio ${x}`)
+  const G2 = hemFlux(ps, inlet, downstream_Pa)
+  if (rises(ps, inlet, downstream_Pa, G2)) return { flux_kg_per_m2_s: G2, regime: 'hy4-hem-subcritical' }
+  return { flux_kg_per_m2_s: hemFlux(ps, inlet, inlet.pressure_Pa * (1 - hemCriticalRatio(ps, inlet, x))), regime: 'hy4-hem-critical' }
+}
+
+/** Subcritical HEM mass flow at an end link, kg/s: C_dA_t = C/√2 (W2-14) times G(p_2). A drop at or past
+ * `searchedTo`, or where G no longer rises at p_2 (critical: plan-RC-13), raises. */
+// spec: model/hydraulics.md#hy-4-multiphase-choke
+export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number, searchedTo: number): number => {
   const x = (inlet.pressure_Pa - downstream_Pa) / inlet.pressure_Pa
   if (!(x > 0)) return unsupported('plan-RC-13 (link reverse flow)', `HEM drop ratio ${x}`)
-  if (!(x < criticalRatio)) return unsupported('plan-RC-13 (HEM critical search)', `drop ratio ${x} at or past the init critical ratio ${criticalRatio}`)
-  return C_m2 / Math.SQRT2 * hemFlux(ps, inlet, downstream_Pa)
+  if (!(x < searchedTo)) return unsupported('plan-RC-13 (HEM critical search)', `drop ratio ${x} at or past ${searchedTo}`)
+  const G2 = hemFlux(ps, inlet, downstream_Pa)
+  if (!rises(ps, inlet, downstream_Pa, G2)) return unsupported('plan-RC-13 (HEM critical at a link)', `G no longer rises at drop ratio ${x}`)
+  return C_m2 / Math.SQRT2 * G2
 }
 
 /** D2-15 per link: min and max gas mass fraction and every crossing of 0.8 with its step; a crossing flags the run. */

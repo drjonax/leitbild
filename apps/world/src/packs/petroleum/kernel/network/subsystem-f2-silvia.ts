@@ -2,7 +2,8 @@
 // line arrives at, HX-6 at its point duty, the MP separator 20VA002 (`weir-vessel`, OE-06 boot) and the rest of the
 // Silvia train at F0 (train/boundary.ts) with its crossings at 20VA002 and 27VG001 (D2-08, D2-12). Outlets: 20PV5001
 // with the direction-only 20NRV5001 to 27VG001 at its held pressure (D2-14); the held-drop liquid valves (W-17), each
-// drop live until the start and frozen there; 20VA002's gas to F0 at the MP set point (`MP p held (W2-23)`, D2-17: in
+// drop live until the start and frozen there; 20LV5002 and 20LV2002, which discharge to boundaries with no stated
+// pressure, by Q = Q_ref f(h)/f(h_ref) at the point's hot-reference outlet flow and opening (D2-24, W2-26); 20VA002's gas to F0 at the MP set point (`MP p held (W2-23)`, D2-17: in
 // the steady solve its rate is the unknown that holds 20VA002 at the set point; in the run it is held at that rate).
 // Five CA loops on the scan; measurement is truth sampled at the scan. F0 is solved inside f in the steady residual
 // and held between scans in integration (the integrator's scan hook is the only per-step hook it gives).
@@ -15,7 +16,7 @@ import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
-import { chokeTravelDerivative } from '../equipment/choke.ts'
+import { chokeTravelDerivative, inherentCharacteristic } from '../equipment/choke.ts'
 import { heaterOf, heaterOutlet } from '../equipment/heater.ts'
 import { slugCatcherGeometry, slugCatcherLevels } from '../equipment/slug-catcher.ts'
 import { directionOnlyLabel, directionOnlySetting, directionOnlyUpdate, gasLinkFlow, heldDropLiquid, heldDropLiquidFlow, type DirectionOnlyState, type GasLink } from '../equipment/valve.ts'
@@ -34,9 +35,8 @@ import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { assembleTrain, gasRoute } from './train/topology.ts'
 import { components, f2Idle, molesOf, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, negate, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from './subsystem-f2.ts'
 
-/** A held drop for a valve that discharges to a boundary with no stated pressure (20LV5002 to MEG recovery, 20LV2002
- * to produced water): no block gives one, so it is the caller's, named, or the valve raises (W-17, W2-18). */
-export type BoundaryOutletDrop = (valveTag: string) => number
+/** D2-24's label on the two outlets to boundaries with no stated pressure. */
+export const referenceReferencedLabel = 'reference-referenced (W-17, W2-26)'
 type Row = Readonly<Record<string, unknown>>
 const blocks: Readonly<Record<string, { readonly get: (key: never) => unknown }>> = { 'op01-design-basis': op01DesignBasis, 'op01-design-basis-s2': op01DesignBasisS2, 'op01-s-hub-inlet': op01SHubInlet, 'op01-s-mp-separator': op01SMpSeparator }
 /** A set-point reference `<fence>#<key>` or `<fence>#<array>[<field>=<value>].<key>` read through its block. */
@@ -56,7 +56,7 @@ const tank = (tag: string): Row => one([...op01SHubInlet.get('valves'), ...op01S
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
-export const createSilviaF2 = (config: { readonly plantId: string; readonly ports: ReadonlyArray<SubnetworkPort>; readonly inletPortId: string; readonly feed: { readonly streamId: string; readonly fieldLifePoint: string }; readonly boundaryOutletDrop?: BoundaryOutletDrop | undefined }, context: F2Context): F2Platform => {
+export const createSilviaF2 = (config: { readonly plantId: string; readonly ports: ReadonlyArray<SubnetworkPort>; readonly inletPortId: string; readonly feed: { readonly streamId: string; readonly fieldLifePoint: string } }, context: F2Context): F2Platform => {
   const { plantId, feed } = config, { table, pointId, flash, scales } = context
   const nc = components().length
   const [slug, mp] = ['OP01.S.20VA005', 'OP01.S.20VA002'] as const
@@ -90,12 +90,19 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const [p27, p3] = [held('27VG001').pressure_Pa, held('20VA003').pressure_Pa]
   const gasLink: GasLink = { linkId: '20PV5001-link', elements: ['OP01.S.20PV5001', 'OP01.S.20NRV5001'], downstream: 'f0-held', check: { valveTag: 'OP01.S.20NRV5001', label: directionOnlyLabel, setting: directionOnlySetting } }
   const drops = new Map<string, number>() // frozen at the start
-  const downstreamOf: Readonly<Record<string, () => number | undefined>> = { 'OP01.S.20LV5001': () => v2?.state.pressure_Pa, 'OP01.S.20LV5002': () => undefined, '20LV2001': () => p3, '20LV2002': () => undefined }
-  const dropOf = (tag: string, upstream: number): number => drops.get(tag) ?? (() => {
-    const down = downstreamOf[tag]!()
-    if (down !== undefined) return upstream - down
-    if (config.boundaryOutletDrop === undefined) return unsupportedPort(plantId, `a held drop for ${tag}, which discharges to a boundary with no stated pressure (W-17, W2-18: a lead ruling)`)
-    return config.boundaryOutletDrop(tag)
+  const downstreamOf: Readonly<Record<string, () => number>> = { 'OP01.S.20LV5001': () => v2!.state.pressure_Pa, '20LV2001': () => p3 }
+  const dropOf = (tag: string, upstream: number): number => drops.get(tag) ?? upstream - downstreamOf[tag]!()
+  const references = new Map<string, { readonly flow_m3_per_s: number; readonly opening_fraction: number; readonly characteristic: string }>()
+  /** D2-24: Q_ref (the point's hot-reference outlet stream, its phase density on the volume's face) and h_ref (the
+   * point's hot-reference opening, op01-field-hot-reference#fieldEquipment); absent is absent. */
+  const referenceOf = (tag: string, face: typeof face5, phase: 'aqueous') => references.get(tag) ?? (() => {
+    const s = fieldStream(streamOf[tag]!, pointId)
+    const row = (op01FieldHotReference.get('fieldEquipment') as ReadonlyArray<Row>).find(e => e.pointId === pointId && (e.tag === tag || e.tag === `OP01.S.${tag}`))
+    const h = row?.valveOpening_fraction
+    if (typeof h !== 'number') throw new Error(`unsupported: D2-24 (W2-26) reads the hot-reference opening of ${tag} at ${pointId}; op01-field-hot-reference#fieldEquipment carries none (openings are solved at runtime initialisation, OA Q61, S2-1): h_ref needs a ruling`)
+    const ref = { flow_m3_per_s: s.massFlow_kg_per_s / face.propertyAt(phase, 'density_kg_per_m3', s.pressure_Pa, s.temperature_K), opening_fraction: h, characteristic: String(tank(tag).characteristic) }
+    references.set(tag, ref)
+    return ref
   })()
   let v5: F2InventoryView | undefined, v2: F2InventoryView | undefined, weir_m3_per_s = 0, y: Float64Array = new Float64Array(layout.size)
   let guesses = [{ pressure_Pa: NaN, temperature_K: NaN }, { pressure_Pa: NaN, temperature_K: NaN }]
@@ -118,13 +125,18 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     const q = heldDropLiquidFlow(heldDropLiquid(tag, dropOf(tag, v.state.pressure_Pa)), h, at.massDensity_kg_per_m3)
     return drawPhase(v.state, phase, (q * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
   }
+  const referenced = (tag: string, v: F2InventoryView, h: number) => {
+    const ref = referenceOf(tag, v === v5 ? face5 : face2, 'aqueous'), at = phaseOf(v, 'aqueous')
+    const q = ref.flow_m3_per_s * inherentCharacteristic(ref.characteristic, h) / inherentCharacteristic(ref.characteristic, ref.opening_fraction)
+    return drawPhase(v.state, 'aqueous', (q * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
+  }
   const travel = (tag: string) => y[travelAt[valveTags.indexOf(tag)]!]!
   const outflows = () => {
     const [a, b] = [v5!, v2!]
     const gas = gasLinkFlow(gasLink, travel('OP01.S.20PV5001'), { state: a.state, face: face5 }, p27, check)
     const pv = drawPhase(a.state, 'gas', gas / phaseOf(a, 'gas').molarMass_kg_per_mol)
-    const oil5 = liquid('OP01.S.20LV5001', a, 'oil', travel('OP01.S.20LV5001')), aq5 = liquid('OP01.S.20LV5002', a, 'aqueous', travel('OP01.S.20LV5002'))
-    const oil2 = liquid('20LV2001', b, 'oil', travel('20LV2001')), water2 = liquid('20LV2002', b, 'aqueous', travel('20LV2002'))
+    const oil5 = liquid('OP01.S.20LV5001', a, 'oil', travel('OP01.S.20LV5001')), aq5 = referenced('OP01.S.20LV5002', a, travel('OP01.S.20LV5002'))
+    const oil2 = liquid('20LV2001', b, 'oil', travel('20LV2001')), water2 = referenced('20LV2002', b, travel('20LV2002'))
     const mpGas = drawPhase(b.state, 'gas', mpGas_mol_per_s)
     return { pv, oil5, aq5, oil2, water2, mpGas, heated: heaterOutlet(heater, false, negate(oil5)) }
   }
@@ -204,7 +216,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     },
     endStops: yy => travelStops(valveTags, travelAt, yy),
     started: () => {
-      for (const [tag, v] of [['OP01.S.20LV5001', v5], ['OP01.S.20LV5002', v5], ['20LV2001', v2], ['20LV2002', v2]] as const) drops.set(tag, dropOf(tag, v!.state.pressure_Pa))
+      for (const [tag, v] of [['OP01.S.20LV5001', v5], ['20LV2001', v2]] as const) drops.set(tag, dropOf(tag, v!.state.pressure_Pa))
       measurement.sample(0, values)
       controllers = loops.map((l, k) => startController(l, setPoints[k]!, outputs[k]!, measurement.read(l.controlledVariableTag)))
       f0 = solveF0(outflows())

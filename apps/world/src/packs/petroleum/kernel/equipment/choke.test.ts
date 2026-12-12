@@ -3,7 +3,7 @@
 // ratio (2/(γ+1))^(γ/(γ−1)) and small-drop limit C√(ρΔp) are closed forms. The PS flash is an ideal-gas test double.
 import { describe, expect, test } from 'bun:test'
 import type { FlashState } from '../properties/uv.ts'
-import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, hemCriticalRatio, hemFlow, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
+import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
 const choke: Choke = { tag: 'T', characteristic: 'equal-percentage', rangeability: 50, flowCoefficientMax_m2: 0.000408, pressureDropRatioFactor_fraction: 0.54, strokeTime_s: 60, positionerTimeConstant_s: 0.1 }
@@ -18,7 +18,7 @@ describe('choke flow (HY-4 gas branch, capped)', () => {
     ['subcritical below the cap: x_s = x', () => chokeFlow(choke, 0.37, inlet, 26.3e6 * 0.9).massFlow_kg_per_s, iec(f37, 0.1)],
     ['F_γ x_T binds when the cap lies above it', () => chokeFlow(choke, 1, { ...inlet, hemCriticalRatio_fraction: 0.9 }, 1e6).massFlow_kg_per_s, iec(1, fgxt)],
     ['zero travel is shut', () => chokeFlow(choke, 0, inlet, 4.98e6).regime, 'shut'],
-    ['below gas mass fraction 0.8: HEM at a choke is not built', () => outcome(() => chokeFlow(choke, 0.37, { ...inlet, gasMassFraction: 0.79 }, 4.98e6)), 'unsupported'],
+    ['below gas mass fraction 0.8 without its HEM inlet: refused', () => outcome(() => chokeFlow(choke, 0.37, { ...inlet, gasMassFraction: 0.79 }, 4.98e6)), 'unsupported'],
     ['Δp ≤ 0 is refused', () => outcome(() => chokeFlow(choke, 0.37, inlet, 26.3e6)), 'unsupported'],
     ['travel: full stroke rate when far from the demand', () => chokeTravelDerivative(choke, 1, 0.2), 1 / 60],
     ['travel: linear zone near the demand', () => chokeTravelDerivative(choke, 0.3701, 0.37), 0.0001 / 0.1],
@@ -42,12 +42,33 @@ const gasInlet: Mixture = { pressure_Pa: p1, temperature_K: T1, component_mol: F
 
 describe('HEM (HY-4) against the ideal-gas nozzle', () => {
   const critical = 1 - (2 / (gamma + 1)) ** (gamma / (gamma - 1))
-  test('critical ratio 1 − (2/(γ+1))^(γ/(γ−1))', () => expect(hemCriticalRatio(ps, gasInlet)).toBeCloseTo(critical, 7))
+  const read: number[] = []
+  const counting: PsFlash = (N, S, p, T) => { read.push(1 - p / p1); return ps(N, S, p, T) }
+  test('critical ratio 1 − (2/(γ+1))^(γ/(γ−1)), searched on [0, 0.9]', () => expect(hemCriticalRatio(ps, gasInlet, 0.9)).toBeCloseTo(critical, 7))
+  test('D2-21: a bound below the argmax returns the bound and reads no drop past it', () => {
+    read.length = 0
+    expect(hemCriticalRatio(counting, gasInlet, 0.3)).toBeCloseTo(0.3, 7)
+    expect(Math.max(...read)).toBeLessThanOrEqual(0.3)
+  })
   test('small drop: ṁ → C √(ρ Δp) (C_dA_t = C/√2)', () => {
     const dp = p1 * 1e-5
-    expect(hemFlow(ps, gasInlet, 0.01, p1 - dp, critical) / (0.01 * Math.sqrt(gasInlet.density_kg_per_m3 * dp))).toBeCloseTo(1, 4)
+    expect(hemFlow(ps, gasInlet, 0.01, p1 - dp, 1) / (0.01 * Math.sqrt(gasInlet.density_kg_per_m3 * dp))).toBeCloseTo(1, 4)
   })
-  test('a drop at the critical ratio is refused (subcritical only)', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * (1 - critical), critical))).toBe('unsupported'))
+  test('a link at or past the HEM maximum is refused (subcritical only, plan-RC-13)', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * (1 - critical - 1e-3), 1))).toBe('unsupported'))
+  test('a link drop past the range it was searched to is refused', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * 0.9, 0.05))).toBe('unsupported'))
+  test('D2-22 at a choke: subcritical G(p_2) below the maximum', () => expect(hemChokeFlux(ps, gasInlet, p1 * 0.8)).toEqual({ flux_kg_per_m2_s: hemFlux(ps, gasInlet, p1 * 0.8), regime: 'hy4-hem-subcritical' }))
+  test('D2-22 at a choke: critical G(p_t*) past it, the search reading only drops up to p_2', () => {
+    read.length = 0
+    const G = hemChokeFlux(counting, gasInlet, p1 * 0.3)
+    expect(G.regime).toBe('hy4-hem-critical')
+    expect(G.flux_kg_per_m2_s).toBeCloseTo(hemFlux(ps, gasInlet, p1 * (1 - critical)), 6)
+    expect(Math.max(...read)).toBeLessThanOrEqual(0.7 + 2 ** -20)
+  })
+  test('D2-22: chokeFlow below 0.8 is C f(h)/√2 · the HEM flux of its inlet', () => {
+    const hemInlet = { ...inlet, inletPressure_Pa: p1, gasMassFraction: 0.79 }
+    const flow = chokeFlow(choke, 1, hemInlet, p1 * 0.8, () => ({ ps, mixture: gasInlet }))
+    expect(flow).toEqual({ massFlow_kg_per_s: 0.000408 / Math.SQRT2 * hemFlux(ps, gasInlet, p1 * 0.8), regime: 'hy4-hem-subcritical' })
+  })
 })
 
 test('D2-15 monitor: min, max and each crossing of 0.8 with its step; a crossing flags', () => {

@@ -57,3 +57,26 @@ describe('UV round trip on the S2 face (line-arrival at rf1, three phases)', () 
     expect(solved.temperature_K - s.temperature_K).toBeCloseTo(0, 6)
   })
 })
+
+describe('D2-23: a split phase no table corner carries is a presence mismatch, classed by the CR-33 keys', () => {
+  // Methane and water, aqueous K (against the gas) 1e-3 for methane and 1e3 for water: both phases; the face double
+  // carries no aqueous corner.
+  const water = components.indexOf('water')
+  const mixed = Float64Array.from(N); mixed[water] = 1
+  const twoPhase: PropertyFace = {
+    ...idealGas,
+    ksetAt: (_, T) => ({ outletIds: ['gas', 'aqueous'], phases: ['gas', 'aqueous'], reference: 0, K: [Float64Array.from(components, () => 1), Float64Array.from(components, (_, i) => (i === water ? 1e3 : 1e-3))], carried: new Map(), familyId: 'ideal', cell: [0, 0], ions: [], temperature_K: T, belowFreezingAqueousCorner: false, water }),
+    propertyAt: (phase, field, p, T) => {
+      if (phase === 'aqueous') throw new ValidityEvent('presence-mismatch', 'no weighted corner of cell [0,0, ideal] carries aqueous as present')
+      return idealGas.propertyAt(phase, field, p, T)
+    },
+  }
+  test('raised with the phase β and its D-8 class, never kept or dropped', () => {
+    let raised: unknown
+    try { stateAtPT(twoPhase, mixed, 5e6, 300, false) } catch (error) { raised = error }
+    const event = raised as ValidityEvent
+    if (!(event instanceof ValidityEvent)) return expect(String(raised)).toBe('a presence-mismatch event')
+    expect([event.reasonId, event.volumeId]).toEqual(['presence-mismatch', 'ideal'])
+    expect(event.detail).toMatch(/aqueous β [0-9.e-]+ at \(5000000 Pa, 300 K\), D-8 (present|boundary|absent) \(op01-property-method#presencePresentBeta_mol_per_mol/)
+  })
+})

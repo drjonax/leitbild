@@ -3,18 +3,18 @@
 // the departing ESD valve is open and carries no state. Per right-hand side: the cells' UV solves, the face fluxes and
 // momentum (equipment/line.ts, HY-7 by drift.ts), OE-16 heat loss, and the two OE-15 end links against the live port
 // volumes the field passes in: what the line returns is the flow into each platform, never a pressure or a rate set
-// at a platform edge. The (a) drift table and the end links' HEM critical ratios are built once, at the point.
+// at a platform edge. The (a) drift table is built once, at the point. The end links search no HEM critical ratio at
+// init (D2-21): hemFlow tests subcriticality at the throat state it reads, so no state past the link's drop is read.
 import { lineClosureInputs, type LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
-import { chokeTravelDerivative, createLawMonitor, hemCriticalRatio, mixtureAt } from '../equipment/choke.ts'
+import { chokeTravelDerivative, createLawMonitor } from '../equipment/choke.ts'
 import { buildDriftTable, type DriftTable } from '../equipment/drift.ts'
 import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters } from '../equipment/line.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
-import type { PropertyFace } from '../properties/face.ts'
-import { solvePS, stateAtPT } from '../properties/uv.ts'
+import { stateAtPT } from '../properties/uv.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
 import { components, faceOf, fieldStream, heatCapacityFlow, massOf, negate, openingRoot, travelStops, travelValve, type F2Context, type F2Steady, type PatternBlock, type Segment } from './subsystem-f2.ts'
 
@@ -48,14 +48,13 @@ export const createLineF2 = (config: {
     sines: [...new Set(geometry.faces.filter(f => f.faceClass === 'seabed').map(f => f.sinTheta))],
     mean: { gasDensity_kg_per_m3: gas.massDensity_kg_per_m3, gasViscosity_Pa_s: mu('gas'), liquidDensity_kg_per_m3: liquids.reduce((s, l) => s + l.m, 0) / liquidVolume, liquidViscosity_Pa_s: liquids.reduce((s, l) => s + mu(l.name) * l.v, 0) / liquidVolume },
   })
-  const critical = context.criticalRatio ?? hemCriticalRatio
-  const ps = (face: PropertyFace) => (n: Float64Array, s: number, p: number, T: number) => solvePS(face, n, s, p, T, flash)
+  const searchedTo = 1 // xbuild:literal numerical: the whole drop range x < 1; hemFlow's rise test decides subcriticality (D2-21)
   const esdv = one(op01CgTreesChokes.get('valves') as ReadonlyArray<Row>, v => v.service === 'departing-esdv', 'op01-cg-trees-chokes#valves[service=departing-esdv]')
   const hvRow = one(op01SHubInlet.get('valves') as ReadonlyArray<Row>, v => v.tag === 'OP01.S.20HV5001', 'op01-s-hub-inlet#valves[tag=OP01.S.20HV5001]')
   const valveOf = (tag: string, row: Row) => ({ tag, characteristic: String(row.characteristic), flowCoefficientMax_m2: row.flowCoefficientMax_m2 as number, pressureDropRatioFactor_fraction: row.pressureDropRatioFactor_fraction as number | undefined })
   const links: Readonly<Record<'from' | 'to', EndLink>> = {
-    from: lineEndLink(geometry, 'from', volumes.from, valveOf(`OP01.CG.${String(esdv.tag)}`, esdv), critical(ps(fromFace), mixtureAt(fromFace, Float64Array.from(departure.moleFraction_mol_per_mol), departure.pressure_Pa, departure.temperature_K))),
-    to: lineEndLink(geometry, 'to', volumes.to, valveOf('OP01.S.20HV5001', hvRow), critical(ps(lineFace), mixtureAt(lineFace, Float64Array.from(arrival.moleFraction_mol_per_mol), arrival.pressure_Pa, arrival.temperature_K))),
+    from: lineEndLink(geometry, 'from', volumes.from, valveOf(`OP01.CG.${String(esdv.tag)}`, esdv), searchedTo),
+    to: lineEndLink(geometry, 'to', volumes.to, valveOf('OP01.S.20HV5001', hvRow), searchedTo),
   }
   const hvTravel = travelValve('OP01.S.20HV5001', hvRow), monitor = createLawMonitor()
   const target = arrival.pressure_Pa

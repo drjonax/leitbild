@@ -28,6 +28,8 @@ export type ValidityReasonId =
   | 'start-not-converged'
   // D2-13: a derived gas γ outside c_v > 0, c_p > c_v, γ ≤ the generator's bound (never clamped).
   | 'gamma-out-of-bound'
+  // D2-23 (W2-27): the split gives a phase that no weighted table corner carries as present (D-8 class in the detail).
+  | 'presence-mismatch'
 
 export class ValidityEvent extends Error {
   readonly reasonId: ValidityReasonId

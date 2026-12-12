@@ -93,7 +93,7 @@ export const presentBlend = (cell: S2Cell, phase: TablePhaseS2, field: string, c
   const where = `${cell.family.familyId} ${phase} ${field}, cell [${cell.i},${cell.j}]`
   if (refused.length > 0 && caloric.has(field)) throw new ValidityEvent('null-caloric-value', `null caloric value in ${where} at ${refused.join(', ')} (D-31)`)
   if (refused.length > 0) throw new TableValueRefused(where, refused)
-  if (!(total > 0)) throw new Error(`unsupported: no weighted corner of cell [${cell.i},${cell.j}, ${cell.family.familyId}] carries ${phase} as present`)
+  if (!(total > 0)) throw new ValidityEvent('presence-mismatch', `no weighted corner of cell [${cell.i},${cell.j}, ${cell.family.familyId}] carries ${phase} as present`)
   const value = sum / total
   return { value, dLnP: (dPv - value * dPw) / total, dT: (dTv - value * dTw) / total }
 }
