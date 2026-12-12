@@ -176,7 +176,7 @@ export interface PhysicalLiveScope {
   readonly revision: string
   readonly objectId: string
   readonly packId: string
-  readonly modelDigest: string
+  readonly targetsDigest: string
 }
 
 export interface PhysicalLiveStamp {

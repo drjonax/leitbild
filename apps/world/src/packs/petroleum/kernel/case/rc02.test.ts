@@ -23,7 +23,7 @@ const views = rc02Points().map(point => caseMassView(flowsAt(point), feedAt(poin
 const keys = rc02Keys(views)
 const parsed = caseReceiptSchema.shape.keys.parse(keys)
 const fence: Fence = { contract: key => key in op01S1Gates.meta.keys, has: key => op01S1Gates.has(key as never), value: key => op01S1Gates.require(key as never, 'test') }
-const refs = referenceLookup(op01RcReferenceOutputs, 'RC-02')
+const refs = referenceLookup(op01RcReferenceOutputs, 'RC-02', 'op01-s1-gates')
 const entry = (key: string) => {
   const found = parsed.find(k => k.key === key)!
   if (found.status !== 'measured') throw new Error(`${key} is not measured`)

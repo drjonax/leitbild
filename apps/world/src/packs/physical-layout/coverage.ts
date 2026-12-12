@@ -2,7 +2,8 @@ import { z } from 'zod'
 
 const id = z.string().min(1).max(200)
 export const physicalCoverageEvidenceSchema = z.object({
-  modelRequirement: z.object({ modelRef: id, modelDigest: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  /** The owner model, and the digest of what the layout reads of it (core/packs/physical-targets.ts). */
+  modelRequirement: z.object({ modelRef: id, targetsDigest: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
   /** A site subset does not pretend that the rest of a national network is on this site. */
   scope: z.enum(['owner', 'site-subset']),
   dispositions: z.array(z.object({

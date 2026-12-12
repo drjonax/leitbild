@@ -1,7 +1,8 @@
 // Frozen independent wire-boundary reference before14791433a.
 // Source: a8db5f21e6e900887c900f04ef4d433389ae15ca:apps/world/src/ui/physical-layout/read-model.ts
 // Original SHA256: 5eab67464f3dde8237ceb671dea997ff6bb4197b377453ffbb31eb937078ed2c
-// Only local import paths are relocated for this test fixture. No predicates changed.
+// Only local import paths are relocated for this test fixture. No predicates changed, except one field name: the
+// scope's modelDigest is targetsDigest since component library step 8 (the layout is admitted by what it reads).
 import { z } from 'zod'
 import { alertStateSchema, prioritySchema } from '../../src/core/model/alerts.ts'
 import { objectIdSchema, simulationRunIdSchema } from '../../src/core/model/ids.ts'
@@ -15,7 +16,7 @@ const text = z.string().min(1).max(300)
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 
 export const layoutLiveExpectedSchema = z.object({
-  runId: simulationRunIdSchema, layoutObjectId: objectIdSchema, revision: z.string().min(1).max(200), objectId: objectIdSchema, packId: z.string().min(1).max(128), modelDigest: digest,
+  runId: simulationRunIdSchema, layoutObjectId: objectIdSchema, revision: z.string().min(1).max(200), objectId: objectIdSchema, packId: z.string().min(1).max(128), targetsDigest: digest,
 }).strict()
 export type LayoutLiveExpected = z.output<typeof layoutLiveExpectedSchema>
 

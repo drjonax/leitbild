@@ -202,6 +202,12 @@ export interface PackRuntimeAdapter {
   readonly realtimeInputTypes?: ReadonlyArray<string>
   readonly commandEventHistory?: Readonly<Record<string, PackRuntimeEventHistory>>
   readonly connect: (config: PackRuntimeConnectionConfig) => Promise<PackRuntimeConnection>
+  /**
+   * Refuses a restored Run this Pack cannot take (a Plant saved under another model), given the Run's retained objects
+   * of this Pack and its retained runtime state. The registry asks every Pack before any of them connects and before
+   * any file of the Run is opened for writing, so a refused Run is refused whole and stays as it was. Reads only.
+   */
+  readonly refuseRestore?: (retained: { readonly objects: ReadonlyArray<OperationalObject>; readonly runtimeState: unknown }) => void
 }
 
 export interface PackWorkspaceCapability {

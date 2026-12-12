@@ -1,0 +1,15 @@
+# Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
+# The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
+
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
+
+[properties]
+flowTimeConstantS = { value = 0, evidence = "Moved from runtime/behaviors/pump-behaviors.ts:151 at b554c28f9; no file names a source for it." }
+fluidDensityKgPerM3 = { value = 800, evidence = "Moved from runtime/behaviors/pump-behaviors.ts:127 and runtime/behaviors/pump-behaviors.ts:159 and runtime/behaviors/pump-behaviors.ts:213 and runtime/initializers/reactor-initializers.ts:122 at b554c28f9, and assembly/pwr-operating-point.ts:42 at a7631b5e6; no file names a source for it." }
+hydraulicEfficiencyFraction = { value = 0.82, evidence = "Moved from runtime/behaviors/pump-behaviors.ts:127 and runtime/behaviors/pump-behaviors.ts:160 and runtime/behaviors/pump-behaviors.ts:213 and runtime/initializers/reactor-initializers.ts:122 at b554c28f9, and assembly/pwr-operating-point.ts:42 at a7631b5e6; no file names a source for it." }
+loopResistanceCoefficient = { value = 0, evidence = "Moved from runtime/primary-loop-hydraulics.ts:94 at b554c28f9, and assembly/pwr-operating-point.ts:32 at a7631b5e6; no file names a source for it." }
+nominalSpeedRpm = { value = 3600, evidence = "Moved from runtime/behaviors/junction/header-pressure-balance.ts:64 and runtime/behaviors/pump-behaviors.ts:77 and runtime/initializers/reactor-initializers.ts:118 at b554c28f9; no file names a source for it." }

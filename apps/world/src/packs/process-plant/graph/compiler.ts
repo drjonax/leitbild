@@ -24,6 +24,8 @@ import type {
   VariableDescriptor,
   VariablePath,
 } from './model.ts'
+// The compiler runs on the server only: no page reaches it (graph/index.ts does not export it), so it may read the plant library.
+import { libraryParameterNumber } from '../runtime/component-helpers.ts'
 import { linkVariableSemanticsFor, validateProcessLinkContracts } from './link-contracts.ts'
 import { connectionKindSchema, deriveProcessVariableCapabilities, plantGraphSpecSchema } from './model.ts'
 import { valvePositionController, operatorControllerBindings } from './valve-controller.ts'
@@ -689,7 +691,7 @@ const validateAccumulatorComponent = (component: CompiledComponent, links: Reado
   const parameters = parameterRecord(component)
   const totalVolume = parameters.totalVolumeM3
   const initialInventory = parameters.initialLiquidInventoryKg
-  const density = parameters.liquidDensityKgPerM3 ?? 950
+  const density = libraryParameterNumber(component, 'liquidDensityKgPerM3')
   if (typeof totalVolume !== 'number' || typeof initialInventory !== 'number' || typeof density !== 'number') {
     throw new Error(`component ${component.id} accumulator parameters failed numeric validation`)
   }

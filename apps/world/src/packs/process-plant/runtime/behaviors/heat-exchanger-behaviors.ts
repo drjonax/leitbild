@@ -1,5 +1,5 @@
 import { componentVariablePath, type ComponentBehaviorDefinition, type ComponentInitialReconciliationDefinition } from '../behavior-contract.ts'
-import { clamp, optionalParameterNumber } from '../component-helpers.ts'
+import { clamp, libraryParameterNumber } from '../component-helpers.ts'
 import { pressureDropMPaFromFlow } from '../physics.ts'
 import { sumIncomingLinkValue, flowWeightedIncomingLinkValue } from '../links/link-flow-helpers.ts'
 
@@ -43,10 +43,10 @@ export const heatExchangerBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDe
       const limitingCapacity = Math.min(hotCapacityMwPerC, coldCapacityMwPerC)
       // The names identify circuits, not a one-way heat diode: heat can reverse.
       const temperatureDelta = hotInlet - coldInlet
-      const ua = optionalParameterNumber(component, 'uaMwPerC', 0)
-      const foulingFactor = optionalParameterNumber(component, 'foulingFactor', 0)
-      const bypassFraction = optionalParameterNumber(component, 'bypassFraction', 0)
-      const effectivenessLimit = optionalParameterNumber(component, 'effectivenessLimit', 0.92)
+      const ua = libraryParameterNumber(component, 'uaMwPerC')
+      const foulingFactor = libraryParameterNumber(component, 'foulingFactor')
+      const bypassFraction = libraryParameterNumber(component, 'bypassFraction')
+      const effectivenessLimit = libraryParameterNumber(component, 'effectivenessLimit')
       const ntu = limitingCapacity > 0 ? ua * (1 - foulingFactor) / limitingCapacity : 0
       // Counterflow epsilon-NTU with both finite stream heat capacities.
       // expm1 and the factored denominator retain precision as Cr approaches 1;
@@ -60,7 +60,7 @@ export const heatExchangerBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDe
       const effectiveness = clamp(counterflowEffectiveness * (1 - bypassFraction), 0, effectivenessLimit)
       const heatTransferCapacity = limitingCapacity * Math.abs(temperatureDelta) * effectivenessLimit
       const heatTransfer = limitingCapacity * temperatureDelta * effectiveness
-      const coolingAvailability = clamp(coldFlow / Math.max(0.001, optionalParameterNumber(component, 'coldSideDesignFlowKgPerS', 1)), 0, 1)
+      const coolingAvailability = clamp(coldFlow / Math.max(0.001, libraryParameterNumber(component, 'coldSideDesignFlowKgPerS')), 0, 1)
       const hotOutletTarget = hotCapacityMwPerC > 0 ? hotInlet - heatTransfer / hotCapacityMwPerC : hotInlet
       const coldOutletTarget = coldCapacityMwPerC > 0 ? coldInlet + heatTransfer / coldCapacityMwPerC : coldInlet
       // An algebraic exchanger stores no energy. Both advective sides carry the
@@ -70,13 +70,13 @@ export const heatExchangerBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDe
       const coldOutlet = coldOutletTarget
       const hotSidePressureDrop = pressureDropMPaFromFlow({
         flowKgPerS: hotFlow,
-        nominalFlowKgPerS: optionalParameterNumber(component, 'hotSideDesignFlowKgPerS', 1),
-        nominalPressureDropMPa: optionalParameterNumber(component, 'hotSideNominalPressureDropMPa', 0),
+        nominalFlowKgPerS: libraryParameterNumber(component, 'hotSideDesignFlowKgPerS'),
+        nominalPressureDropMPa: libraryParameterNumber(component, 'hotSideNominalPressureDropMPa'),
       })
       const coldSidePressureDrop = pressureDropMPaFromFlow({
         flowKgPerS: coldFlow,
-        nominalFlowKgPerS: optionalParameterNumber(component, 'coldSideDesignFlowKgPerS', 1),
-        nominalPressureDropMPa: optionalParameterNumber(component, 'coldSideNominalPressureDropMPa', 0),
+        nominalFlowKgPerS: libraryParameterNumber(component, 'coldSideDesignFlowKgPerS'),
+        nominalPressureDropMPa: libraryParameterNumber(component, 'coldSideNominalPressureDropMPa'),
       })
       const hotRemoved = hotCapacityMwPerC * (hotInlet - hotOutlet)
       const coldAdded = coldCapacityMwPerC * (coldOutlet - coldInlet)

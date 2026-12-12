@@ -43,8 +43,8 @@ const block: ReferenceBlock = {
     }
   },
 }
-const refs = referenceLookup(block, 'RC-01')
-const none = referenceLookup(block, 'RC-04')
+const refs = referenceLookup(block, 'RC-01', 'op01-s1-gates')
+const none = referenceLookup(block, 'RC-04', 'op01-s1-gates')
 
 const measured = (key: string, value: number, elements: Array<{ element: string; error: number; imposed?: boolean }> = []): ReceiptKey =>
   ({ key, status: 'measured', value, elements: elements.map(e => ({ fieldLifePoint: 'plateau', ...e })) })

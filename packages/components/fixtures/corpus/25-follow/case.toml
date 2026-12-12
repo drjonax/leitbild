@@ -1,0 +1,52 @@
+# Follow: the explicit conversion of what a document holds from one release to a newer one. Held names pass through the
+# new release's earlier names (was) and are counted; held values are set within the new limits and counted; a held name
+# that is gone or retired, or a held value whose new limit is in another unit, refuses the whole conversion. The type itself
+# may have been renamed.
+roots = ["v1"]
+[[follow]]
+from = { roots = ["v1"], ref = "desk" }
+to = { roots = ["v2"], ref = "desk" }
+names = [["property", "height"], ["frame", "top"], ["port", "mains"], ["property", "tilt"]]
+values = { height = 1.15, tilt = 0.1 }
+renamed = 3
+clamped = 1
+after = { top-height = 1.1, tilt = 0.1 }
+renames = { "property:height" = "top-height", "frame:top" = "worktop", "port:mains" = "power-in" }
+refused = []
+[[follow]]
+from = { roots = ["v1"], ref = "desk" }
+to = { roots = ["v2"], ref = "desk" }
+names = [["frame", "lamp"], ["frame", "top"]]
+refused = ['desk has no frame "lamp"']
+[[follow]]
+from = { roots = ["v1"], ref = "desk" }
+to = { roots = ["v2"], ref = "desk" }
+names = [["port", "usb"]]
+refused = ['desk has no port "usb"']
+[[follow]]
+from = { roots = ["v1"], ref = "desk" }
+to = { roots = ["v3"], ref = "work-desk" }
+names = [["frame", "top"]]
+values = { height = 0.5 }
+renamed = 3
+clamped = 1
+after = { top-height = 0.65 }
+renames = { "type:desk" = "work-desk", "frame:top" = "worktop", "property:height" = "top-height" }
+refused = []
+[[follow]]
+from = { roots = ["v2"], ref = "desk" }
+to = { roots = ["v1"], ref = "desk" }
+names = [["frame", "worktop"]]
+refused = ['desk has no frame "worktop"']
+[[follow]]
+from = { roots = ["v1"], ref = "desk" }
+to = { roots = ["v4"], ref = "desk" }
+names = [["frame", "top"]]
+values = { tilt = 0.1 }
+refused = ['"tilt" is in rad in desk, in deg in desk']
+[[follow]]
+from = { roots = ["v1"], ref = "desk" }
+to = { roots = ["v5"], ref = "desk" }
+names = [["frame", "top"]]
+values = { tilt = 0.1 }
+refused = ['"tilt" is in rad in desk, in deg in desk']

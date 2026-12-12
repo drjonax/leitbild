@@ -2,7 +2,7 @@ import { primaryLoopIdForLink, primaryLoopIdForPump, primaryLoopPumpForLink, pri
 import type { CompiledProcessPlant } from '../plant-compiler.ts'
 import { reactorInitialThermalState } from '../reactor-initial-conditions.ts'
 import { componentVariablePath, processLinkVariablePath } from './behavior-contract.ts'
-import { optionalParameterNumber, parameterNumber, type ComponentNumericReadContext } from './component-helpers.ts'
+import { parameterNumber, type ComponentNumericReadContext, libraryParameterNumber } from './component-helpers.ts'
 import { primarySystemPressurizer, primarySystemReactorCore } from './system-topology.ts'
 import { primaryLoopLinkResistanceCoefficient } from './topology-cache.ts'
 import { compressedWaterState } from './water-properties.ts'
@@ -79,7 +79,7 @@ export const primaryCircuitHydraulics = (system: CompiledProcessPlant): PrimaryC
     circuitCache.set(system, null)
     return null
   }
-  const design = reactorInitialThermalState(core.parameters as Readonly<Record<string, unknown>>)
+  const design = reactorInitialThermalState(core)
   const designPressure = parameterNumber(core, 'nominalCoolantPressureMPa')
   // The design point's hot leg carries the core outlet; its cold leg the
   // steam generator outlet, the pumps' heat reaching the coolant in the core.
@@ -91,7 +91,7 @@ export const primaryCircuitHydraulics = (system: CompiledProcessPlant): PrimaryC
     pump,
     ratedHeadPa: parameterNumber(pump, 'nominalHeadPa'),
     ratedFlowKgPerS: parameterNumber(pump, 'nominalFlowKgPerS')
-      / Math.sqrt(1 + optionalParameterNumber(pump, 'loopResistanceCoefficient', 0) + primaryLoopLinkResistanceCoefficient(pump, system.graph)),
+      / Math.sqrt(1 + libraryParameterNumber(pump, 'loopResistanceCoefficient') + primaryLoopLinkResistanceCoefficient(pump, system.graph)),
   }))
   const vesselFlow = rated.reduce((sum, loop) => sum + loop.ratedFlowKgPerS, 0)
   const vesselPressureDropPa = parameterNumber(core, 'nominalPressureDropMPa') * 1_000_000

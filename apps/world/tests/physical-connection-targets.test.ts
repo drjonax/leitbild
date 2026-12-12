@@ -18,7 +18,7 @@ test('physical Designs opt into exact owner graph connections without changing r
   expect(new Set(all.map(subject => subject.id)).size).toBe(all.length)
 })
 test('unsupported or ambiguous graph target identities are refused explicitly', () => {
-  const data = { objectId: 'owner', modelRef: 'model', modelDigest: 'exact', subjects: [{ id: 'same', label: 'Pump' }] }
+  const data = { objectId: 'owner', modelRef: 'model', subjects: [{ id: 'same', label: 'Pump', kind: 'centrifugalPump' }] }
   expect(() => physicalDesignTargets(data, true)).toThrow('does not supply')
   expect(() => physicalDesignTargets({ ...data, connections: [{ id: 'same', label: 'Line', kind: 'fluidFlow', from: { subjectId: 'same', port: 'out' }, to: { subjectId: 'tank', port: 'in' } }] }, true)).toThrow('ambiguous')
 })

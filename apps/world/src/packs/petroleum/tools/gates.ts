@@ -1,11 +1,13 @@
 // Gate runner CLI (xbuild unit H3, LB): judges every case key of a slice's fence from the case receipts in petroKB.
-// Usage: bun run gates --slice S1 [--case RC-01] --petrokb <repo> --commit <leitbild sha> --out <dir>
+// Usage: bun run gates --slice S1|S2 [--case RC-01] --petrokb <repo> --commit <leitbild sha> --out <dir>
 // Reads calc/<rc>-<slice>-run/receipt.json; pages are hashed at the blocks' pin with `git show`, never a working tree.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { op01RcReferenceOutputs } from '../blocks/op01-rc-reference-outputs.ts'
+import { op01RcReferenceOutputsS2 } from '../blocks/op01-rc-reference-outputs-s2.ts'
 import { op01S1Gates } from '../blocks/op01-s1-gates.ts'
+import { op01S2Gates } from '../blocks/op01-s2-gates.ts'
 import { caseReceiptSchema } from '../gates/receipt.ts'
 import { proposedReferences, referenceLookup } from '../gates/references.ts'
 import { gateMarkdown, gateReport } from '../gates/report.ts'
@@ -26,14 +28,19 @@ const required = (name: string): string => {
   return value
 }
 
+// Each slice's gate fence and its reference-outputs block, whose gated groups name that fence.
+const slices = {
+  S1: { gates: op01S1Gates, references: (caseId: string) => referenceLookup(op01RcReferenceOutputs, caseId, op01S1Gates.meta.fence), proposed: () => proposedReferences(op01RcReferenceOutputs) },
+  S2: { gates: op01S2Gates, references: (caseId: string) => referenceLookup(op01RcReferenceOutputsS2, caseId, op01S2Gates.meta.fence), proposed: () => proposedReferences(op01RcReferenceOutputsS2) },
+} as const
 const slice = required('--slice')
-if (slice !== 'S1') throw new Error(`unsupported: --slice ${slice}; only S1's fence is in blocks/`)
+if (!(slice in slices)) throw new Error(`unsupported: --slice ${slice}; the fences in blocks/ are ${Object.keys(slices).join(', ')}`)
+const { gates: block, references: referencesOf, proposed } = slices[slice as keyof typeof slices]
 const petrokb = required('--petrokb')
 const commit = required('--commit')
 const out = required('--out')
 const only = option('--case')
 
-const block = op01S1Gates
 const pin = block.meta.pin
 const fence: Fence = {
   contract: key => key in block.meta.keys,
@@ -61,7 +68,7 @@ for (const key of Object.keys(block.meta.keys)) {
   const caseId = `RC-${match[1]}`
   caseKeys.set(caseId, [...(caseKeys.get(caseId) ?? []), key])
 }
-if (only !== undefined && !caseKeys.has(only)) throw new Error(`${only} has no key in op01-s1-gates`)
+if (only !== undefined && !caseKeys.has(only)) throw new Error(`${only} has no key in ${block.meta.fence}`)
 
 const cases: Array<CaseResult & { receipt?: string }> = []
 for (const [caseId, keys] of caseKeys) {
@@ -77,11 +84,11 @@ for (const [caseId, keys] of caseKeys) {
     cases.push({ caseId, receipt, status: 'invalid', reasons: parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`), keys: [] })
     continue
   }
-  const references = referenceLookup(op01RcReferenceOutputs, caseId)
+  const references = referencesOf(caseId)
   cases.push({ receipt, ...judgeCase(fence, references, caseId, keys, parsed.data, { pin, commit, pageSha256 }) })
 }
 
-const report = gateReport(slice, pin, commit, proposedReferences(op01RcReferenceOutputs), cases)
+const report = gateReport(slice, pin, commit, proposed(), cases)
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, 'gate.md'), gateMarkdown(report))
 writeFileSync(join(out, 'gate.json'), `${JSON.stringify(report, null, 2)}\n`)

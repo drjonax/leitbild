@@ -1,7 +1,6 @@
 import { processPlantModelDigest, processPlantSourceDigest } from './model-identity.ts'
 import { assertControllerProtectionIsolation } from './controller-protection.ts'
 import {
-  compilePlantGraph,
   plantGraphSpecSchema,
   processVariableValueSchema,
   type CompiledPlantGraph,
@@ -10,7 +9,8 @@ import {
   type ProcessVariableValue,
   type VariablePath,
 } from './graph/index.ts'
-import { processPlantComponentRegistry } from './graph/index.ts'
+import { compilePlantGraph } from './graph/compiler.ts'
+import { processPlantComponentRegistry } from './graph/component-registry.ts'
 import { assertProcessPlantVariableValueValid } from './runtime/variable-validation.ts'
 import { processPlantIcConfigSchema, type ProcessPlantProtectionConfig } from './runtime/ic/control-protection-model.ts'
 import { assertProcessPlantIcAnnunciatorEquipmentValid, assertProcessPlantIcOperatingModesValid, assertProcessPlantIcSafetyFunctionsValid } from './runtime/ic/control-protection-validation.ts'
@@ -24,6 +24,7 @@ import {
   resolveProcessPlantOperatingPoint,
 } from './plant-definitions.ts'
 import { assertPrimaryLoopTopologyValid } from './graph/index.ts'
+import { runsOnNativeEngine } from './engine/port.ts'
 import { assertDirectedFluidDeliveryValid } from './runtime/directed-fluid-delivery.ts'
 
 export interface ProcessPlantInitialVariableValue {
@@ -146,7 +147,8 @@ export const compileResolvedProcessPlant = (
   )
   const sourceDigest = processPlantSourceDigest(graph)
   const compiledGraph = compiledGraphFor(graph, sourceDigest)
-  const modelDigest = processPlantModelDigest(sourceDigest, compiledGraph)
+  // The engine the Plant's model runs on decides whether the TS library's defaults are part of its model.
+  const modelDigest = processPlantModelDigest(sourceDigest, compiledGraph, runsOnNativeEngine(definition.modelRef) ? 'native' : 'ts')
   definition.validateGraph?.(compiledGraph)
   assertDirectedFluidDeliveryValid(compiledGraph)
   const initialState = parseInitialState(definition.valueOverrides as Record<string, unknown> | undefined)
@@ -182,7 +184,7 @@ export const compileProcessPlant = (
     definition.model.ref,
     graph,
   )
-  return compileResolvedProcessPlant({
+  const plant = compileResolvedProcessPlant({
     id: definition.id,
     modelRef: definition.model.ref,
     operatingPointRef: definition.operatingPoint.ref,
@@ -197,6 +199,7 @@ export const compileProcessPlant = (
     ),
     ...(definition.model.ref === processPlantPwrReferenceModelRef ? { validateGraph: assertPrimaryLoopTopologyValid } : {}),
   })
+  return plant
 }
 
 export const compileProcessPlants = (

@@ -11,7 +11,7 @@ const text = z.string().min(1).max(300)
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 
 export const layoutLiveExpectedSchema = z.object({
-  runId: simulationRunIdSchema, layoutObjectId: objectIdSchema, revision: z.string().min(1).max(200), objectId: objectIdSchema, packId: z.string().min(1).max(128), modelDigest: digest,
+  runId: simulationRunIdSchema, layoutObjectId: objectIdSchema, revision: z.string().min(1).max(200), objectId: objectIdSchema, packId: z.string().min(1).max(128), targetsDigest: digest,
 }).strict()
 export type LayoutLiveExpected = z.output<typeof layoutLiveExpectedSchema>
 

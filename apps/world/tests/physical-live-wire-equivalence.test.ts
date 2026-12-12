@@ -15,7 +15,7 @@ const wire=()=>{
   const flow=value('flow'),alternate=value('alternate'),guard=value('guard',true),running=value('running',true)
   const incident={id:'pipe',from:{elementId:'pump',label:'Pump',port:'outlet'},to:{elementId:'tank',label:'Tank',port:'inlet'},medium:{id:'water',label:'Water',kind:'fluid'},directed:true}
   return {
-    scope:{runId:'run-wire',layoutObjectId:'layout:wire',revision:'exact-layout',objectId:owner,packId:'process-plant',modelDigest:'a'.repeat(64),epoch:'owner-epoch',sequence:77},acquiredAt:at,
+    scope:{runId:'run-wire',layoutObjectId:'layout:wire',revision:'exact-layout',objectId:owner,packId:'process-plant',targetsDigest:'a'.repeat(64),epoch:'owner-epoch',sequence:77},acquiredAt:at,
     sample:{at:{at,clock:'simulation',paused:true},observations:[{ref:flow.ref,value:12},{ref:alternate.ref,value:-4},{ref:guard.ref,value:false},{ref:running.ref,value:true}].map(observation=>({...observation,at,clock:'simulation',quality:'good',priority:'none'})),alerts:[],entities:{},slots:{},maps:{}},
     subjects:[
       {elementId:'pump',label:'Pump',values:[running],word:null,devices:[],topology:{kind:'node',class:'mover',equipmentKind:'centrifugal-pump',connections:[incident],values:[running],bindings:[{role:'running',ref:running.ref}]}},
@@ -109,9 +109,9 @@ test('one parsed sample cannot lend its acquired refs to a later owner or sample
 
 test('valid wire shape still requires exact expected owner/model/Design and the complete admitted subject roster',async()=>{
   const input=jsonWire(),{epoch:_epoch,sequence:_sequence,...scope}=input.scope,expected=layoutLiveExpectedSchema.parse(scope)
-  for(const patch of [{modelDigest:'b'.repeat(64)},{revision:'different-layout'},{}]){
+  for(const patch of [{targetsDigest:'b'.repeat(64)},{revision:'different-layout'},{}]){
     let latest:LayoutLiveSnapshot|null=null,reads=0
-    const session=createLayoutLiveSession({expected,subjectIds:patch.modelDigest||patch.revision?['pump','pipe']:['pump','pipe','missing'],routes:{presence:async()=>({loaded:true,displayEpoch:'owner-epoch',snapshotSeq:77}),read:async()=>{reads++;return{...input,scope:{...input.scope,...patch}}}},onChange:value=>{latest=value},schedule:()=>()=>{}})
+    const session=createLayoutLiveSession({expected,subjectIds:patch.targetsDigest||patch.revision?['pump','pipe']:['pump','pipe','missing'],routes:{presence:async()=>({loaded:true,displayEpoch:'owner-epoch',snapshotSeq:77}),read:async()=>{reads++;return{...input,scope:{...input.scope,...patch}}}},onChange:value=>{latest=value},schedule:()=>()=>{}})
     session.start();for(let i=0;i<20;i++)await Promise.resolve()
     expect(reads).toBe(1);expect((latest as LayoutLiveSnapshot|null)?.phase).toBe('failed');expect((latest as LayoutLiveSnapshot|null)?.latest).toBeNull();session.close()
   }

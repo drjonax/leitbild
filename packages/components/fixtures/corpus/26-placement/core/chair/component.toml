@@ -1,0 +1,9 @@
+label = "Chair"
+roles = ["seat"]
+[origin]
+made = "generated"
+class = "document"
+evidence = "The drawing's sizes."
+[frames.D_floor]
+pos = [0, 0, -0.2]
+label = "Floor under the swivel axis"

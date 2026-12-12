@@ -1,3 +1,4 @@
+import { setpoint } from './reference-setpoints.ts'
 import type { ProcessPlantIcRule } from '../runtime/index.ts'
 import { alarm, all, annunciator, any, comparison, feedRegulatingValveIsolationWrites, reactorTripBreakerOpen, rule, trip, turbineTripWrites, vote, write } from './reference-ic-helpers.ts'
 import type { ProcessPlantReferenceLoop } from './reference-loop.ts'
@@ -123,33 +124,33 @@ const gridFrequencyRideThrough = (): ReadonlyArray<ProcessPlantIcRule> => {
       id: 'turbine-trip-on-grid-underfrequency',
       label: 'Turbine trip on grid underfrequency',
       operator: '<',
-      hz: 47.5,
+      hz: setpoint('grid-underfrequency-turbine-trip'),
       delayMs: frequencyRelayDelayMs,
-      message: 'Grid frequency is below 47.5 Hz, under the band the unit must ride through: the turbine trips.',
+      message: `Grid frequency is below ${setpoint('grid-underfrequency-turbine-trip').toFixed(1)} Hz, under the band the unit must ride through: the turbine trips.`,
     }),
     relay({
       id: 'turbine-trip-on-grid-overfrequency',
       label: 'Turbine trip on grid overfrequency',
       operator: '>',
-      hz: 51.5,
+      hz: setpoint('grid-overfrequency-turbine-trip'),
       delayMs: frequencyRelayDelayMs,
-      message: 'Grid frequency is above 51.5 Hz, over the band the unit must ride through: the turbine trips.',
+      message: `Grid frequency is above ${setpoint('grid-overfrequency-turbine-trip').toFixed(1)} Hz, over the band the unit must ride through: the turbine trips.`,
     }),
     relay({
       id: 'turbine-trip-on-sustained-low-grid-frequency',
-      label: 'Turbine trip on 30 min of grid frequency below 49 Hz',
+      label: `Turbine trip on 30 min of grid frequency below ${setpoint('grid-sustained-low-frequency-turbine-trip')} Hz`,
       operator: '<',
-      hz: 49.0,
+      hz: setpoint('grid-sustained-low-frequency-turbine-trip'),
       delayMs: frequencyBandMinutesMs,
-      message: 'Grid frequency has stayed below 49.0 Hz for 30 min, the time the unit must ride through it: the turbine trips.',
+      message: `Grid frequency has stayed below ${setpoint('grid-sustained-low-frequency-turbine-trip').toFixed(1)} Hz for 30 min, the time the unit must ride through it: the turbine trips.`,
     }),
     relay({
       id: 'turbine-trip-on-sustained-high-grid-frequency',
-      label: 'Turbine trip on 30 min of grid frequency above 51 Hz',
+      label: `Turbine trip on 30 min of grid frequency above ${setpoint('grid-sustained-high-frequency-turbine-trip')} Hz`,
       operator: '>',
-      hz: 51.0,
+      hz: setpoint('grid-sustained-high-frequency-turbine-trip'),
       delayMs: frequencyBandMinutesMs,
-      message: 'Grid frequency has stayed above 51.0 Hz for 30 min, the time the unit must ride through it: the turbine trips.',
+      message: `Grid frequency has stayed above ${setpoint('grid-sustained-high-frequency-turbine-trip').toFixed(1)} Hz for 30 min, the time the unit must ride through it: the turbine trips.`,
     }),
   ]
 }

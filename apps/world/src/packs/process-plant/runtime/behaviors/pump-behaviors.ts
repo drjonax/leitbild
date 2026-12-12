@@ -8,7 +8,7 @@ import {
   type ComponentInitialReconciliationDefinition,
   type ProcessPlantBehaviorContext,
 } from '../behavior-contract.ts'
-import { approach, clamp, optionalParameterNumber, parameterNumber, relaxToward, type ComponentNumericReadContext } from '../component-helpers.ts'
+import { approach, clamp, optionalParameterNumber, parameterNumber, relaxToward, type ComponentNumericReadContext, libraryParameterNumber } from '../component-helpers.ts'
 import { primaryCircuitHydraulics, primaryLoopPumpHeadPa, primaryLoopSignedFlowKgPerS, solvePrimaryLoopFlows, type PrimaryCircuitHydraulics } from '../primary-loop-hydraulics.ts'
 import { reactorCoolantDeliveryFraction } from '../pump-delivery.ts'
 import { incomingComponentLinks, outgoingComponentLinks } from '../component-link-helpers.ts'
@@ -74,7 +74,7 @@ const pumpSpeedFraction = (component: CompiledComponent, context: Pick<ProcessPl
   return speed
 }
 
-const nominalSpeedRpm = (component: CompiledComponent): number => optionalParameterNumber(component, 'nominalSpeedRpm', 3600)
+const nominalSpeedRpm = (component: CompiledComponent): number => libraryParameterNumber(component, 'nominalSpeedRpm')
 
 // A turbine-driven pump comes up to its commanded speed over its run-up
 // time once started, and the flow it can deliver rises with its speed. A pump
@@ -124,7 +124,7 @@ const reconcileDirectedPumpDelivery = ({ system, component, context }: PumpBehav
   const running = context.readBoolean(componentVariablePath(component, 'runningState'))
   const speed = context.readNumber(componentVariablePath(component, 'speedFraction'))
   const head = parameterNumber(component, 'nominalHeadPa') * speed * speed
-  context.write(componentVariablePath(component, 'demandMw'), running ? delivered * head / optionalParameterNumber(component, 'fluidDensityKgPerM3', 800) / optionalParameterNumber(component, 'hydraulicEfficiencyFraction', 0.82) / 1_000_000 : 0)
+  context.write(componentVariablePath(component, 'demandMw'), running ? delivered * head / libraryParameterNumber(component, 'fluidDensityKgPerM3') / libraryParameterNumber(component, 'hydraulicEfficiencyFraction') / 1_000_000 : 0)
 }
 
 export const pumpBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefinition> = [
@@ -148,7 +148,7 @@ export const pumpBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefinition>
       const balancedFlow = balancedHeaderFlow(input, running)
       const targetFlow = running ? balancedFlow ?? parameterNumber(component, 'nominalFlowKgPerS') * speed * reactorCoolantDeliveryFraction(system, component, context, speed) * dischargeOpenFraction(input) : 0
       const currentFlow = context.readNumber(componentVariablePath(component, 'flowKgPerS'))
-      const timeConstant = optionalParameterNumber(component, 'flowTimeConstantS', 0)
+      const timeConstant = libraryParameterNumber(component, 'flowTimeConstantS')
       const maxRamp = optionalParameterNumber(component, 'maxFlowRampKgPerS2', Number.POSITIVE_INFINITY)
       const relaxedFlow = timeConstant > 0
         ? relaxToward(currentFlow, targetFlow, context.dtSeconds, timeConstant)
@@ -156,8 +156,8 @@ export const pumpBehaviorDefinitions: ReadonlyArray<ComponentBehaviorDefinition>
       const flow = Math.min(approach(currentFlow, relaxedFlow, maxRamp * context.dtSeconds), balancedFlow ?? Number.POSITIVE_INFINITY)
       context.write(componentVariablePath(component, 'flowKgPerS'), flow)
       const head = running ? parameterNumber(component, 'nominalHeadPa') * speed * speed : 0
-      const density = optionalParameterNumber(component, 'fluidDensityKgPerM3', 800)
-      const efficiency = optionalParameterNumber(component, 'hydraulicEfficiencyFraction', 0.82)
+      const density = libraryParameterNumber(component, 'fluidDensityKgPerM3')
+      const efficiency = libraryParameterNumber(component, 'hydraulicEfficiencyFraction')
       context.write(componentVariablePath(component, 'demandMw'), running ? Math.max(0, flow * head / density / efficiency / 1_000_000) : 0)
     },
   },
@@ -210,7 +210,7 @@ export const pumpInitialReconciliationDefinitions: ReadonlyArray<ComponentInitia
       context.write(componentVariablePath(component, 'flowKgPerS'), componentFlow)
       context.write(componentVariablePath(component, 'speedRpm'), running ? speed * nominalSpeedRpm(component) : 0)
       context.write(componentVariablePath(component, 'demandMw'), running
-        ? componentFlow * developedHead / optionalParameterNumber(component, 'fluidDensityKgPerM3', 800) / optionalParameterNumber(component, 'hydraulicEfficiencyFraction', 0.82) / 1_000_000
+        ? componentFlow * developedHead / libraryParameterNumber(component, 'fluidDensityKgPerM3') / libraryParameterNumber(component, 'hydraulicEfficiencyFraction') / 1_000_000
         : 0)
 
       const loop = primaryLoopOf(system, component)

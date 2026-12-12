@@ -1,0 +1,13 @@
+label = "Frames renamed"
+[origin]
+made = "agent"
+class = "assumed"
+evidence = "A frame and a port with earlier names."
+[frames.worktop]
+pos = [0, 0, 0.72]
+was = ["top"]
+[ports.power-in]
+kind = "power.c14"
+dir = "in"
+frame = "worktop"
+was = ["mains"]

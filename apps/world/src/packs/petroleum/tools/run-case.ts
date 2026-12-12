@@ -2,9 +2,10 @@
 // advances it at maximum pace with the scripted command list, and prints the case receipt as JSON (caseReceiptSchema;
 // `diagnostics` is an extra field the schema lets through and the gate runner ignores). run-case-leitbild.ts imports
 // the run and the measurement to compare them with the same case inside a World Run.
+// Cases are dispatched through `caseRegistry` (keyed by case id); every entry's receipt is written the same way.
 // RC-02 runs the scenario once per field-life point, its train's feed set to the point (D-04 run length each).
 // RC-03 and RC-02-envelope (3b) run the F1 field, truth sampled every scan; RC-03 `--substeps 2` adds a convergence run.
-// bun run src/packs/petroleum/tools/run-case.ts --case RC-01|RC-02|RC-03|RC-02-envelope [--substeps 2] [--scenario <json>]
+// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--scenario <json>]
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -15,6 +16,7 @@ import { rc03CaseInputsMeta } from '../blocks/rc03-case-inputs.ts'
 import type { BlockMeta } from '../blocks/reader.ts'
 import { caseReceiptSchema, type CaseReceipt } from '../gates/receipt.ts'
 import { fieldFromPlatforms, type FieldOptions, type PlatformInstance } from '../kernel/case/field.ts'
+import type { CaseKeyResult } from '../kernel/case/keys.ts'
 import { caseMassView, rc01Diagnostics, rc01Keys, type Feed } from '../kernel/case/rc01.ts'
 import { rc02EnvelopeElements, rc02EnvelopeKey, rc02EnvelopeSampled, rc02Keys, rc02Points, type EnvelopeOutcome } from '../kernel/case/rc02.ts'
 import { rc03CaseInputsAtPin, rc03Keys, rc03Sampled, rc03Surge } from '../kernel/case/rc03.ts'
@@ -86,6 +88,76 @@ export const runField = async (scenario: { items: unknown[]; config: unknown }, 
   return { field, platforms, events, report, truth, wall_s, cpu_s, feed, waivers, volumeId, summaries: sampler?.summary() ?? [] }
 }
 
+/** One case run: its field runs, gate keys, receipt diagnostics, and the input files it read beyond the blocks (D-28). */
+export interface CaseOutcome {
+  readonly runs: ReadonlyArray<Awaited<ReturnType<typeof runField>>>
+  /** Simulated seconds of each run. */
+  readonly end_s: number
+  readonly keys: ReadonlyArray<CaseKeyResult>
+  readonly diagnostics: unknown
+  readonly inputFiles?: ReadonlyArray<{ readonly page: string; readonly pageSha256: string }>
+}
+/** A registered case: how it runs and the `--substeps` values it admits besides 1. */
+export interface CaseEntry {
+  readonly substeps?: ReadonlyArray<number>
+  readonly run: (context: { readonly scenario: { items: unknown[]; config: unknown; runLength_s: number }; readonly substeps: number }) => Promise<CaseOutcome>
+}
+type Run = Awaited<ReturnType<typeof runField>>
+const perfOf = (runs: ReadonlyArray<Run>, end_s: number) => runs.map(run => ({ fieldLifePoint: run.feed.fieldLifePoint, simulated_s: end_s, wall_s: run.wall_s, cpu_s: run.cpu_s, scans: run.report.scans, restarts: run.report.restarts }))
+const evidence = (run: Run) => ({ alarms: run.truth.alarms, events: run.events })
+const platformsRow = (runs: ReadonlyArray<Run>) => runs[0]!.platforms.map(p => ({ plantId: p.plantId, process: p.process, ports: p.ports.length }))
+const value = (results: ReadonlyArray<CaseKeyResult>, key: string) => { const found = results.find(k => k.key === key); return found?.status === 'measured' ? found.value : undefined }
+
+/** The cases this build runs, keyed by case id (RC-02 once per field-life point; RC-03 and RC-02-envelope at F1).
+ * A case added later registers here; the receipt is written the same way for every entry. */
+export const caseRegistry: Readonly<Record<string, CaseEntry>> = {
+  'RC-01': {
+    run: async ({ scenario }) => {
+      const runs = [await runField(scenario, scenario.runLength_s)]
+      const rc01 = measureRc01(runs[0]!.truth.flows!, runs[0]!.feed)
+      return { runs, end_s: scenario.runLength_s, keys: rc01.keys, diagnostics: { ...rc01.diagnostics, platforms: platformsRow(runs), ...evidence(runs[0]!) } }
+    },
+  },
+  'RC-02': {
+    run: async ({ scenario }) => {
+      const runs: Run[] = []
+      for (const point of rc02Points()) runs.push(await runField(scenario, scenario.runLength_s, point))
+      const perf = perfOf(runs, scenario.runLength_s)
+      const views = runs.map(run => caseMassView(run.truth.flows!, run.feed))
+      return { runs, end_s: scenario.runLength_s, keys: rc02Keys(views), diagnostics: { points: views.map((view, k) => ({ fieldLifePoint: view.fieldLifePoint, ...rc01Diagnostics(view), perf: perf[k], ...evidence(runs[k]!) })), platforms: platformsRow(runs) } }
+    },
+  },
+  'RC-03': {
+    substeps: [2],
+    run: async ({ scenario, substeps }) => {
+      const inputs = rc03CaseInputsAtPin()
+      const rc03 = (steps: number) => runField(scenario, inputs.simulationTime_s, undefined, { sampled: volumeId => rc03Sampled(inputs, volumeId), boundary: (table, feed) => rc03Surge(inputs, table, feed), substeps: steps })
+      const runs = [await rc03(1)]
+      const keys = rc03Keys(runs[0]!.summaries)
+      const convergence = (twice: Run, keys2 = rc03Keys(twice.summaries)) => ({ substeps: 2, keys: keys2, change: keys.map(k => ({ key: k.key, change: (value(keys2, k.key) ?? Number.NaN) - (value(keys, k.key) ?? Number.NaN) })), perf: { wall_s: twice.wall_s, cpu_s: twice.cpu_s, ...twice.report } })
+      const train = runs[0]!.field.get(runs[0]!.feed.plantId) as F1TrainSubsystem
+      // RC-03's receipt lines: f(y₀), the split gas β at the end, the unbuilt scan members; --substeps 2: keys and change.
+      const diagnostics = { startResidual: [...train.startResidual()], gasBeta: train.gasBeta(), unbuiltScanMembers: train.unbuiltScanMembers, summaries: runs[0]!.summaries, platforms: platformsRow(runs), ...evidence(runs[0]!), ...(substeps === 2 ? { convergence: convergence(await rc03(2)) } : {}) }
+      // D-28: RC-03 read its case inputs from receipt input files, each checked by its sha256 at the pin.
+      return { runs, end_s: inputs.simulationTime_s, keys, diagnostics, inputFiles: rc03CaseInputsMeta.sources.map(source => ({ page: source.file, pageSha256: source.sha256 })) }
+    },
+  },
+  'RC-02-envelope': {
+    // A point the F1 build or a validity event refuses leaves the key absent with its reason.
+    run: async ({ scenario }) => {
+      const runs: Run[] = [], outcomes: EnvelopeOutcome[] = []
+      for (const point of rc02Points()) {
+        const run = await runField(scenario, scenario.runLength_s, point, { sampled: volumeId => rc02EnvelopeSampled(volumeId, point) }).catch((error: Error) => { if (error instanceof ValidityEvent || error.message.startsWith('unsupported')) return error; throw error })
+        if (run instanceof Error) { outcomes.push({ fieldLifePoint: point, refused: run.message }); continue }
+        runs.push(run)
+        outcomes.push({ fieldLifePoint: point, volumeId: run.volumeId, summaries: run.summaries })
+      }
+      const perf = perfOf(runs, scenario.runLength_s)
+      return { runs, end_s: scenario.runLength_s, keys: [rc02EnvelopeKey(outcomes)], diagnostics: { points: outcomes.map(o => ('refused' in o ? o : { fieldLifePoint: o.fieldLifePoint, elements: rc02EnvelopeElements(o as Parameters<typeof rc02EnvelopeElements>[0]), summaries: o.summaries, perf: perf.find(row => row.fieldLifePoint === o.fieldLifePoint) })), platforms: platformsRow(runs) } }
+    },
+  },
+}
+
 const main = async () => {
   const arg = (name: string, fallback?: string) => {
     const at = process.argv.indexOf(`--${name}`)
@@ -108,47 +180,21 @@ const main = async () => {
     }
   }
   const caseId = arg('case')
-  if (!['RC-01', 'RC-02', 'RC-03', 'RC-02-envelope'].includes(caseId)) throw new Error(`unsupported: case ${caseId} is not built in this run`)
+  const entry = caseRegistry[caseId]
+  if (entry === undefined) throw new Error(`unsupported: case ${caseId} is not built in this run`)
   const substeps = Number(arg('substeps', '1'))
-  if (substeps !== 1 && !(caseId === 'RC-03' && substeps === 2)) throw new Error('unsupported: --substeps 2 is the RC-03 convergence diagnostic only')
+  if (substeps !== 1 && !(entry.substeps ?? []).includes(substeps)) throw new Error('unsupported: --substeps 2 is the RC-03 convergence diagnostic only')
   const scenario = await Bun.file(arg('scenario', defaultScenarioPath)).json()
-  const inputs = caseId === 'RC-03' ? rc03CaseInputsAtPin() : undefined
-  const end_s: number = inputs?.simulationTime_s ?? scenario.runLength_s
-  const rc03 = (steps: number) => runField(scenario, end_s, undefined, { sampled: volumeId => rc03Sampled(inputs!, volumeId), boundary: (table, feed) => rc03Surge(inputs!, table, feed), substeps: steps })
-  // RC-02-envelope: a point the F1 build or a validity event refuses leaves the key absent with its reason.
-  const runs: Array<Awaited<ReturnType<typeof runField>>> = [], outcomes: EnvelopeOutcome[] = []
-  if (caseId === 'RC-03') runs.push(await rc03(1))
-  else if (caseId === 'RC-02-envelope') {
-    for (const point of rc02Points()) {
-      const run = await runField(scenario, end_s, point, { sampled: volumeId => rc02EnvelopeSampled(volumeId, point) }).catch((error: Error) => { if (error instanceof ValidityEvent || error.message.startsWith('unsupported')) return error; throw error })
-      if (run instanceof Error) { outcomes.push({ fieldLifePoint: point, refused: run.message }); continue }
-      runs.push(run)
-      outcomes.push({ fieldLifePoint: point, volumeId: run.volumeId, summaries: run.summaries })
-    }
-  } else for (const point of caseId === 'RC-01' ? [undefined] : rc02Points()) runs.push(await runField(scenario, end_s, point))
-  const perf = runs.map(run => ({ fieldLifePoint: run.feed.fieldLifePoint, simulated_s: end_s, wall_s: run.wall_s, cpu_s: run.cpu_s, scans: run.report.scans, restarts: run.report.restarts }))
+  const { runs, end_s, keys, diagnostics, inputFiles = [] } = await entry.run({ scenario, substeps })
+  const perf = perfOf(runs, end_s)
   const total = (name: 'simulated_s' | 'wall_s' | 'cpu_s' | 'scans' | 'restarts') => perf.reduce((sum, row) => sum + row[name], 0)
-  const evidence = (run: (typeof runs)[number]) => ({ alarms: run.truth.alarms, events: run.events })
-  const rc01 = caseId === 'RC-01' ? measureRc01(runs[0]!.truth.flows!, runs[0]!.feed) : undefined
-  const views = caseId === 'RC-02' ? runs.map(run => caseMassView(run.truth.flows!, run.feed)) : []
-  const platforms = runs[0]!.platforms.map(p => ({ plantId: p.plantId, process: p.process, ports: p.ports.length }))
-  const keys = caseId === 'RC-03' ? rc03Keys(runs[0]!.summaries) : caseId === 'RC-02-envelope' ? [rc02EnvelopeKey(outcomes)] : rc01?.keys ?? rc02Keys(views)
-  const value = (results: typeof keys, key: string) => { const found = results.find(k => k.key === key); return found?.status === 'measured' ? found.value : undefined }
-  const convergence = (twice: (typeof runs)[number], keys2 = rc03Keys(twice.summaries)) => ({ substeps: 2, keys: keys2, change: keys.map(k => ({ key: k.key, change: (value(keys2, k.key) ?? Number.NaN) - (value(keys, k.key) ?? Number.NaN) })), perf: { wall_s: twice.wall_s, cpu_s: twice.cpu_s, ...twice.report } })
-  const train = runs[0]!.field.get(runs[0]!.feed.plantId) as F1TrainSubsystem
-  // RC-03's receipt lines: f(y₀), the split gas β at the end, the unbuilt scan members; --substeps 2: keys and change.
-  const diagnostics = caseId === 'RC-03' ? { startResidual: [...train.startResidual()], gasBeta: train.gasBeta(), unbuiltScanMembers: train.unbuiltScanMembers, summaries: runs[0]!.summaries, platforms, ...evidence(runs[0]!), ...(substeps === 2 ? { convergence: convergence(await rc03(2)) } : {}) }
-    : caseId === 'RC-02-envelope' ? { points: outcomes.map(o => ('refused' in o ? o : { fieldLifePoint: o.fieldLifePoint, elements: rc02EnvelopeElements(o as Parameters<typeof rc02EnvelopeElements>[0]), summaries: o.summaries, perf: perf.find(row => row.fieldLifePoint === o.fieldLifePoint) })), platforms }
-    : rc01 !== undefined ? { ...rc01.diagnostics, platforms, ...evidence(runs[0]!) }
-    : { points: views.map((view, k) => ({ fieldLifePoint: view.fieldLifePoint, ...rc01Diagnostics(view), perf: perf[k], ...evidence(runs[k]!) })), platforms }
   const pages = new Map<string, string>()
   // SE-28: the fields the run built name the table they ran on; it is the pin's table artefact (petroKB path, sha256),
   // and the run consumed its owner page with it.
   const tables = [...new Set(runs.map(run => run.field.properties.tableSha256))]
   if (tables.some(sha256 => sha256 !== phasePropertiesTableS1Meta.tableSha256)) throw new Error(`the run's fields name property tables ${tables.join(', ')}, not the pin's ${phasePropertiesTableS1Meta.tableSha256}`)
   const table = [{ page: op01PropertyMethod.meta.page, pageSha256: op01PropertyMethod.meta.pageSha256 }, { page: phasePropertiesTableS1Meta.tablePath, pageSha256: phasePropertiesTableS1Meta.tableSha256 }]
-  // D-28: RC-03 read its case inputs from receipt input files, each checked by its sha256 at the pin.
-  if (caseId === 'RC-03') table.push(...rc03CaseInputsMeta.sources.map(source => ({ page: source.file, pageSha256: source.sha256 })))
+  table.push(...inputFiles)
   for (const meta of [...read.values(), ...table]) {
     if ((pages.get(meta.page) ?? meta.pageSha256) !== meta.pageSha256) throw new Error(`${meta.page} read at two page hashes`)
     pages.set(meta.page, meta.pageSha256)

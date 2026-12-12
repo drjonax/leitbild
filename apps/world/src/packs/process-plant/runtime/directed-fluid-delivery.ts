@@ -1,7 +1,7 @@
 import type { CompiledComponent, CompiledPlantGraph, CompiledProcessLink } from '../graph/index.ts'
 import type { CompiledProcessPlant } from '../plant-compiler.ts'
 import { componentVariablePath, processLinkVariablePath, type ProcessPlantBehaviorContext } from './behavior-contract.ts'
-import { clamp, optionalParameterNumber, parameterNumber } from './component-helpers.ts'
+import { clamp, optionalParameterNumber, parameterNumber, libraryParameterNumber } from './component-helpers.ts'
 import { primarySystemPressurizer } from './system-topology.ts'
 import { physicalFlowCapacityKgPerS } from './links/process-link-physical.ts'
 import { isShutdownCoolingSource } from './shutdown-cooling.ts'
@@ -118,7 +118,7 @@ const sourceCapacity = (node: Node, context: ReadContext, dtSeconds: number): nu
   }
   const sump = node.component.kind === 'containmentVolume'
   const inventory = context.readNumber(componentVariablePath(node.component, sump ? 'sumpInventoryKg' : 'inventoryKg'))
-  const flow = sump ? optionalParameterNumber(node.component, 'maxSumpOutflowKgPerS', 0) : context.readNumber(componentVariablePath(node.component, 'availableOutletFlowKgPerS'))
+  const flow = sump ? libraryParameterNumber(node.component, 'maxSumpOutflowKgPerS') : context.readNumber(componentVariablePath(node.component, 'availableOutletFlowKgPerS'))
   return Math.max(0, Math.min(flow, dtSeconds > 0 ? inventory / dtSeconds : inventory > 0 ? Number.POSITIVE_INFINITY : 0))
 }
 const nodeOpening = (node: Node, context: ReadContext): number => node.component.kind === 'processValve'

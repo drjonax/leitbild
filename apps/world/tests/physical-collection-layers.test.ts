@@ -3,7 +3,7 @@ import { physicalCollectionLayerChoices, physicalCollectionLayerChanges } from '
 import type { PhysicalScenePresentation } from '../src/ui/map/physical-scene/types.ts'
 
 const scene = (id: string, layers = [{ id: 'utility-routes', label: 'Utility routes', defaultVisible: false }], hiddenLayerIds?: ReadonlyArray<string>): PhysicalScenePresentation => ({
-  descriptor: { id, revision: 'r', targetObjectId: id, anchor: [0, 0], bearing: 0, bounds: { min: [0, 0, 0], max: [10, 10, 8] }, locationValid: true, modelDigest: 'digest', subjectIds: [], geometryKey: id, levels: [{ id: 'ground', label: 'Ground', elevation: 0, cutHeight: 2 }], layers },
+  descriptor: { id, revision: 'r', targetObjectId: id, anchor: [0, 0], bearing: 0, bounds: { min: [0, 0, 0], max: [10, 10, 8] }, locationValid: true, targetsDigest: 'digest', subjectIds: [], geometryKey: id, levels: [{ id: 'ground', label: 'Ground', elevation: 0, cutHeight: 2 }], layers },
   view: { mode: '2d', levelId: 'ground', separation: 9, live: false, detail: 'auto', cutaway: false, ...(hiddenLayerIds === undefined ? {} : { hiddenLayerIds }) }, status: 'ready', occurrenceCount: 10, renderRevision: 0,
 })
 const label = (value: PhysicalScenePresentation) => `Layout ${value.descriptor.id}`

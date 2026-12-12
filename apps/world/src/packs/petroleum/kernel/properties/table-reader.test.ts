@@ -1,7 +1,7 @@
 // Boundary tests of the property-table reader: hash, parse, receipt record, volume face and boundary records.
 import { createHash } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
-import { phasePropertiesTableS1Text } from '../../blocks/phase-properties-table-s1.ts'
+import { phasePropertiesTableS1Meta, phasePropertiesTableS1Text } from '../../blocks/phase-properties-table-s1.ts'
 import { op01PropertyMethod } from '../../blocks/op01-property-method.ts'
 import { ValidityEvent } from './validity.ts'
 import { boundaryRecord, familyOfVolume, loadPropertyTable, parseCheckedTable, propertyReceiptRecord, sha256Hex, TableValueRefused, type PropertyTable } from './table-reader.ts'
@@ -20,9 +20,14 @@ describe('sha256Hex (FIPS 180-4)', () => {
     expect(sha256Hex(text)).toBe(createHash('sha256').update(text).digest('hex'))
   })
 
+  // The expected hash is the receipt's, as the generator copied it at the run's pin (fix-pin-s2): no literal to retype
+  // at a repin; the table is pinned with the blocks; and the text is still hashed here twice (this reader and node:crypto) against it.
   test('the generated table text hashes to the receipt', () => {
+    expect(phasePropertiesTableS1Meta.pin).toBe(op01PropertyMethod.meta.pin)
+    expect(propertyReceiptRecord().tableSha256).toBe(phasePropertiesTableS1Meta.tableSha256)
+    expect(propertyReceiptRecord().tableSha256).toMatch(/^[0-9a-f]{64}$/)
     expect(sha256Hex(phasePropertiesTableS1Text)).toBe(propertyReceiptRecord().tableSha256)
-    expect(propertyReceiptRecord().tableSha256).toBe('a884647d91a9715890eea15240111e4abd63e8f71eef37605e73dad0069b3b7d')
+    expect(createHash('sha256').update(phasePropertiesTableS1Text, 'utf8').digest('hex')).toBe(propertyReceiptRecord().tableSha256)
   })
 })
 
