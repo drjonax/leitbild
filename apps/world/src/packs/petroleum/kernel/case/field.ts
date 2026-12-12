@@ -19,6 +19,13 @@ import { createF1TrainSubsystem, type BoundarySource } from '../network/subsyste
 import { assembleTrain, type Train } from '../network/train/topology.ts'
 import type { TrainInputs } from '../network/inputs.ts'
 import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
+import type { LineParameters } from '../equipment/line.ts'
+import type { ConnectedField } from '../network/field.ts'
+import type { DampedNewtonSettings } from '../network/init-f2.ts'
+import type { Bdf2Options } from '../network/integrator-f2.ts'
+import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
+import type { FlashSettings } from '../properties/uv.ts'
+import { unsupported } from '../unsupported.ts'
 
 /** The boundary rate at a fed port: the hot-reference stream's mass flow at the feed's point through the molar
  * masses, or a stated molar flow (a rate source, RC-03). */
@@ -108,3 +115,35 @@ export const fieldFromPlatforms = (platforms: ReadonlyArray<PlatformInstance>, o
   const properties = { tableId: options.propertyTable.id, tableSha256: options.propertyTable.sha256, kset: 'table-per-state' as const }
   return createField(subnetworks, [], { integrator, properties, start: options.start })
 }
+
+// ---- S2 (F2) compile (SE, xbuild 2026-12-12-s2; body in case-RC-47) ---------------------------------------------
+/** A compiled connection item as the kernel needs it: a physics item becomes the line subsystem; a declared item
+ * (`physicsInS2` false) compiles to nothing in the network (the fibre's signal is a logic link, RC-14). */
+export interface ConnectionInstance {
+  readonly itemId: string
+  readonly connectionKind: 'multiphase-pipeline' | 'water-injection-line' | 'chemical-umbilical' | 'power-and-fibre-cable'
+  readonly from: { readonly plantId: string; readonly portIds: ReadonlyArray<string> }
+  readonly to: { readonly plantId: string; readonly portIds: ReadonlyArray<string> }
+  readonly physicsInS2: boolean
+  /** Resolved (block references read, derived fields from their sources); present only for a physics item. */
+  readonly line?: LineParameters | undefined
+}
+
+export interface ConnectedFieldOptions {
+  readonly alarmIds: ReadonlyArray<string>
+  /** The S2 table every face reads (RF-1 reads only the S2 receipt, AR-11 in S2), loaded once per caller. */
+  readonly propertyTable: PropertyTableS2
+  /** `op01-field-hot-reference` point the start is solved at (rf1, or an RC-48 to RC-50 point). */
+  readonly pointId: string
+  /** Seabed cells of the line (the lead's grid-convergence choice) and the numerical settings plan-RC-47 names. */
+  readonly seabedCells: number
+  readonly integrator: Bdf2Options
+  readonly start: DampedNewtonSettings
+  readonly flash: FlashSettings
+}
+
+/** RF-1 at F2: Carl-Gustaf (wells, chokes, manifold) and Silvia (slug catcher, HX-6, 20VA002 at F2, the F0 train)
+ * joined by the line. A port that a physics connection uses must carry no `feed` (no rate source at a platform edge). */
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+export const fieldFromConnectedPlatforms = (platforms: ReadonlyArray<PlatformInstance>, connections: ReadonlyArray<ConnectionInstance>, options: ConnectedFieldOptions): ConnectedField =>
+  unsupported('case-RC-47 (field)', `fieldFromConnectedPlatforms(${platforms.length} platforms, ${connections.length} connections, ${options.pointId})`)

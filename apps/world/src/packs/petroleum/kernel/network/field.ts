@@ -5,6 +5,11 @@ import type { AlarmTransition } from '../logic/alarms.ts'
 import { ValidityEvent, type ValidityReasonId } from '../properties/validity.ts'
 import type { AdvanceReport, Integrator, IntegratorState, KernelSystem } from './integrator.ts'
 import type { PlatformSubsystem, SubsystemCheckpoint, SubsystemTruth } from './subsystem.ts'
+import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
+import type { FlashState } from '../properties/uv.ts'
+import { unsupported } from '../unsupported.ts'
+import type { F2AdvanceReport, F2Integrator, ImplicitKernelSystem } from './integrator-f2.ts'
+import type { F2Start } from './init-f2.ts'
 
 export interface PortConnection {
   readonly from: { readonly plantId: string; readonly portId: string }
@@ -131,3 +136,56 @@ export const createField = (
     },
   }
 }
+
+// ---- S2 (F2) types: the line as the connection subsystem (SE, xbuild 2026-12-12-s2; body in case-RC-47) ----------
+// The field's system is the platforms' slices, then the connections' slices. Per right-hand side: every platform
+// `evaluate`s at its slice (UV solves); each connection reads its two port volumes (`portVolume`), writes its own dy
+// and returns the end-link flows; each platform then takes its derivative with those flows. Nothing crosses a platform
+// edge as a pressure or a rate: a flow at either edge comes from the pressures on both sides of the link.
+
+/** A platform's state behind a connected port at the current evaluation: never a set point. */
+export interface PortVolumeState { readonly plantId: string; readonly portId: string; readonly volumeId: string; readonly state: FlashState }
+
+/** An F2 platform subsystem: a `PlatformSubsystem` whose ports expose live volumes and take link flows. */
+export interface ConnectedPlatform extends PlatformSubsystem {
+  readonly portVolume: (portId: string) => PortVolumeState
+  /** dy of the slice with the link flows into its port volumes (signed, into the platform). */
+  readonly portDerivative: (t_s: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => void
+  /** Silvia at F2: the F0 boundary at 20VA002 (D2-08); absent on Carl-Gustaf. */
+  readonly f0Boundary?: F0Boundary | undefined
+}
+
+/** A connection item with physics in S2, compiled as its own subsystem (the multiphase line). */
+export interface ConnectionSubsystem {
+  readonly itemId: string
+  readonly connectionKind: 'multiphase-pipeline'
+  readonly from: PortConnection['from']
+  readonly to: PortConnection['to']
+  readonly size: number
+  readonly state: () => Float64Array
+  readonly setState: (y: Float64Array) => void
+  /** Its own dy, and the end-link flows into the `from` and `to` port volumes (signed, into each platform). */
+  readonly derivative: (t_s: number, y: Float64Array, ends: { readonly from: PortVolumeState; readonly to: PortVolumeState }, dy: Float64Array) => { readonly from: InventoryFlow; readonly to: InventoryFlow }
+  readonly evaluate: (t_s: number, y: Float64Array) => void
+  /** Cell pressures, temperatures, gas fractions and face flows at the last evaluation; E-12 counts are the integrator's. */
+  readonly truth: () => { readonly cells: ReadonlyArray<{ readonly cellId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly gasVolumeFraction: number }>; readonly faces: ReadonlyArray<{ readonly faceId: string; readonly massFlow_kg_per_s: number }> }
+}
+
+/** The F2 field: `Field` with the F2 integrator, its start, and the connections' truth. Checkpoint parked (RC-40). */
+export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance'> {
+  readonly fidelity: 'F2'
+  readonly advance: (to_s: number) => F2AdvanceReport
+  readonly start: F2Start
+  readonly connection: (itemId: string) => ReturnType<ConnectionSubsystem['truth']>
+  readonly system: ImplicitKernelSystem
+}
+
+/** Platforms and connections under one F2 integrator. Refused (construction, `unsupported`): a connection whose end
+ * names no port of its platform, a port with two connections, and any bare `PortConnection` or boundary feed at a
+ * port a connection uses (a pressure-or-rate exchange at a platform edge). */
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+export const createConnectedField = (
+  platforms: ReadonlyArray<ConnectedPlatform>,
+  connections: ReadonlyArray<ConnectionSubsystem>,
+  options: { readonly integrator: F2Integrator; readonly properties: FieldProperties; readonly pointId: string },
+): ConnectedField => unsupported('case-RC-47 (field)', `createConnectedField(${platforms.length} platforms, ${connections.length} connections, ${options.integrator.id}, ${options.pointId})`)

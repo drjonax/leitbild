@@ -20,7 +20,18 @@ const measured = z.object({
   /** The gate key's value in the unit its name carries. */
   value: finite,
   elements: z.array(element),
+  /** S2, D2-07: a key sampled under the lead's steadiness criterion; the gate caps it at `green-ref`. */
+  label: z.literal('lead criterion (W2-01)').optional(),
+  /** S2, D2-08: the key reads flow across the F0 boundary at 20VA002; a label, not a status change. The receipt then
+   * carries `boundary`. */
+  boundaryLimited: z.literal(true).optional(),
 }).strict()
+
+/** S2, D2-07: how steadiness was judged (kernel/network/init-f2.ts `SteadinessRecord`). */
+const steadiness = z.discriminatedUnion('method', [
+  z.object({ label: z.literal('lead criterion (W2-01)'), method: z.literal('steady-solve'), newtonTolerance: finite, maxScaledResidual: finite, iterations: z.number().int().nonnegative(), steady: z.boolean() }).strict(),
+  z.object({ label: z.literal('lead criterion (W2-01)'), method: z.literal('window'), window_s: finite, relativeChangeLimit: finite, maxRelativeChange: finite, loops: z.array(z.object({ loopTag: z.string().min(1), inBand: z.boolean() }).strict()), steady: z.boolean() }).strict(),
+])
 
 const absent = z.object({
   key: z.string().min(1),
@@ -50,6 +61,16 @@ export const caseReceiptSchema = z.object({
     scans: z.number().int().nonnegative(),
     restarts: z.number().int().nonnegative(),
   }),
+  /** S2, D2-08: present when any key is `boundaryLimited`. */
+  boundary: z.object({ volumeId: z.string().min(1), fidelity: z.literal('F0'), reason: z.literal('flow across the F0 boundary at 20VA002') }).strict().optional(),
+  steadiness: steadiness.optional(),
+  /** S2, init-f2: the start residual f(y0), never scaled away (`StartResidual`). */
+  start: z.object({
+    maxScaled: finite,
+    iterations: z.number().int().nonnegative(),
+    worst: z.array(z.object({ owner: z.string().min(1), scaled: finite }).strict()),
+    hotReferenceCheck: z.array(z.object({ element: z.string().min(1), relativeError: finite }).strict()),
+  }).strict().optional(),
 })
 
 export type CaseReceipt = z.output<typeof caseReceiptSchema>

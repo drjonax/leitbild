@@ -4,21 +4,48 @@
   "pin": "52253d0aff43343bf8df2aac3a936d1ca31316be",
   "modules": {
     "scenario/": {
-      "estimate": 450,
+      "estimate": 800,
       "keys": [
+        "assemblyRefusalUntested_count",
+        "assemblyRulesWithoutLimitMarkedPassed_count",
+        "rc48CheckError_count",
+        "rc49CheckError_count",
+        "rc50CheckError_count",
         "skeleton"
       ],
       "headings": [
-        "field/reference-configurations.md",
-        "field/assembly-rules.md#how-a-placed-field-is-checked-in-leitbild",
         "field/assembly-rules.md#ar-01-topology",
+        "field/assembly-rules.md#ar-02-port-matching",
         "field/assembly-rules.md#ar-03-instance-parameters-and-operating-point",
+        "field/assembly-rules.md#ar-04-inlet-slots",
+        "field/assembly-rules.md#ar-05-processing-capacity",
+        "field/assembly-rules.md#ar-06-meg-recovery",
+        "field/assembly-rules.md#ar-07-overpressure",
         "field/assembly-rules.md#ar-10-communications",
         "field/assembly-rules.md#ar-11-validity",
+        "field/assembly-rules.md#ar-12-identity",
+        "field/assembly-rules.md#ar-13-geometry",
+        "field/assembly-rules.md#how-a-placed-field-is-checked-in-leitbild",
         "field/assembly-rules.md#refusal-register",
+        "field/assembly-rules.md#s2-limits-per-rule",
+        "field/assembly-rules.md#s2-refusal-register",
+        "field/assembly-rules.md#s2-refusal-test-run",
+        "field/assembly-rules.md#what-s2-adds",
+        "field/connection-items.md#allowed-kind-pairs",
+        "field/connection-items.md#connection-kinds",
+        "field/connection-items.md#item-form",
+        "field/connection-items.md#parameters-per-kind",
+        "field/connection-items.md#power-and-fibre-cable-as-one-item",
+        "field/connection-items.md#routing-factor",
+        "field/reference-configurations.md",
+        "field/reference-configurations.md#rf-1-connection-items-s2",
+        "field/reference-configurations.md#rf-1-instances-at-the-rf-1-point-s2",
         "interfaces/control-location-state.md#states",
-        "templates/parameters-and-ports.md#ports-in-s1"
-      ]
+        "templates/parameters-and-ports.md#connection-parameter-ranges-in-s2",
+        "templates/parameters-and-ports.md#ports-in-s1",
+        "templates/parameters-and-ports.md#ports-in-s2"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit): S2 field rules (split into field-rules/ per group)"
     },
     "kernel/properties/molar-mass.ts": {
       "estimate": 60,
@@ -174,7 +201,7 @@
       "headings": []
     },
     "tools/": {
-      "estimate": 375,
+      "estimate": 575,
       "plumbing": true,
       "keys": [
         "codegen",
@@ -182,7 +209,7 @@
       ],
       "headings": [],
       "note": "260 from 200 (lead, RC-02): run-case serves RC-01 and RC-02; split per case at plan-RC-03",
-      "reason": "plan-RC-03: receipt-input codegen (D-28), RC-03 and the F1 envelope run (+60) | serves codegen, headless case | REL plan-rc03 applied"
+      "reason": "plan-RC-03: receipt-input codegen (D-28), RC-03 and the F1 envelope run (+60) | serves codegen, headless case | REL plan-rc03 applied | 2026-12-12-s2 codegen: S2 fences, table shaping (+200 per plan 0a)"
     },
     "blocks/": {
       "generated": true,
@@ -303,16 +330,25 @@
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | lane A: held-drop reference flow reads the hot-reference opening | reads the vessel valve list of op01-s-hp-separator"
     },
     "kernel/inventory/": {
-      "estimate": 120,
+      "estimate": 280,
       "headings": [
-        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
-        "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
-        "model/operating-equations.md#initialisation-from-the-hot-reference",
         "model/operating-equations.md#events-and-restart-from-the-conserved-state",
+        "model/operating-equations.md#initialisation-from-the-hot-reference",
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/operating-equations.md#oe-02-energy-balance-per-volume",
+        "model/operating-equations.md#oe-04-pressure-from-the-gas-inventory",
+        "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
+        "model/operating-equations.md#s2-the-interfield-line-as-one-inventory",
         "model/phase-properties.md#online-phase-split",
         "model/phase-properties.md#phase-properties-at-runtime"
       ],
-      "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | generic inventories; S2 line pack and slug catcher join here | REL plan-rc03 applied"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit): F2 kinds",
+      "keys": [
+        "rc47FieldEnergyClosureError_K",
+        "rc47FieldMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction"
+      ]
     },
     "kernel/network/integrator-f1.ts": {
       "estimate": 70,
@@ -379,6 +415,216 @@
         "systems/separation/hp-separator.md#selected-values"
       ],
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count | REL plan-rc03 applied"
+    },
+    "kernel/unsupported.ts": {
+      "estimate": 20,
+      "keys": [
+        "plumbing"
+      ],
+      "headings": [],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)",
+      "plumbing": true
+    },
+    "kernel/equipment/line.ts": {
+      "estimate": 280,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc13HubInletPressureExceedanceError_Pa",
+        "rc13LineInventoryClosureError_fraction",
+        "rc14LinePeakPressureError_Pa"
+      ],
+      "headings": [
+        "model/operating-equations.md#s2-the-interfield-line-as-one-inventory",
+        "model/operating-equations.md#stiffness-and-integration-of-the-line",
+        "model/hydraulics.md#hy-7-drift-closure-for-oe-14",
+        "connections/multiphase-pipeline.md#equations-and-validity"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/equipment/drift.ts": {
+      "estimate": 150,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc13HubInletPressureExceedanceError_Pa",
+        "rc13LineInventoryClosureError_fraction",
+        "rc14LinePeakPressureError_Pa"
+      ],
+      "headings": [
+        "model/hydraulics.md#hy-7-drift-closure-for-oe-14"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/equipment/well.ts": {
+      "estimate": 120,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc13HubInletPressureExceedanceError_Pa",
+        "rc13LineInventoryClosureError_fraction",
+        "rc14LinePeakPressureError_Pa"
+      ],
+      "headings": [
+        "systems/wells/carl-gustaf-wells.md#equations-and-validity"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/equipment/choke.ts": {
+      "estimate": 180,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc13HubInletPressureExceedanceError_Pa",
+        "rc13LineInventoryClosureError_fraction",
+        "rc14LinePeakPressureError_Pa"
+      ],
+      "headings": [
+        "systems/wells/trees-and-chokes.md#equations-and-validity",
+        "systems/wells/trees-and-chokes.md#dynamics-of-interest"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/equipment/slug-catcher.ts": {
+      "estimate": 120,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc13SlugCatcherLevelExceedanceError_m",
+        "rc53SifResponseExceedanceError_s"
+      ],
+      "headings": [
+        "connections/hub-inlet-and-slug-catcher.md#equations-and-validity",
+        "connections/hub-inlet-and-slug-catcher.md#dynamics-of-interest",
+        "model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/equipment/heater.ts": {
+      "estimate": 80,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc53CheckError_count"
+      ],
+      "headings": [
+        "connections/hub-inlet-and-slug-catcher.md#equations-and-validity"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/network/integrator-f2.ts": {
+      "estimate": 250,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc13HubInletPressureExceedanceError_Pa",
+        "rc13LineInventoryClosureError_fraction",
+        "rc14LinePeakPressureError_Pa",
+        "integratorBudget_cpu_s_per_s"
+      ],
+      "headings": [
+        "model/computational-design-review.md#field-coupling-and-integrator",
+        "model/operating-equations.md#stiffness-and-integration-of-the-line"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/network/init-f2.ts": {
+      "estimate": 180,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/computational-design-review.md#field-coupling-and-integrator",
+        "model/operating-equations.md#initialisation-from-the-hot-reference"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/network/field.ts": {
+      "estimate": 200,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/computational-design-review.md#integrator",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
+        "model/phase-properties.md#stream-families",
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/computational-design-review.md#field-coupling-and-integrator"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/properties/uv.ts": {
+      "estimate": 150,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "model/operating-equations.md#oe-02-energy-balance-per-volume"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/properties/face.ts": {
+      "estimate": 60,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/phase-properties.md#phase-properties-at-runtime"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+    },
+    "kernel/properties/table-s2/": {
+      "estimate": 250,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "propertyPhasePresenceMismatch_count"
+      ],
+      "headings": [
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "model/phase-properties.md#s2-stream-families",
+        "model/phase-properties.md#s2-on-the-s12-basis",
+        "model/phase-properties.md#phase-presence"
+      ],
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
     }
   }
 }
