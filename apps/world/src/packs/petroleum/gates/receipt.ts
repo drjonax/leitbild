@@ -26,11 +26,13 @@ const measured = z.object({
    * carries `boundary`. */
   boundaryLimited: z.literal(true).optional(),
   /** S2, plan-RC-47: the interim forms the key's value passed through (each a label, not a status change). */
-  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)'])).optional(),
+  /** `MP p held (W2-23)` (D2-17): the key reads the MP gas link's hydraulics at its held pressure; boundary-limited and
+   * not counted as evidence (the gate reports it, never passes it). */
+  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)'])).optional(),
 }).strict()
 
 /** S2, D2-07: how steadiness was judged (kernel/network/init-f2.ts `SteadinessRecord`). */
-const steadiness = z.discriminatedUnion('method', [
+export const steadinessSchema = z.discriminatedUnion('method', [
   z.object({
     label: z.literal('lead criterion (W2-01)'), method: z.literal('steady-solve'), newtonTolerance: finite, maxScaledResidual: finite, iterations: z.number().int().nonnegative(), steady: z.boolean(),
     /** RC-47: the run with scan and loops live before the solve; its largest relative change is logged, not judged. */
@@ -40,25 +42,63 @@ const steadiness = z.discriminatedUnion('method', [
 ])
 
 /** S2, D2-13 (OQ-1): derived γ against NeqSim (the outside reference, `check-gamma` in the case run) at the RC-47 choke
- * and valve states. A miss (`pass: false`) is raised: no key of the receipt passes (gates unit). */
-const gammaComparisons = z.object({
+ * and valve states. A miss (`pass: false`) is raised: the keys it affects (`affects`, else every key of the receipt)
+ * are not passed, with the reason (gates unit). Written by calc/rc47-s2-run/gamma_check.py as gamma-check.json in the
+ * receipt folder (D2-13: output in the receipt folder); a receipt may also carry it inline. */
+export const gammaComparisonsSchema = z.object({
   label: z.literal('derived γ (W2-05)'),
   reference: z.object({ tool: z.literal('NeqSim'), version: z.string().min(1), output: z.string().min(1) }).strict(),
-  /** Relative tolerance and its source (SE: class B of xwrite/bands.json, 0.1; γ moves only the solved openings). */
+  /** Relative tolerance and its source: class A of xwrite/bands.json, 0.01 (owner D2-16, superseding SE's class B). */
   tolerance: z.object({ rel: finite.positive(), source: z.string().min(1) }).strict(),
   /** The bound applied before the comparison: c_v > 0, c_p > c_v, γ ≤ upper (blocks/property-derivation-basis.ts). */
   upperBound: z.object({ value: finite, source: z.string().min(1) }).strict(),
   items: z.array(z.object({
     site: z.string().min(1), pointId: z.string().min(1), volumeId: z.string().min(1),
-    pressure_Pa: finite, temperature_K: finite, derived: finite, reference: finite, relativeError: finite, pass: z.boolean(),
+    /** `reference` and `relativeError` are null only when NeqSim formed no value (`note` says why); the item then fails. */
+    pressure_Pa: finite, temperature_K: finite, derived: finite, reference: finite.nullable(), relativeError: finite.nullable(), pass: z.boolean(),
+    /** Gate keys the miss affects; left out, every key of the receipt (interfaces §8). */
+    affects: z.array(z.string().min(1)).optional(),
+    /** Why `reference` could not be formed (e.g. no gas phase in the NeqSim flash): the item then fails. */
+    note: z.string().min(1).optional(),
+  }).strict()).min(1),
+  /** D2-16: the worst γ error per point, pass or fail. */
+  worstByPoint: z.array(z.object({ pointId: z.string().min(1), site: z.string().min(1), relativeError: finite.nullable() }).strict()).optional(),
+  /** How the check ran (script and generating-model hashes, interpreter, NeqSim jar); not judged. */
+  provenance: z.record(z.string(), z.unknown()).optional(),
+}).strict()
+
+/** S2, D2-13: the gas-phase states the kernel derived γ at (CG chokes, 20PV5001, the MP link), for the `check-gamma`
+ * step: composition over op01-fluid-basis#components, the derived value and the bound applied. */
+const gammaStates = z.object({
+  label: z.literal('derived γ (W2-05)'),
+  components: z.array(z.string().min(1)).min(1),
+  upperBound: z.object({ value: finite, source: z.string().min(1) }).strict(),
+  /** The output the check writes beside the receipt. */
+  output: z.literal('gamma-check.json'),
+  states: z.array(z.object({
+    site: z.string().min(1), pointId: z.string().min(1), volumeId: z.string().min(1), pressure_Pa: finite.positive(), temperature_K: finite.positive(),
+    moleFraction_mol_per_mol: z.array(finite.nonnegative()).min(1), derived: finite, affects: z.array(z.string().min(1)).optional(),
   }).strict()).min(1),
 }).strict()
+
+/** S2, D2-15: each multiphase link's gas mass fraction over the case and every crossing of the HY-4 switch (the
+ * kernel's `hy4GasMassFractionSwitch`); a crossing during a case flags its result, not accepted. */
+const gasFractionSwitch = z.object({
+  threshold: finite, source: z.string().min(1),
+  links: z.array(z.object({
+    linkId: z.string().min(1), pointId: z.string().min(1), minimum: finite, maximum: finite,
+    crossings: z.array(z.object({ step: z.number().int().nonnegative(), t_s: finite }).strict()),
+  }).strict()),
+}).strict()
+
+/** D2-14: the owner's figure, quoted as such; the case runner flags openings above it. */
+export const openingFlagAbove = { fraction: 0.9, source: 'owner D2-14 ("about 90 % open")' } as const // xbuild:literal owner D2-14 figure, quoted
 
 /** S2, D2-14 (OQ-2): 20PV5001's opening at every RC-47 state, flagged above the owner's "about 90 %". */
 const openings = z.object({
   valveTag: z.string().min(1),
   /** The owner's figure, quoted as such (D2-14). */
-  flagAbove: z.object({ fraction: z.literal(0.9), source: z.literal('owner D2-14 ("about 90 % open")') }).strict(), // xbuild:literal owner D2-14 figure, quoted
+  flagAbove: z.object({ fraction: z.literal(openingFlagAbove.fraction), source: z.literal(openingFlagAbove.source) }).strict(),
   records: z.array(z.object({
     pointId: z.string().min(1), state: z.enum(['start', 'run-max', 'run-min', 'steady']), opening_fraction: finite, flagged: z.boolean(),
   }).strict()),
@@ -76,6 +116,13 @@ const directionOnly = z.object({
 const boundaryNode = z.object({
   volumeId: z.enum(['OP01.S.20VA002', 'OP01.S.27VG001']),
   reason: z.enum(['flow across the F0 boundary at 20VA002', 'flow across the F0 boundary at 27VG001 (20PV5001 gas, D2-12)']),
+}).strict()
+
+const startResidual = z.object({
+  maxScaled: finite,
+  iterations: z.number().int().nonnegative(),
+  worst: z.array(z.object({ owner: z.string().min(1), scaled: finite }).strict()),
+  hotReferenceCheck: z.array(z.object({ element: z.string().min(1), relativeError: finite }).strict()),
 }).strict()
 
 const absent = z.object({
@@ -105,22 +152,25 @@ export const caseReceiptSchema = z.object({
     cpu_s: finite.nonnegative(),
     scans: z.number().int().nonnegative(),
     restarts: z.number().int().nonnegative(),
+    /** S2 (F2): Newton iterations and Jacobian refreshes of the implicit integrator, summed over the case's runs. */
+    newtonIterations: z.number().int().nonnegative().optional(),
+    jacobianRefreshes: z.number().int().nonnegative().optional(),
   }),
   /** S2, D2-08 and D2-12: present when any key is `boundaryLimited`; one entry per F0 boundary node crossed. */
   boundary: z.object({ fidelity: z.literal('F0'), nodes: z.array(boundaryNode).min(1) }).strict().optional(),
-  steadiness: steadiness.optional(),
-  gammaComparisons: gammaComparisons.optional(),
+  steadiness: steadinessSchema.optional(),
+  /** S2, RC-47 at several points in one receipt: each point's steadiness and start residual (D2-07). */
+  points: z.array(z.object({ pointId: z.string().min(1), steadiness: steadinessSchema, start: startResidual }).strict()).optional(),
+  gammaComparisons: gammaComparisonsSchema.optional(),
+  gammaStates: gammaStates.optional(),
+  gasFractionSwitch: gasFractionSwitch.optional(),
   openings: z.array(openings).optional(),
   directionOnly: directionOnly.optional(),
   /** S2, init-f2: the start residual f(y0), never scaled away (`StartResidual`). */
-  start: z.object({
-    maxScaled: finite,
-    iterations: z.number().int().nonnegative(),
-    worst: z.array(z.object({ owner: z.string().min(1), scaled: finite }).strict()),
-    hotReferenceCheck: z.array(z.object({ element: z.string().min(1), relativeError: finite }).strict()),
-  }).strict().optional(),
+  start: startResidual.optional(),
 })
 
 export type CaseReceipt = z.output<typeof caseReceiptSchema>
 export type ReceiptKey = CaseReceipt['keys'][number]
 export type ReceiptElement = z.output<typeof element>
+export type GammaComparisons = z.output<typeof gammaComparisonsSchema>

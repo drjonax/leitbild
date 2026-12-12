@@ -1,14 +1,19 @@
 // Gate runner CLI (xbuild unit H3, LB): judges every case key of a slice's fence from the case receipts in petroKB.
-// Usage: bun run gates --slice S1|S2 [--case RC-01] --petrokb <repo> --commit <leitbild sha> --out <dir>
+// Usage: bun run gates --slice S1|S2 [--case RC-01] --petrokb <repo> --commit <leitbild sha> --out <dir> [--junit <file>]
 // Reads calc/<rc>-<slice>-run/receipt.json; pages are hashed at the blocks' pin with `git show`, never a working tree.
+// S2 adds gates/s2-rules.ts: the receipt labels and refusals (γ from gamma-check.json beside the receipt), and the slice
+// counts; assemblyRefusalUntested_count reads the pack's own test run as junit (--junit, else run here into <out>).
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { op01RcReferenceOutputs } from '../blocks/op01-rc-reference-outputs.ts'
 import { op01RcReferenceOutputsS2 } from '../blocks/op01-rc-reference-outputs-s2.ts'
 import { op01S1Gates } from '../blocks/op01-s1-gates.ts'
 import { op01S2Gates } from '../blocks/op01-s2-gates.ts'
-import { caseReceiptSchema } from '../gates/receipt.ts'
+import { op01TemplateParametersS2 } from '../blocks/op01-template-parameters-s2.ts'
+import { caseReceiptSchema, gammaComparisonsSchema, type CaseReceipt, type GammaComparisons } from '../gates/receipt.ts'
+import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, templateRangeEndCasesNotPassed, type TemplateCase } from '../gates/s2-rules.ts'
+import { s2Register } from '../scenario/field-rules/register.ts'
 import { proposedReferences, referenceLookup } from '../gates/references.ts'
 import { gateMarkdown, gateReport } from '../gates/report.ts'
 import { judgeCase, type CaseResult, type Fence } from '../gates/rules.ts'
@@ -70,6 +75,17 @@ for (const key of Object.keys(block.meta.keys)) {
 }
 if (only !== undefined && !caseKeys.has(only)) throw new Error(`${only} has no key in ${block.meta.fence}`)
 
+const s2 = slice === 'S2'
+const receipts = new Map<string, CaseReceipt>()
+/** D2-13: the check-gamma output beside a receipt that lists γ states (or the receipt's own inline comparison). */
+const gammaOf = (receipt: CaseReceipt, path: string): { gamma?: GammaComparisons; problem?: string } => {
+  if (receipt.gammaStates === undefined || receipt.gammaComparisons !== undefined) return {}
+  const file = join(dirname(path), receipt.gammaStates.output)
+  if (!existsSync(file)) return { problem: `${receipt.gammaStates.output} absent` }
+  const parsed = gammaComparisonsSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
+  return parsed.success ? { gamma: parsed.data } : { problem: `${receipt.gammaStates.output} does not parse: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}` }
+}
+
 const cases: Array<CaseResult & { receipt?: string }> = []
 for (const [caseId, keys] of caseKeys) {
   if (only !== undefined && caseId !== only) continue
@@ -85,10 +101,31 @@ for (const [caseId, keys] of caseKeys) {
     continue
   }
   const references = referencesOf(caseId)
-  cases.push({ receipt, ...judgeCase(fence, references, caseId, keys, parsed.data, { pin, commit, pageSha256 }) })
+  const judged = judgeCase(fence, references, caseId, keys, parsed.data, { pin, commit, pageSha256 })
+  receipts.set(caseId, parsed.data)
+  if (!s2) { cases.push({ receipt, ...judged }); continue }
+  const { gamma, problem } = gammaOf(parsed.data, path)
+  cases.push({ receipt, ...applyS2Rules(judged, parsed.data, references, gamma, problem) })
 }
 
-const report = gateReport(slice, pin, commit, proposed(), cases)
+/** S2 slice counts. The pack's own refusal tests: `bun test --reporter=junit` over scenario/field-rules, unless given. */
+const sliceKeys = () => {
+  const given = option('--junit')
+  const junit = given ?? join(out, 'assembly-tests.junit.xml')
+  if (given === undefined) {
+    mkdirSync(out, { recursive: true })
+    const world = new URL('../../../../', import.meta.url).pathname
+    Bun.spawnSync(['bun', 'test', 'src/packs/petroleum/scenario/field-rules', '--reporter=junit', `--reporter-outfile=${junit}`], { cwd: world })
+  }
+  const outcomes = existsSync(junit) ? junitOutcomes(readFileSync(junit, 'utf8')) : new Map<string, boolean>()
+  const templateCases = op01TemplateParametersS2.require('templateCases', 'the template range-end cases') as unknown as ReadonlyArray<TemplateCase>
+  return [
+    { source: 'op01-template-parameters-s2#templateCases (run-in-s2) and the case receipts', ...templateRangeEndCasesNotPassed(fence.value('templateRangeEndCasesNotPassed_count'), templateCases, cases, receipts.get('RC-47')) },
+    { source: `scenario/field-rules/register.ts against ${junit}`, ...assemblyRefusalUntested(fence.value('assemblyRefusalUntested_count'), s2Register, outcomes) },
+  ]
+}
+
+const report = gateReport(slice, pin, commit, proposed(), cases, s2 && only === undefined ? sliceKeys() : undefined)
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, 'gate.md'), gateMarkdown(report))
 writeFileSync(join(out, 'gate.json'), `${JSON.stringify(report, null, 2)}\n`)

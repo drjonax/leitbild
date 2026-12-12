@@ -664,6 +664,33 @@
         "model/reference-cases.md#s2-gate-keys-per-case"
       ],
       "reason": "plan-RC-47"
+    },
+    "gates/s2-rules.ts": {
+      "estimate": 110,
+      "keys": [
+        "templateRangeEndCasesNotPassed_count",
+        "assemblyRefusalUntested_count",
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/build-readiness.md#keys-per-gate"
+      ],
+      "reason": "wire-rc47 (LB, 2026-12-12-s2): S2 receipt labels and refusals (D2-07, D2-08, D2-13, D2-15, D2-16, D2-17) and the two slice counts; new row for the lead to confirm"
+    },
+    "tools/run-case-rc47.ts": {
+      "estimate": 140,
+      "plumbing": true,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [],
+      "reason": "wire-rc47 (LB, 2026-12-12-s2): RC-47 case entry and S2 receipt fields (plan-RC-47 run-case row +50, split out of run-case.ts); new row for the lead to confirm"
     }
   }
 }

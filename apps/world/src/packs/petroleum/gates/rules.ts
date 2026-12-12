@@ -25,6 +25,8 @@ export interface KeyVerdict {
   readonly measured?: number
   readonly reason?: string
   readonly decision?: string
+  /** S2 display labels, not statuses (D2-08): `boundary-limited` shows as `green (boundary-limited)`. */
+  readonly labels?: ReadonlyArray<string>
 }
 
 /** The `…Tolerance_…` key paired with a measured `…Error_…` key of the same stem. */
@@ -44,10 +46,11 @@ export const staleness = (receipt: CaseReceipt, run: RunUnderTest): string[] => 
 const halt = (key: string, by: string): string =>
   `owner decision: ${key} misses its ${by} tolerance by more than 2x; every case depending on it is halted until the owner rules`
 
-type Verdict = Pick<KeyVerdict, 'status' | 'reason' | 'decision'>
+export type Verdict = Pick<KeyVerdict, 'status' | 'reason' | 'decision'>
 
+// spec: model/build-readiness.md#keys-per-gate
 /** One error against one tolerance: exact comparison, no bands. A zero tolerance passes only at exactly zero. */
-const compare = (key: string, error: number, tol: number, by: string, pass: 'green' | 'green-ref'): Verdict => {
+export const compare = (key: string, error: number, tol: number, by: string, pass: 'green' | 'green-ref'): Verdict => {
   if (error <= tol) return { status: pass }
   if (tol > 0 && error > 2 * tol) return { status: 'halted', reason: `${error} > 2 x ${tol}`, decision: halt(key, by) }
   return { status: 'red', reason: `${error} > ${tol}` }

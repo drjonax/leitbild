@@ -5,7 +5,9 @@
 // Cases are dispatched through `caseRegistry` (keyed by case id); every entry's receipt is written the same way.
 // RC-02 runs the scenario once per field-life point, its train's feed set to the point (D-04 run length each).
 // RC-03 and RC-02-envelope (3b) run the F1 field, truth sampled every scan; RC-03 `--substeps 2` adds a convergence run.
-// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--scenario <json>]
+// RC-47 (S2, F2) runs the connected RF-1 at each `--point` (rf1, RC-48, RC-49, RC-50; comma list; rf1 when not given)
+// through tools/run-case-rc47.ts; its receipt goes to petroKB calc/rc47-s2-run/receipt.json.
+// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--scenario <json>]
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -27,6 +29,7 @@ import type { NetworkFlows } from '../kernel/network/train/solve.ts'
 import { loadPropertyTable, type PropertyTable } from '../kernel/properties/table-reader.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
+import { compileRc47, loadRc47Kernel, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Tables, type Rc47PointRun, type RunRc47Point } from './run-case-rc47.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
 
@@ -93,14 +96,20 @@ export interface CaseOutcome {
   readonly runs: ReadonlyArray<Awaited<ReturnType<typeof runField>>>
   /** Simulated seconds of each run. */
   readonly end_s: number
-  readonly keys: ReadonlyArray<CaseKeyResult>
+  readonly keys: ReadonlyArray<CaseKeyResult | CaseReceipt['keys'][number]>
   readonly diagnostics: unknown
   readonly inputFiles?: ReadonlyArray<{ readonly page: string; readonly pageSha256: string }>
+  /** An S2 (F2) case: what the S1 path derives from `runs` (fidelity, perf, the table it read) and the S2 receipt fields. */
+  readonly receipt?: { readonly fidelity: string; readonly perf: CaseReceipt['perf']; readonly tables: ReadonlyArray<{ readonly page: string; readonly pageSha256: string }>; readonly fields: Readonly<Record<string, unknown>> }
 }
 /** A registered case: how it runs and the `--substeps` values it admits besides 1. */
 export interface CaseEntry {
   readonly substeps?: ReadonlyArray<number>
-  readonly run: (context: { readonly scenario: { items: unknown[]; config: unknown; runLength_s: number }; readonly substeps: number }) => Promise<CaseOutcome>
+  /** The `--point` values the case admits (the first is the default); none: `--point` is refused. */
+  readonly points?: ReadonlyArray<string>
+  /** The case scenario when `--scenario` is not given (S1: rf1-case.json). */
+  readonly scenario?: string
+  readonly run: (context: { readonly scenario: { items: unknown[]; config: unknown; runLength_s: number }; readonly substeps: number; readonly points: ReadonlyArray<string> }) => Promise<CaseOutcome>
 }
 type Run = Awaited<ReturnType<typeof runField>>
 const perfOf = (runs: ReadonlyArray<Run>, end_s: number) => runs.map(run => ({ fieldLifePoint: run.feed.fieldLifePoint, simulated_s: end_s, wall_s: run.wall_s, cpu_s: run.cpu_s, scans: run.report.scans, restarts: run.report.restarts }))
@@ -156,6 +165,24 @@ export const caseRegistry: Readonly<Record<string, CaseEntry>> = {
       return { runs, end_s: scenario.runLength_s, keys: [rc02EnvelopeKey(outcomes)], diagnostics: { points: outcomes.map(o => ('refused' in o ? o : { fieldLifePoint: o.fieldLifePoint, elements: rc02EnvelopeElements(o as Parameters<typeof rc02EnvelopeElements>[0]), summaries: o.summaries, perf: perf.find(row => row.fieldLifePoint === o.fieldLifePoint) })), platforms: platformsRow(runs) } }
     },
   },
+  'RC-47': {
+    points: rc47Points, scenario: rc47ScenarioPath,
+    run: async ({ scenario, points }) => rc47Outcome(scenario, points, await loadRc47Kernel()),
+  },
+}
+
+/** RC-47 over its points with `runPoint` (kernel/case/rc47.ts, or a test double), each point timed on its own. */
+export const rc47Outcome = async (scenario: { items: unknown[]; config: unknown }, points: ReadonlyArray<string>, runPoint: RunRc47Point): Promise<CaseOutcome> => {
+  const { waivers, ...compiled } = await compileRc47(scenario)
+  const runs: Rc47PointRun[] = [], wall: number[] = [], cpu: number[] = []
+  for (const pointId of points) {
+    const cpu0 = cpuUsage(), wall0 = performance.now()
+    runs.push(runPoint({ ...compiled, pointId }))
+    wall.push((performance.now() - wall0) / MS_PER_S)
+    cpu.push(cpuSeconds(cpu0))
+  }
+  const { fidelity, keys, perf, diagnostics, ...fields } = rc47ReceiptFields(runs, wall, cpu)
+  return { runs: [], end_s: perf.simulated_s, keys, diagnostics, receipt: { fidelity, perf, tables: rc47Tables(runs.map(run => run.tableSha256)), fields: { waivers, ...fields } } }
 }
 
 const main = async () => {
@@ -184,16 +211,18 @@ const main = async () => {
   if (entry === undefined) throw new Error(`unsupported: case ${caseId} is not built in this run`)
   const substeps = Number(arg('substeps', '1'))
   if (substeps !== 1 && !(entry.substeps ?? []).includes(substeps)) throw new Error('unsupported: --substeps 2 is the RC-03 convergence diagnostic only')
-  const scenario = await Bun.file(arg('scenario', defaultScenarioPath)).json()
-  const { runs, end_s, keys, diagnostics, inputFiles = [] } = await entry.run({ scenario, substeps })
+  const points = process.argv.includes('--point') ? arg('point').split(',') : entry.points?.slice(0, 1) ?? []
+  if (points.some(point => !(entry.points ?? []).includes(point))) throw new Error(`unsupported: --point ${points.join(',')} for ${caseId}; it admits ${(entry.points ?? []).join(', ') || 'no point'}`)
+  const scenario = await Bun.file(arg('scenario', entry.scenario ?? defaultScenarioPath)).json()
+  const { runs, end_s, keys, diagnostics, inputFiles = [], receipt } = await entry.run({ scenario, substeps, points })
   const perf = perfOf(runs, end_s)
   const total = (name: 'simulated_s' | 'wall_s' | 'cpu_s' | 'scans' | 'restarts') => perf.reduce((sum, row) => sum + row[name], 0)
   const pages = new Map<string, string>()
   // SE-28: the fields the run built name the table they ran on; it is the pin's table artefact (petroKB path, sha256),
-  // and the run consumed its owner page with it.
+  // and the run consumed its owner page with it. An S2 case names its own (rc47Tables).
   const tables = [...new Set(runs.map(run => run.field.properties.tableSha256))]
   if (tables.some(sha256 => sha256 !== phasePropertiesTableS1Meta.tableSha256)) throw new Error(`the run's fields name property tables ${tables.join(', ')}, not the pin's ${phasePropertiesTableS1Meta.tableSha256}`)
-  const table = [{ page: op01PropertyMethod.meta.page, pageSha256: op01PropertyMethod.meta.pageSha256 }, { page: phasePropertiesTableS1Meta.tablePath, pageSha256: phasePropertiesTableS1Meta.tableSha256 }]
+  const table = receipt?.tables.slice() ?? [{ page: op01PropertyMethod.meta.page, pageSha256: op01PropertyMethod.meta.pageSha256 }, { page: phasePropertiesTableS1Meta.tablePath, pageSha256: phasePropertiesTableS1Meta.tableSha256 }]
   table.push(...inputFiles)
   for (const meta of [...read.values(), ...table]) {
     if ((pages.get(meta.page) ?? meta.pageSha256) !== meta.pageSha256) throw new Error(`${meta.page} read at two page hashes`)
@@ -207,12 +236,13 @@ const main = async () => {
     case: caseId.replace(/-envelope$/, ''),
     pin: pins[0],
     leitbild: { commit: head.stdout.toString().trim() },
-    fidelity: runs[0]!.field.fidelity,
+    fidelity: receipt?.fidelity ?? runs[0]!.field.fidelity,
     consumedPages: [...pages].sort().map(([page, sha256]) => ({ page, sha256 })),
     commands: rc01Commands,
     keys,
-    waivers: runs[0]!.waivers,
-    perf: { simulated_s: total('simulated_s'), wall_s: total('wall_s'), cpu_s: total('cpu_s'), scans: total('scans'), restarts: total('restarts') },
+    ...(receipt === undefined ? { waivers: runs[0]!.waivers } : {}),
+    perf: receipt?.perf ?? { simulated_s: total('simulated_s'), wall_s: total('wall_s'), cpu_s: total('cpu_s'), scans: total('scans'), restarts: total('restarts') },
+    ...receipt?.fields,
     diagnostics,
   }), null, 2))
 }
