@@ -69,6 +69,20 @@ const countVerdict = (key: string, limit: unknown, count: number, items: Readonl
   return { key, tolerance: { source: 'gate', value: limit }, measured: count, ...verdict, ...(items.length > 0 ? { reason: [verdict.reason, items.join('; ')].filter(Boolean).join(': ') } : {}) }
 }
 
+// spec: model/build-readiness.md#keys-per-gate
+/** propertyPhasePresenceMismatch_count (D2-30): the runtime states (point, volume, p, T) of RC-47's receipt where a
+ * phase's D-8 class and the table disagree, counted per state, not per phase. No receipt or no log: absent. */
+export const propertyPhasePresenceMismatch = (limit: unknown, rc47: CaseReceipt | undefined): KeyVerdict => {
+  const key = 'propertyPhasePresenceMismatch_count'
+  if (rc47?.presenceMismatches === undefined) return { key, status: 'absent', reason: rc47 === undefined ? 'RC-47 receipt absent' : 'RC-47 receipt carries no presenceMismatches log' }
+  const states = new Map<string, string[]>()
+  for (const m of rc47.presenceMismatches) {
+    const at = `${m.volumeId}@${m.pointId} (${m.pressure_Pa} Pa, ${m.temperature_K} K)`
+    states.set(at, [...(states.get(at) ?? []), `${m.phase} ${m.split} vs table ${m.table}`])
+  }
+  return countVerdict(key, limit, states.size, [...states].map(([at, phases]) => `${at}: ${phases.join(', ')}`))
+}
+
 export interface TemplateCase { readonly caseId?: string; readonly status: string }
 
 // spec: model/build-readiness.md#keys-per-gate

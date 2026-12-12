@@ -29,11 +29,20 @@ export interface TrainEntry {
  * boundaries (export gas, oil, produced water), which the field closure counts as out. */
 export interface F0Solution {
   readonly crossings: ReadonlyArray<F0BoundaryCrossing>
+  /** D2-29: one lumped held-T heat over the boundary streams (out − in), labelled boundary-limited. */
   readonly heldTemperatureHeat_W: ReadonlyArray<{ readonly nodeId: string; readonly W: number }>
+  /** D2-29: the per-node implied-heat log; a node whose internal stream cannot be evaluated is marked, never dropped. */
+  readonly heldTemperatureLog: ReadonlyArray<HeldHeatEntry>
   readonly machineWork_W: number
   readonly coolerDuty_W: number
   readonly boundaryOutflows: ReadonlyArray<{ readonly target: string; readonly flow: InventoryFlow }>
 }
+
+/** One node of the implied-heat log (D2-29). */
+export type HeldHeatEntry = { readonly nodeId: string; readonly W: number }
+  | { readonly nodeId: string; readonly status: 'validity event, not evaluated'; readonly streamId: string; readonly reasonId: string; readonly detail: string; readonly pressure_Pa: number; readonly temperature_K: number }
+/** The lumped term's node id (D2-29). */
+export const lumpedHeldHeat = 'lumped over the boundary streams (D2-29, boundary-limited)'
 
 /** The face provider the F0 nodes read (the S2 face per volume at RF-1; the S1 adapter is untouched); with a
  * `streamId`, the face that outlet stream is read on (D2-28). */
@@ -80,15 +89,25 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
     last = change
     if (change <= Math.sqrt(Number.EPSILON) * scale * (1 - rate)) break
   }
-  // Enthalpy of each node's outlets at its held state; the node's held-T heat is out − in.
-  const H = new Map<string, number>()
-  for (const { node, state } of nodes) for (const outlet of node.outlets) H.set(outlet.streamId, stateAtPT(faces(qualified(node.id), outlet.streamId), streams.get(outlet.streamId)!, state.pressure_Pa, state.temperature_K, false).H_J)
-  const share = (id: string, flow: Float64Array) => { const all = streams.get(id)!.reduce((a, b) => a + b, 0); return all > 0 ? (H.get(id)! * flow.reduce((a, b) => a + b, 0)) / all : 0 }
-  const heldTemperatureHeat_W = nodes.map(({ node }) => {
+  // Enthalpy of each node's outlets at its held state. D2-29: an internal stream that cannot be evaluated is kept as its
+  // event; a boundary stream or a crossing that reads it raises it (as before), the implied-heat log marks its node.
+  const H = new Map<string, number | { readonly event: ValidityEvent; readonly pressure_Pa: number; readonly temperature_K: number }>()
+  for (const { node, state } of nodes) for (const outlet of node.outlets) {
+    try { H.set(outlet.streamId, stateAtPT(faces(qualified(node.id), outlet.streamId), streams.get(outlet.streamId)!, state.pressure_Pa, state.temperature_K, false).H_J) } catch (error) {
+      if (!(error instanceof ValidityEvent)) throw error
+      H.set(outlet.streamId, { event: error, ...state })
+    }
+  }
+  const enthalpyOf = (id: string): number => { const h = H.get(id)!; if (typeof h !== 'number') throw h.event; return h }
+  const share = (id: string, flow: Float64Array) => { const all = streams.get(id)!.reduce((a, b) => a + b, 0); return all > 0 ? (enthalpyOf(id) * flow.reduce((a, b) => a + b, 0)) / all : 0 }
+  const heldTemperatureLog = nodes.map(({ node }): HeldHeatEntry => {
+    const reads = [...node.outlets.map(o => o.streamId), ...train.edges.filter(e => e.to === node.id).map(e => e.from), ...train.nodes.flatMap(o => o.outlets.filter(x => x.to.kind === 'node' && x.to.id === node.id).map(x => x.streamId))]
+    const failed = reads.find(id => typeof H.get(id) === 'object')
+    if (failed !== undefined) { const f = H.get(failed) as Exclude<ReturnType<typeof H.get>, number | undefined>; return { nodeId: node.id, status: 'validity event, not evaluated', streamId: failed, reasonId: f.event.reasonId, detail: f.event.message, pressure_Pa: f.pressure_Pa, temperature_K: f.temperature_K } }
     let inflow = entries.filter(e => e.to === node.id).reduce((sum, e) => sum + e.enthalpy_W, 0)
     for (const edge of train.edges) if (edge.to === node.id) inflow += share(edge.from, edgeFlow(edge, streams.get(edge.from)!))
     for (const other of train.nodes) for (const outlet of other.outlets) if (outlet.to.kind === 'node' && outlet.to.id === node.id) inflow += share(outlet.streamId, forward(outlet.streamId))
-    return { nodeId: node.id, W: node.outlets.reduce((sum, outlet) => sum + H.get(outlet.streamId)!, 0) - inflow }
+    return { nodeId: node.id, W: node.outlets.reduce((sum, outlet) => sum + enthalpyOf(outlet.streamId), 0) - inflow }
   })
   const leaving = (target: (to: { kind: string; id: string }) => boolean) => train.nodes.flatMap(node => removed.includes(qualified(node.id) as F0BoundaryVolumeId) ? [] : node.outlets.filter(outlet => target(outlet.to)).map(outlet => {
     const flow = forward(outlet.streamId)
@@ -103,5 +122,7 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
   const nodeIds = new Set(train.nodes.map(node => node.id))
   const boundaryOutflows = [...leaving(to => to.kind === 'boundary').map(({ outlet, flow }) => ({ target: outlet.to.id, flow })),
     ...entries.filter(e => !nodeIds.has(e.to)).map(e => ({ target: e.to, flow: { component_mol_per_s: e.component_mol_per_s, enthalpy_W: e.enthalpy_W } }))]
-  return { crossings, heldTemperatureHeat_W, machineWork_W: 0, coolerDuty_W: 0, boundaryOutflows }
+  const sumH = (flows: ReadonlyArray<{ readonly flow: InventoryFlow }>) => flows.reduce((sum, f) => sum + f.flow.enthalpy_W, 0)
+  const lumped = sumH(boundaryOutflows) + sumH(crossings.filter(c => c.direction === 'f0-to-f2')) - entries.reduce((sum, e) => sum + e.enthalpy_W, 0)
+  return { crossings, heldTemperatureHeat_W: [{ nodeId: lumpedHeldHeat, W: lumped }], heldTemperatureLog, machineWork_W: 0, coolerDuty_W: 0, boundaryOutflows }
 }

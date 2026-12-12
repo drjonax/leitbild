@@ -19,6 +19,7 @@ import { s2PropertyFace, streamFamilyOf, type PropertyTableS2 } from '../propert
 import { stateAtPT, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import type { ConnectedPlatform, PortVolumeState } from './field.ts'
 import type { OpeningTarget } from './init-f2.ts'
+import type { HeldHeatEntry } from './train/boundary.ts'
 import type { SubnetworkPort } from './subsystem.ts'
 
 /** The four RC-47 segments (`model/hot-reference.md` *Segments*); `outside` is beyond the field. */
@@ -67,6 +68,8 @@ export interface ValveRecords {
   readonly directionOnly: { readonly valveTag: string; readonly label: string; readonly setting: { readonly reopen_Pa: number; readonly label: string }; readonly open: boolean; readonly switches: number; readonly reverseBlocked: boolean }
   readonly mpGas_mol_per_s: number
   readonly heldDrops: Readonly<Record<string, number>>
+  /** D2-29: the F0 per-node implied-heat log at the last F0 solve. */
+  readonly f0HeatLog: ReadonlyArray<HeldHeatEntry>
 }
 export interface GammaState { readonly site: string; readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly gasMoleFraction: ReadonlyArray<number>; readonly derivedGamma: number }
 export type F2Platform = ConnectedPlatform & { readonly steady: F2Steady }

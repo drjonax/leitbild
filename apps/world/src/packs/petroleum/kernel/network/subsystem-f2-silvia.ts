@@ -227,7 +227,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     lawRecords: () => [],
     donorSides: () => new Int8Array(0),
     gammaStates: () => [gasGamma('20PV5001 inlet', face5, v5!.state), gasGamma('MP gas link (s2s3-mp-sep, 20XV2004, 20NRV2001) inlet', face2, v2!.state)],
-    valveRecords: () => ({ opening: { valveTag: 'OP01.S.20PV5001', runMin: run.min, runMax: run.max, now: travel('OP01.S.20PV5001') }, directionOnly: { valveTag: 'OP01.S.20NRV5001', label: directionOnlyLabel, setting: directionOnlySetting, ...check }, mpGas_mol_per_s, heldDrops: Object.fromEntries(drops) }),
+    valveRecords: () => ({ opening: { valveTag: 'OP01.S.20PV5001', runMin: run.min, runMax: run.max, now: travel('OP01.S.20PV5001') }, directionOnly: { valveTag: 'OP01.S.20NRV5001', label: directionOnlyLabel, setting: directionOnlySetting, ...check }, mpGas_mol_per_s, heldDrops: Object.fromEntries(drops), f0HeatLog: f0?.heldTemperatureLog ?? [] }),
   }
   const boundary: F0Boundary = { volumeIds: [mp, 'OP01.S.27VG001'], crossings: (): ReadonlyArray<F0BoundaryCrossing> => f0?.crossings ?? [] }
   return {

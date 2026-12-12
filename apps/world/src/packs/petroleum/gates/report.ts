@@ -9,7 +9,7 @@ export interface GateReport {
   /** Reference-output keys still listed as proposed: proposedValuesInUse_count stays red at a stage exit. */
   readonly proposedReferences: ReadonlyArray<string>
   readonly cases: ReadonlyArray<CaseResult & { readonly receipt?: string }>
-  /** S2: keys the runner computes over the slice (templateRangeEndCasesNotPassed_count, assemblyRefusalUntested_count). */
+  /** S2: keys the runner computes over the slice (templateRangeEndCasesNotPassed_count, assemblyRefusalUntested_count, propertyPhasePresenceMismatch_count). */
   readonly sliceKeys?: ReadonlyArray<KeyVerdict & { readonly source?: string }>
 }
 

@@ -7,7 +7,8 @@ import { op01FluidBasis } from '../../../blocks/op01-fluid-basis.ts'
 import { op01FieldHotReference } from '../../../blocks/op01-field-hot-reference.ts'
 import { loadPropertyTableS2, s2PropertyFace } from '../../properties/table-s2/adapter.ts'
 import { stateAtPT } from '../../properties/uv.ts'
-import { solveF0WithBoundaries, type TrainEntry } from './boundary.ts'
+import { ValidityEvent } from '../../properties/validity.ts'
+import { lumpedHeldHeat, solveF0WithBoundaries, type TrainEntry } from './boundary.ts'
 import type { SplitNode, Train } from './topology.ts'
 
 const components = op01FluidBasis.get('components') as ReadonlyArray<string>
@@ -44,7 +45,10 @@ describe('solveF0WithBoundaries', () => {
     const H = (flows: ReadonlyArray<{ enthalpy_W: number }>) => flows.reduce((s, f) => s + f.enthalpy_W, 0)
     const heat = solution.heldTemperatureHeat_W.reduce((s, q) => s + q.W, 0)
     expect((H(out) + H(back) - H(entries) - heat) / Math.abs(H(entries))).toBeCloseTo(0, 9)
-    expect(solution.heldTemperatureHeat_W.map(q => q.nodeId)).toEqual(['27VG001'])
+    expect(solution.heldTemperatureHeat_W.map(q => q.nodeId)).toEqual([lumpedHeldHeat])
+    // D2-29: the per-node log is kept and, with every node evaluated, sums to the lumped term.
+    expect(solution.heldTemperatureLog.map(q => q.nodeId)).toEqual(['27VG001'])
+    expect(solution.heldTemperatureLog.reduce((s, q) => s + ('W' in q ? q.W : Number.NaN), 0) / heat).toBeCloseTo(1, 9)
     expect([solution.machineWork_W, solution.coolerDuty_W]).toEqual([0, 0])
   })
 
@@ -59,5 +63,23 @@ describe('solveF0WithBoundaries', () => {
   test('the field feed is not a crossing; without 20VA002 as a boundary its (outlet-less) node refuses the split', () => {
     expect(solution.crossings.some(c => c.streamId === 'silvia-feed')).toBe(false)
     expect(() => solveF0WithBoundaries(train, entries.slice(0, 1), ['OP01.S.27VG001'], face, () => held)).toThrow('unsupported')
+  })
+})
+
+describe('D2-29: an internal F0 stream that cannot be evaluated', () => {
+  // 27VG001's liquid now feeds a second split node (23VG003 double) whose outlets leave the field; the liquid's face
+  // raises a validity-event cell. Its two nodes are marked in the log, the lumped term and the boundary flows stand.
+  const next = { id: '23VG003', system: 'gas-compression', volumeId: '23VG003', outlets: [{ streamId: '23VG003-gas', gas: true, to: { kind: 'boundary', id: 'flare' } }, { streamId: '23VG003-liquid', gas: false, to: { kind: 'boundary', id: 'drain' } }], outletPhases: [['gas'], ['oil', 'aqueous']] } as unknown as SplitNode
+  const deep: Train = { ...train, nodes: [{ ...scrubber, outlets: [scrubber.outlets[0]!, { ...scrubber.outlets[1]!, to: { kind: 'node', id: '23VG003' } }] } as SplitNode, next, mpNode] }
+  const broken = (volumeId: string, streamId?: string) => (streamId !== '27VG001-liquid' ? face(volumeId) : { ...face(volumeId), ksetAt: () => { throw new ValidityEvent('validity-event-cell', 'cell [7,11, test]') } })
+  const solution = solveF0WithBoundaries(deep, entries, ['OP01.S.20VA002', 'OP01.S.27VG001'], broken, () => held)
+  test('marked, not dropped, not raised', () => {
+    expect(solution.heldTemperatureLog.map(q => [q.nodeId, 'status' in q ? q.status : 'W', 'streamId' in q ? q.streamId : ''])).toEqual([['27VG001', 'validity event, not evaluated', '27VG001-liquid'], ['23VG003', 'validity event, not evaluated', '27VG001-liquid']])
+    expect(solution.heldTemperatureHeat_W.map(q => q.nodeId)).toEqual([lumpedHeldHeat])
+    expect(Number.isFinite(solution.heldTemperatureHeat_W[0]!.W)).toBe(true)
+  })
+  test('a boundary stream that cannot be evaluated still raises', () => {
+    const bad = (volumeId: string, streamId?: string) => (streamId !== '27VG001-gas' ? face(volumeId) : { ...face(volumeId), ksetAt: () => { throw new ValidityEvent('validity-event-cell', 'cell [0,0, test]') } })
+    expect(() => solveF0WithBoundaries(train, entries, ['OP01.S.20VA002', 'OP01.S.27VG001'], bad, () => held)).toThrow('validity-event-cell')
   })
 })

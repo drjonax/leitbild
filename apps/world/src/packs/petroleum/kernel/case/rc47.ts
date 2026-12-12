@@ -17,7 +17,7 @@ import type { F2AdvanceReport } from '../network/integrator-f2.ts'
 import { massOf, type Segment, type SegmentBalance } from '../network/subsystem-f2.ts'
 import { referenceReferencedLabel } from '../network/subsystem-f2-silvia.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
-import { takePresenceMismatches } from '../properties/uv.ts'
+import { takePresenceMismatches, type PresenceMismatch } from '../properties/uv.ts'
 import { connectionInstanceOf, fieldFromConnectedPlatforms, type PlatformInstance } from './field.ts'
 import type { CaseKeyResult } from './keys.ts'
 
@@ -31,6 +31,7 @@ export interface Rc47PointRun {
   readonly gasMassFraction: ReadonlyArray<{ readonly linkId: string; readonly minimum: number; readonly maximum: number; readonly crossings: ReadonlyArray<{ readonly step: number; readonly t_s: number }> }>
   readonly openings: { readonly valveTag: string; readonly records: ReadonlyArray<{ readonly state: 'start' | 'run-max' | 'run-min' | 'steady'; readonly opening_fraction: number }> }
   readonly directionOnly: { readonly valveTag: string; readonly setting: DirectionOnlySetting; readonly reverseFlowBlocked: boolean; readonly switches: number }
+  readonly presenceMismatches: ReadonlyArray<PresenceMismatch>
   readonly diagnostics?: unknown
 }
 
@@ -96,7 +97,7 @@ export const runRc47Point = (input: Rc47PointInput): Rc47PointRun => {
     return { key: name, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements, ...labelled }
   }
   return {
-    pointId, tableSha256: table.sha256, boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
+    pointId, tableSha256: table.sha256, presenceMismatches: takePresenceMismatches(), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
     keys: [
       key('rc47FieldMassClosureError_fraction', i => i.mass_fraction, e => e === 'field'), key('rc47FieldEnergyClosureError_K', i => i.energy_K, e => e === 'field'),
       key('rc47SegmentMassClosureError_fraction', i => i.mass_fraction, e => e !== 'field'), key('rc47SegmentEnergyClosureError_K', i => i.energy_K, e => e !== 'field'),
@@ -107,6 +108,6 @@ export const runRc47Point = (input: Rc47PointInput): Rc47PointRun => {
     gasMassFraction: field.parts.flatMap(p => p.steady.lawRecords()).map(r => ({ linkId: r.linkId, minimum: r.minGasMassFraction, maximum: r.maxGasMassFraction, crossings: r.crossings.map(c => ({ step: c.step, t_s: c.step * scanPeriod_s })) })),
     openings: { valveTag: 'OP01.S.20PV5001', records: [{ state: 'start', opening_fraction: pv }, { state: 'run-max', opening_fraction: records.opening.runMax }, { state: 'run-min', opening_fraction: records.opening.runMin }, { state: 'steady', opening_fraction: steady.start.openings.find(o => o.valveTag === 'OP01.S.20PV5001')!.opening_fraction }] },
     directionOnly: { valveTag: records.directionOnly.valveTag, setting: records.directionOnly.setting as DirectionOnlySetting, reverseFlowBlocked: records.directionOnly.reverseBlocked, switches: records.directionOnly.switches },
-    diagnostics: { closure: items, settings: { newton, start, flash: { tolerance: tenth * tolerance, maxIterations: uvIterations }, stepsPerScan: 2 }, heldDrops: records.heldDrops, presenceMismatches: takePresenceMismatches(), mpGas_mol_per_s: records.mpGas_mol_per_s, steadyIterations: steady.start.residual.iterations },
+    diagnostics: { closure: items, settings: { newton, start, flash: { tolerance: tenth * tolerance, maxIterations: uvIterations }, stepsPerScan: 2 }, heldDrops: records.heldDrops, f0HeatLog: records.f0HeatLog, mpGas_mol_per_s: records.mpGas_mol_per_s, steadyIterations: steady.start.residual.iterations },
   }
 }

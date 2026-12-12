@@ -113,6 +113,13 @@ const directionOnly = z.object({
   points: z.array(z.object({ pointId: z.string().min(1), reverseFlowBlocked: z.boolean(), switches: z.number().int().nonnegative() }).strict()),
 }).strict()
 
+/** S2, D2-27/D2-30: the runtime states where a split phase's D-8 class and the table disagree, per point (one entry
+ * per volume and phase, its first state, β range and evaluation count); the gate counts states. */
+const presenceMismatch = z.object({
+  pointId: z.string().min(1), volumeId: z.string().min(1), phase: z.enum(['gas', 'oil', 'aqueous']), split: z.enum(['present', 'absent']), table: z.enum(['present', 'absent']),
+  pressure_Pa: finite, temperature_K: finite, betaMin: finite, betaMax: finite, evaluations: z.number().int().positive(),
+}).strict()
+
 const boundaryNode = z.object({
   volumeId: z.enum(['OP01.S.20VA002', 'OP01.S.27VG001']),
   reason: z.enum(['flow across the F0 boundary at 20VA002', 'flow across the F0 boundary at 27VG001 (20PV5001 gas, D2-12)']),
@@ -166,6 +173,7 @@ export const caseReceiptSchema = z.object({
   gasFractionSwitch: gasFractionSwitch.optional(),
   openings: z.array(openings).optional(),
   directionOnly: directionOnly.optional(),
+  presenceMismatches: z.array(presenceMismatch).optional(),
   /** S2, init-f2: the start residual f(y0), never scaled away (`StartResidual`). */
   start: startResidual.optional(),
 })

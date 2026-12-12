@@ -59,7 +59,7 @@ export const bracketedRoot = (f: (x: number) => number, a: number, b: number, to
 export const colebrook = (reynolds: number, relativeRoughness: number): number => {
   if (!(reynolds > 0)) throw new Error(`unsupported: Colebrook at Reynolds number ${reynolds}`)
   if (reynolds < 2000) return 64 / reynolds // xbuild:literal Hagen–Poiseuille and the laminar limit of calc/cdr-slip-closure-s2/run.py colebrook
-  let f = 2 / 100 // xbuild:literal Colebrook start value of calc/cdr-slip-closure-s2/run.py
+  let f = 2 / 100 // xbuild:literal numerical: iteration start; the converged answer does not depend on it (owner Q-LIT-1)
   for (let i = 0; i < 50; i++) { // xbuild:literal fixed-point iterations (contracts to 1e-16 in under 10)
     const next = (-2 * Math.log10(relativeRoughness / 3.7 + 2.51 / (reynolds * Math.sqrt(f)))) ** -2 // xbuild:literal Colebrook (1939) constants
     if (Math.abs(next - f) <= Number.EPSILON * f) return next

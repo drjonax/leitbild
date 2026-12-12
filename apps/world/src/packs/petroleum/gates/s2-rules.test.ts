@@ -6,7 +6,7 @@ import type { RegisterRow } from '../scenario/field-rules/register.ts'
 import { caseReceiptSchema, type CaseReceipt, type GammaComparisons } from './receipt.ts'
 import type { ReferenceLookup } from './references.ts'
 import { judgeCase, type CaseResult, type Fence, type KeyStatus } from './rules.ts'
-import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, templateRangeEndCasesNotPassed } from './s2-rules.ts'
+import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed } from './s2-rules.ts'
 
 const key = 'rc47FieldMassClosureError_fraction'
 const values: Record<string, unknown> = { rc47FieldMassClosureTolerance_fraction: 1e-6, rc48CheckTolerance_count: 0 }
@@ -87,5 +87,21 @@ describe('slice counts', () => {
     expect([verdict.measured, verdict.status, verdict.reason]).toEqual([1, 'red', '1 > 0: b: B-in, B-out-2'])
     expect(assemblyRefusalUntested(0, register.slice(0, 1), new Map()).reason).toContain('a: A-in, A-out')
     expect(assemblyRefusalUntested(0, register.slice(0, 1), junitOutcomes(xml)).status).toBe('green')
+  })
+})
+
+describe('propertyPhasePresenceMismatch_count (D2-30): counted per state from the RC-47 receipt', () => {
+  const m = (over: Record<string, unknown> = {}) => ({ pointId: 'rf1', volumeId: 'OP01.S.23VG001', phase: 'aqueous', split: 'absent', table: 'present', pressure_Pa: 2e5, temperature_K: 333.3, betaMin: 1e-12, betaMax: 2e-12, evaluations: 4, ...over })
+  test.each([
+    ['no mismatch: green at 0', [], 'green', 0],
+    ['two phases at one state count once', [m(), m({ phase: 'oil', split: 'present', table: 'absent' })], 'red', 1],
+    ['two states count twice', [m(), m({ volumeId: 'OP01.S.23VG002' })], 'red', 2],
+  ] as const)('%s', (_, log, status, count) => {
+    const verdict = propertyPhasePresenceMismatch(0, receipt({ presenceMismatches: log }))
+    expect([verdict.status, verdict.measured]).toEqual([status, count])
+  })
+  test('no RC-47 receipt, or one without the log: absent', () => {
+    expect(propertyPhasePresenceMismatch(0, undefined).status).toBe('absent')
+    expect(propertyPhasePresenceMismatch(0, receipt()).status).toBe('absent')
   })
 })
