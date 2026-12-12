@@ -17,6 +17,11 @@ export const pinnedFences = [
   'op01-rc-reference-outputs', 'op01-s-anti-surge', 'op01-fluid-molar-masses',
   // plan-RC-03: the HP vessel (RC-03), and the MP, LP and coalescer limits the F1 envelope run compares (3b).
   'op01-s-hp-separator', 'op01-s-mp-separator', 'op01-s-lp-separator', 'op01-s-coalescer-stabilisation',
+  // S2 (xbuild 2026-12-12-s2, plan row 0a; REL: op01-production-profiles-cg only if a key reads it).
+  'op01-s2-gates', 'op01-rf1-s2', 'op01-template-parameters-s2', 'op01-connection-items', 'op01-c-multiphase-pipeline',
+  'op01-design-basis-s2', 'op01-property-method-s2', 'op01-s-separation-s2', 'op01-s-hub-inlet', 'op01-loops-hub-inlet',
+  'op01-cg-wells', 'op01-cg-trees-chokes', 'op01-ce-s2', 'op01-ce-cross', 'op01-shutdown-levels-cg', 'op01-sif-s2',
+  'op01-alarms-s2', 'op01-field-hot-reference', 'op01-rc-reference-outputs-s2',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */

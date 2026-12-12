@@ -1,7 +1,7 @@
 {
   "note": "Machine form of the module budgets in petroKB xbuild/runs/2026-12-09-s1/plan.md, written by the lead. A module is a path prefix under the pack; the longest matching prefix wins. `headings` are the only `spec:` targets the module may name; an entry without `#` admits every heading of that page. `estimate` is lines of non-test code; the check fails past 1.5x. Plumbing modules have no headings and may export without spec lines.",
-  "run": "2026-12-09-s1",
-  "pin": "82f685a529728da3df7cd0e32c964f57f25f2df2",
+  "run": "2026-12-12-s2",
+  "pin": "52253d0aff43343bf8df2aac3a936d1ca31316be",
   "modules": {
     "scenario/": {
       "estimate": 450,
