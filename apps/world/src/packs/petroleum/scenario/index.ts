@@ -2,6 +2,7 @@
 import type { OperationalObject } from '../../../core/model/index.ts'
 import type { PackScenarioSupport } from '../../../core/packs/protocol.ts'
 import { checkField } from './assembly-rules.ts'
+import { unsupported } from '../kernel/unsupported.ts'
 import { createPlatformObject } from './expand.ts'
 import { readScenarioInputs } from './inputs.ts'
 import { petroleumConfigSchema, petroleumPackId, platformItemSchema, platformPackDataSchema, type PetroleumConfig } from './model.ts'
@@ -12,6 +13,7 @@ import { applyWaivers, refusalIssue, unusedWaiverIssues } from './refusals.ts'
  * nothing (SE-29: item expansion's waived entries plus the whole field's). */
 // spec: field/assembly-rules.md#how-a-placed-field-is-checked-in-leitbild
 export const validatePlatforms = (objects: ReadonlyArray<OperationalObject>, config: PetroleumConfig): void => {
+  if (config.stage !== 'S1') return unsupported('assembly-s2', `the whole-field check of stage ${config.stage}`)
   const platforms = objects
     .filter(object => object.packId === petroleumPackId)
     .map(object => platformPackDataSchema.parse(object.packData))

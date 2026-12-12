@@ -52,5 +52,5 @@ export const petroleumWrites: Readonly<Record<string, (field: Field, payload: un
   [setLoopSetPointCommandId]: writer(setLoopSetPointInputSchema, (s, input, commandId) => s.write(input.loopTag, { kind: 'set-point', value: input.value, commandId })),
   [setLoopModeCommandId]: writer(setLoopModeInputSchema, (s, { loopTag, mode, output }, commandId) => s.write(loopTag, { kind: 'mode', mode, ...(output === undefined ? {} : { output }), commandId })),
   [acknowledgeAlarmCommandId]: writer(acknowledgeAlarmInputSchema, (s, input, commandId) => s.acknowledge?.(input.alarmId, commandId)
-    ?? (s.process === 'none' ? { ok: false, reasonId: 'no-process', message: `${s.plantId} has no process in S1` } : { ok: false, reasonId: 'acknowledgement-not-built', message: `${s.plantId} runs at F0, whose alarms have no acknowledgement (AS-2 is F1)` })),
+    ?? (s.process === 'none' ? { ok: false, reasonId: 'no-process', message: `${s.plantId} has no process in this stage` } : { ok: false, reasonId: 'acknowledgement-not-built', message: `${s.plantId} runs at F0, whose alarms have no acknowledgement (AS-2 is F1)` })),
 }

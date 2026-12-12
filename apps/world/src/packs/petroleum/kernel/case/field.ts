@@ -14,7 +14,7 @@ import { createField, type Field, type FieldCheckpoint } from '../network/field.
 import type { PropertyTable } from '../properties/table-reader.ts'
 import { trainInputsAt } from '../network/inputs.ts'
 import { createScanGridIntegrator } from '../network/integrator.ts'
-import { createIdleSubsystem, createTrainSubsystem, type PortState } from '../network/subsystem.ts'
+import { createIdleSubsystem, createTrainSubsystem, type PlatformProcess, type PortState } from '../network/subsystem.ts'
 import { createF1TrainSubsystem, type BoundarySource } from '../network/subsystem-f1.ts'
 import { assembleTrain, type Train } from '../network/train/topology.ts'
 import type { TrainInputs } from '../network/inputs.ts'
@@ -25,6 +25,7 @@ import type { DampedNewtonSettings } from '../network/init-f2.ts'
 import type { Bdf2Options } from '../network/integrator-f2.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import type { FlashSettings } from '../properties/uv.ts'
+import type { Fidelity } from '../inventory/f2-types.ts'
 import { unsupported } from '../unsupported.ts'
 
 /** The boundary rate at a fed port: the hot-reference stream's mass flow at the feed's point through the molar
@@ -40,7 +41,7 @@ export interface BoundaryFeed {
 /** What the kernel needs of a compiled platform instance; the scenario codec's packData carries these fields. */
 export interface PlatformInstance {
   readonly plantId: string
-  readonly process: 's1-train' | 'none'
+  readonly process: PlatformProcess
   readonly ports: ReadonlyArray<PortState & { readonly feed?: BoundaryFeed | undefined }>
 }
 
@@ -50,8 +51,9 @@ export interface FieldOptions {
   readonly propertyTable: PropertyTable
   /** A field checkpoint to continue from (Field.checkpoint()). */
   readonly start?: FieldCheckpoint | undefined
-  /** Model fidelity (plan-RC-03). Omitted: the F0 path, unchanged. */
-  readonly fidelity?: 'F0' | 'F1' | undefined
+  /** Model fidelity (plan-RC-03). Omitted: the F0 path, unchanged. F2 is refused here: an F2 field compiles through
+   * `fieldFromConnectedPlatforms` (case-RC-47). */
+  readonly fidelity?: Fidelity | undefined
   /** F1 only: component flows added to the fed port's rate, and their steps on the scan grid (rc03Surge). */
   readonly boundary?: { readonly source: BoundarySource; readonly steps: ReadonlyArray<Extract<KernelEvent, { kind: 'boundary-step' }>> } | undefined
   /** F1 only: RK4 steps per scan, 1 unless `run-case --substeps 2` (the convergence diagnostic). */
@@ -90,10 +92,13 @@ const f1Train = (base: { readonly plantId: string; readonly ports: ReadonlyArray
 
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const fieldFromPlatforms = (platforms: ReadonlyArray<PlatformInstance>, options: FieldOptions): Field => {
+  if (options.fidelity === 'F2') return unsupported('case-RC-47 (field)', 'an F2 field from fieldFromPlatforms (F2 compiles through fieldFromConnectedPlatforms)')
   const f1 = options.fidelity === 'F1'
   if (!f1 && (options.boundary !== undefined || options.substeps !== undefined)) throw new Error('unsupported at F0: a boundary source and substeps need F1 inventories')
   const subnetworks = platforms.map(platform => {
     if (platform.process === 'none') return createIdleSubsystem(platform.plantId, platform.ports.map(portOf))
+    if (platform.process !== 's1-train') return unsupported('case-RC-47 (field)', `process ${String(platform.process)} of ${platform.plantId} at F0/F1`)
+    // The one-fed-port rule of the S1 train (owner decision 1): its own-entry port is the train's only boundary feed.
     const entries = platform.ports.filter(port => port.usedInS1 && port.feed !== undefined)
     if (entries.length !== 1) throw new Error(`unsupported: ${platform.plantId} needs exactly one fed inlet port in S1, found ${entries.length}`)
     const feed = entries[0]!.feed!

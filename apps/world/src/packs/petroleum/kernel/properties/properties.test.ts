@@ -9,6 +9,7 @@ import { molarFlowOf, molarMasses, molarMassesAtPin } from './molar-mass.ts'
 import { hotReferenceState, routeOutlets, splitPhases, splitToOutlets, type OutletRoute, type OutletStream } from './node-split.ts'
 import { SplitNotConvergedError, splitOnline } from './split.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
+import { nullCaloricCells } from './null-caloric.ts'
 
 // Test double: a 3 × 3 face over components a, b, c; the component set adds the ion X+ (index 3).
 const grid = { pressure_Pa: [1e5, 1e6, 1e7], temperature_K: [300, 400, 500] }
@@ -241,16 +242,19 @@ describe('the S1 table at the pin', () => {
     expect([f.familyId, kset.phases, kset.ions.map(c => inputs.components[c])]).toEqual(['well-fluid', ['gas', 'oil', 'aqueous'], ['Na+', 'Cl-']])
     f.components.forEach((name, t) => expect(Math.log(kset.K[1]![inputs.components.indexOf(name)]!)).toBeCloseTo(f.nodes.lnK.oil[i]![j]![t]!, 12))
   })
-  // separator-oil (20VA002, 20VA003), cell [6, 6]: p 4.0 to 4.899 MPa, T 273.15 to 280 K. Corner [7][7] carries the
-  // aqueous phase (presence 1) with null enthalpy, entropy and c_p; the cell is not flagged in cells.validityEvent.
-  test('separator-oil cell [6, 6] (aqueous null caloric at corner [7][7]) raises null-caloric-value on the K-set and phase-volume paths', () => {
-    const f = familyOfVolume(table, '20VA002')
-    const [pressure, temperature] = [4.4e6, 276]
-    expect([f.familyId, f.cells.validityEvent[6]![6], f.nodes.presence.aqueous[7]![7], f.nodes.props.aqueous.enthalpy_J_per_kg![7]![7]]).toEqual(['separator-oil', 0, 1, null])
-    expect(raises(() => tableKSet(f, table.layout.grid, inputs.components, pressure, temperature))).toBe('validity null-caloric-value')
-    expect(() => tableKSet(f, table.layout.grid, inputs.components, pressure, temperature)).toThrow('null caloric value (CR-26) in cell [6,6, separator-oil] for aqueous')
-    expect(raises(() => phaseMolarVolumesAt(f, table.layout.grid, pressure, temperature, 0.018))).toBe('validity null-caloric-value')
-    expect(() => inVolume('20VA002', () => phaseMolarVolumesAt(f, table.layout.grid, pressure, temperature, 0.018))).toThrow('validity: null-caloric-value at 20VA002: null caloric value (CR-26) in cell [6,6, separator-oil] for aqueous')
+  // fix-pin-s2: at pin 52253d0a the S1 table carries no null caloric value (CR 26/32 repaired separator-oil [7][7]), so
+  // the D-31 guard has no live cell: its live count is pinned at 0, and the guard is held by a test double instead, a
+  // minimal separator-oil face whose aqueous corner [2][2] (presence 1) has a null enthalpy; (p, T) = (3e6, 450) lies in
+  // cell [1, 1]. Both stencils raise, and the volume wrapper names the volume.
+  test('separator-oil (double: aqueous null enthalpy at a corner) raises null-caloric-value on the K-set and phase-volume paths; the table at the pin has no such cell', () => {
+    expect(table.families.map(f => [f.familyId, nullCaloricCells(f).size]).filter(([, n]) => n !== 0)).toEqual([])
+    expect(table.families.length).toBeGreaterThan(0)
+    const double = family({ nullAt: ['aqueous', 2, 2, 'enthalpy_J_per_kg'] })
+    const f: TableFamily = { ...double, familyId: 'separator-oil', nodes: { ...double.nodes, props: { ...double.nodes.props, oil: { ...double.nodes.props.oil, molarVolume_m3_per_mol: nodes(() => 1e-4) }, aqueous: { ...double.nodes.props.aqueous, density_kg_per_m3: nodes(() => 1000) } } } }
+    expect(raises(() => tableKSet(f, grid, components, p, T))).toBe('validity null-caloric-value')
+    expect(() => tableKSet(f, grid, components, p, T)).toThrow('null caloric value (CR-26) in cell [1,1, separator-oil] for aqueous: corner [2][2] carries aqueous (presence 1) with null enthalpy_J_per_kg')
+    expect(raises(() => phaseMolarVolumesAt(f, grid, p, T, 0.018))).toBe('validity null-caloric-value')
+    expect(() => inVolume('20VA002', () => phaseMolarVolumesAt(f, grid, p, T, 0.018))).toThrow('validity: null-caloric-value at 20VA002: null caloric value (CR-26) in cell [1,1, separator-oil] for aqueous')
   })
   test('20VA001 at its hot reference splits its hot-reference feed with every outlet present and the salt in the water', () => {
     const outlets = inputs.streams.filter(s => s.tag === '20VA001' && s.streamId !== 'wells-inlet')

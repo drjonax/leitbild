@@ -6,6 +6,7 @@ import { rejectCapabilityTarget } from '../../../simulation/capability-rejection
 import { defineSimulationQueryCapability } from '../../../simulation/capabilities.ts'
 import { op01FluidBasis } from '../blocks/op01-fluid-basis.ts'
 import type { Field } from '../kernel/network/field.ts'
+import { platformProcesses } from '../scenario/model.ts'
 import { quantityOf, volumeOf } from '../kernel/network/variables.ts'
 import type { RunTimeMapping } from './clock.ts'
 import { platformStateQueryId, streamFlowsQueryId } from './ids.ts'
@@ -14,7 +15,7 @@ const inputSchema = z.object({ objectId: objectIdSchema }).strict()
 const finite = z.number().finite()
 const outputSchema = z.object({
   objectId: z.string(),
-  process: z.enum(['s1-train', 'none']),
+  process: z.enum(platformProcesses),
   simulationTime: isoTimestampSchema,
   time_s: finite,
   pressures_Pa: z.record(z.string(), finite),

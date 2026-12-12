@@ -3,6 +3,8 @@
 import { z } from 'zod'
 import { geoJsonPosition2DSchema } from '../../../core/model/geo.ts'
 import { idSchema } from '../../../core/model/ids.ts'
+import type { Fidelity } from '../kernel/inventory/f2-types.ts'
+import type { PlatformProcess } from '../kernel/network/subsystem.ts'
 
 export const petroleumPackId = 'petroleum'
 
@@ -36,17 +38,21 @@ const scopedWaiverSchema = refusalWaiverSchema.superRefine((waiver, context) => 
   }
 })
 
-/** World requires every Pack configuration to parse from `{}` (assembly, authoring defaults). S1 is the only stage the
- * codec admits, so it is the default. A scenario names the alarms its platforms carry by their op01-alarms ids; the kernel
+/** World requires every Pack configuration to parse from `{}` (assembly, authoring defaults). S1 is the default stage;
+ * a stage whose whole-field check is not built is refused at validation (scenario/index.ts). A scenario names the alarms its platforms carry by their op01-alarms ids; the kernel
  * reads each alarm's limit, priority and volume from the blocks and refuses an unknown id. */
 export const petroleumConfigSchema = z.object({
-  stage: z.literal('S1').default('S1'),
+  stage: z.enum(['S1', 'S2']).default('S1'),
   ownerWaivers: z.array(scopedWaiverSchema).default([]),
   alarmIds: z.array(z.string().min(1)).default([]),
-  /** Model fidelity of the kernel (plan-RC-03): F0 holds pressures; F1 adds 20VA001's inventory, its level loops and alarms. */
-  fidelity: z.enum(['F0', 'F1']).default('F0'),
+  /** Model fidelity of the kernel (plan-RC-03): F0 holds pressures; F1 adds 20VA001's inventory, its level loops and alarms;
+   * F2 (N and U per inventory, live pressure) is admitted by the codec and refused at field construction until case-RC-47. */
+  fidelity: z.enum(['F0', 'F1', 'F2'] as const satisfies ReadonlyArray<Fidelity>).default('F0'),
 }).strict()
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
+
+/** The process kinds the codec admits, each a kernel `PlatformProcess` (an S2 kind is added with its body). */
+export const platformProcesses = ['s1-train', 'none'] as const satisfies ReadonlyArray<PlatformProcess>
 
 export const portStateSchema = z.object({
   portId: z.string().min(1),
@@ -73,8 +79,8 @@ export const platformPackDataSchema = z.object({
   operatingPoint: z.object({ fieldLifePoint: z.string(), initialState: z.literal('producing') }).strict().optional(),
   ports: z.array(portStateSchema),
   controlLocation: z.object({ inCommand: z.string().min(1), state: z.literal('in-command') }).strict(),
-  /** Only Silvia carries process in S1 (owner decision 1); Carl-Gustaf has none until S2. */
-  process: z.enum(['s1-train', 'none']),
+  /** What the instance carries (expand.ts, per template and stage); S1: Silvia the S1 train, Carl-Gustaf none (owner decision 1). */
+  process: z.enum(platformProcesses),
   fieldCheck: fieldCheckSchema,
 }).strict()
 export type PlatformPackData = z.infer<typeof platformPackDataSchema>
