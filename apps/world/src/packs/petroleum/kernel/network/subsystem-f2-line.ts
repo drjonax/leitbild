@@ -92,9 +92,9 @@ export const createLineF2 = (config: {
   // departure rate W and composition z, every law the line's own: the ESDV link drop, per face the OE-14 momentum at
   // dW/dt = 0 (friction and head), per cell the OE-16 loss in the energy march and the HY-7 slip holdup (in-situ α
   // with A ρ_g (α j + α(1 − α) s) = ṁ_g at j = W/(A ρ_in)). The damped-Newton start then solves the steady state.
-  let startRecord: { readonly arrival_Pa: number; readonly arrival_K: number; readonly inventory_kg: number; readonly gasMassFraction: ReadonlyArray<number> } | undefined
+  let startRecord: { readonly arrival_Pa: number; readonly arrival_K: number; readonly inventory_kg: number; readonly gasMassFraction: ReadonlyArray<number>; readonly cells: ReadonlyArray<{ readonly pressure_Pa: number; readonly temperature_K: number; readonly gasVolumeFraction: number }> } | undefined
   const march = (y: Float64Array): void => {
-    const W = departure.massFlow_kg_per_s, z = departure.moleFraction_mol_per_mol, n = molesOf(W, z), A = geometry.area_m2
+    const W = departure.massFlow_kg_per_s, z = departure.moleFraction_mol_per_mol, n = molesOf(W, z), A = geometry.area_m2, alphas: number[] = []
     const manifold = stateAtPT(fromFace, n, departure.pressure_Pa, departure.temperature_K, false)
     const at = (p: number, T: number) => stateAtPT(lineFace, n, p, T, false)
     // T of a cell whose outflow carries H_in − its OE-16 loss (a widening bracket about the previous T).
@@ -116,6 +116,7 @@ export const createLineF2 = (config: {
       const inv = layout.inventories[k]!
       f2InventoryStart(inv, lineFace, { pressure_Pa: p, temperature_K: T, feed_mol_per_mol: z, liquids: { oil_m3: (1 - alpha) * V * share('oil'), aqueous_m3: (1 - alpha) * V * share('aqueous') } }, y)
       guesses[k] = { pressure_Pa: p, temperature_K: T }
+      alphas[k] = alpha
       return f2InventoryView(inv, y, lineFace, guesses[k]!, flash).state
     }
     // Cell 1 behind the open ESDV: the drop that passes W (the bracket's upper drop doubles from 2^-20 of p_m).
@@ -140,7 +141,7 @@ export const createLineF2 = (config: {
     })
     layout.faces.forEach(face => { y[face.offset] = W })
     const masses = layout.inventories.map(inv => massOf({ component_mol_per_s: y.subarray(inv.offset, inv.offset + nc), enthalpy_W: 0 }))
-    startRecord = { arrival_Pa: p, arrival_K: T, inventory_kg: masses.reduce((s, m) => s + m, 0), gasMassFraction: [0, N - 1].map(k => { const v = f2InventoryView(layout.inventories[k]!, y, lineFace, guesses[k]!, flash).state; const m = (g: boolean) => v.phases.filter(q => (q.phase === 'gas') === g).reduce((s, q) => s + q.moles * q.molarMass_kg_per_mol, 0); return m(true) / (m(true) + m(false)) }) }
+    startRecord = { cells: guesses.map((g, k) => ({ ...g, gasVolumeFraction: alphas[k]! })), arrival_Pa: p, arrival_K: T, inventory_kg: masses.reduce((s, m) => s + m, 0), gasMassFraction: [0, N - 1].map(k => { const v = f2InventoryView(layout.inventories[k]!, y, lineFace, guesses[k]!, flash).state; const m = (g: boolean) => v.phases.filter(q => (q.phase === 'gas') === g).reduce((s, q) => s + q.moles * q.molarMass_kg_per_mol, 0); return m(true) / (m(true) + m(false)) }) }
   }
   const cell = (k: number): readonly [number, number] => [layout.inventories[k]!.offset, layout.inventories[k]!.offset + nc + 1]
   const faceAt = (f: number) => layout.faces[f]!.offset

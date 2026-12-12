@@ -170,6 +170,8 @@ export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: 
 
 /** The smallest fraction of a Newton update tried when the full one leaves a law's domain (numerical setting). */
 const minimumIterateDamping = 2 ** -10 // xbuild:literal numerical: iterate damping floor, not a plant value
+/** Jacobian refreshes at the iterate within one step before Newton is declared failed (numerical setting). */
+const maxRefreshesPerStep = 8 // xbuild:literal numerical: refreshes per step, not a plant value
 const gridSlack = 1e-9 // xbuild:literal tolerance in scan periods for floating-point division, not a plant value (as integrator.ts)
 // BDF coefficients at a constant step: y_{n+1} = a_0 y_n + a_1 y_{n-1} + γ h f(y_{n+1}).
 const bdf1 = { history: [1, 0], gamma: 1 } as const
@@ -215,10 +217,13 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         const method = yPrev === undefined ? bdf1 : bdf2
         const base = Float64Array.from(y, (v, i) => method.history[0] * v + (yPrev === undefined ? 0 : method.history[1] * yPrev[i]!))
         const G = new Float64Array(n), fy = new Float64Array(n)
+        // The iterate carries over a refresh: a fresh Jacobian is formed at the current iterate (full Newton where the
+        // simplified one stalls, as at a link with a small drop, where the flow goes as √Δp), up to a labelled cap.
+        const x = yPrev === undefined ? Float64Array.from(y) : Float64Array.from(y, (v, i) => 2 * v - yPrev[i]!)
+        let refreshedHere = 0
         for (;;) {
-          if (c.lu.size === 0) refresh(t, y)
+          if (c.lu.size === 0) refresh(t, x)
           const lu = c.lu.get(method.gamma)!
-          const x = yPrev === undefined ? Float64Array.from(y) : Float64Array.from(y, (v, i) => 2 * v - yPrev[i]!)
           let last = Number.POSITIVE_INFINITY
           let degraded = false, damped = false
           f(t, x, fy)
@@ -252,7 +257,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             // After a damped update the contraction is not measured (the iteration is not in its contraction regime).
             if (k > 0 && !wasDamped && rate > newton.contractionLimit) { degraded = true; break }
           }
-          if (c.fresh) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after a Jacobian refresh (BDF${yPrev === undefined ? 1 : 2})`)
+          if (c.fresh && ++refreshedHere > maxRefreshesPerStep) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after ${maxRefreshesPerStep} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
           if (degraded) d.refreshes.rateDegraded++; else d.refreshes.newtonFailed++
           c.lu.clear()
         }
