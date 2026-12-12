@@ -121,6 +121,13 @@ const presenceMismatch = z.object({
   evaluations: z.number().int().positive(),
 }).strict()
 
+/** S2, D2-31: per point and HY-4 link, the branch held through init's start integration and the gas mass fraction
+ * range there (an excursion across 0.8 is recorded, not flagged: the case and steady solve apply the switch). */
+const startIntegration = z.object({
+  label: z.literal('D2-31: HY-4 branch held at t = 0 in the start integration'),
+  links: z.array(z.object({ pointId: z.string().min(1), linkId: z.string().min(1), branch: z.enum(['iec-gas-capped', 'hy4-hem-subcritical']), minimum: finite, maximum: finite, crossedSwitch: z.boolean() }).strict()),
+}).strict()
+
 const boundaryNode = z.object({
   volumeId: z.enum(['OP01.S.20VA002', 'OP01.S.27VG001']),
   reason: z.enum(['flow across the F0 boundary at 20VA002', 'flow across the F0 boundary at 27VG001 (20PV5001 gas, D2-12)']),
@@ -175,6 +182,7 @@ export const caseReceiptSchema = z.object({
   openings: z.array(openings).optional(),
   directionOnly: directionOnly.optional(),
   presenceMismatches: z.array(presenceMismatch).optional(),
+  startIntegration: startIntegration.optional(),
   /** S2, init-f2: the start residual f(y0), never scaled away (`StartResidual`). */
   start: startResidual.optional(),
 })

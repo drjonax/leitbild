@@ -8,7 +8,7 @@ import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { op01ProductionProfilesCg } from '../../blocks/op01-production-profiles-cg.ts'
-import { chokeOf, chokeTravelDerivative, createLawMonitor, type Choke } from '../equipment/choke.ts'
+import { chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, type Choke, type StartBranchRecord } from '../equipment/choke.ts'
 import { bracketedRoot } from '../equipment/drift.ts'
 import { curveAt, wellAtPoint, wellChokeFlow, wellCurve, wellPoint, type WellPoint } from '../equipment/well.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
@@ -62,6 +62,9 @@ export interface F2Steady {
   readonly gammaStates: () => ReadonlyArray<GammaState>
   /** D2-14 records of a platform with the direction-only element (20PV5001's openings over the run, the element's state). */
   readonly valveRecords?: (() => ValveRecords) | undefined
+  /** D2-31: init's start integration on or off (HY-4 links keep their t = 0 branch while on), and the links' records. */
+  readonly startIntegration?: ((on: boolean) => void) | undefined
+  readonly startRecords?: (() => ReadonlyArray<StartBranchRecord>) | undefined
   /** The line's start march against the field hot reference (arrival p, T, inventory, end-cell gas mass fractions). */
   readonly startRecord?: (() => unknown) | undefined
 }
@@ -170,13 +173,13 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   if (wells.some(w => w.moleFraction_mol_per_mol.some((x, i) => x !== wells[0]!.moleFraction_mol_per_mol[i]))) throw new Error(`unsupported: producers of ${plantId} with different wellstreams`)
   const target = op01ProductionProfilesCg.get('plateauGasRatePerWell_Sm3_per_s')
   const face = faceOf(table, manifold.tag), wellFace = faceOf(table, 'OP01.CG.tree-to-choke')
-  const monitor = createLawMonitor()
+  const monitor = createLawMonitor(), branches = createStartBranches()
   const prodOut = config.ports.find(p => p.portId === 'prod-out') ?? unsupportedPort(plantId, 'prod-out')
   let view: F2InventoryView | undefined, points: ReadonlyArray<WellPoint> = [], demands = new Float64Array(producers), guess = { pressure_Pa: NaN, temperature_K: NaN }, scans = 0, held = new Float64Array(layout.size)
   const evaluate = (y: Float64Array) => {
     view = f2InventoryView(inventory, y, face, guess, flash)
     guess = { pressure_Pa: view.state.pressure_Pa, temperature_K: view.state.temperature_K }
-    points = wells.map((w, k) => wellPoint(w, curve, chokes[k]!, y[travelAt[k]!]!, view!.state))
+    points = wells.map((w, k) => wellPoint(w, curve, chokes[k]!, y[travelAt[k]!]!, view!.state, gmf => branches.branchOf(chokes[k]!.tag, gmf)))
   }
   const portDerivative = (_: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => {
     if (view === undefined) evaluate(y)
@@ -213,6 +216,8 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     started: () => {},
     setSteady: () => {},
     lawRecords: () => monitor.report(),
+    startIntegration: on => branches.set(on),
+    startRecords: () => branches.report(),
     donorSides: () => new Int8Array(0),
     gammaStates: () => points.map(p => gasGamma(`${chokes[wells.findIndex(w => w.wellId === p.wellId)]!.tag} inlet`, wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false))),
   }
@@ -220,7 +225,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     plantId, process: 'cg-wells-f2', ports: config.ports, size: layout.size, steady,
     state: () => Float64Array.from(held),
     setState: y => { held = Float64Array.from(y) },
-    evaluate: (_, y) => evaluate(y),
+    evaluate: (_, y) => { evaluate(y); points.forEach((p, k) => branches.record(chokes[k]!.tag, gasMassFractionAt(p))) },
     derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },
     portVolume: portId => (portId === prodOut.portId && view !== undefined ? portStateOf(plantId, portId, view) : unsupportedPort(plantId, portId)),
     portDerivative,

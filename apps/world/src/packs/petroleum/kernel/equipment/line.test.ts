@@ -65,6 +65,7 @@ describe('OE-14 on a riser face (Nicklin), OE-16, E-13, OE-15', () => {
     ['OE-16 above the sea: adiabatic', () => cellHeatLoss(geometry, geometry.cells[0]!, 280.15), 0],
     ['link at zero travel passes nothing', () => endLinkFlow(link, { state: a, face: { propertyAt: () => 1 } as never }, b, 0, { tolerance: 1e-9, maxIterations: 30 }).flow.enthalpy_W, 0],
     ['the gas form on a valve-and-pipe link raises', () => outcome(() => endLinkFlow(link, { state: state(5e6, 400), face: { propertyAt: () => 1 } as never }, b, 0.5, { tolerance: 1e-9, maxIterations: 30 })), 'unsupported: the gas form on HV at gas mass fraction 0.9411764705882353 is built in CR-39 (x_T of a link series)'],
+    ['D2-31: outside the start integration (no held branch) the same crossing still raises', () => outcome(() => endLinkFlow(link, { state: state(5e6, 400), face: { propertyAt: () => 1 } as never }, b, 0.5, { tolerance: 1e-9, maxIterations: 30 }, () => undefined)), 'unsupported: the gas form on HV at gas mass fraction 0.9411764705882353 is built in CR-39 (x_T of a link series)'],
     ['the link pipe: 1/C² sum at full travel', () => link.seriesCoefficient_m2, (0.0033 ** -2 + link.pipeCoefficient_m2 ** -2) ** -0.5],
   ]
   test.each(cases)('%s', (_, run, expected) => typeof expected === 'number' ? expect(run() as number).toBeCloseTo(expected, 9) : expect(run()).toEqual(expected))

@@ -275,6 +275,7 @@ export const createConnectedField = (
     openingGuess: pointId => Float64Array.from(parts.flatMap(part => [...part.steady.openingGuess(pointId)])),
     openingPattern: () => parts.flatMap((part, k) => part.steady.openingReads.map(columns => columns.map(j => j + offsets[k]!))),
     applyOpenings,
+    startIntegration: on => parts.forEach(part => part.steady.startIntegration?.(on)),
     rowOwner: row => { const k = offsets.filter(o => o <= row).length - 1; return `${parts[k]!.id}:${parts[k]!.steady.rowOwner(row - offsets[k]!)}` },
     hotReferenceCheck: x => {
       system.evaluate(0, x)

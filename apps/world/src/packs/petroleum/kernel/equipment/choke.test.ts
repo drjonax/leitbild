@@ -3,7 +3,7 @@
 // ratio (2/(γ+1))^(γ/(γ−1)) and small-drop limit C√(ρΔp) are closed forms. The PS flash is an ideal-gas test double.
 import { describe, expect, test } from 'bun:test'
 import type { FlashState } from '../properties/uv.ts'
-import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
+import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
 const choke: Choke = { tag: 'T', characteristic: 'equal-percentage', rangeability: 50, flowCoefficientMax_m2: 0.000408, pressureDropRatioFactor_fraction: 0.54, strokeTime_s: 60, positionerTimeConstant_s: 0.1 }
@@ -75,4 +75,27 @@ test('D2-15 monitor: min, max and each crossing of 0.8 with its step; a crossing
   const monitor = createLawMonitor()
   ;[0.75, 0.79, 0.81, 0.78].forEach((x, step) => monitor.record('20HV5001', x, step))
   expect(monitor.report()).toEqual([{ linkId: '20HV5001', minGasMassFraction: 0.75, maxGasMassFraction: 0.81, crossings: [{ step: 2, to: 'iec-gas-capped' }, { step: 3, to: 'hy4-hem-subcritical' }], flagged: true }])
+})
+
+describe('D2-31: HY-4 branch held through init’s start integration only', () => {
+  test('a link crossing 0.8 in the start integration keeps its t = 0 branch and the excursion is recorded', () => {
+    const b = createStartBranches()
+    b.set(true)
+    expect(b.branchOf('HV-link', 0.732)).toBe('hy4-hem-subcritical')
+    b.record('HV-link', 0.732); b.record('HV-link', 0.80003)
+    expect(b.branchOf('HV-link', 0.80003)).toBe('hy4-hem-subcritical')
+    b.set(false)
+    expect(b.report()).toEqual([{ linkId: 'HV-link', branch: 'hy4-hem-subcritical', minimum: 0.732, maximum: 0.80003, crossedSwitch: true }])
+  })
+  test('outside the start integration the real switch applies (no held branch, nothing recorded)', () => {
+    const b = createStartBranches()
+    expect(b.branchOf('HV-link', 0.81)).toBeUndefined()
+    b.record('HV-link', 0.81)
+    expect(b.report()).toEqual([])
+  })
+  test('a held HEM branch at gas mass fraction 0.96 takes HEM; the switch takes the IEC gas form', () => {
+    const inletAt = { ...inlet, inletPressure_Pa: p1, gasMassFraction: 0.96 }
+    expect(chokeFlow(choke, 1, inletAt, p1 * 0.8, () => ({ ps, mixture: gasInlet }), 'hy4-hem-subcritical').regime).toBe('hy4-hem-subcritical')
+    expect(chokeFlow(choke, 1, inletAt, p1 * 0.8, () => ({ ps, mixture: gasInlet })).regime).toBe('iec-gas-capped')
+  })
 })

@@ -21,6 +21,7 @@ const double = (inputs: Rc47PointInput[]) => (input: Rc47PointInput): Rc47PointR
     run: { simulated_s: 60, report: { steps: 1200, restarts: 0, scans: 600, diagnostics } },
     tableSha256: phasePropertiesTableS2Meta.tableSha256,
     boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'],
+    startIntegration: [{ linkId: 'OP01.S.20HV5001-link', branch: 'hy4-hem-subcritical', minimum: 0.73, maximum: 0.80003, crossedSwitch: true }],
     presenceMismatches: [{ volumeId: 'OP01.S.23VG001', pressure_Pa: 2e5, temperature_K: 333, phases: [{ phase: 'aqueous', split: 'absent', table: 'present', beta: 2e-12 }], evaluations: 3 }],
     gammaStates: [{ site: 'OP01.CG.choke-1', volumeId: 'OP01.CG.manifold', pressure_Pa: 7e6, temperature_K: 330, moleFraction_mol_per_mol: new Float64Array(22).fill(1 / 22), derived: 1.3 }],
     gasMassFraction: [{ linkId: 'manifold-to-cell-1', minimum: 0.7, maximum: 0.75, crossings: [] }],

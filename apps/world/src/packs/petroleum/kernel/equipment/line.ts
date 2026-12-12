@@ -10,7 +10,7 @@ import type { PropertyFace } from '../properties/face.ts'
 import { solvePS, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
-import { hemFlow, hy4GasMassFractionSwitch, iecGasFlow, inherentCharacteristic, mixtureOfState, type MultiphaseLaw } from './choke.ts'
+import { hemFlow, hy4Law, iecGasFlow, inherentCharacteristic, mixtureOfState, type MultiphaseLaw } from './choke.ts'
 import { colebrook, driftAtFace, homogeneousFriction, type DriftTable } from './drift.ts'
 import { standardGravity_m_per_s2 as g } from './vessel.ts'
 
@@ -195,10 +195,11 @@ export const cellHeatLoss = (geometry: LineGeometry, cell: LineCell, temperature
  * gas form needs x_T of the whole link, which a valve-and-pipe series does not have: it raises. Δp ≤ 0 raises. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream: FlashState, travel: number, settings: FlashSettings): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
+export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream: FlashState, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
   const mix = mixtureOfState(upstream.face, upstream.state)
   const [p1, p2] = [upstream.state.pressure_Pa, downstream.pressure_Pa]
-  const law: MultiphaseLaw = mix.gasMassFraction >= hy4GasMassFractionSwitch ? 'iec-gas-capped' : 'hy4-hem-subcritical'
+  // D2-31: `branchOf` holds init's start-integration branch; else the real switch.
+  const law: MultiphaseLaw = branchOf?.(mix.gasMassFraction) ?? hy4Law(mix.gasMassFraction)
   const f = inherentCharacteristic(link.characteristic, travel)
   const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2) ** (-1 / 2)
   let massFlow = 0

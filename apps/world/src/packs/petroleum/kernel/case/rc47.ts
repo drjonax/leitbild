@@ -9,6 +9,7 @@ import { lineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01S2Gates } from '../../blocks/op01-s2-gates.ts'
 import { op01TemplateParametersS2 } from '../../blocks/op01-template-parameters-s2.ts'
+import type { StartBranchRecord } from '../equipment/choke.ts'
 import type { DirectionOnlySetting } from '../equipment/valve.ts'
 import type { F0BoundaryVolumeId } from '../inventory/f2-types.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
@@ -32,6 +33,8 @@ export interface Rc47PointRun {
   readonly openings: { readonly valveTag: string; readonly records: ReadonlyArray<{ readonly state: 'start' | 'run-max' | 'run-min' | 'steady'; readonly opening_fraction: number }> }
   readonly directionOnly: { readonly valveTag: string; readonly setting: DirectionOnlySetting; readonly reverseFlowBlocked: boolean; readonly switches: number }
   readonly presenceMismatches: ReadonlyArray<PresenceMismatch>
+  /** D2-31: each HY-4 link's branch held through init's start integration and its gas mass fraction range there. */
+  readonly startIntegration: ReadonlyArray<StartBranchRecord>
   readonly diagnostics?: unknown
 }
 
@@ -99,7 +102,7 @@ export const runRc47Point = (input: Rc47PointInput): Rc47PointRun => {
     return { key: name, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements, ...labelled }
   }
   return {
-    pointId, tableSha256: table.sha256, presenceMismatches: takePresenceMismatches(), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
+    pointId, tableSha256: table.sha256, presenceMismatches: takePresenceMismatches(), startIntegration: field.parts.flatMap(p => p.steady.startRecords?.() ?? []), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
     keys: [
       key('rc47FieldMassClosureError_fraction', i => i.mass_fraction, e => e === 'field'), key('rc47FieldEnergyClosureError_K', i => i.energy_K, e => e === 'field'),
       key('rc47SegmentMassClosureError_fraction', i => i.mass_fraction, e => e !== 'field'), key('rc47SegmentEnergyClosureError_K', i => i.energy_K, e => e !== 'field'),

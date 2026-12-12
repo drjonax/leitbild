@@ -14,7 +14,7 @@ import type { PropertyFace } from '../properties/face.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import { solvePS, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
-import { chokeFlow, gammaXT, hemCriticalRatio, mixtureAt, type Choke, type ChokeCurveProps, type ChokeRegime, type HemInlet } from './choke.ts'
+import { chokeFlow, gammaXT, hemCriticalRatio, mixtureAt, type Choke, type ChokeCurveProps, type ChokeRegime, type HemInlet, type MultiphaseLaw } from './choke.ts'
 import { bracketedRoot } from './drift.ts'
 
 /** One producer as the curve gives it: flowing wellhead pressure and temperature against rate. */
@@ -109,19 +109,19 @@ export const curveAt = (curve: WellCurve, q: number): ChokeCurveProps => {
 
 /** The choke's mass flow, kg/s, with the wellhead at rate q on the curve; no flow where the wellhead is at or below the manifold. */
 // spec: systems/wells/carl-gustaf-wells.md#equations-and-validity
-export const wellChokeFlow = (curve: WellCurve, choke: Choke, travel_fraction: number, q: number, manifold_Pa: number): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
+export const wellChokeFlow = (curve: WellCurve, choke: Choke, travel_fraction: number, q: number, manifold_Pa: number, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
   const props = curveAt(curve, q)
-  return props.inletPressure_Pa > manifold_Pa ? chokeFlow(choke, travel_fraction, props, manifold_Pa, () => curve.hem(q)) : { massFlow_kg_per_s: 0, regime: 'shut' }
+  return props.inletPressure_Pa > manifold_Pa ? chokeFlow(choke, travel_fraction, props, manifold_Pa, () => curve.hem(q), branchOf?.(props.gasMassFraction)) : { massFlow_kg_per_s: 0, regime: 'shut' }
 }
 
 /** Rate q with choke flow(wellhead(q), manifold, travel) = q · (kg per Sm3), the segment found by bisection over the
  * flowing points (D2-21: only the points it brackets are read). A shut choke (a shut-in well) is RC-13's; a root below
  * the first or past the last flowing point raises (no extrapolation). */
 // spec: systems/wells/carl-gustaf-wells.md#equations-and-validity
-export const wellPoint = (well: Well, curve: WellCurve, choke: Choke, travel_fraction: number, manifold: FlashState): WellPoint => {
+export const wellPoint = (well: Well, curve: WellCurve, choke: Choke, travel_fraction: number, manifold: FlashState, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined): WellPoint => {
   if (travel_fraction === 0) return unsupported('plan-RC-13 (shut-in well)', `${well.wellId} with ${choke.tag} shut`)
   const pm = manifold.pressure_Pa, k = well.massPerStandardVolume_kg_per_Sm3, rates = curve.rates
-  const excess = (q: number): number => wellChokeFlow(curve, choke, travel_fraction, q, pm).massFlow_kg_per_s - q * k
+  const excess = (q: number): number => wellChokeFlow(curve, choke, travel_fraction, q, pm, branchOf).massFlow_kg_per_s - q * k
   let [lo, hi] = [0, rates.length - 1]
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (excess(rates[mid]!) > 0) lo = mid; else hi = mid }
   if (lo === 0 && !(excess(rates[0]!) > 0)) return unsupported('no case (below the curve)', `${well.wellId}: choke flow at the lowest flowing point is below its rate`)
@@ -130,7 +130,7 @@ export const wellPoint = (well: Well, curve: WellCurve, choke: Choke, travel_fra
   const [a, b] = [well.curve[lo]!, well.curve[hi]!]
   const flowMoles = q * well.molesPerStandardVolume_mol_per_Sm3
   return {
-    wellId: well.wellId, rate_Sm3_per_s: q, wellheadPressure_Pa: curveAt(curve, q).inletPressure_Pa, regime: wellChokeFlow(curve, choke, travel_fraction, q, pm).regime,
+    wellId: well.wellId, rate_Sm3_per_s: q, wellheadPressure_Pa: curveAt(curve, q).inletPressure_Pa, regime: wellChokeFlow(curve, choke, travel_fraction, q, pm, branchOf).regime,
     wellheadTemperature_K: a.wellheadTemperature_K + (q - a.rate_Sm3_per_s) / (b.rate_Sm3_per_s - a.rate_Sm3_per_s) * (b.wellheadTemperature_K - a.wellheadTemperature_K),
     flow: { component_mol_per_s: Float64Array.from(well.moleFraction_mol_per_mol, x => flowMoles * x), enthalpy_W: q * k * curveAt(curve, q).inletEnthalpy_J_per_kg },
   }

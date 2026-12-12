@@ -41,6 +41,8 @@ export interface SteadySystem extends ImplicitKernelSystem {
   readonly rowOwner: (row: number) => string
   /** The class-B check of the re-solved y against the hot reference (CDR, Start offsets). */
   readonly hotReferenceCheck: (y: Float64Array) => ReadonlyArray<{ readonly element: string; readonly relativeError: number }>
+  /** D2-31: the start integration on or off (each HY-4 link keeps its t = 0 branch while on). */
+  readonly startIntegration?: ((on: boolean) => void) | undefined
 }
 
 /** No default; plan-RC-47 names each value (CDR Unresolved decisions 4). */
@@ -153,10 +155,11 @@ export const initF2 = (system: SteadySystem, pointId: string, settings: DampedNe
   system.setState(y)
   if (settings.preIntegration_s > 0) {
     const step = settings.preIntegration_s / preIntegrationSteps
+    system.startIntegration?.(true) // D2-31: HY-4 branches held at t = 0 for the start integration only
     try { createBdf2Integrator({ scanPeriod_s: step, stepsPerScan: 1, newton: settings, boundarySteps: [] }).advance({ ...system, scan: () => {} }, 0, settings.preIntegration_s) } catch (error) {
       if (error instanceof ValidityEvent) throw new ValidityEvent('start-not-converged', `the short integration at ${pointId} stopped: ${error.message}`)
       throw error
-    }
+    } finally { system.startIntegration?.(false) }
   }
   const solved = dampedNewton(system, Float64Array.from(system.state()), u, settings)
   if (!solved.converged) throw new ValidityEvent('start-not-converged', `damped Newton at ${pointId}: max scaled residual ${solved.residual.maxScaled} > ${settings.tolerance} after ${solved.residual.iterations} iterations (worst ${solved.residual.worst.map(w => `${w.owner} ${w.scaled}`).join(', ')})`)

@@ -58,6 +58,8 @@ export interface Rc47PointRun {
   readonly directionOnly: { readonly valveTag: string; readonly setting: DirectionOnlySetting; readonly reverseFlowBlocked: boolean; readonly switches: number }
   /** D2-27/D2-30: the presence-mismatch log of the point's run (kernel/properties/uv.ts). */
   readonly presenceMismatches: ReadonlyArray<{ readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly phases: ReadonlyArray<{ readonly phase: 'gas' | 'oil' | 'aqueous'; readonly split: 'present' | 'absent'; readonly table: 'present' | 'absent'; readonly beta: number }>; readonly evaluations: number }>
+  /** D2-31: each HY-4 link's branch held in init's start integration and its gas mass fraction range there. */
+  readonly startIntegration: ReadonlyArray<{ readonly linkId: string; readonly branch: 'iec-gas-capped' | 'hy4-hem-subcritical'; readonly minimum: number; readonly maximum: number; readonly crossedSwitch: boolean }>
   readonly diagnostics?: unknown
 }
 export type RunRc47Point = (input: Rc47PointInput) => Rc47PointRun
@@ -142,6 +144,7 @@ export const rc47ReceiptFields = (runs: ReadonlyArray<Rc47PointRun>, wall_s: Rea
       valveTag: runs[0]!.directionOnly.valveTag, label: 'direction-only (W2-16)' as const, setting: { ...runs[0]!.directionOnly.setting },
       points: runs.map(run => ({ pointId: run.pointId, reverseFlowBlocked: run.directionOnly.reverseFlowBlocked, switches: run.directionOnly.switches })),
     },
+    startIntegration: { label: 'D2-31: HY-4 branch held at t = 0 in the start integration' as const, links: runs.flatMap(run => run.startIntegration.map(l => ({ pointId: run.pointId, ...l }))) },
     presenceMismatches: runs.flatMap(run => run.presenceMismatches.map(m => ({ pointId: run.pointId, ...m, phases: m.phases.map(x => ({ ...x })) }))),
     diagnostics: { points: runs.map((run, k) => ({ pointId: run.pointId, integrator: run.run.report.diagnostics, perf: { simulated_s: run.run.simulated_s, wall_s: wall_s[k], cpu_s: cpu_s[k], ...run.run.report }, kernel: run.diagnostics })) },
   }

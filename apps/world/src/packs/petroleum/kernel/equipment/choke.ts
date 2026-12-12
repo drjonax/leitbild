@@ -22,6 +22,34 @@ export type ChokeRegime = MultiphaseLaw | 'hy4-hem-critical' | 'shut'
 
 /** D2-15: HY-4's switch, typed once on the owner's word (as D-25); CR-42 asks for the block key and a band. */
 export const hy4GasMassFractionSwitch = 0.8 // xbuild:literal D2-15 owner ruling, model/hydraulics.md#hy-4-multiphase-choke (CR-42)
+/** HY-4's branch at a gas mass fraction. */
+// spec: model/hydraulics.md#hy-4-multiphase-choke
+export const hy4Law = (gasMassFraction: number): MultiphaseLaw => (gasMassFraction >= hy4GasMassFractionSwitch ? 'iec-gas-capped' : 'hy4-hem-subcritical')
+
+/** D2-31: during init's start integration only, each HY-4 link keeps the branch it has at t = 0, and its gas mass
+ * fraction range there is recorded (with any excursion across 0.8). Outside it every link takes the real switch. */
+export interface StartBranchRecord { readonly linkId: string; readonly branch: MultiphaseLaw; readonly minimum: number; readonly maximum: number; readonly crossedSwitch: boolean }
+// spec: model/hydraulics.md#hy-4-multiphase-choke
+export const createStartBranches = () => {
+  let on = false
+  const links = new Map<string, { branch: MultiphaseLaw; min: number; max: number }>()
+  return {
+    set: (start: boolean): void => { on = start },
+    active: (): boolean => on,
+    /** The branch of `linkId` at `gasMassFraction`: its t = 0 branch in the start integration; else undefined (the switch). */
+    branchOf: (linkId: string, gasMassFraction: number): MultiphaseLaw | undefined => {
+      if (!on) return undefined
+      const r = links.get(linkId) ?? (links.set(linkId, { branch: hy4Law(gasMassFraction), min: gasMassFraction, max: gasMassFraction }), links.get(linkId)!)
+      return r.branch
+    },
+    /** An accepted state's gas mass fraction at `linkId` (start integration only). */
+    record: (linkId: string, gasMassFraction: number): void => {
+      const r = on ? links.get(linkId) : undefined
+      if (r !== undefined) { r.min = Math.min(r.min, gasMassFraction); r.max = Math.max(r.max, gasMassFraction) }
+    },
+    report: (): ReadonlyArray<StartBranchRecord> => [...links].map(([linkId, r]) => ({ linkId, branch: r.branch, minimum: r.min, maximum: r.max, crossedSwitch: hy4Law(r.min) !== r.branch || hy4Law(r.max) !== r.branch })),
+  }
+}
 /** R of `equal-percentage`: the characteristic's definition on trees-and-chokes (and valves-and-actuators, engineering
  * judgement there). No block key carries it; recorded as an interface item for the lead. */
 export const equalPercentageRangeability = 50 // xbuild:literal R = 50, systems/wells/trees-and-chokes.md#equations-and-validity (no block key)
@@ -94,12 +122,12 @@ export const gammaXT = (gamma: number, xT: number): number => gamma / airGamma *
  * (D2-22) on `hem`'s inlet at the same rate; without it the HEM branch raises. */
 // spec: systems/wells/trees-and-chokes.md#equations-and-validity
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number, hem?: () => HemInlet): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
+export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number, hem?: () => HemInlet, branch?: MultiphaseLaw): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
   const x = (inlet.inletPressure_Pa - downstream_Pa) / inlet.inletPressure_Pa
   if (!(x > 0)) return unsupported('plan-RC-13 (choke reverse flow)', `${choke.tag} drop ratio ${x}`)
   const f = inherentCharacteristic(choke.characteristic, travel_fraction)
   if (f === 0) return { massFlow_kg_per_s: 0, regime: 'shut' }
-  if (inlet.gasMassFraction >= hy4GasMassFractionSwitch) return { massFlow_kg_per_s: iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, x, inlet.hemCriticalRatio_fraction), regime: 'iec-gas-capped' }
+  if ((branch ?? hy4Law(inlet.gasMassFraction)) === 'iec-gas-capped') return { massFlow_kg_per_s: iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, x, inlet.hemCriticalRatio_fraction), regime: 'iec-gas-capped' }
   if (hem === undefined) return unsupported('case-RC-47 (HEM inlet)', `${choke.tag} at gas mass fraction ${inlet.gasMassFraction} without its HEM inlet`)
   const { ps, mixture } = hem()
   const G = hemChokeFlux(ps, mixture, downstream_Pa)
@@ -225,7 +253,7 @@ export interface LawRecord { readonly linkId: string; readonly minGasMassFractio
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 export const createLawMonitor = () => {
   const records = new Map<string, { min: number; max: number; last: number; crossings: Array<{ step: number; to: MultiphaseLaw }> }>()
-  const lawOf = (gmf: number): MultiphaseLaw => gmf >= hy4GasMassFractionSwitch ? 'iec-gas-capped' : 'hy4-hem-subcritical'
+  const lawOf = hy4Law
   return {
     record: (linkId: string, gasMassFraction: number, step: number): void => {
       const r = records.get(linkId)

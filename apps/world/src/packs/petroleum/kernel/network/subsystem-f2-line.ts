@@ -9,7 +9,7 @@ import { lineClosureInputs, type LineClosureInputs } from '../../blocks/line-clo
 import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
-import { chokeTravelDerivative, createLawMonitor } from '../equipment/choke.ts'
+import { chokeTravelDerivative, createLawMonitor, createStartBranches } from '../equipment/choke.ts'
 import { bracketedRoot, buildDriftTable, driftAtFace, type DriftTable } from '../equipment/drift.ts'
 import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters } from '../equipment/line.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
@@ -57,7 +57,7 @@ export const createLineF2 = (config: {
     from: lineEndLink(geometry, 'from', volumes.from, valveOf(`OP01.CG.${String(esdv.tag)}`, esdv), searchedTo),
     to: lineEndLink(geometry, 'to', volumes.to, valveOf('OP01.S.20HV5001', hvRow), searchedTo),
   }
-  const hvTravel = travelValve('OP01.S.20HV5001', hvRow), monitor = createLawMonitor()
+  const hvTravel = travelValve('OP01.S.20HV5001', hvRow), monitor = createLawMonitor(), branches = createStartBranches()
   const target = arrival.pressure_Pa
   let views: F2InventoryView[] = [], guesses = geometry.cells.map(() => ({ pressure_Pa: NaN, temperature_K: NaN }))
   let demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size)
@@ -79,8 +79,8 @@ export const createLineF2 = (config: {
     })
     let loss = 0
     geometry.cells.forEach((cell, k) => { const q = cellHeatLoss(geometry, cell, views[k]!.state.temperature_K); loss += q; into[k]!.push({ component_mol_per_s: new Float64Array(nc), enthalpy_W: -q }) })
-    const head = endLinkFlow(links.from, { state: ends.from.state, face: fromFace }, views[0]!.state, 1, flash)
-    const tail = endLinkFlow(links.to, { state: views[N - 1]!.state, face: lineFace }, ends.to.state, y[hv]!, flash)
+    const head = endLinkFlow(links.from, { state: ends.from.state, face: fromFace }, views[0]!.state, 1, flash, gmf => branches.branchOf(`${links.from.valveTag}-link`, gmf))
+    const tail = endLinkFlow(links.to, { state: views[N - 1]!.state, face: lineFace }, ends.to.state, y[hv]!, flash, gmf => branches.branchOf(`${links.to.valveTag}-link`, gmf))
     into[0]!.push(head.flow)
     into[N - 1]!.push(negate(tail.flow))
     layout.inventories.forEach((inv, k) => f2InventoryDerivative(inv, into[k]!, dy))
@@ -197,6 +197,8 @@ export const createLineF2 = (config: {
     donorSides: () => Int8Array.from(donors),
     gammaStates: () => [],
     startRecord: () => startRecord,
+    startIntegration: on => branches.set(on),
+    startRecords: () => branches.report(),
   }
   return {
     itemId: config.itemId, connectionKind: 'multiphase-pipeline', from: config.from, to: config.to, size: layout.size, steady,
@@ -204,9 +206,10 @@ export const createLineF2 = (config: {
     derivative,
     evaluate: (_, y) => {
       evaluate(y)
-      scans++
-      monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans)
-      monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans)
+      // D2-15's case record counts the case only (its scans from the case's start); the start integration's range is
+      // D2-31's record.
+      if (!branches.active()) { scans++; monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans); monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans) }
+      branches.record(`${links.from.valveTag}-link`, last.gmf[0]); branches.record(`${links.to.valveTag}-link`, last.gmf[1])
     },
     truth: () => ({
       cells: views.map(v => ({ cellId: v.volumeId, pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K, gasVolumeFraction: v.state.gasVolumeFraction })),
