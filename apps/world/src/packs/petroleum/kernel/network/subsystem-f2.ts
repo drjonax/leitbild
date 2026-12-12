@@ -62,6 +62,8 @@ export interface F2Steady {
   readonly gammaStates: () => ReadonlyArray<GammaState>
   /** D2-14 records of a platform with the direction-only element (20PV5001's openings over the run, the element's state). */
   readonly valveRecords?: (() => ValveRecords) | undefined
+  /** The line's start march against the field hot reference (arrival p, T, inventory, end-cell gas mass fractions). */
+  readonly startRecord?: (() => unknown) | undefined
 }
 export interface ValveRecords {
   readonly opening: { readonly valveTag: string; readonly runMin: number; readonly runMax: number; readonly now: number }

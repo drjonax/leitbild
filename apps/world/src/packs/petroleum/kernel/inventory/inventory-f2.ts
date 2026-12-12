@@ -53,14 +53,14 @@ export const drawPhase = (state: FlashState, phase: TablePhase, rate_mol_per_s: 
 }
 
 /** y0 of one inventory at (p, T) with feed composition z: a vessel holds `liquids` (oil and aqueous at the split's
- * phase compositions, gas filling the rest; a weir vessel's bay as bay_mol); a pipe cell or the manifold holds the
- * no-slip mixture filling V. U = H − p V at that state. The start residual is the subsystem's (never scaled away). */
+ * phase compositions, gas filling the rest; a weir vessel's bay as bay_mol); a pipe cell holds `liquids` where given
+ * (the line's slip holdup at the start), else, as the manifold, the no-slip mixture filling V. U = H − p V at that state. The start residual is the subsystem's (never scaled away). */
 // spec: model/operating-equations.md#initialisation-from-the-hot-reference
 export const f2InventoryStart = (layout: F2InventoryLayout, face: PropertyFace, start: { readonly pressure_Pa: number; readonly temperature_K: number; readonly feed_mol_per_mol: ReadonlyArray<number>; readonly liquids?: VesselLiquidVolumes }, y: Float64Array): void => inVolume(layout.volumeId, () => {
   const { offset, nc, volume_m3: V } = layout
   const { pressure_Pa: p, temperature_K: T, liquids } = start
   const vessel = layout.kind === 'vessel' || layout.kind === 'weir-vessel'
-  if (start.feed_mol_per_mol.length !== nc || vessel !== (liquids !== undefined) || (layout.kind === 'weir-vessel') !== (liquids?.oilBay_m3 !== undefined)) throw new Error(`unsupported: start of ${layout.kind} ${layout.volumeId} with ${start.feed_mol_per_mol.length} components and liquids ${JSON.stringify(liquids)}`)
+  if (start.feed_mol_per_mol.length !== nc || (vessel && liquids === undefined) || (layout.kind === 'manifold' && liquids !== undefined) || (layout.kind === 'weir-vessel') !== (liquids?.oilBay_m3 !== undefined)) throw new Error(`unsupported: start of ${layout.kind} ${layout.volumeId} with ${start.feed_mol_per_mol.length} components and liquids ${JSON.stringify(liquids)}`)
   const unit = stateAtPT(face, Float64Array.from(start.feed_mol_per_mol), p, T, false)
   const N = new Float64Array(nc)
   if (liquids === undefined) Float64Array.from(start.feed_mol_per_mol).forEach((z, i) => { N[i] = (z * V) / unit.V_m3 })

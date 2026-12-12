@@ -10,13 +10,14 @@ import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { chokeTravelDerivative, createLawMonitor } from '../equipment/choke.ts'
-import { buildDriftTable, type DriftTable } from '../equipment/drift.ts'
+import { bracketedRoot, buildDriftTable, driftAtFace, type DriftTable } from '../equipment/drift.ts'
 import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters } from '../equipment/line.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
 import { stateAtPT } from '../properties/uv.ts'
+import { unsupported } from '../unsupported.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
-import { components, faceOf, fieldStream, heatCapacityFlow, massOf, negate, openingRoot, travelStops, travelValve, type F2Context, type F2Steady, type PatternBlock, type Segment } from './subsystem-f2.ts'
+import { components, faceOf, fieldStream, heatCapacityFlow, massOf, molesOf, negate, openingRoot, travelStops, travelValve, type F2Context, type F2Steady, type PatternBlock, type Segment } from './subsystem-f2.ts'
 
 export type F2Connection = ConnectionSubsystem & { readonly steady: F2Steady }
 type Row = Readonly<Record<string, unknown>>
@@ -87,6 +88,60 @@ export const createLineF2 = (config: {
     last = { from: head.flow, to: tail.flow, fromState: ends.from.state, gmf: [head.gasMassFraction, tail.gasMassFraction], loss }
     return { from: negate(head.flow), to: tail.flow }
   }
+  // Init (OE initialisation re-solves the steady state; Q61): a steady march from the manifold along the profile at the
+  // departure rate W and composition z, every law the line's own: the ESDV link drop, per face the OE-14 momentum at
+  // dW/dt = 0 (friction and head), per cell the OE-16 loss in the energy march and the HY-7 slip holdup (in-situ α
+  // with A ρ_g (α j + α(1 − α) s) = ṁ_g at j = W/(A ρ_in)). The damped-Newton start then solves the steady state.
+  let startRecord: { readonly arrival_Pa: number; readonly arrival_K: number; readonly inventory_kg: number; readonly gasMassFraction: ReadonlyArray<number> } | undefined
+  const march = (y: Float64Array): void => {
+    const W = departure.massFlow_kg_per_s, z = departure.moleFraction_mol_per_mol, n = molesOf(W, z), A = geometry.area_m2
+    const manifold = stateAtPT(fromFace, n, departure.pressure_Pa, departure.temperature_K, false)
+    const at = (p: number, T: number) => stateAtPT(lineFace, n, p, T, false)
+    // T of a cell whose outflow carries H_in − its OE-16 loss (a widening bracket about the previous T).
+    const energy = (k: number, p: number, Hin: number, T0: number): number => {
+      const r = (T: number) => at(p, T).H_J - Hin + cellHeatLoss(geometry, geometry.cells[k]!, T)
+      for (let m = 0; m <= marchWidenings; m++) { const T = bracketedRoot(r, T0 - 2 ** m, T0 + 2 ** m, 1e-9 * T0); if (T !== undefined) return T } // xbuild:literal numerical: T tolerance (relative)
+      return unsupported('init-f2 (line start march)', `no cell temperature of cell ${k + 1} within ±${2 ** marchWidenings} K of ${T0} K`)
+    }
+    const fill = (k: number, p: number, T: number) => {
+      const flow = at(p, T), sum = (f: (x: typeof flow.phases[number]) => boolean, v: (x: typeof flow.phases[number]) => number) => flow.phases.filter(f).reduce((a, x) => a + v(x), 0)
+      const gas = (x: { phase: string }) => x.phase === 'gas', liquid = (x: { phase: string }) => x.phase !== 'gas'
+      const [Qg, Ql, mg, ml] = [sum(gas, x => x.moles * x.molarVolume_m3_per_mol), sum(liquid, x => x.moles * x.molarVolume_m3_per_mol), sum(gas, x => x.moles * x.molarMass_kg_per_mol), sum(liquid, x => x.moles * x.molarMass_kg_per_mol)]
+      const face = geometry.faces[Math.max(k - 1, 0)]!, [rg, rl] = [mg / Qg, Ql > 0 ? ml / Ql : 0]
+      const slip = (a: number) => { const j = W / (A * (a * rg + (1 - a) * rl)); return rg * A * (a * j + a * (1 - a) * driftAtFace(drift, face.faceClass, face.sinTheta, 1 - a, j).s_m_per_s) - mg }
+      // α within the HY-7 (a) table's holdup range (the closure's own domain, D2-09; also bounds the riser's search).
+      const [low, high] = [1 - Math.exp(drift.logHoldup[1]), 1 - Math.exp(drift.logHoldup[0])]
+      const alpha = Ql > 0 ? bracketedRoot(slip, low, high, Number.EPSILON) ?? unsupported('init-f2 (line start march)', `no HY-7 slip holdup with α in [${low}, ${high}] at cell ${k + 1}`) : 1
+      const V = geometry.cells[k]!.volume_m3, share = (phase: string) => (Ql > 0 ? sum(x => x.phase === phase, x => x.moles * x.molarVolume_m3_per_mol) / Ql : 0)
+      const inv = layout.inventories[k]!
+      f2InventoryStart(inv, lineFace, { pressure_Pa: p, temperature_K: T, feed_mol_per_mol: z, liquids: { oil_m3: (1 - alpha) * V * share('oil'), aqueous_m3: (1 - alpha) * V * share('aqueous') } }, y)
+      guesses[k] = { pressure_Pa: p, temperature_K: T }
+      return f2InventoryView(inv, y, lineFace, guesses[k]!, flash).state
+    }
+    // Cell 1 behind the open ESDV: the drop that passes W (the bracket's upper drop doubles from 2^-20 of p_m).
+    const pm = departure.pressure_Pa, linkFlow = (p1: number) => massOf(endLinkFlow(links.from, { state: manifold, face: fromFace }, { pressure_Pa: p1 } as F2InventoryView['state'], 1, flash).flow) - W
+    let x = 2 ** -20 // xbuild:literal numerical: first trial drop ratio of the link bracket
+    while (linkFlow(pm * (1 - x)) < 0) { x *= 2; if (x >= 1) return unsupported('init-f2 (line start march)', `the open ESDV link passes less than ${W} kg/s at any drop`) }
+    let p = bracketedRoot(linkFlow, pm * (1 - x / 2), pm * (1 - x), 1e-12 * pm) ?? unsupported('init-f2 (line start march)', `no ESDV link drop below ${x} passes ${W} kg/s`) // xbuild:literal numerical: link drop tolerance (relative)
+    let T = energy(0, p, manifold.H_J, departure.temperature_K), H = manifold.H_J - cellHeatLoss(geometry, geometry.cells[0]!, T)
+    let a = fill(0, p, T)
+    geometry.faces.forEach((face, f) => {
+      let pb = p, Tb = T, b = a
+      for (let m = 0; ; m++) {
+        if (m === marchIterations) return unsupported('init-f2 (line start march)', `face ${f + 1}: the momentum fixed point did not settle in ${marchIterations} iterations`)
+        Tb = energy(f + 1, pb, H, Tb)
+        b = fill(f + 1, pb, Tb)
+        const next = a.pressure_Pa - face.length_m * ((a.pressure_Pa - b.pressure_Pa) / face.length_m - faceMomentumDerivative(face, geometry, a, b, W, drift) / A)
+        if (Math.abs(next - pb) <= 1e-10 * pb) break // xbuild:literal numerical: march pressure tolerance (relative)
+        pb = next
+      }
+      H -= cellHeatLoss(geometry, geometry.cells[f + 1]!, Tb)
+      ;[p, T, a] = [pb, Tb, b]
+    })
+    layout.faces.forEach(face => { y[face.offset] = W })
+    const masses = layout.inventories.map(inv => massOf({ component_mol_per_s: y.subarray(inv.offset, inv.offset + nc), enthalpy_W: 0 }))
+    startRecord = { arrival_Pa: p, arrival_K: T, inventory_kg: masses.reduce((s, m) => s + m, 0), gasMassFraction: [0, N - 1].map(k => { const v = f2InventoryView(layout.inventories[k]!, y, lineFace, guesses[k]!, flash).state; const m = (g: boolean) => v.phases.filter(q => (q.phase === 'gas') === g).reduce((s, q) => s + q.moles * q.molarMass_kg_per_mol, 0); return m(true) / (m(true) + m(false)) }) }
+  }
   const cell = (k: number): readonly [number, number] => [layout.inventories[k]!.offset, layout.inventories[k]!.offset + nc + 1]
   const faceAt = (f: number) => layout.faces[f]!.offset
   const blocks: PatternBlock[] = [[hv, hv + 1, hv, hv + 1], [...cell(N - 1), hv, hv + 1]]
@@ -98,13 +153,7 @@ export const createLineF2 = (config: {
     openingReads: [[...Array.from({ length: nc + 1 }, (_, i) => cell(N - 1)[0] + i), hv]],
     startGuess: (point, y) => {
       if (point !== pointId) throw new Error(`unsupported: the line was built at ${pointId}, not ${point}`)
-      const z = departure.moleFraction_mol_per_mol
-      layout.inventories.forEach((inv, k) => {
-        const w = (k + 1 / 2) / N, p = departure.pressure_Pa + w * (arrival.pressure_Pa - departure.pressure_Pa), T = departure.temperature_K + w * (arrival.temperature_K - departure.temperature_K)
-        f2InventoryStart(inv, lineFace, { pressure_Pa: p, temperature_K: T, feed_mol_per_mol: z }, y)
-        guesses[k] = { pressure_Pa: p, temperature_K: T }
-      })
-      layout.faces.forEach(f => { y[f.offset] = departure.massFlow_kg_per_s })
+      march(y)
       const at = stateAtPT(lineFace, Float64Array.from(arrival.moleFraction_mol_per_mol), arrival.pressure_Pa, arrival.temperature_K, false)
       demand = openingRoot(h => massOf(endLinkFlow(links.to, { state: at, face: lineFace }, { pressure_Pa: slugCatcher.pressure_Pa } as F2InventoryView['state'], h, flash).flow) - arrival.massFlow_kg_per_s, 'OP01.S.20HV5001')
       y[hv] = demand
@@ -141,6 +190,7 @@ export const createLineF2 = (config: {
     lawRecords: () => monitor.report(),
     donorSides: () => Int8Array.from(donors),
     gammaStates: () => [],
+    startRecord: () => startRecord,
   }
   return {
     itemId: config.itemId, connectionKind: 'multiphase-pipeline', from: config.from, to: config.to, size: layout.size, steady,
@@ -158,4 +208,7 @@ export const createLineF2 = (config: {
     }),
   }
 }
+/** Numerical settings of the start march (labelled): the momentum fixed-point cap and the T bracket's doublings. */
+const marchIterations = 50 // xbuild:literal numerical: start-march fixed-point cap per face
+const marchWidenings = 8 // xbuild:literal numerical: T bracket doublings (±1 to ±256 K)
 const emptyFlow = (nc: number): InventoryFlow => ({ component_mol_per_s: new Float64Array(nc), enthalpy_W: 0 })
