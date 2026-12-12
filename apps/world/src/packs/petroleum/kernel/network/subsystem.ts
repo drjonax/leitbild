@@ -66,7 +66,8 @@ export interface SubsystemCheckpoint {
   }
 }
 /** What a platform instance carries in its subnetwork; the one place the kinds are listed (the scenario codec's
- * `platformProcesses` is checked against it). S1 builds `s1-train` and `none`; an S2 kind is added with its body. */
+ * `platformProcesses` is checked against it). S1 builds `s1-train` and `none`; an S2 kind is added with its body. An F2
+ * platform of a connected field keeps its instance's kind (case-RC-47: the runtime's process enum is LB's to widen). */
 export type PlatformProcess = 's1-train' | 'none'
 export interface PlatformSubsystem {
   readonly plantId: string

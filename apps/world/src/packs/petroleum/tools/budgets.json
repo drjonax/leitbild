@@ -563,7 +563,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/network/field.ts": {
-      "estimate": 250,
+      "estimate": 340,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -586,7 +586,7 @@
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
         "model/computational-design-review.md#field-coupling-and-integrator"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2) | join-rc47: 340"
     },
     "kernel/properties/uv.ts": {
       "estimate": 150,
@@ -691,6 +691,84 @@
       ],
       "headings": [],
       "reason": "wire-rc47 (LB, 2026-12-12-s2): RC-47 case entry and S2 receipt fields (plan-RC-47 run-case row +50, split out of run-case.ts); new row for the lead to confirm"
+    },
+    "kernel/network/subsystem-f2.ts": {
+      "estimate": 250,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/computational-design-review.md#integrator",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
+        "model/phase-properties.md#stream-families",
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/computational-design-review.md#field-coupling-and-integrator"
+      ],
+      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47)"
+    },
+    "kernel/network/subsystem-f2-silvia.ts": {
+      "estimate": 260,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/computational-design-review.md#integrator",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
+        "model/phase-properties.md#stream-families",
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/computational-design-review.md#field-coupling-and-integrator"
+      ],
+      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47)"
+    },
+    "kernel/network/subsystem-f2-line.ts": {
+      "estimate": 170,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/computational-design-review.md#integrator",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
+        "model/phase-properties.md#stream-families",
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/computational-design-review.md#field-coupling-and-integrator"
+      ],
+      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47)"
     }
   }
 }

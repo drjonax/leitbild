@@ -1,0 +1,162 @@
+// The interfield line as the connection subsystem of an F2 field (NUM, case-RC-47 join). N pipe-cell inventories,
+// one W_f state per face (OE-14), the arrival valve 20HV5001's travel (the end link it sits in belongs to the line);
+// the departing ESD valve is open and carries no state. Per right-hand side: the cells' UV solves, the face fluxes and
+// momentum (equipment/line.ts, HY-7 by drift.ts), OE-16 heat loss, and the two OE-15 end links against the live port
+// volumes the field passes in: what the line returns is the flow into each platform, never a pressure or a rate set
+// at a platform edge. The (a) drift table and the end links' HEM critical ratios are built once, at the point.
+import { lineClosureInputs, type LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
+import { one } from '../../blocks/reader.ts'
+import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
+import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
+import { chokeTravelDerivative, createLawMonitor, hemCriticalRatio, mixtureAt } from '../equipment/choke.ts'
+import { buildDriftTable, type DriftTable } from '../equipment/drift.ts'
+import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters } from '../equipment/line.ts'
+import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
+import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
+import type { PropertyFace } from '../properties/face.ts'
+import { solvePS, stateAtPT } from '../properties/uv.ts'
+import type { ConnectionSubsystem, PortConnection } from './field.ts'
+import { components, faceOf, fieldStream, heatCapacityFlow, massOf, negate, openingRoot, travelStops, travelValve, type F2Context, type F2Steady, type PatternBlock, type Segment } from './subsystem-f2.ts'
+
+export type F2Connection = ConnectionSubsystem & { readonly steady: F2Steady }
+type Row = Readonly<Record<string, unknown>>
+
+/** The line between `from` (the departing ESD valve's manifold) and `to` (20HV5001 into the slug catcher). */
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+// spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
+export const createLineF2 = (config: {
+  readonly itemId: string; readonly from: PortConnection['from']; readonly to: PortConnection['to']; readonly line: LineParameters; readonly cells: LineClosureInputs['cells']
+  readonly volumes: { readonly from: string; readonly to: string }; readonly segments: { readonly from: Segment; readonly line: Segment; readonly to: Segment }
+}, context: F2Context): F2Connection => {
+  const { table, pointId, flash, scales } = context, { line, volumes, segments } = config
+  const nc = components().length
+  const geometry = lineGeometry(line, config.cells, lineClosureInputs)
+  const lineFace = faceOf(table, line.itemId), fromFace = faceOf(table, volumes.from)
+  const layout = f2StateLayout(geometry.cells.map(c => ({ volumeId: c.cellId, kind: 'pipe-cell' as const, nc, volume_m3: c.volume_m3 })), geometry.faces.map(f => f.faceId), [{ valveTag: 'OP01.S.20HV5001', positioner: false }])
+  const N = geometry.cells.length, hv = layout.valves[0]!.offset
+  const departure = fieldStream('cg-manifold-outlet', pointId), arrival = fieldStream('line-arrival', pointId), slugCatcher = fieldStream('20VA005-gas', pointId)
+  // The (a) table at the line's mean state: mean of departure and slug-catcher pressures at the sea temperature, on the
+  // line's face (plan-RC-47 Line). The liquid lump: oil and aqueous by volume.
+  const mean = stateAtPT(lineFace, Float64Array.from(arrival.moleFraction_mol_per_mol), (departure.pressure_Pa + slugCatcher.pressure_Pa) / 2, line.seaTemperature_K, false)
+  const phase = (name: 'gas' | 'oil' | 'aqueous') => mean.phases.find(p => p.phase === name)
+  const mu = (name: 'gas' | 'oil' | 'aqueous') => lineFace.propertyAt(name, 'viscosity_Pa_s', mean.pressure_Pa, mean.temperature_K)
+  const liquids = (['oil', 'aqueous'] as const).flatMap(name => (phase(name) === undefined ? [] : [{ name, v: phase(name)!.moles * phase(name)!.molarVolume_m3_per_mol, m: phase(name)!.moles * phase(name)!.molarMass_kg_per_mol }]))
+  const liquidVolume = liquids.reduce((s, l) => s + l.v, 0)
+  const gas = phase('gas') ?? (() => { throw new Error(`unsupported: no gas at the line's mean state at ${pointId}`) })()
+  const drift: DriftTable = buildDriftTable({
+    innerDiameter_m: line.innerDiameter_m, wallRoughness_m: line.wallRoughness_m, closure: lineClosureInputs,
+    sines: [...new Set(geometry.faces.filter(f => f.faceClass === 'seabed').map(f => f.sinTheta))],
+    mean: { gasDensity_kg_per_m3: gas.massDensity_kg_per_m3, gasViscosity_Pa_s: mu('gas'), liquidDensity_kg_per_m3: liquids.reduce((s, l) => s + l.m, 0) / liquidVolume, liquidViscosity_Pa_s: liquids.reduce((s, l) => s + mu(l.name) * l.v, 0) / liquidVolume },
+  })
+  const critical = context.criticalRatio ?? hemCriticalRatio
+  const ps = (face: PropertyFace) => (n: Float64Array, s: number, p: number, T: number) => solvePS(face, n, s, p, T, flash)
+  const esdv = one(op01CgTreesChokes.get('valves') as ReadonlyArray<Row>, v => v.service === 'departing-esdv', 'op01-cg-trees-chokes#valves[service=departing-esdv]')
+  const hvRow = one(op01SHubInlet.get('valves') as ReadonlyArray<Row>, v => v.tag === 'OP01.S.20HV5001', 'op01-s-hub-inlet#valves[tag=OP01.S.20HV5001]')
+  const valveOf = (tag: string, row: Row) => ({ tag, characteristic: String(row.characteristic), flowCoefficientMax_m2: row.flowCoefficientMax_m2 as number, pressureDropRatioFactor_fraction: row.pressureDropRatioFactor_fraction as number | undefined })
+  const links: Readonly<Record<'from' | 'to', EndLink>> = {
+    from: lineEndLink(geometry, 'from', volumes.from, valveOf(`OP01.CG.${String(esdv.tag)}`, esdv), critical(ps(fromFace), mixtureAt(fromFace, Float64Array.from(departure.moleFraction_mol_per_mol), departure.pressure_Pa, departure.temperature_K))),
+    to: lineEndLink(geometry, 'to', volumes.to, valveOf('OP01.S.20HV5001', hvRow), critical(ps(lineFace), mixtureAt(lineFace, Float64Array.from(arrival.moleFraction_mol_per_mol), arrival.pressure_Pa, arrival.temperature_K))),
+  }
+  const hvTravel = travelValve('OP01.S.20HV5001', hvRow), monitor = createLawMonitor()
+  const target = arrival.pressure_Pa
+  let views: F2InventoryView[] = [], guesses = geometry.cells.map(() => ({ pressure_Pa: NaN, temperature_K: NaN }))
+  let demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size)
+  let last: { from: InventoryFlow; to: InventoryFlow; fromState: F2InventoryView['state'] | undefined; gmf: [number, number]; loss: number } = { from: emptyFlow(nc), to: emptyFlow(nc), fromState: undefined, gmf: [NaN, NaN], loss: 0 }
+  const evaluate = (y: Float64Array) => {
+    views = layout.inventories.map((inv, k) => f2InventoryView(inv, y, lineFace, guesses[k]!, flash))
+    guesses = views.map(v => ({ pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K }))
+  }
+  const derivative: ConnectionSubsystem['derivative'] = (_, y, ends, dy) => {
+    evaluate(y)
+    const into: InventoryFlow[][] = views.map(() => [])
+    geometry.faces.forEach((face, f) => {
+      const [a, b] = [views[f]!.state, views[f + 1]!.state], W = y[layout.faces[f]!.offset]!
+      const flux = faceFlux(face, geometry, a, b, W, drift)
+      for (const part of [flux.gas, flux.liquid]) { into[f + 1]!.push(part); into[f]!.push(negate(part)) }
+      donors[2 * f] = flux.donor.convective === 'from' ? 1 : -1
+      donors[2 * f + 1] = flux.donor.drift === 'from' ? 1 : -1
+      dy[layout.faces[f]!.offset] = faceMomentumDerivative(face, geometry, a, b, W, drift)
+    })
+    let loss = 0
+    geometry.cells.forEach((cell, k) => { const q = cellHeatLoss(geometry, cell, views[k]!.state.temperature_K); loss += q; into[k]!.push({ component_mol_per_s: new Float64Array(nc), enthalpy_W: -q }) })
+    const head = endLinkFlow(links.from, { state: ends.from.state, face: fromFace }, views[0]!.state, 1, flash)
+    const tail = endLinkFlow(links.to, { state: views[N - 1]!.state, face: lineFace }, ends.to.state, y[hv]!, flash)
+    into[0]!.push(head.flow)
+    into[N - 1]!.push(negate(tail.flow))
+    layout.inventories.forEach((inv, k) => f2InventoryDerivative(inv, into[k]!, dy))
+    dy[hv] = chokeTravelDerivative(hvTravel, demand, y[hv]!)
+    last = { from: head.flow, to: tail.flow, fromState: ends.from.state, gmf: [head.gasMassFraction, tail.gasMassFraction], loss }
+    return { from: negate(head.flow), to: tail.flow }
+  }
+  const cell = (k: number): readonly [number, number] => [layout.inventories[k]!.offset, layout.inventories[k]!.offset + nc + 1]
+  const faceAt = (f: number) => layout.faces[f]!.offset
+  const blocks: PatternBlock[] = [[hv, hv + 1, hv, hv + 1], [...cell(N - 1), hv, hv + 1]]
+  geometry.cells.forEach((_, k) => { for (const j of [k - 1, k, k + 1]) if (j >= 0 && j < N) blocks.push([...cell(k), ...cell(j)]); for (const f of [k - 1, k]) if (f >= 0 && f < N - 1) blocks.push([...cell(k), faceAt(f), faceAt(f) + 1]) })
+  geometry.faces.forEach((_, f) => { blocks.push([faceAt(f), faceAt(f) + 1, cell(f)[0], cell(f + 1)[1]], [faceAt(f), faceAt(f) + 1, faceAt(f), faceAt(f) + 1]) })
+  const steady: F2Steady = {
+    openings: [{ valveTag: 'OP01.S.20HV5001', target: { kind: 'pressure', volumeId: geometry.cells[N - 1]!.cellId, ref: `op01-field-hot-reference#fieldStreams[streamId=line-arrival,pointId=${pointId}].pressure_Pa` } }],
+    openingResidual: r => { r[0] = (views[N - 1]!.state.pressure_Pa - target) / target },
+    openingReads: [[...Array.from({ length: nc + 1 }, (_, i) => cell(N - 1)[0] + i), hv]],
+    startGuess: (point, y) => {
+      if (point !== pointId) throw new Error(`unsupported: the line was built at ${pointId}, not ${point}`)
+      const z = departure.moleFraction_mol_per_mol
+      layout.inventories.forEach((inv, k) => {
+        const w = (k + 1 / 2) / N, p = departure.pressure_Pa + w * (arrival.pressure_Pa - departure.pressure_Pa), T = departure.temperature_K + w * (arrival.temperature_K - departure.temperature_K)
+        f2InventoryStart(inv, lineFace, { pressure_Pa: p, temperature_K: T, feed_mol_per_mol: z }, y)
+        guesses[k] = { pressure_Pa: p, temperature_K: T }
+      })
+      layout.faces.forEach(f => { y[f.offset] = departure.massFlow_kg_per_s })
+      const at = stateAtPT(lineFace, Float64Array.from(arrival.moleFraction_mol_per_mol), arrival.pressure_Pa, arrival.temperature_K, false)
+      demand = openingRoot(h => massOf(endLinkFlow(links.to, { state: at, face: lineFace }, { pressure_Pa: slugCatcher.pressure_Pa } as F2InventoryView['state'], h, flash).flow) - arrival.massFlow_kg_per_s, 'OP01.S.20HV5001')
+      y[hv] = demand
+      y0 = Float64Array.from(y)
+    },
+    openingGuess: () => Float64Array.of(demand),
+    applyOpenings: u => { demand = u[0]! },
+    rowOwner: row => {
+      if (row === hv) return 'OP01.S.20HV5001.h'
+      const inv = layout.inventories.find(i => row >= i.offset && row <= i.offset + nc)
+      return inv !== undefined ? `${inv.volumeId}.${row - inv.offset < nc ? `N[${row - inv.offset}]` : 'U'}` : `${layout.faces.find(f => f.offset === row)!.faceId}.W`
+    },
+    scale: () => {
+      const w = Math.abs(geometry.area_m2 * (departure.pressure_Pa - arrival.pressure_Pa) / geometry.cells.reduce((s, c) => s + c.length_m, 0))
+      const out = new Float64Array(layout.size)
+      layout.inventories.forEach(inv => { out.fill(scales.inflow_mol_per_s, inv.offset, inv.offset + nc); out[inv.offset + nc] = scales.heatCapacity_W_per_K })
+      layout.faces.forEach(f => { out[f.offset] = w })
+      out[hv] = 1 / hvTravel.strokeTime_s
+      return out
+    },
+    blocks,
+    ends: { from: [cell(0)], to: [cell(N - 1), [hv, hv + 1]] },
+    phaseState: () => views.map(v => ({ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, lineCell: true })),
+    balance: () => ({
+      flows: [
+        { streamId: `${links.from.valveTag}-link`, from: segments.from, to: segments.line, flow: last.from, heatCapacity_W_per_K: heatCapacityFlow(fromFace, last.fromState!, massOf(last.from)) },
+        { streamId: `${links.to.valveTag}-link`, from: segments.line, to: segments.to, flow: last.to, heatCapacity_W_per_K: heatCapacityFlow(lineFace, views[N - 1]!.state, massOf(last.to)) },
+      ],
+      heats: [{ segment: segments.line, label: 'OE-16 heat loss to sea', W: -last.loss }],
+    }),
+    endStops: y => travelStops(['OP01.S.20HV5001'], [hv], y),
+    started: () => {},
+    setSteady: () => {},
+    lawRecords: () => monitor.report(),
+    donorSides: () => Int8Array.from(donors),
+    gammaStates: () => [],
+  }
+  return {
+    itemId: config.itemId, connectionKind: 'multiphase-pipeline', from: config.from, to: config.to, size: layout.size, steady,
+    state: () => Float64Array.from(y0), setState: y => { y0 = Float64Array.from(y) },
+    derivative,
+    evaluate: (_, y) => {
+      evaluate(y)
+      scans++
+      monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans)
+      monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans)
+    },
+    truth: () => ({
+      cells: views.map(v => ({ cellId: v.volumeId, pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K, gasVolumeFraction: v.state.gasVolumeFraction })),
+      faces: layout.faces.map(f => ({ faceId: f.faceId, massFlow_kg_per_s: y0[f.offset]! })),
+    }),
+  }
+}
+const emptyFlow = (nc: number): InventoryFlow => ({ component_mol_per_s: new Float64Array(nc), enthalpy_W: 0 })

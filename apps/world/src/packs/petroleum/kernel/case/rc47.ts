@@ -1,0 +1,113 @@
+// RC-47 at one point (NUM, case-RC-47 join): the connected RF-1 field at F2 (fieldFromConnectedPlatforms) with the
+// point's held parameters (rf1; RC-48 to RC-50 from op01-template-parameters-s2#templateCases), started by init-f2, a
+// 60 s run with the scan and loops live, the D2-07 (i) steady solve, and the closure keys at the steady state: per
+// segment (cg-topsides, interfield-line, hub-inlet-train, silvia-train) and for the field, mass |out − in|/in (NaCl
+// left out) and energy (H_out − H_in − Q)/Σ_in ṁ c_p as an equivalent K. Labels: `lead criterion (W2-01)`;
+// boundary-limited per D2-08/D2-12 (every key here reads a crossing at 20VA002 or 27VG001); the law labels in use.
+// The γ states are listed for the case's NeqSim step (D2-13), which runs outside the kernel.
+import { lineClosureInputs } from '../../blocks/line-closure-inputs.ts'
+import { one } from '../../blocks/reader.ts'
+import { op01S2Gates } from '../../blocks/op01-s2-gates.ts'
+import { op01TemplateParametersS2 } from '../../blocks/op01-template-parameters-s2.ts'
+import type { ChokeCurveProps } from '../equipment/choke.ts'
+import type { DirectionOnlySetting } from '../equipment/valve.ts'
+import type { F0BoundaryVolumeId } from '../inventory/f2-types.ts'
+import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
+import { steadySolve, type SteadinessRecord, type StartResidual } from '../network/init-f2.ts'
+import type { F2AdvanceReport } from '../network/integrator-f2.ts'
+import { massOf, type F2Context, type Segment, type SegmentBalance } from '../network/subsystem-f2.ts'
+import type { BoundaryOutletDrop } from '../network/subsystem-f2-silvia.ts'
+import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
+import { connectionInstanceOf, fieldFromConnectedPlatforms, type PlatformInstance, type SiteSeabed } from './field.ts'
+import type { CaseKeyResult } from './keys.ts'
+
+type Item = { readonly itemId: string; readonly connectionKind: string; readonly from: { readonly plantId: string; readonly portId: string | readonly [string, string] }; readonly to: { readonly plantId: string; readonly portId: string | readonly [string, string] }; readonly parameters: Readonly<Record<string, unknown>> }
+export interface Rc47PointInput { readonly platforms: ReadonlyArray<PlatformInstance>; readonly connections: ReadonlyArray<Item>; readonly alarmIds: ReadonlyArray<string>; readonly pointId: string }
+export type Rc47Key = CaseKeyResult & { readonly label?: 'lead criterion (W2-01)'; readonly boundaryLimited?: true; readonly labels?: ReadonlyArray<string> }
+export interface Rc47PointRun {
+  readonly pointId: string; readonly keys: ReadonlyArray<Rc47Key>; readonly steadiness: SteadinessRecord; readonly start: StartResidual
+  readonly run: { readonly simulated_s: number; readonly report: F2AdvanceReport }; readonly tableSha256: string; readonly boundary: ReadonlyArray<F0BoundaryVolumeId>
+  readonly gammaStates: ReadonlyArray<{ readonly site: string; readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly moleFraction_mol_per_mol: ArrayLike<number>; readonly derived: number }>
+  readonly gasMassFraction: ReadonlyArray<{ readonly linkId: string; readonly minimum: number; readonly maximum: number; readonly crossings: ReadonlyArray<{ readonly step: number; readonly t_s: number }> }>
+  readonly openings: { readonly valveTag: string; readonly records: ReadonlyArray<{ readonly state: 'start' | 'run-max' | 'run-min' | 'steady'; readonly opening_fraction: number }> }
+  readonly directionOnly: { readonly valveTag: string; readonly setting: DirectionOnlySetting; readonly reverseFlowBlocked: boolean; readonly switches: number }
+  readonly diagnostics?: unknown
+}
+/** Values no block carries at the pin, passed only by a test or a labelled smoke run (absent: the build raises). */
+export interface Rc47Doubles { readonly site?: SiteSeabed | undefined; readonly boundaryOutletDrop?: BoundaryOutletDrop | undefined; readonly wellCurve?: ReadonlyArray<ChokeCurveProps> | undefined; readonly criticalRatio?: F2Context['criticalRatio'] }
+
+/** D2-07 (ii)'s window, the run before the steady solve (a lead value carried in the record, D2-03, REL). */
+export const rc47PreRun_s = 60 // xbuild:literal lead value D2-07 (60 s window), carried in SteadinessRecord.preRun
+const segments: ReadonlyArray<Segment> = ['cg-topsides', 'interfield-line', 'hub-inlet-train', 'silvia-train']
+const tenth = 0.1 // xbuild:literal plan-RC-47 Settings: the plan's tenth rule (ε_N = 0.1 × min tolerance / inventories; ε_UV = 0.1 ε_N)
+const uvIterations = 30 // xbuild:literal UV iteration cap (plan-RC-47 Settings)
+const lawLabels = ['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'MP p held (W2-23)']
+
+/** The point's held parameters: a template case sets its own parameter to the range end it names; all else is RF-1's. */
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+export const heldAtPoint = (pointId: string, connections: ReadonlyArray<Item>): { readonly producers?: number; readonly connections: ReadonlyArray<Item> } => {
+  if (pointId === 'rf1') return { connections }
+  const tc = one(op01TemplateParametersS2.get('templateCases') as ReadonlyArray<{ caseId: string; parameter: string; end: 'min' | 'max' }>, c => c.caseId === pointId, `op01-template-parameters-s2#templateCases[caseId=${pointId}]`)
+  const value = (op01TemplateParametersS2.get(tc.parameter as never) as readonly [number, number])[tc.end === 'min' ? 0 : 1]
+  if (tc.parameter === 'carlGustafProducersRange_count') return { producers: value, connections }
+  if (tc.parameter === 'pipelineRouteLengthRange_m') return { connections: connections.map(c => (c.connectionKind === 'multiphase-pipeline' ? { ...c, parameters: { ...c.parameters, routeLength_m: value } } : c)) }
+  throw new Error(`unsupported: template case ${pointId} holds ${tc.parameter}, not built in RC-47`)
+}
+
+/** The closure of each segment and of the field from the balance at the steady state. */
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+export const closure = (balance: SegmentBalance): ReadonlyArray<{ readonly element: Segment | 'field'; readonly mass_fraction: number; readonly energy_K: number }> =>
+  [...segments, 'field' as const].map(element => {
+    const into = (f: SegmentBalance['flows'][number]) => (element === 'field' ? f.from === 'outside' : f.to === element)
+    const outOf = (f: SegmentBalance['flows'][number]) => (element === 'field' ? f.to === 'outside' : f.from === element)
+    const ins = balance.flows.filter(f => into(f) && !outOf(f)), outs = balance.flows.filter(f => outOf(f) && !into(f))
+    const sum = (fs: typeof ins, g: (f: typeof ins[number]) => number) => fs.reduce((s, f) => s + g(f), 0)
+    const mIn = sum(ins, f => massOf(f.flow)), cp = sum(ins, f => f.heatCapacity_W_per_K ?? Number.NaN)
+    const Q = balance.heats.filter(h => element === 'field' || h.segment === element).reduce((s, h) => s + h.W, 0)
+    return { element, mass_fraction: Math.abs(sum(outs, f => massOf(f.flow)) - mIn) / mIn, energy_K: Math.abs(sum(outs, f => f.flow.enthalpy_W) - sum(ins, f => f.flow.enthalpy_W) - Q) / cp }
+  })
+
+/** RC-47 at `input.pointId`. */
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+// spec: model/reference-cases.md#s2-gate-keys-per-case
+export const runRc47Point = (input: Rc47PointInput, doubles: Rc47Doubles = {}): Rc47PointRun => {
+  const { pointId } = input, held = heldAtPoint(pointId, input.connections)
+  const cells = lineClosureInputs.cells, n = Object.values(cells).reduce((a, b) => a + b, 0)
+  const tolerance = (tenth * Math.min(...(['rc47FieldMassClosureTolerance_fraction', 'rc47FieldEnergyClosureTolerance_K', 'rc47SegmentMassClosureTolerance_fraction', 'rc47SegmentEnergyClosureTolerance_K'] as const).map(k => op01S2Gates.get(k)))) / (n + 1) // plan-RC-47 Settings: the tenth rule over the largest segment's inventories
+  const newton = { tolerance, maxIterations: 4, contractionLimit: 0.5 } // xbuild:literal numerical settings (plan-RC-47 Settings)
+  const start = { ...newton, maxIterations: 50, minimumDamping_fraction: 2 ** -6, preIntegration_s: lineClosureInputs.steadyPreIntegration_s } // xbuild:literal numerical settings (plan-RC-47 Settings)
+  const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
+  const field = fieldFromConnectedPlatforms(input.platforms, held.connections.map(c => connectionInstanceOf(c, doubles.site)), {
+    alarmIds: input.alarmIds, propertyTable: table, pointId, cells, start, producers: held.producers, boundaryOutletDrop: doubles.boundaryOutletDrop, wellCurve: doubles.wellCurve, criticalRatio: doubles.criticalRatio,
+    integrator: { scanPeriod_s, stepsPerScan: 2, newton, boundarySteps: [] }, flash: { tolerance: tenth * tolerance, maxIterations: uvIterations },
+  })
+  const silvia = field.parts.find(p => p.steady.valveRecords !== undefined)!.steady
+  const pv = field.start.openings.find(o => o.valveTag === 'OP01.S.20PV5001')!.opening_fraction
+  const before = field.system.state()
+  const report = field.advance(rc47PreRun_s)
+  const after = field.system.state()
+  const maxRelativeChange = after.reduce((m, v, i) => (before[i] === 0 ? m : Math.max(m, Math.abs(v / before[i]! - 1))), 0)
+  const steady = steadySolve(field.system, after, start)
+  const u = Float64Array.from(steady.start.openings, o => o.opening_fraction)
+  const items = closure(field.balance(steady.start.y0, u))
+  const records = silvia.valveRecords!()
+  const labelled = { label: 'lead criterion (W2-01)' as const, boundaryLimited: true as const, labels: lawLabels }
+  const key = (name: string, pick: (i: typeof items[number]) => number, which: (e: string) => boolean): Rc47Key => {
+    const elements = items.filter(i => which(i.element)).map(i => ({ element: i.element, fieldLifePoint: pointId, error: pick(i) }))
+    return { key: name, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements, ...labelled }
+  }
+  return {
+    pointId, tableSha256: table.sha256, boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
+    keys: [
+      key('rc47FieldMassClosureError_fraction', i => i.mass_fraction, e => e === 'field'), key('rc47FieldEnergyClosureError_K', i => i.energy_K, e => e === 'field'),
+      key('rc47SegmentMassClosureError_fraction', i => i.mass_fraction, e => e !== 'field'), key('rc47SegmentEnergyClosureError_K', i => i.energy_K, e => e !== 'field'),
+    ],
+    steadiness: { ...steady.record, preRun: { duration_s: rc47PreRun_s, maxRelativeChange } } as SteadinessRecord,
+    run: { simulated_s: rc47PreRun_s, report },
+    gammaStates: field.parts.flatMap(p => p.steady.gammaStates()).map(g => ({ site: g.site, volumeId: g.volumeId, pressure_Pa: g.pressure_Pa, temperature_K: g.temperature_K, moleFraction_mol_per_mol: g.gasMoleFraction, derived: g.derivedGamma })),
+    gasMassFraction: field.parts.flatMap(p => p.steady.lawRecords()).map(r => ({ linkId: r.linkId, minimum: r.minGasMassFraction, maximum: r.maxGasMassFraction, crossings: r.crossings.map(c => ({ step: c.step, t_s: c.step * scanPeriod_s })) })),
+    openings: { valveTag: 'OP01.S.20PV5001', records: [{ state: 'start', opening_fraction: pv }, { state: 'run-max', opening_fraction: records.opening.runMax }, { state: 'run-min', opening_fraction: records.opening.runMin }, { state: 'steady', opening_fraction: steady.start.openings.find(o => o.valveTag === 'OP01.S.20PV5001')!.opening_fraction }] },
+    directionOnly: { valveTag: records.directionOnly.valveTag, setting: records.directionOnly.setting as DirectionOnlySetting, reverseFlowBlocked: records.directionOnly.reverseBlocked, switches: records.directionOnly.switches },
+    diagnostics: { closure: items, settings: { newton, start, flash: { tolerance: tenth * tolerance, maxIterations: uvIterations }, stepsPerScan: 2 }, heldDrops: records.heldDrops, mpGas_mol_per_s: records.mpGas_mol_per_s, steadyIterations: steady.start.residual.iterations },
+  }
+}

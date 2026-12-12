@@ -1,0 +1,249 @@
+// F2 parts of the connected field (NUM, case-RC-47 join): what every F2 platform and connection gives the field beyond
+// its port interface (the steady solve's hooks, the pattern, the segment balance), shared helpers, and the
+// Carl-Gustaf platform: the production manifold (one `manifold` inventory) fed by its producers through their chokes
+// (algebraic wells, one travel state per choke), its port `prod-out` the manifold itself. Nothing crosses its port as a
+// pressure or a rate: the connection's end link takes the manifold's live state.
+import { one } from '../../blocks/reader.ts'
+import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
+import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
+import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
+import { op01ProductionProfilesCg } from '../../blocks/op01-production-profiles-cg.ts'
+import { chokeOf, chokeTravelDerivative, createLawMonitor, type Choke, type ChokeCurveProps, type hemCriticalRatio } from '../equipment/choke.ts'
+import { bracketedRoot } from '../equipment/drift.ts'
+import { wellAtPoint, wellCurveProps, wellPoint, type WellPoint } from '../equipment/well.ts'
+import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
+import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
+import type { PropertyFace } from '../properties/face.ts'
+import { molarMassesAtPin } from '../properties/molar-mass.ts'
+import { s2PropertyFace, type PropertyTableS2 } from '../properties/table-s2/adapter.ts'
+import { stateAtPT, type FlashSettings, type FlashState } from '../properties/uv.ts'
+import type { ConnectedPlatform, PortVolumeState } from './field.ts'
+import type { OpeningTarget } from './init-f2.ts'
+import type { SubnetworkPort } from './subsystem.ts'
+
+/** The four RC-47 segments (`model/hot-reference.md` *Segments*); `outside` is beyond the field. */
+export type Segment = 'cg-topsides' | 'interfield-line' | 'hub-inlet-train' | 'silvia-train'
+/** One stream across a segment boundary at the last evaluation; `heatCapacity_W_per_K` (Σ ṁ^π c_p^π on the stream's
+ * face) where it enters a segment, the energy keys' denominator. */
+export interface SegmentFlow { readonly streamId: string; readonly from: Segment | 'outside'; readonly to: Segment | 'outside'; readonly flow: InventoryFlow; readonly heatCapacity_W_per_K?: number | undefined }
+export interface SegmentHeat { readonly segment: Segment; readonly label: string; readonly W: number }
+export interface SegmentBalance { readonly flows: ReadonlyArray<SegmentFlow>; readonly heats: ReadonlyArray<SegmentHeat> }
+/** A rectangle of the local pattern: rows [r0, r1) read columns [c0, c1). */
+export type PatternBlock = readonly [number, number, number, number]
+
+/** What the field needs of an F2 part beyond its port interface (NUM addition, case-RC-47). Local indices throughout. */
+export interface F2Steady {
+  readonly openings: ReadonlyArray<{ readonly valveTag: string; readonly target: OpeningTarget }>
+  /** Its opening rows at the last derivative evaluation. */
+  readonly openingResidual: (r: Float64Array) => void
+  readonly openingReads: ReadonlyArray<ReadonlyArray<number>>
+  readonly startGuess: (pointId: string, y: Float64Array) => void
+  /** At `pointId` from the start guess's states (called after `startGuess`); undefined: the running values. */
+  readonly openingGuess: (pointId: string | undefined) => Float64Array
+  readonly applyOpenings: (u: Float64Array) => void
+  readonly rowOwner: (row: number) => string
+  readonly scale: () => Float64Array
+  readonly blocks: ReadonlyArray<PatternBlock>
+  /** The local states a neighbour across a port reads (a port volume's slice; a connection end's cell and valve). */
+  readonly ends: Readonly<Record<string, ReadonlyArray<readonly [number, number]>>>
+  readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<'gas' | 'oil' | 'aqueous'>; readonly gasVolumeFraction: number; readonly lineCell: boolean }>
+  readonly balance: () => SegmentBalance
+  /** Valves whose travel sits at a stop at y (E-2, located in RC-53). */
+  readonly endStops: (y: Float64Array) => ReadonlyArray<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }>
+  /** After the start: held drops frozen, controllers started bumpless from the solved openings. */
+  readonly started: (openings: ReadonlyArray<{ readonly valveTag: string; readonly opening_fraction: number }>, controllerOutputs: ReadonlyArray<{ readonly loopTag: string; readonly output_fraction: number }>) => void
+  /** true: the steady residual (F0 solved inside f); false: integration (F0 crossings held between scans). */
+  readonly setSteady: (steady: boolean) => void
+  readonly lawRecords: () => ReturnType<ReturnType<typeof createLawMonitor>['report']>
+  /** E-12 donor sides at the last evaluation, two per line face (empty off the line). */
+  readonly donorSides: () => Int8Array
+  /** The gas states whose derived γ the case compares with NeqSim (D2-13): site, volume, p, T, gas composition, γ. */
+  readonly gammaStates: () => ReadonlyArray<GammaState>
+  /** D2-14 records of a platform with the direction-only element (20PV5001's openings over the run, the element's state). */
+  readonly valveRecords?: (() => ValveRecords) | undefined
+}
+export interface ValveRecords {
+  readonly opening: { readonly valveTag: string; readonly runMin: number; readonly runMax: number; readonly now: number }
+  readonly directionOnly: { readonly valveTag: string; readonly label: string; readonly setting: { readonly reopen_Pa: number; readonly label: string }; readonly open: boolean; readonly switches: number; readonly reverseBlocked: boolean }
+  readonly mpGas_mol_per_s: number
+  readonly heldDrops: Readonly<Record<string, number>>
+}
+export interface GammaState { readonly site: string; readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly gasMoleFraction: ReadonlyArray<number>; readonly derivedGamma: number }
+export type F2Platform = ConnectedPlatform & { readonly steady: F2Steady }
+
+/** Field-wide row scales (plan-RC-47 Settings): N rows by the point's field inflow, U rows by Σ ṁ c_p × 1 K. */
+export interface F2Scales { readonly inflow_mol_per_s: number; readonly heatCapacity_W_per_K: number }
+export interface F2Context {
+  readonly table: PropertyTableS2; readonly pointId: string; readonly flash: FlashSettings; readonly scales: F2Scales
+  /** A test double for the HEM critical-ratio search at init (choke.ts `hemCriticalRatio`); absent: that search. */
+  readonly criticalRatio?: typeof hemCriticalRatio | undefined
+}
+
+// spec: basis/fluid-characterisation.md#component-set-and-index-order
+export const components = (): ReadonlyArray<string> => op01FluidBasis.get('components')
+const faces = new WeakMap<PropertyTableS2, Map<string, PropertyFace>>()
+/** The S2 face of a volume, one per table and volume. */
+// spec: model/phase-properties.md#stream-families
+export const faceOf = (table: PropertyTableS2, volumeId: string): PropertyFace => {
+  const byId = faces.get(table) ?? new Map<string, PropertyFace>()
+  faces.set(table, byId)
+  return byId.get(volumeId) ?? (byId.set(volumeId, s2PropertyFace(table, components(), volumeId)), byId.get(volumeId)!)
+}
+type FieldStream = { readonly streamId: string; readonly tag: string; readonly pointId: string; readonly massFlow_kg_per_s: number; readonly pressure_Pa: number; readonly temperature_K: number; readonly moleFraction_mol_per_mol: ReadonlyArray<number> }
+// spec: model/hot-reference.md#hot-reference-point-and-field-life-points
+export const fieldStream = (streamId: string, pointId: string): FieldStream =>
+  one(op01FieldHotReference.get('fieldStreams') as ReadonlyArray<FieldStream>, s => s.streamId === streamId && s.pointId === pointId, `op01-field-hot-reference#fieldStreams[streamId=${streamId},pointId=${pointId}]`)
+/** Component flows, mol/s, of a stream given by mass flow and mole fractions. */
+// spec: basis/fluid-characterisation.md#component-set-and-index-order
+export const molesOf = (massFlow_kg_per_s: number, z: ReadonlyArray<number>): Float64Array => {
+  const M = molarMassesAtPin()
+  const mass = z.reduce((sum, x, i) => sum + x * M[i]!, 0)
+  return Float64Array.from(z, x => (x * massFlow_kg_per_s) / mass)
+}
+const ions = new Set(['Na+', 'Cl-'])
+/** Mass flow, kg/s, NaCl left out (the closure's mass, plan-RC-47). */
+// spec: basis/fluid-characterisation.md#component-set-and-index-order
+export const massOf = (flow: InventoryFlow): number => {
+  const M = molarMassesAtPin(), names = components()
+  return flow.component_mol_per_s.reduce((sum, n, i) => (ions.has(names[i]!) ? sum : sum + n * M[i]!), 0)
+}
+/** Σ ṁ^π c_p^π, W/K, of `massFlow` at a state's phase split: c_p of each phase from ∂h/∂T on the face (`heatCapacityAt`). */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const heatCapacityFlow = (face: PropertyFace, state: Pick<FlashState, 'pressure_Pa' | 'temperature_K' | 'phases'>, massFlow_kg_per_s: number): number => {
+  const mass = state.phases.reduce((sum, p) => sum + p.moles * p.molarMass_kg_per_mol, 0)
+  return state.phases.reduce((sum, p) => sum + (massFlow_kg_per_s * p.moles * p.molarMass_kg_per_mol / mass) * face.heatCapacityAt(p.phase, state.pressure_Pa, state.temperature_K).cp_J_per_kg_K, 0)
+}
+/** A flow scaled to `rate` mol/s at the composition and molar enthalpy of `state`'s mixture (a no-slip draw). */
+// spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
+export const negate = (flow: InventoryFlow): InventoryFlow => ({ component_mol_per_s: flow.component_mol_per_s.map(v => -v), enthalpy_W: -flow.enthalpy_W })
+/** A valve with one travel state: the full-stroke rate limit with the positioner's linear zone (choke.ts). The law reads
+ * only the tag, the stroke time and the positioner time constant. */
+// spec: model/hot-reference.md#valve-openings-and-controller-outputs
+export const travelValve = (tag: string, row: Readonly<Record<string, unknown>>): Choke => {
+  if (row.strokeTimeOpen_s !== row.strokeTimeClose_s || typeof row.strokeTimeOpen_s !== 'number' || typeof row.positionerTimeConstant_s !== 'number') throw new Error(`unsupported: ${tag} strokes differ or are absent`)
+  return { tag, strokeTime_s: row.strokeTimeOpen_s, positionerTimeConstant_s: row.positionerTimeConstant_s } as unknown as Choke
+}
+// spec: model/hot-reference.md#valve-openings-and-controller-outputs
+export const travelStops = (tags: ReadonlyArray<string>, offsets: ReadonlyArray<number>, y: Float64Array): Array<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }> =>
+  tags.flatMap((valveTag, k): Array<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }> => (y[offsets[k]!]! <= 0 ? [{ valveTag, stop: 'closed' }] : y[offsets[k]!]! >= 1 ? [{ valveTag, stop: 'open' }] : []))
+/** Root of `excess(h)` on (0, 1]; an opening guess (a start guess only; the solve moves it). */
+// spec: model/hot-reference.md#valve-openings-and-controller-outputs
+export const openingRoot = (excess: (h: number) => number, what: string): number => {
+  const h = bracketedRoot(excess, Number.EPSILON, 1, Number.EPSILON)
+  if (h === undefined) throw new Error(`unsupported: no opening in (0, 1] passes the hot-reference flow of ${what}`)
+  return h
+}
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+export const portStateOf = (plantId: string, portId: string, view: F2InventoryView): PortVolumeState => ({ plantId, portId, volumeId: view.volumeId, state: view.state })
+const unbuiltWrite = (plantId: string) => ({ ok: false as const, reasonId: 'unknown-target' as const, message: `${plantId}: no operator write is built at F2 in RC-47` })
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+export const f2Idle = (plantId: string) => ({
+  write: () => unbuiltWrite(plantId),
+  checkpoint: () => { throw new Error('unsupported: the F2 checkpoint is built in RC-40 (with the reused iteration matrix)') },
+})
+
+/** Carl-Gustaf at F2: `producers` wells `OP01.CG.P<nn>` on the manifold. Openings: each choke closes its producer's
+ * rate at `op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s`. */
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+// spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
+export const createCarlGustafF2 = (config: { readonly plantId: string; readonly ports: ReadonlyArray<SubnetworkPort>; readonly producers: number; readonly curve?: ReadonlyArray<ChokeCurveProps> | undefined }, context: F2Context): F2Platform => {
+  const { plantId, producers } = config, { table, pointId, flash, scales } = context
+  if (!(Number.isInteger(producers) && producers > 0)) throw new Error(`unsupported: ${producers} producers on ${plantId}`)
+  const manifold = op01CgTreesChokes.get('productionManifold') as { readonly tag: string; readonly internalVolume_m3: number }
+  const nc = components().length
+  const wells = Array.from({ length: producers }, (_, k) => wellAtPoint(`OP01.CG.P${String(k + 1).padStart(2, '0')}`, pointId))
+  const chokes = wells.map(w => chokeOf(w.chokeTag))
+  const layout = f2StateLayout([{ volumeId: manifold.tag, kind: 'manifold', nc, volume_m3: manifold.internalVolume_m3 }], [], chokes.map(c => ({ valveTag: c.tag, positioner: false })))
+  const inventory = layout.inventories[0]!, travelAt = layout.valves.map(v => v.offset)
+  const curve = config.curve ?? wellCurveProps(wells[0]!, faceOf(table, 'OP01.CG.tree-to-choke'), flash) // a test passes a double; one curve: every producer carries the point's wellstream
+  if (wells.some(w => w.moleFraction_mol_per_mol.some((x, i) => x !== wells[0]!.moleFraction_mol_per_mol[i]))) throw new Error(`unsupported: producers of ${plantId} with different wellstreams`)
+  const target = op01ProductionProfilesCg.get('plateauGasRatePerWell_Sm3_per_s')
+  const face = faceOf(table, manifold.tag), wellFace = faceOf(table, 'OP01.CG.tree-to-choke')
+  const monitor = createLawMonitor()
+  const prodOut = config.ports.find(p => p.portId === 'prod-out') ?? unsupportedPort(plantId, 'prod-out')
+  let view: F2InventoryView | undefined, points: ReadonlyArray<WellPoint> = [], demands = new Float64Array(producers), guess = { pressure_Pa: NaN, temperature_K: NaN }, scans = 0, held = new Float64Array(layout.size)
+  const evaluate = (y: Float64Array) => {
+    view = f2InventoryView(inventory, y, face, guess, flash)
+    guess = { pressure_Pa: view.state.pressure_Pa, temperature_K: view.state.temperature_K }
+    points = wells.map((w, k) => wellPoint(w, curve, chokes[k]!, y[travelAt[k]!]!, view!.state))
+  }
+  const portDerivative = (_: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => {
+    if (view === undefined) evaluate(y)
+    const link = inflows.get(prodOut.portId) ?? unsupportedPort(plantId, prodOut.portId)
+    f2InventoryDerivative(inventory, [...points.map(p => p.flow), link], dy)
+    chokes.forEach((c, k) => { dy[travelAt[k]!] = chokeTravelDerivative(c, demands[k]!, y[travelAt[k]!]!) })
+  }
+  const steady: F2Steady = {
+    openings: wells.map(w => ({ valveTag: w.chokeTag, target: { kind: 'well-rate', wellId: w.wellId, ref: 'op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s' } })),
+    openingResidual: r => points.forEach((p, k) => { r[k] = (p.rate_Sm3_per_s - target) / target }),
+    openingReads: chokes.map((_, k) => [...Array.from({ length: nc + 1 }, (_, i) => inventory.offset + i), travelAt[k]!]),
+    startGuess: (point, y) => {
+      const s = fieldStream('cg-manifold-outlet', point)
+      f2InventoryStart(inventory, face, { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, feed_mol_per_mol: s.moleFraction_mol_per_mol }, y)
+      guess = { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K }
+      const pm = { pressure_Pa: s.pressure_Pa } as FlashState
+      // The guess's excess by sign where the point leaves the curve (past it: too open; below it: too shut).
+      const excess = (w: typeof wells[number], k: number) => (h: number) => { try { return wellPoint(w, curve, chokes[k]!, h, pm).rate_Sm3_per_s - target } catch (e) { if (String(e).includes('past the curve')) return target; if (String(e).includes('below the curve')) return -target; throw e } }
+      demands = Float64Array.from(wells, (w, k) => openingRoot(excess(w, k), chokes[k]!.tag))
+      travelAt.forEach((o, k) => { y[o] = demands[k]! })
+    },
+    openingGuess: () => Float64Array.from(demands),
+    applyOpenings: u => { demands = Float64Array.from(u) },
+    rowOwner: row => (row < nc ? `${manifold.tag}.N[${row}]` : row === nc ? `${manifold.tag}.U` : `${chokes[travelAt.indexOf(row)]!.tag}.h`),
+    scale: () => Float64Array.from({ length: layout.size }, (_, i) => (i < nc ? scales.inflow_mol_per_s : i === nc ? scales.heatCapacity_W_per_K : 1 / chokes[travelAt.indexOf(i)]!.strokeTime_s)),
+    blocks: [[0, nc + 1, 0, layout.size], ...travelAt.map(o => [o, o + 1, o, o + 1] as const)],
+    ends: { [prodOut.portId]: [[0, nc + 1]] },
+    phaseState: () => (view === undefined ? [] : [{ volumeId: manifold.tag, phases: view.state.phases.map(p => p.phase), gasVolumeFraction: view.state.gasVolumeFraction, lineCell: false }]),
+    balance: () => ({
+      flows: points.map(p => ({ streamId: `${p.wellId}-wellhead`, from: 'outside' as const, to: 'cg-topsides' as const, flow: p.flow,
+        heatCapacity_W_per_K: heatCapacityFlow(wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false), massOf(p.flow)) })),
+      heats: [],
+    }),
+    endStops: y => travelStops(chokes.map(c => c.tag), travelAt, y),
+    started: () => {},
+    setSteady: () => {},
+    lawRecords: () => monitor.report(),
+    donorSides: () => new Int8Array(0),
+    gammaStates: () => points.map(p => gasGamma(`${chokes[wells.findIndex(w => w.wellId === p.wellId)]!.tag} inlet`, wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false))),
+  }
+  return {
+    plantId, process: 'none' /* the instance's kind; its F2 body is this platform */, ports: config.ports, size: layout.size, steady,
+    state: () => Float64Array.from(held),
+    setState: y => { held = Float64Array.from(y) },
+    evaluate: (_, y) => evaluate(y),
+    derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },
+    portVolume: portId => (portId === prodOut.portId && view !== undefined ? portStateOf(plantId, portId, view) : unsupportedPort(plantId, portId)),
+    portDerivative,
+    scan: () => { scans++; points.forEach((p, k) => monitor.record(chokes[k]!.tag, gasMassFractionAt(p), scans)) },
+    values: { read: variableId => (variableId === `pressure.${manifold.tag}` && view !== undefined ? view.state.pressure_Pa : unsupportedPort(plantId, variableId)) },
+    truth: () => ({ pressures_Pa: view === undefined ? {} : { [manifold.tag]: view.state.pressure_Pa }, values: [], loops: [], alarms: [] }),
+    ...f2Idle(plantId),
+  }
+  /** The inlet gas mass fraction at the producer's point, linear in rate between the curve's points (as its other props). */
+  function gasMassFractionAt(p: WellPoint): number {
+    const k = curve.findIndex((c, i) => i < curve.length - 1 && p.rate_Sm3_per_s <= curve[i + 1]!.rate_Sm3_per_s)
+    const [a, b] = [curve[k]!, curve[k + 1]!]
+    return a.gasMassFraction + (p.rate_Sm3_per_s - a.rate_Sm3_per_s) / (b.rate_Sm3_per_s - a.rate_Sm3_per_s) * (b.gasMassFraction - a.gasMassFraction)
+  }
+}
+/** The gas phase of a state with the face's derived γ (D2-13, `derived γ (W2-05)`). */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const gasGamma = (site: string, face: PropertyFace, state: Pick<FlashState, 'pressure_Pa' | 'temperature_K' | 'split'>): GammaState => {
+  const j = state.split.phases.indexOf('gas')
+  if (j < 0) throw new Error(`unsupported: no gas phase at ${site}`)
+  const x = state.split.moles[j]!, total = x.reduce((a, b) => a + b, 0)
+  return { site, volumeId: face.volumeId, pressure_Pa: state.pressure_Pa, temperature_K: state.temperature_K, gasMoleFraction: Array.from(x, v => v / total), derivedGamma: face.gasGammaAt(state.pressure_Pa, state.temperature_K).gamma }
+}
+/** Row scales at the point (plan-RC-47 Settings): the field's inflow (the producers' wellstream and Silvia's own feed)
+ * in mol/s, and its Σ ṁ c_p in W/K, each inlet on its face at its state. */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const f2Scales = (table: PropertyTableS2, pointId: string, producers: number, feed: { readonly moles: Float64Array; readonly face: PropertyFace; readonly state: FlashState }): F2Scales => {
+  const wellhead = fieldStream('cg-wellhead', pointId), tree = faceOf(table, 'OP01.CG.tree-to-choke')
+  const n = molesOf(wellhead.massFlow_kg_per_s, wellhead.moleFraction_mol_per_mol)
+  const sum = (v: Float64Array) => v.reduce((a, b) => a + b, 0)
+  const wells = heatCapacityFlow(tree, stateAtPT(tree, n, wellhead.pressure_Pa, wellhead.temperature_K, false), wellhead.massFlow_kg_per_s)
+  const feedMass = massOf({ component_mol_per_s: feed.moles, enthalpy_W: 0 })
+  return { inflow_mol_per_s: producers * sum(n) + sum(feed.moles), heatCapacity_W_per_K: producers * wells + heatCapacityFlow(feed.face, feed.state, feedMass) }
+}
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+export const unsupportedPort = (plantId: string, what: string): never => { throw new Error(`unsupported: ${plantId} has no ${what} at F2 (or it is read before its first evaluation)`) }

@@ -8,8 +8,10 @@ import type { PlatformSubsystem, SubsystemCheckpoint, SubsystemTruth } from './s
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
 import type { FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
-import type { F2AdvanceReport, F2Integrator, ImplicitKernelSystem } from './integrator-f2.ts'
-import type { F2Start } from './init-f2.ts'
+import type { F2AdvanceReport, F2Integrator, JacobianPattern } from './integrator-f2.ts'
+import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
+import type { F2Connection } from './subsystem-f2-line.ts'
+import { fieldStream, type F2Platform, type F2Steady, type PatternBlock, type SegmentBalance } from './subsystem-f2.ts'
 
 export interface PortConnection {
   readonly from: { readonly plantId: string; readonly portId: string }
@@ -171,21 +173,159 @@ export interface ConnectionSubsystem {
   readonly truth: () => { readonly cells: ReadonlyArray<{ readonly cellId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly gasVolumeFraction: number }>; readonly faces: ReadonlyArray<{ readonly faceId: string; readonly massFlow_kg_per_s: number }> }
 }
 
-/** The F2 field: `Field` with the F2 integrator, its start, and the connections' truth. Checkpoint parked (RC-40). */
+/** The F2 field: `Field` with the F2 integrator, its start, and the connections' truth. Checkpoint parked (RC-40).
+ * NUM additions (case-RC-47): the steady system, each part's F2 hooks, and the segment balance at (y, openings). */
 export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance'> {
   readonly fidelity: 'F2'
   readonly advance: (to_s: number) => F2AdvanceReport
   readonly start: F2Start
   readonly connection: (itemId: string) => ReturnType<ConnectionSubsystem['truth']>
-  readonly system: ImplicitKernelSystem
+  readonly system: SteadySystem
+  readonly parts: ReadonlyArray<{ readonly id: string; readonly steady: F2Steady }>
+  /** The segment flows and heats at (y, openings), F0 solved inside f (the steady residual's evaluation). */
+  readonly balance: (y: Float64Array, openings: Float64Array) => SegmentBalance
 }
 
-/** Platforms and connections under one F2 integrator. Refused (construction, `unsupported`): a connection whose end
- * names no port of its platform, a port with two connections, and any bare `PortConnection` or boundary feed at a
- * port a connection uses (a pressure-or-rate exchange at a platform edge). */
+const refuse = (what: string): never => unsupported('no case (templates/parameters-and-ports.md#what-crossing-a-port-means)', what)
+/** Column-compressed pattern of rectangles. */
+const patternOf = (size: number, blocks: ReadonlyArray<PatternBlock>): JacobianPattern => {
+  const rows = Array.from({ length: size }, () => new Set<number>())
+  for (const [r0, r1, c0, c1] of blocks) for (let c = c0; c < c1; c++) for (let r = r0; r < r1; r++) rows[c]!.add(r)
+  const columnStart = new Int32Array(size + 1), flat: number[] = []
+  rows.forEach((set, c) => { flat.push(...[...set].sort((a, b) => a - b)); columnStart[c + 1] = flat.length })
+  return { size, columnStart, rows: Int32Array.from(flat) }
+}
+
+/** Platforms and connections under one F2 integrator, started at `pointId` by init-f2. Refused (construction,
+ * `unsupported`): a connection whose end names no port of its platform, a port with two connections, and any bare
+ * `PortConnection` or fed port (a boundary feed) at a port a connection uses (a pressure-or-rate exchange at a platform
+ * edge). NUM additions: `start` (the damped-Newton settings) and `edges` (bare exchanges, refused where they meet a
+ * connection); each part carries its F2 hooks (`steady`). */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+// spec: model/computational-design-review.md#field-coupling-and-integrator
 export const createConnectedField = (
-  platforms: ReadonlyArray<ConnectedPlatform>,
-  connections: ReadonlyArray<ConnectionSubsystem>,
-  options: { readonly integrator: F2Integrator; readonly properties: FieldProperties; readonly pointId: string },
-): ConnectedField => unsupported('case-RC-47 (field)', `createConnectedField(${platforms.length} platforms, ${connections.length} connections, ${options.integrator.id}, ${options.pointId})`)
+  platforms: ReadonlyArray<F2Platform>,
+  connections: ReadonlyArray<F2Connection>,
+  options: { readonly integrator: F2Integrator; readonly properties: FieldProperties; readonly pointId: string; readonly start: DampedNewtonSettings; readonly edges?: ReadonlyArray<PortConnection> | undefined },
+): ConnectedField => {
+  const used = new Set<string>()
+  const endOf = (end: PortConnection['from'], itemId: string) => {
+    const platform = platforms.find(p => p.plantId === end.plantId), port = platform?.ports.find(p => p.portId === end.portId)
+    if (platform === undefined || port === undefined) return refuse(`connection ${itemId} names ${end.plantId}/${end.portId}, no port of a platform in this field`)
+    const key = `${end.plantId}/${end.portId}`
+    if (used.has(key)) return refuse(`a second connection (${itemId}) on port ${key}`)
+    if (port.at !== undefined) return refuse(`a pressure-or-rate exchange at a platform edge: port ${key} of ${itemId} is fed (a boundary feed into ${port.at.id})`)
+    used.add(key)
+    return platform
+  }
+  const joined = connections.map(c => ({ c, from: endOf(c.from, c.itemId), to: endOf(c.to, c.itemId) }))
+  for (const edge of options.edges ?? []) for (const end of [edge.from, edge.to]) if (used.has(`${end.plantId}/${end.portId}`)) refuse(`a pressure-or-rate exchange at a platform edge: a bare port connection at ${end.plantId}/${end.portId}, which ${connections.find(c => [c.from, c.to].some(e => e.plantId === end.plantId && e.portId === end.portId))!.itemId} uses`)
+  if ((options.edges ?? []).length > 0) refuse(`${options.edges!.length} bare port connections in an F2 field (only connection subsystems cross a port)`)
+  const parts = [...platforms.map(p => ({ id: p.plantId, size: p.size, steady: p.steady })), ...connections.map(c => ({ id: c.itemId, size: c.size, steady: c.steady }))]
+  const offsets: number[] = []
+  const size = parts.reduce((at, part) => (offsets.push(at), at + part.size), 0)
+  const openingAt: number[] = []
+  const openings = parts.flatMap((part, k) => (openingAt.push(parts.slice(0, k).reduce((n, q) => n + q.steady.openings.length, 0)), part.steady.openings))
+  const slice = (y: Float64Array, k: number) => y.subarray(offsets[k]!, offsets[k]! + parts[k]!.size)
+  const each = <T>(v: Float64Array, k: number, n: (part: typeof parts[number]) => number, at: number[]) => v.subarray(at[k]!, at[k]! + n(parts[k]!))
+  let y: Float64Array = new Float64Array(size)
+  const derivative = (t_s: number, x: Float64Array, dy: Float64Array) => {
+    const xs = parts.map((_, k) => slice(x, k)), dys = parts.map((_, k) => slice(dy, k))
+    platforms.forEach((p, k) => p.evaluate(t_s, xs[k]!))
+    const inflows = platforms.map(() => new Map<string, InventoryFlow>())
+    joined.forEach(({ c, from, to }, j) => {
+      const k = platforms.length + j
+      const flows = c.derivative(t_s, xs[k]!, { from: from.portVolume(c.from.portId), to: to.portVolume(c.to.portId) }, dys[k]!)
+      inflows[platforms.indexOf(from)]!.set(c.from.portId, flows.from)
+      inflows[platforms.indexOf(to)]!.set(c.to.portId, flows.to)
+    })
+    platforms.forEach((p, k) => p.portDerivative(t_s, xs[k]!, inflows[k]!, dys[k]!))
+  }
+  const cross: PatternBlock[] = joined.flatMap(({ c, from, to }, j) => (['from', 'to'] as const).flatMap(side => {
+    const platform = side === 'from' ? from : to, kp = platforms.indexOf(platform), kc = platforms.length + j
+    return platform.steady.ends[c[side].portId]!.flatMap(([a, b]) => c.steady.ends[side]!.flatMap(([u, v]) => [
+      [offsets[kp]! + a, offsets[kp]! + b, offsets[kc]! + u, offsets[kc]! + v] as const, [offsets[kc]! + u, offsets[kc]! + v, offsets[kp]! + a, offsets[kp]! + b] as const]))
+  }))
+  const pattern = patternOf(size, [...parts.flatMap((part, k) => part.steady.blocks.map(([a, b, u, v]) => [a + offsets[k]!, b + offsets[k]!, u + offsets[k]!, v + offsets[k]!] as const)), ...cross])
+  const setSteady = (on: boolean) => parts.forEach(part => part.steady.setSteady(on))
+  const applyOpenings = (u: Float64Array) => parts.forEach((part, k) => part.steady.applyOpenings(each(u, k, q => q.steady.openings.length, openingAt)))
+  const arrival = (id: string) => connections.find(c => c.itemId === id)!.truth().cells.at(-1)!
+  const system: SteadySystem = {
+    size, openings,
+    state: () => Float64Array.from(y),
+    setState: x => { y = Float64Array.from(x); platforms.forEach((p, k) => p.setState(slice(y, k))) },
+    derivative,
+    evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
+    scan: t_s => platforms.forEach(p => p.scan(t_s, () => {})),
+    pattern: () => pattern,
+    scale: () => { const out = new Float64Array(size); parts.forEach((part, k) => out.set(part.steady.scale(), offsets[k]!)); return out },
+    donorSides: () => Int8Array.from(parts.flatMap(part => [...part.steady.donorSides()])),
+    endStops: x => parts.flatMap((part, k) => part.steady.endStops(slice(x, k))),
+    applyEndStop: (valveTag, stop) => unsupported('case-RC-53', `E-2 at ${valveTag} (${stop})`),
+    phaseState: () => parts.flatMap(part => part.steady.phaseState()),
+    steadyResidual: (x, u, r) => {
+      setSteady(true)
+      try {
+        applyOpenings(u)
+        derivative(0, x, r.subarray(0, size))
+        parts.forEach((part, k) => part.steady.openingResidual(r.subarray(size + openingAt[k]!, size + openingAt[k]! + part.steady.openings.length)))
+      } finally { setSteady(false) }
+    },
+    startGuess: (pointId, x) => parts.forEach((part, k) => part.steady.startGuess(pointId, slice(x, k))),
+    openingGuess: pointId => Float64Array.from(parts.flatMap(part => [...part.steady.openingGuess(pointId)])),
+    openingPattern: () => parts.flatMap((part, k) => part.steady.openingReads.map(columns => columns.map(j => j + offsets[k]!))),
+    applyOpenings,
+    rowOwner: row => { const k = offsets.filter(o => o <= row).length - 1; return `${parts[k]!.id}:${parts[k]!.steady.rowOwner(row - offsets[k]!)}` },
+    hotReferenceCheck: x => {
+      system.evaluate(0, x)
+      const pairs: Array<readonly [string, number, number]> = [
+        ...platforms.flatMap(p => Object.entries(p.truth().pressures_Pa).flatMap(([volumeId, value]) => {
+          const streamId = ({ 'OP01.CG.production-manifold': 'cg-manifold-outlet', 'OP01.S.20VA005': '20VA005-gas', 'OP01.S.20VA002': '20VA002-gas' } as Record<string, string>)[volumeId]
+          return streamId === undefined ? [] : [[`${volumeId} pressure`, value, fieldStream(streamId, options.pointId).pressure_Pa] as const]
+        })),
+        ...connections.flatMap(c => [[`${c.itemId} arrival pressure`, arrival(c.itemId).pressure_Pa, fieldStream('line-arrival', options.pointId).pressure_Pa] as const, [`${c.itemId} arrival temperature`, arrival(c.itemId).temperature_K, fieldStream('line-arrival', options.pointId).temperature_K] as const]),
+      ]
+      return pairs.map(([element, value, reference]) => ({ element, relativeError: value / reference - 1 }))
+    },
+  }
+  const start = initF2(system, options.pointId, options.start)
+  const u0 = Float64Array.from(start.openings, o => o.opening_fraction)
+  system.setState(start.y0)
+  applyOpenings(u0)
+  system.evaluate(0, start.y0)
+  derivative(0, start.y0, new Float64Array(size))
+  parts.forEach(part => part.steady.started(start.openings, start.controllerOutputs))
+  const { integrator, properties } = options
+  let time_s = 0, stopped: ValidityEvent | undefined
+  const handlers = new Set<(event: FieldEvent) => void>()
+  const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
+  return {
+    subsystems: platforms, fidelity: 'F2', scanPeriod_s: integrator.scanPeriod_s, properties, start, system, parts, get,
+    time_s: () => time_s,
+    advance: to_s => {
+      if (stopped !== undefined) throw stopped
+      const before = { t_s: time_s, y: system.state() }
+      try {
+        const report = integrator.advance(system, time_s, to_s)
+        time_s = Math.max(time_s, to_s)
+        return report
+      } catch (error) {
+        if (!(error instanceof ValidityEvent)) throw error
+        system.setState(before.y)
+        time_s = before.t_s
+        stopped = error
+        for (const handler of handlers) handler({ kind: 'validity', t_s: time_s, reasonId: error.reasonId, message: error.message, ...(error.volumeId === undefined ? {} : { volumeId: error.volumeId }) })
+        throw error
+      }
+    },
+    truth: plantId => ({ time_s, ...get(plantId).truth() }),
+    connection: itemId => (connections.find(c => c.itemId === itemId) ?? refuse(`no connection ${itemId} in this field`)).truth(),
+    checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),
+    subscribe: handler => { handlers.add(handler); return () => { handlers.delete(handler) } },
+    balance: (x, u) => {
+      system.steadyResidual(x, u, new Float64Array(size + openings.length))
+      setSteady(true)
+      try { const all = parts.map(part => part.steady.balance()); return { flows: all.flatMap(b => b.flows), heats: all.flatMap(b => b.heats) } } finally { setSteady(false) }
+    },
+  }
+}
