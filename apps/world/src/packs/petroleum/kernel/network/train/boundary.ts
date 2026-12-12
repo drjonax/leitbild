@@ -87,7 +87,9 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
     }
     const rate = Math.min(change / last, 1)
     last = change
-    if (change <= Math.sqrt(Number.EPSILON) * scale * (1 - rate)) break
+    // To round-off (numerics): converged where the change is at a few ulps of the scale, or where it no longer shrinks
+    // once below √ε of it (the sweep's own noise floor).
+    if (change <= 64 * Number.EPSILON * scale || (rate >= 1 && change <= Math.sqrt(Number.EPSILON) * scale)) break // xbuild:literal numerical: 64 ulps
   }
   // Enthalpy of each node's outlets at its held state. D2-29: an internal stream that cannot be evaluated is kept as its
   // event; a boundary stream or a crossing that reads it raises it (as before), the implied-heat log marks its node.
