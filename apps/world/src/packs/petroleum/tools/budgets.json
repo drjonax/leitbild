@@ -309,6 +309,7 @@
       "estimate": 180,
       "headings": [
         "model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel",
+        "model/operating-equations.md#oe-06-boot",
         "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
         "model/operating-equations.md#validity-limits",
         "systems/separation/hp-separator.md#equipment-and-sizing-basis",
@@ -382,9 +383,10 @@
     "kernel/logic/controllers.ts": {
       "estimate": 170,
       "headings": [
+        "control/loops-hub-inlet.md#loops-of-the-hub-inlet",
         "control/loops-separation.md#level-and-interface-loops",
-        "control/loops-separation.md#split-ranges-of-the-water-valves",
         "control/loops-separation.md#selected-values",
+        "control/loops-separation.md#split-ranges-of-the-water-valves",
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
         "systems/separation/hp-separator.md#control"
       ],

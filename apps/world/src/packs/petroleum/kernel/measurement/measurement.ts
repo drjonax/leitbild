@@ -1,8 +1,11 @@
 // Measurement at F1-RC03 (IC): an indication is the truth variable sampled at the control-node scan and held until
 // the next (zero-order hold); lag and noise are cut (REL plan-2). Fixed binding: a tag is bound to the variable its
-// referencing key names (20VA001 level, interface and oil-bay keys; pressure stacks); any other key raises.
+// referencing key names (level, interface and oil-bay keys of 20VA001, 20VA002 and 20VA005; pressure stacks, S1 and
+// S2); any other key raises. F2 volume ids: OP01.S.20VA002 (op01-s-mp-separator's vessel at F2) and OP01.S.20VA005.
 // `travel.*` ids are parked to RC-04.
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
+import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
+import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import type { ProcessValues } from '../network/subsystem.ts'
 
 /** Truth variable ids on the read port (`ProcessValues.read`); `<volumeId>` is the kernel volume. */
@@ -20,8 +23,14 @@ export interface Measurement {
   readonly read: (tag: string) => Indication
 }
 
-const vesselKey = /^op01-s-hp-separator#(oilBayLevel|interfaceLevel|level)(AlarmLow|Normal|AlarmHigh)_m$/
-const stackKey = /^op01-design-basis#pressureStacks\[volumeId=([^\]]+)\]\.[A-Za-z]+_Pa$/
+const vesselKey = /^(op01-s-hp-separator|op01-s-mp-separator|op01-s-hub-inlet)#(oilBayLevel|interfaceLevel|level)(AlarmLow|Normal|AlarmHigh)_m$/
+const stackKey = /^op01-design-basis(?:-s2)?#pressureStacks(?:S2)?\[volumeId=([^\]]+)\]\.[A-Za-z]+_Pa$/
+/** The kernel volume of each vessel block: 20VA001 at F1 (its S1 id), 20VA002 and 20VA005 at F2 (instance ids). */
+const vesselVolume: Readonly<Record<string, () => string>> = {
+  'op01-s-hp-separator': () => op01SHpSeparator.get('vesselTag'),
+  'op01-s-mp-separator': () => `OP01.S.${op01SMpSeparator.get('vesselTag')}`,
+  'op01-s-hub-inlet': () => op01SHubInlet.get('vesselTag'),
+}
 
 /** The variable a block reference names (`op01-s-hp-separator#oilBayLevelNormal_m` → `oilBayLevel.20VA001`,
  * `op01-design-basis#pressureStacks[volumeId=20VA001].<key>_Pa` → `pressure.20VA001`); any other raises `unsupported`.
@@ -29,7 +38,7 @@ const stackKey = /^op01-design-basis#pressureStacks\[volumeId=([^\]]+)\]\.[A-Za-
 // spec: systems/separation/hp-separator.md#instrumentation-and-visibility
 export const bindingOf = (tag: string, reference: string): TagBinding => {
   const vessel = vesselKey.exec(reference)
-  if (vessel !== null) return { tag, variableId: `${vessel[1] as 'level'}.${op01SHpSeparator.get('vesselTag')}` }
+  if (vessel !== null) return { tag, variableId: `${vessel[2] as 'level'}.${vesselVolume[vessel[1]!]!()}` }
   const stack = stackKey.exec(reference)
   if (stack !== null) return { tag, variableId: `pressure.${stack[1]!}` }
   throw new Error(`unsupported: no measured variable for ${tag} from the key ${reference}`)

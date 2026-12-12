@@ -5,12 +5,16 @@
 import { one } from '../../blocks/reader.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
+import { op01SCompression } from '../../blocks/op01-s-compression.ts'
+import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
+import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
 import { phaseMolarVolumesAt } from '../properties/phase-volume.ts'
 import { familyOfVolume, type PropertyTable } from '../properties/table-reader.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import type { FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
+import { iecGasFlow, inherentCharacteristic } from './choke.ts'
 
 /** A valve as the travel and held-drop laws read it, from the vessel block's `valves[]` and the hot reference. */
 export interface HeldDropValve {
@@ -91,15 +95,34 @@ export const heldDropFlow = (valve: HeldDropValve, travel_fraction: number): num
   return valve.referenceFlow_m3_per_s * travel_fraction / valve.referenceOpening_fraction
 }
 
-// ---- F2 outlets (interface by SE, xbuild 2026-12-12-s2, plan-RC-47; bodies in case-RC-47, PRC). ----
+// ---- F2 outlets (PRC, case-RC-47; interface by SE, xbuild 2026-12-12-s2, plan-RC-47). Valve rows from
+// op01-s-hub-inlet#valves and op01-s-mp-separator#valves (instance tag OP01.S.<tag>); header links from
+// op01-s-compression#headers. An element without a coefficient raises (absent is absent). ----
+
+type Row = Readonly<Record<string, unknown>>
+const f2ValveRow = (tag: string): Row => {
+  const rows = [...op01SHubInlet.get('valves'), ...op01SMpSeparator.get('valves')] as ReadonlyArray<Row>
+  const found = rows.filter(r => r.tag === tag || `OP01.S.${String(r.tag)}` === tag)
+  return found.length === 1 ? found[0]! : unsupported('a CR on the owner page', `a valve row for ${tag} (${found.length} rows in op01-s-hub-inlet and op01-s-mp-separator #valves)`)
+}
+const numberOf = (row: Row, key: string, what: string): number => typeof row[key] === 'number' ? row[key] : unsupported('a CR on the owner page', `${what}.${key} (absent at the pin)`)
 
 /** F2 liquid outlet (20LV5001/5002, 20LV2001/2002): Q = C_max f(h) √(Δp_s0/ρ_1) with Δp_s0 the valve's drop at the
  * solved start state, held for the run (W-17: p_c exists only for PC1–PC8, W2-18). */
-export interface HeldDropLiquid { readonly valveTag: string; readonly heldDrop_Pa: number; readonly label: 'held-drop (W-17)' }
+export interface HeldDropLiquid { readonly valveTag: string; readonly heldDrop_Pa: number; readonly flowCoefficientMax_m2: number; readonly characteristic: string; readonly label: 'held-drop (W-17)' }
 
+/** The outlet valve `valveTag` with its drop at the solved start state. */
+// spec: model/valves-and-actuators.md#liquid-flow
+export const heldDropLiquid = (valveTag: string, heldDrop_Pa: number): HeldDropLiquid => {
+  const row = f2ValveRow(valveTag)
+  if (!(heldDrop_Pa > 0)) throw new Error(`unsupported: ${valveTag} held drop ${heldDrop_Pa} Pa`)
+  return { valveTag, heldDrop_Pa, flowCoefficientMax_m2: numberOf(row, 'flowCoefficientMax_m2', valveTag), characteristic: String(row.characteristic), label: 'held-drop (W-17)' }
+}
+
+/** Liquid volume flow, m3/s, on the held drop. */
 // spec: model/valves-and-actuators.md#liquid-flow
 export const heldDropLiquidFlow = (valve: HeldDropLiquid, travel_fraction: number, inletDensity_kg_per_m3: number): number =>
-  unsupported('case-RC-47 (valve)', `heldDropLiquidFlow(${valve.valveTag}, ${travel_fraction}, ${inletDensity_kg_per_m3})`)
+  valve.flowCoefficientMax_m2 * inherentCharacteristic(valve.characteristic, travel_fraction) * Math.sqrt(valve.heldDrop_Pa / inletDensity_kg_per_m3)
 
 /** D2-14 (OQ-2): the interim element for 20NRV5001, replaced when CR-40 gives its C and x_T. */
 export const directionOnlyLabel = 'direction-only (W2-16)'
@@ -119,9 +142,14 @@ export interface DirectionOnlyCheck { readonly valveTag: string; readonly label:
  * not y. `switches` counts mode changes; `reverseBlocked` is set by any closing. */
 export interface DirectionOnlyState { readonly open: boolean; readonly switches: number; readonly reverseBlocked: boolean }
 
+/** Open → closed at p_up − p_down ≤ 0; closed → open at ≥ reopen_Pa; each change is one switch. */
 // spec: model/valves-and-actuators.md#check-valves
-export const directionOnlyUpdate = (check: DirectionOnlyCheck, state: DirectionOnlyState, upstream_Pa: number, downstream_Pa: number): DirectionOnlyState =>
-  unsupported('case-RC-47 (valve)', `directionOnlyUpdate(${check.valveTag}, ${state.open}, ${upstream_Pa}, ${downstream_Pa})`)
+export const directionOnlyUpdate = (check: DirectionOnlyCheck, state: DirectionOnlyState, upstream_Pa: number, downstream_Pa: number): DirectionOnlyState => {
+  const drop = upstream_Pa - downstream_Pa
+  if (state.open && drop <= 0) return { open: false, switches: state.switches + 1, reverseBlocked: true }
+  if (!state.open && drop >= check.setting.reopen_Pa) return { ...state, open: true, switches: state.switches + 1 }
+  return state
+}
 
 /** An F2 gas outlet into F0 at F0's held pressure (`f2-to-f0`): 20PV5001 + 20NRV5001 (direction-only) to 27VG001;
  * `s2s3-mp-sep` + 20XV2004 + 20NRV2001 from 20VA002. IEC gas form on the series C, γ the inlet's derived γ (D2-13). */
@@ -133,7 +161,31 @@ export interface GasLink {
   readonly check?: DirectionOnlyCheck | undefined
 }
 
-/** Mass flow, kg/s, at the control valve's travel; 0 while the check element is closed. */
+/** C of one element: a valve row's C (scaled by f(h) for the first, the control valve), a header link's A√(2/K),
+ * nothing for the direction-only element; any other element raises. */
+const elementCoefficient = (link: GasLink, element: string): { readonly C: number; readonly row?: Row } | undefined => {
+  if (element === link.check?.valveTag) return undefined
+  const pipe = op01SCompression.get('headers').flatMap(h => h.links).find(l => l.linkId === element)
+  if (pipe !== undefined) return { C: Math.PI * pipe.bore_m ** 2 / 4 * Math.sqrt(2 / pipe.lossCoefficient_dimensionless) } // xbuild:literal circle area
+  const row = f2ValveRow(element)
+  return { C: numberOf(row, 'flowCoefficientMax_m2', element), row }
+}
+
+/** Mass flow of the upstream gas phase, kg/s, at the control valve's travel; 0 while the check is closed or the drop is
+ * reversed behind a check. A series of more than one resistance has no x_T (raises, CR-39); so does a link without a check
+ * at Δp ≤ 0 (reverse flow, plan-RC-13). */
 // spec: model/valves-and-actuators.md#gas-and-vapour-flow
-export const gasLinkFlow = (link: GasLink, travel_fraction: number, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream_Pa: number, check?: DirectionOnlyState): number =>
-  unsupported('case-RC-47 (valve)', `gasLinkFlow(${link.linkId}, ${travel_fraction}, ${upstream.state.pressure_Pa} on ${upstream.face.volumeId}, ${downstream_Pa}, ${check?.open})`)
+// spec: model/valves-and-actuators.md#check-valves
+export const gasLinkFlow = (link: GasLink, travel_fraction: number, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream_Pa: number, check?: DirectionOnlyState): number => {
+  const resistances = link.elements.map(e => elementCoefficient(link, e)).filter(r => r !== undefined)
+  const control = resistances[0]
+  if (resistances.length !== 1 || control?.row === undefined) return unsupported('CR-39 (x_T of a link series)', `${link.linkId}: ${resistances.length} resistances`)
+  if (link.check !== undefined && check?.open !== true) return 0
+  const { pressure_Pa: p1, temperature_K: T } = upstream.state
+  const x = (p1 - downstream_Pa) / p1
+  if (!(x > 0)) return link.check !== undefined ? 0 : unsupported('plan-RC-13 (reverse flow)', `${link.linkId} at drop ratio ${x}`)
+  const gas = upstream.state.phases.find(p => p.phase === 'gas')
+  if (gas === undefined) return unsupported('a later case (no gas at a gas outlet)', link.linkId)
+  const f = inherentCharacteristic(String(control.row.characteristic), travel_fraction)
+  return iecGasFlow(control.C * f, numberOf(control.row, 'pressureDropRatioFactor_fraction', link.elements[0]!), upstream.face.gasGammaAt(p1, T).gamma, p1, gas.massDensity_kg_per_m3, x)
+}

@@ -1,0 +1,57 @@
+// Boundary test of kernel/equipment/choke.ts: the capped IEC gas form (HY-4, OA Q24) by hand, the rate-limited
+// travel, the choke row of op01-cg-trees-chokes, and HEM against the ideal-gas isentropic nozzle, whose critical
+// ratio (2/(γ+1))^(γ/(γ−1)) and small-drop limit C√(ρΔp) are closed forms. The PS flash is an ideal-gas test double.
+import { describe, expect, test } from 'bun:test'
+import type { FlashState } from '../properties/uv.ts'
+import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, hemCriticalRatio, hemFlow, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
+
+const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
+const choke: Choke = { tag: 'T', characteristic: 'equal-percentage', rangeability: 50, flowCoefficientMax_m2: 0.000408, pressureDropRatioFactor_fraction: 0.54, strokeTime_s: 60, positionerTimeConstant_s: 0.1 }
+const inlet: ChokeCurveProps = { rate_Sm3_per_s: 1.5, inletPressure_Pa: 26.3e6, inletDensity_kg_per_m3: 200, inletEnthalpy_J_per_kg: 0, gamma: 1.65, hemCriticalRatio_fraction: 0.46, gasMassFraction: 0.96 }
+const fgxt = 1.65 / 1.4 * 0.54
+const iec = (f: number, xs: number) => 0.000408 * f * (1 - xs / (3 * fgxt)) * Math.sqrt(xs * 26.3e6 * 200)
+
+describe('choke flow (HY-4 gas branch, capped)', () => {
+  const f37 = 50 ** (0.37 - 1)
+  const cases: ReadonlyArray<readonly [string, () => unknown, unknown]> = [
+    ['choked at the HEM cap 0.46 < F_γ x_T', () => chokeFlow(choke, 0.37, inlet, 4.98e6).massFlow_kg_per_s, iec(f37, 0.46)],
+    ['subcritical below the cap: x_s = x', () => chokeFlow(choke, 0.37, inlet, 26.3e6 * 0.9).massFlow_kg_per_s, iec(f37, 0.1)],
+    ['F_γ x_T binds when the cap lies above it', () => chokeFlow(choke, 1, { ...inlet, hemCriticalRatio_fraction: 0.9 }, 1e6).massFlow_kg_per_s, iec(1, fgxt)],
+    ['zero travel is shut', () => chokeFlow(choke, 0, inlet, 4.98e6).regime, 'shut'],
+    ['below gas mass fraction 0.8: HEM at a choke is not built', () => outcome(() => chokeFlow(choke, 0.37, { ...inlet, gasMassFraction: 0.79 }, 4.98e6)), 'unsupported'],
+    ['Δp ≤ 0 is refused', () => outcome(() => chokeFlow(choke, 0.37, inlet, 26.3e6)), 'unsupported'],
+    ['travel: full stroke rate when far from the demand', () => chokeTravelDerivative(choke, 1, 0.2), 1 / 60],
+    ['travel: linear zone near the demand', () => chokeTravelDerivative(choke, 0.3701, 0.37), 0.0001 / 0.1],
+    ['travel: at rest on the demand', () => chokeTravelDerivative(choke, 0.37, 0.37), 0],
+    ['travel: a stop reached raises (E-2, RC-53)', () => outcome(() => chokeTravelDerivative(choke, 0, -1e-6)), 'unsupported'],
+    ['block row: C, x_T, stroke of 13HV0004-P01', () => { const c = chokeOf('OP01.CG.13HV0004-P01'); return [c.flowCoefficientMax_m2, c.pressureDropRatioFactor_fraction, c.strokeTime_s] }, [0.000408, 0.54, 60]],
+    ['block row: a tag without a well number is refused', () => outcome(() => chokeOf('OP01.CG.13HV0004')), 'unsupported'],
+  ]
+  test.each(cases)('%s', (_, run, expected) => typeof expected === 'number' ? expect(run() as number).toBeCloseTo(expected, 12) : expect(run()).toEqual(expected))
+})
+
+// Ideal gas, γ = 1.4, M = 0.02 kg/mol, T1 = 300 K, p1 = 5 MPa: PS flash T_t = T1 (p_t/p1)^((γ−1)/γ).
+const R = 8.314462618
+const [gamma, M, T1, p1] = [1.4, 0.02, 300, 5e6]
+const cp = gamma / (gamma - 1) * R
+const ps: PsFlash = (N, _S, p, _T) => {
+  const T = T1 * (p / p1) ** ((gamma - 1) / gamma)
+  return { pressure_Pa: p, temperature_K: T, split: { phases: ['gas'], amounts: N, moles: [N], iterations: 0 }, phases: [{ phase: 'gas', moles: N[0]!, molarMass_kg_per_mol: M, molarVolume_m3_per_mol: R * T / p, molarEnthalpy_J_per_mol: cp * T, massDensity_kg_per_m3: p * M / (R * T) }], gasVolumeFraction: 1, iterations: 0 } as FlashState
+}
+const gasInlet: Mixture = { pressure_Pa: p1, temperature_K: T1, component_mol: Float64Array.of(1), mass_kg: M, gasMassFraction: 1, density_kg_per_m3: p1 * M / (R * T1), enthalpy_J_per_kg: cp * T1 / M, entropy_J_per_K: 0 }
+
+describe('HEM (HY-4) against the ideal-gas nozzle', () => {
+  const critical = 1 - (2 / (gamma + 1)) ** (gamma / (gamma - 1))
+  test('critical ratio 1 − (2/(γ+1))^(γ/(γ−1))', () => expect(hemCriticalRatio(ps, gasInlet)).toBeCloseTo(critical, 7))
+  test('small drop: ṁ → C √(ρ Δp) (C_dA_t = C/√2)', () => {
+    const dp = p1 * 1e-5
+    expect(hemFlow(ps, gasInlet, 0.01, p1 - dp, critical) / (0.01 * Math.sqrt(gasInlet.density_kg_per_m3 * dp))).toBeCloseTo(1, 4)
+  })
+  test('a drop at the critical ratio is refused (subcritical only)', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * (1 - critical), critical))).toBe('unsupported'))
+})
+
+test('D2-15 monitor: min, max and each crossing of 0.8 with its step; a crossing flags', () => {
+  const monitor = createLawMonitor()
+  ;[0.75, 0.79, 0.81, 0.78].forEach((x, step) => monitor.record('20HV5001', x, step))
+  expect(monitor.report()).toEqual([{ linkId: '20HV5001', minGasMassFraction: 0.75, maxGasMassFraction: 0.81, crossings: [{ step: 2, to: 'iec-gas-capped' }, { step: 3, to: 'hy4-hem-subcritical' }], flagged: true }])
+})

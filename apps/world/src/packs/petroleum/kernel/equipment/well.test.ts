@@ -1,0 +1,35 @@
+// Boundary test of kernel/equipment/well.ts: the producer row at rf1 (choke instance tag, flowing points, kg per Sm3 of
+// the hot-reference wellhead stream at the plateau rate), and the rate root by hand: with the choke inlet held equal at
+// both curve points the choked IEC flow W0 is constant, so q = W0/k. Curve properties and the manifold are doubles.
+import { describe, expect, test } from 'bun:test'
+import type { FlashState } from '../properties/uv.ts'
+import { iecGasFlow, inherentCharacteristic, type Choke, type ChokeCurveProps } from './choke.ts'
+import { wellAtPoint, wellPoint, type Well } from './well.ts'
+
+const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
+const choke: Choke = { tag: 'C', characteristic: 'equal-percentage', rangeability: 50, flowCoefficientMax_m2: 0.000408, pressureDropRatioFactor_fraction: 0.54, strokeTime_s: 60, positionerTimeConstant_s: 0.1 }
+const props = (rate_Sm3_per_s: number): ChokeCurveProps => ({ rate_Sm3_per_s, inletPressure_Pa: 26.3e6, inletDensity_kg_per_m3: 200, inletEnthalpy_J_per_kg: 1e5, gamma: 1.65, hemCriticalRatio_fraction: 0.46, gasMassFraction: 0.96 })
+const curve = [props(1), props(2)]
+const well: Well = { wellId: 'OP01.CG.P01', chokeTag: 'C', curve: [1, 2].map(q => ({ rate_Sm3_per_s: q, wellheadPressure_Pa: 26.3e6, wellheadTemperature_K: 300 + q })), moleFraction_mol_per_mol: [0.5, 0.5], massPerStandardVolume_kg_per_Sm3: 1.05, molesPerStandardVolume_mol_per_Sm3: 50 }
+const manifold = { pressure_Pa: 4.98e6 } as FlashState
+const W0 = iecGasFlow(0.000408 * inherentCharacteristic('equal-percentage', 0.42), 0.54, 1.65, 26.3e6, 200, (26.3e6 - 4.98e6) / 26.3e6, 0.46)
+
+describe('well point', () => {
+  const point = wellPoint(well, curve, choke, 0.42, manifold)
+  const rf1 = wellAtPoint('OP01.CG.P01', 'rf1')
+  const cases: ReadonlyArray<readonly [string, () => unknown, unknown]> = [
+    ['the hand root lies on the curve', () => W0 / 1.05 > 1 && W0 / 1.05 < 2, true],
+    ['q = W0/k', () => point.rate_Sm3_per_s, W0 / 1.05],
+    ['wellhead T linear in rate', () => point.wellheadTemperature_K, 300 + W0 / 1.05],
+    ['moles in = q · mol per Sm3', () => point.flow.component_mol_per_s[0]! + point.flow.component_mol_per_s[1]!, 50 * W0 / 1.05],
+    ['enthalpy in = ṁ h_wellhead (isenthalpic choke)', () => point.flow.enthalpy_W, W0 * 1e5],
+    ['a root below the first flowing point raises', () => outcome(() => wellPoint(well, curve, choke, 0.01, manifold)), 'unsupported'],
+    ['a root past the last flowing point raises', () => outcome(() => wellPoint(well, curve, choke, 1, manifold)), 'unsupported'],
+    ['a shut choke is RC-13\'s', () => outcome(() => wellPoint(well, curve, choke, 0, manifold)), 'unsupported'],
+    ['rf1 row: choke instance tag', () => rf1.chokeTag, 'OP01.CG.13HV0004-P01'],
+    ['rf1 row: 10 flowing points from 0.25 to 4.52 Sm3/s', () => [rf1.curve.length, rf1.curve[0]!.rate_Sm3_per_s, rf1.curve.at(-1)!.rate_Sm3_per_s], [10, 0.25, 4.52]],
+    ['rf1 row: kg per Sm3 = 1.57733819 / 1.5', () => rf1.massPerStandardVolume_kg_per_Sm3, 1.57733819 / 1.5],
+    ['a well id off the tag rule is refused', () => outcome(() => wellAtPoint('P01', 'rf1')), 'unsupported'],
+  ]
+  test.each(cases)('%s', (_, run, expected) => typeof expected === 'number' ? expect(run() as number).toBeCloseTo(expected, 9) : expect(run()).toEqual(expected))
+})

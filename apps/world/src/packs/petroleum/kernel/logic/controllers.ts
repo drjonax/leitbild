@@ -1,8 +1,11 @@
 // CA level and interface loops at F1-RC03 (IC): the discrete positional PI with back-calculation at the control-node
 // scan, `action`, split range, modes auto and manual with bumpless switching both ways, a bumpless start from the hot
-// reference's `controllerOutput_fraction`. Loops: 20LIC1001, 20LIC1002. A loop with `trackingTriggers` is refused
-// until its signal source exists. Level set-point writes are parked (RC-04).
-import type { Indication, VariableId } from '../measurement/measurement.ts'
+// reference's `controllerOutput_fraction`. Loops: 20LIC1001, 20LIC1002 (F1-RC03); RC-47 adds the rows 20PIC5001,
+// 20LIC5001, 20LIC5002 (op01-loops-hub-inlet) and 20LIC2001, 20LIC2002 (op01-loops-separation). Not built: 20PIC2001
+// (no F2 actuator), 20TIC5001 (cut, REL). `trackingTriggers` refused until its source exists. Set-point writes: RC-04.
+import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
+import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
+import { bindingOf, type Indication, type VariableId } from '../measurement/measurement.ts'
 import type { WriteCommand, WriteRefusalId, WriteResult } from '../network/subsystem.ts'
 
 export type LoopMode = 'auto' | 'manual'
@@ -127,4 +130,19 @@ export const applyWrite = (loop: LevelLoop, state: ControllerState, command: Wri
   state.mode = command.mode
   if (command.output !== undefined) state.output = command.output
   state.integral = state.output - loop.proportionalGain_si * error(loop, state.setPoint, indication)
+}
+
+/** The CA loops RC-47 runs (plan-RC-47 Loops live), in scan order. */
+export const rc47LoopTags = ['OP01.S.20PIC5001', 'OP01.S.20LIC5001', 'OP01.S.20LIC5002', '20LIC2001', '20LIC2002'] as const
+
+/** A loop row by tag from op01-loops-hub-inlet or op01-loops-separation, bound to the variable its `setPointRef` names. */
+// spec: control/loops-hub-inlet.md#loops-of-the-hub-inlet
+// spec: control/loops-separation.md#level-and-interface-loops
+export const loopRow = (loopTag: string): LevelLoop => {
+  const rows = [...op01LoopsHubInlet.get('loops'), ...op01LoopsSeparation.get('loops')] as ReadonlyArray<Readonly<Record<string, unknown>>>
+  const found = rows.filter(r => r.loopTag === loopTag)
+  if (found.length !== 1) throw new Error(`unsupported: ${found.length} loop rows for ${loopTag}`)
+  const row = found[0]!
+  if (typeof row.setPointRef !== 'string') throw new Error(`unsupported: ${loopTag} has no setPointRef to bind its measured variable`)
+  return levelLoop(row, bindingOf(String(row.controlledVariableTag), row.setPointRef).variableId)
 }

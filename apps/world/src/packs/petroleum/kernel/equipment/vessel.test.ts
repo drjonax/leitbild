@@ -72,7 +72,7 @@ describe('OE-07 levels and weir on the HP vessel', () => {
   })
 
   test('another vessel or head type is refused', () => {
-    expect(raised(() => vesselGeometry('20VA002'))).toBe('unsupported')
+    expect(raised(() => vesselGeometry('20VA003'))).toBe('unsupported')
     expect(raised(() => compartmentVolume({ ...hp, headType: 'torispherical' }, 'separation', 1))).toBe('unsupported')
   })
 })
