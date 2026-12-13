@@ -1,6 +1,6 @@
 // F2 field integrator (NUM; interface by SE, xbuild 2026-12-12-s2; body in case-RC-47). One implicit integrator for the
 // whole field (owner Q3 (a)): BDF2 at a fixed step on the scan grid (REL: Radau IIA only on a red receipt), Newton on
-// the step equation (a dense LU, two cached factorisations, BDF1 and BDF2; sparse.ts parked with plan-RC-13, REL) with a coloured finite-difference Jacobian (columns grouped by the system's sparsity pattern),
+// the step equation (a banded LU in a reverse Cuthill–McKee order, sparse.ts, brought forward from plan-RC-13 by D2-32; one cached factorisation per BDF order) with a coloured finite-difference Jacobian (columns grouped by the system's sparsity pattern),
 // reused across scan restarts and refreshed only when Newton fails, its contraction degrades, or an event
 // re-initialises the state (CDR, the requirement on the runtime). Restart rule at every scan and event: y kept, history
 // discarded, the first step after it is BDF1. Validity events stop the step (the field keeps its last scan). E-12 is
@@ -10,6 +10,7 @@ import { ValidityEvent, type ValidityReasonId } from '../properties/validity.ts'
 import { unsupported, UnsupportedError } from '../unsupported.ts'
 import type { AdvanceReport, IntegratorState, KernelSystem } from './integrator.ts'
 import { assertOnScanGrid, type KernelEvent } from './integrator-f1.ts'
+import { addEntry, bandOrder, createBandMatrix, factorBanded, solveBanded, type BandMatrix, type BandOrder } from './sparse.ts'
 
 const unit = 'case-RC-47 (integrator-f2)'
 
@@ -45,7 +46,8 @@ export interface ImplicitKernelSystem extends KernelSystem {
 export interface NewtonSettings {
   readonly tolerance: number
   readonly maxIterations: number
-  /** Contraction rate ||dx_k+1|| / ||dx_k|| above which the reused Jacobian is refreshed. */
+  /** Mean contraction (r_k / r_0)^(1/k) of the scaled step residual over one Jacobian's iterates (k ≥ 2) above which
+   * the Jacobian is refreshed at the iterate (D2-32: on slow convergence, not on a rhythm). */
   readonly contractionLimit: number
 }
 
@@ -168,6 +170,11 @@ export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: 
   return J
 }
 
+/** Wall seconds per component, summed over every F2 integrator of the process (diagnostic only; never read by the
+ * solve): the cost line of the receipt and the D2-32 benchmark. */
+export const integratorCost = { jacobian_s: 0, factorisation_s: 0, solve_s: 0, refreshes: 0, factorisations: 0, newtonFailed: 0, rateDegraded: 0 }
+const clock = () => performance.now() / 1000 // xbuild:literal ms to s, diagnostic clock
+
 /** The smallest fraction of a Newton update tried when the full one leaves a law's domain (numerical setting). */
 const minimumIterateDamping = 2 ** -10 // xbuild:literal numerical: iterate damping floor, not a plant value
 /** Jacobian refreshes at the iterate within one step before Newton is declared failed (numerical setting). */
@@ -185,7 +192,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
   if (!(scanPeriod_s > 0 && (stepsPerScan === 1 || stepsPerScan === 2) && newton.tolerance > 0 && Number.isInteger(newton.maxIterations) && newton.maxIterations >= 1 && newton.contractionLimit > 0 && newton.contractionLimit < 1)) throw new Error(`unsupported: F2 integrator options ${JSON.stringify(options)}`)
   assertOnScanGrid(options.boundarySteps, scanPeriod_s)
   const h = scanPeriod_s / stepsPerScan
-  let cache: { system: ImplicitKernelSystem; colouring: Colouring; pattern: JacobianPattern; lu: Map<number, { A: Float64Array; pivot: Int32Array }>; fresh: boolean } | undefined
+  let cache: { system: ImplicitKernelSystem; colouring: Colouring; pattern: JacobianPattern; band: BandOrder; J?: Float64Array | undefined; lu: Map<number, BandMatrix>; fresh: boolean } | undefined
   const index = (t_s: number) => Math.floor(t_s / scanPeriod_s + gridSlack)
   return {
     id: 'f2-bdf2-scan', fidelity: 'F2', scanPeriod_s,
@@ -195,22 +202,30 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, chattering: 0, dampedIterates: 0 }
       const appearance = new Map<string, number>(), phasesOf = new Map<string, string>()
       let minimumGasFraction = Number.POSITIVE_INFINITY
-      if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), lu: new Map(), fresh: false } }
+      if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), fresh: false } }
       const c = cache
       const scale = system.scale()
       const f = (t: number, y: Float64Array, dy: Float64Array) => { d.residualEvaluations++; system.derivative(t, y, dy) }
-      // Coloured FD Jacobian at (t, y), then I − γ h J factored for each BDF order in use.
+      // Coloured FD Jacobian at (t, y), kept with the pattern's entries; I − γ h J is factored (banded) only for a γ h
+      // in use, once per Jacobian (CDR: refactorised when γ h changes or on a refresh).
       const refresh = (t: number, y: Float64Array) => {
-        const J = colouredJacobian(n, (x, out) => f(t, x, out), y, c.pattern, c.colouring, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), h * scale[j]!))
+        const at = clock()
+        c.J = colouredJacobian(n, (x, out) => f(t, x, out), y, c.pattern, c.colouring, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), h * scale[j]!))
+        integratorCost.jacobian_s += clock() - at; integratorCost.refreshes++
         c.lu.clear()
-        for (const method of stepsPerScan === 2 ? [bdf1, bdf2] : [bdf1]) {
-          const A = new Float64Array(n * n)
-          for (let k = 0; k < n * n; k++) A[k] = -method.gamma * h * J[k]!
-          for (let i = 0; i < n; i++) A[i * n + i]! += 1
-          c.lu.set(method.gamma, { A, pivot: factorDense(A, n) })
-        }
         c.fresh = true
         d.jacobianBuilds++
+      }
+      const factored = (gamma: number): BandMatrix => {
+        const known = c.lu.get(gamma)
+        if (known !== undefined) return known
+        const at = clock(), J = c.J!, A = createBandMatrix(c.band)
+        for (let j = 0; j < n; j++) for (let k = c.pattern.columnStart[j]!; k < c.pattern.columnStart[j + 1]!; k++) { const r = c.pattern.rows[k]!; addEntry(A, r, j, -gamma * h * J[r * n + j]!) }
+        for (let i = 0; i < n; i++) addEntry(A, i, i, 1)
+        factorBanded(A)
+        c.lu.set(gamma, A)
+        integratorCost.factorisation_s += clock() - at; integratorCost.factorisations++
+        return A
       }
       // One step from y (history yPrev for BDF2) to t; returns y_{n+1}.
       const step = (t: number, y: Float64Array, yPrev: Float64Array | undefined): Float64Array => {
@@ -222,9 +237,9 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         const x = yPrev === undefined ? Float64Array.from(y) : Float64Array.from(y, (v, i) => 2 * v - yPrev[i]!)
         let refreshedHere = 0
         for (;;) {
-          if (c.lu.size === 0) refresh(t, x)
-          const lu = c.lu.get(method.gamma)!
-          let last = Number.POSITIVE_INFINITY
+          if (c.J === undefined) refresh(t, x)
+          const lu = factored(method.gamma)
+          let first = 0, previous = 0
           let degraded = false, damped = false
           f(t, x, fy)
           for (let k = 0; k <= newton.maxIterations; k++) {
@@ -235,8 +250,17 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
               if (c.fresh) c.fresh = false; else d.jacobianReuses++
               return x
             }
+            if (k === 0) first = size; else d.worstContraction = Math.max(d.worstContraction, size / previous)
+            previous = size
+            // Slow convergence (D2-32): the mean contraction of the scaled step residual (the norm the tolerance tests)
+            // since this Jacobian's first iterate, (r_k / r_0)^(1/k), above the limit from the second update on. One
+            // poor first update (the √Δp link from the predictor) is not a degraded rate; damped iterates are not in
+            // the contraction regime, so after one only the iteration cap refreshes.
+            if (k >= 2 && !damped && (size / first) ** (1 / k) > newton.contractionLimit) { degraded = true; break }
             if (k === newton.maxIterations) break
-            solveDense(lu.A, lu.pivot, G)
+            const atSolve = clock()
+            solveBanded(lu, G)
+            integratorCost.solve_s += clock() - atSolve
             // The full update first; where its iterate leaves a law's domain, halve it (the iterate is not a state of
             // the run). At the floor the iterate's own error stands.
             let lambda = 1
@@ -247,19 +271,11 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
                 lambda /= 2; d.dampedIterates++
               }
             }
-            const wasDamped = damped
-            damped = lambda < 1
-            let dx = 0
-            for (let i = 0; i < n; i++) dx = Math.max(dx, Math.abs(lambda * G[i]!) / (h * scale[i]!))
-            const rate = dx / last
-            if (k > 0) d.worstContraction = Math.max(d.worstContraction, rate)
-            last = dx
-            // After a damped update the contraction is not measured (the iteration is not in its contraction regime).
-            if (k > 0 && !wasDamped && rate > newton.contractionLimit) { degraded = true; break }
+            if (lambda < 1) damped = true
           }
           if (c.fresh && ++refreshedHere > maxRefreshesPerStep) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after ${maxRefreshesPerStep} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
-          if (degraded) d.refreshes.rateDegraded++; else d.refreshes.newtonFailed++
-          c.lu.clear()
+          if (degraded) { d.refreshes.rateDegraded++; integratorCost.rateDegraded++ } else { d.refreshes.newtonFailed++; integratorCost.newtonFailed++ }
+          c.J = undefined
         }
       }
       let y: Float64Array = Float64Array.from(system.state())

@@ -136,8 +136,15 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
     const step = solveLinear(H, g)
     const slope = g.reduce((sum, value, a) => sum + value * step[a]!, 0)
     const f0 = F(beta)
-    // Newton decrement: below rounding of F, the minimum is reached (Boyd and Vandenberghe, 9.5.1).
-    if (-slope <= Number.EPSILON * (1 + Math.abs(f0.value))) break
+    // Newton decrement: below rounding of F, the minimum is reached (Boyd and Vandenberghe, 9.5.1). The decrement
+    // (about the squared step) stops the loop while the step itself can still be ~√ε, so the last full step is taken
+    // (where it keeps every t_i > 0): β is then the round-off root, not wherever the count of steps stopped. Without it
+    // β jumps by up to ~1e-8 when that count changes, and the UV solve's (p, T) with it (D2-32, the F2 step's Newton).
+    if (-slope <= Number.EPSILON * (1 + Math.abs(f0.value))) {
+      const last = beta.map((value, a) => value + step[a]!)
+      if (Number.isFinite(F(last).value)) beta = last
+      break
+    }
     // Largest step that keeps every t_i > 0, shortened by the fraction-to-boundary rule (Nocedal and Wright, 16.6).
     let alpha = 1
     for (const i of active) {

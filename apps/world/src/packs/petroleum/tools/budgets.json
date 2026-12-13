@@ -769,6 +769,23 @@
         "model/computational-design-review.md#field-coupling-and-integrator"
       ],
       "reason": "join-rc47 (lead; REL to confirm at relevance-rc47)"
+    },
+    "kernel/network/sparse.ts": {
+      "estimate": 120,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc13HubInletPressureExceedanceError_Pa",
+        "rc13LineInventoryClosureError_fraction",
+        "rc14LinePeakPressureError_Pa",
+        "integratorBudget_cpu_s_per_s"
+      ],
+      "headings": [
+        "model/computational-design-review.md#field-coupling-and-integrator"
+      ],
+      "reason": "owner D2-32 lever 1 (banded LU after RCM), brought forward from RC-13"
     }
   }
 }
