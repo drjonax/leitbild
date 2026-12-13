@@ -98,6 +98,20 @@ export const propertyPhasePresenceMismatch = (limit: unknown, rc47: CaseReceipt 
   return countVerdict(key, limit, states.size, [...states].map(([at, phases]) => `${at}: ${phases.join(', ')}`))
 }
 
+// spec: model/build-readiness.md#keys-per-gate
+/** The op01-s2-gates performance keys from the RC-47 receipt (case-RC-47 fix; CDR Performance budget): integratorBudget is
+ * the run-phase figure (advance(60) CPU per simulated second, SE-R07), red above the budget, halted above 2x, never
+ * unjudged; realtimeFactor and paceFloor are absent with the measurement condition a headless receipt does not meet. */
+export const performanceBudget = (limit: (key: string) => unknown, rc47: CaseReceipt | undefined): KeyVerdict[] => {
+  const key = 'integratorBudget_cpu_s_per_s', budget = limit(key), figure = rc47?.perf.integratorBudget_cpu_s_per_s
+  const basis = `run-phase CPU per simulated second (advance(60) timed alone, logic scans included); per point ${(rc47?.perf.phases ?? []).filter(p => p.phase === 'run' && p.simulated_s > 0).map(p => `${p.pointId} ${p.cpu_s / p.simulated_s}`).join(', ')}`
+  const integrator: KeyVerdict = figure === undefined && typeof budget === 'number'
+    ? { key, status: 'absent', tolerance: { source: 'gate', value: budget }, reason: rc47 === undefined ? 'RC-47 receipt absent' : 'the RC-47 receipt has no run phase (no point ran)' }
+    : countVerdict(key, budget, figure ?? Number.NaN, [basis])
+  return [integrator,
+    { key: 'realtimeFactor_sim_s_per_wall_s', status: 'absent', reason: 'measurement condition not met: the factor is the full model at maximum pace over the busiest case with every scan event and the sequence write checks included (CDR Performance budget); the RC-47 receipt is a steady 60 s run and records no wall time of the run phase alone' },
+    { key: 'paceFloor_sim_s_per_wall_s', status: 'absent', reason: 'measurement condition not met: the floor is the achieved pace over each 10 s of wall time while a task with a time available is active, maximum pace off (CDR Performance budget); a headless receipt runs at maximum pace' }]
+}
 export interface TemplateCase { readonly caseId?: string; readonly status: string }
 
 // spec: model/build-readiness.md#keys-per-gate

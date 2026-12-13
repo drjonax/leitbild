@@ -22,7 +22,7 @@ const double = (inputs: Rc47PointInput[]) => (input: Rc47PointInput): Rc47PointR
     keys: keys.map(key => ({ key, status: 'measured', value: error, elements: [{ element: 'field', fieldLifePoint: input.pointId, error }], label: 'lead criterion (W2-01)', boundaryLimited: true })),
     steadiness: { label: 'lead criterion (W2-01)', method: 'steady-solve', newtonTolerance: 1.6e-9, maxScaledResidual: 1e-10, iterations: 4, steady: true, preRun: { duration_s: 60, maxRelativeChange: 1e-5 } },
     start: { maxScaled: 1e-10, iterations: 4, worst: [{ owner: 'OP01.S.20VA005.U', scaled: 1e-10 }], hotReferenceCheck: [] },
-    run: { simulated_s: 60, report: { steps: 1200, restarts: 0, scans: 600, diagnostics } },
+    run: { simulated_s: 60, report: { steps: 1200, restarts: 600, scans: 600, diagnostics } }, // restarts = scans (restart rule, integrator-f2)
     tableSha256: phasePropertiesTableS2Meta.tableSha256,
     boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'],
     startIntegration: [{ linkId: 'OP01.S.20HV5001-link', branch: 'hy4-hem-subcritical', minimum: 0.73, maximum: 0.80003, crossedSwitch: true }],
@@ -44,7 +44,7 @@ describe('RC-47 case entry', () => {
     expect(inputs.map(i => [i.pointId, i.platforms.length, i.connections.map(c => c.connectionKind).sort()])).toEqual(['rf1', 'RC-48'].map(p => [p, 2, ['chemical-umbilical', 'multiphase-pipeline', 'power-and-fibre-cable', 'water-injection-line']]))
     const parsed = caseReceiptSchema.parse({ case: 'RC-47', pin: 'c'.repeat(40), leitbild: { commit: 'abcdef1' }, consumedPages: [], commands: [], keys: outcome.keys, fidelity: outcome.receipt!.fidelity, perf: outcome.receipt!.perf, ...outcome.receipt!.fields })
     expect(parsed.keys.map(k => (k.status === 'measured' ? [k.value, k.elements.length, k.label, k.boundaryLimited] : k.status))).toEqual(keys.map(() => [2e-8, 2, 'lead criterion (W2-01)', true]))
-    expect(parsed.perf).toMatchObject({ simulated_s: 120, scans: 1200, restarts: 0, newtonIterations: 4800, jacobianRefreshes: 2, integratorBudget_cpu_s_per_s: 0.4 })
+    expect(parsed.perf).toMatchObject({ simulated_s: 120, scans: 1200, restarts: 1200, newtonIterations: 4800, jacobianRefreshes: 2, integratorBudget_cpu_s_per_s: 0.4 })
     expect(parsed.perf.phases!.map(p => [p.pointId, p.phase])).toEqual(['rf1', 'RC-48'].flatMap(p => [[p, 'start'], [p, 'run'], [p, 'steadySolve']]))
     expect(parsed.impliedHeat!.nodes.map(n => [n.pointId, n.nodeId, 'reads' in n ? n.reads : n.W])).toEqual(['rf1', 'RC-48'].flatMap(p => [[p, '20VA001', -1.6e4], [p, '20VA003', 'inflow']]))
     expect(parsed.boundary!.nodes.map(n => n.volumeId)).toEqual(['OP01.S.20VA002', 'OP01.S.27VG001'])

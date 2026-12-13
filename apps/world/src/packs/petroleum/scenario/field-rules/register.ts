@@ -51,7 +51,7 @@ export const s2Register: ReadonlyArray<RegisterRow> = [
   row('connection_parameter_unverified', 'AR-11', ar11In, ['parameter', 'no-range', 'declared-with-value', 'riser', 'route-beyond', 'route-register-max', 'route-below-RC-50'].map(suffix => `AR-11-out-V5-${suffix}`)),
   row('connection_stream_unverified', 'AR-11', ar11In, ['stream', 'hub-point-plateau-producers-min', 'hub-point-early-producers-max', 'hub-point-early-producers-7', 'corner-producers-max-route-max']
     .map(suffix => `AR-11-out-V5-${suffix}`), { scope: 'stream range and joint region' }),
-  row('connection_restart_unverified', 'AR-11', ['AR-11-in-V5-warning-RC-48'], ['AR-11-contrast-V5-warning-rf1'], { limitStated: 'warning' }),
+  row('connection_restart_unverified', 'AR-11', ['AR-11-in-V5-warning-producers-3-rf1-route'], ['AR-11-contrast-V5-warning-RC-48', 'AR-11-contrast-V5-warning-rf1'], { limitStated: 'warning' }),
   row('tag_prefix_collision', 'AR-12', ['AR-12-in'], out('AR-12', 'tag_prefix_collision')),
   row('connection_shorter_than_distance', 'AR-13', ['AR-13-in-min', 'AR-13-in-max'], ['AR-13-out-min', 'AR-13-out-max']),
 ]

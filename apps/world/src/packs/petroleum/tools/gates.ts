@@ -13,7 +13,7 @@ import { op01S2Gates } from '../blocks/op01-s2-gates.ts'
 import { op01TemplateParametersS2 } from '../blocks/op01-template-parameters-s2.ts'
 import { z } from 'zod'
 import { caseReceiptSchema, gammaComparisonsSchema, type CaseReceipt } from '../gates/receipt.ts'
-import { applyS2Rules, assemblyRefusalUntested, type GammaCheck, junitOutcomes, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed, type TemplateCase } from '../gates/s2-rules.ts'
+import { applyS2Rules, assemblyRefusalUntested, type GammaCheck, junitOutcomes, performanceBudget, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed, type TemplateCase } from '../gates/s2-rules.ts'
 import { s2Register } from '../scenario/field-rules/register.ts'
 import { proposedReferences, referenceLookup } from '../gates/references.ts'
 import { gateMarkdown, gateReport } from '../gates/report.ts'
@@ -134,6 +134,7 @@ const sliceKeys = () => {
     { source: 'op01-template-parameters-s2#templateCases (run-in-s2) and the case receipts', ...templateRangeEndCasesNotPassed(fence.value('templateRangeEndCasesNotPassed_count'), templateCases, cases, receipts.get('RC-47')) },
     { source: `scenario/field-rules/register.ts against ${junit}`, ...assemblyRefusalUntested(fence.value('assemblyRefusalUntested_count'), s2Register, outcomes) },
     { source: 'the RC-47 receipt presenceMismatches (D2-27, D2-30)', ...propertyPhasePresenceMismatch(fence.value('propertyPhasePresenceMismatch_count'), receipts.get('RC-47')) },
+    ...performanceBudget(fence.value, receipts.get('RC-47')).map(verdict => ({ source: 'the RC-47 receipt perf (CDR Performance budget)', ...verdict })),
   ]
 }
 

@@ -6,7 +6,7 @@ import type { RegisterRow } from '../scenario/field-rules/register.ts'
 import { caseReceiptSchema, type CaseReceipt, type GammaComparisons } from './receipt.ts'
 import type { ReferenceLookup } from './references.ts'
 import { judgeCase, type CaseResult, type Fence, type KeyStatus } from './rules.ts'
-import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed } from './s2-rules.ts'
+import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, performanceBudget, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed } from './s2-rules.ts'
 
 const key = 'rc47FieldMassClosureError_fraction'
 const values: Record<string, unknown> = { rc47FieldMassClosureTolerance_fraction: 1e-6, rc48CheckTolerance_count: 0 }
@@ -131,5 +131,29 @@ describe('propertyPhasePresenceMismatch_count (D2-30): counted per state from th
   test('no RC-47 receipt, or one without the log: absent', () => {
     expect(propertyPhasePresenceMismatch(0, undefined).status).toBe('absent')
     expect(propertyPhasePresenceMismatch(0, receipt()).status).toBe('absent')
+  })
+})
+
+describe('performanceBudget (op01-s2-gates, CDR Performance budget)', () => {
+  const limits = (k: string) => ({ integratorBudget_cpu_s_per_s: 0.8 } as Record<string, unknown>)[k]
+  const withRun = (cpu: ReadonlyArray<number>) => receipt({ perf: { simulated_s: 60 * cpu.length, wall_s: 1, cpu_s: 1, scans: 600, restarts: 600, phases: cpu.map((c, k) => ({ pointId: `p${k}`, phase: 'run', simulated_s: 60, cpu_s: c })),
+    integratorBudget_cpu_s_per_s: cpu.reduce((a, b) => a + b, 0) / (60 * cpu.length) } })
+  test.each([
+    ['inside the budget is green', [30, 42], 'green'],
+    ['at the budget is green', [48], 'green'],
+    ['above the budget is red (case-RC-47: 1.264)', [72.24, 81.98, 73.32], 'red'],
+    ['above twice the budget is halted', [100], 'halted'],
+  ] as const)('%s', (_, cpu, status) => {
+    const [integrator] = performanceBudget(limits, withRun(cpu))
+    expect(integrator).toMatchObject({ key: 'integratorBudget_cpu_s_per_s', status, tolerance: { source: 'gate', value: 0.8 } })
+    expect(integrator!.measured).toBeCloseTo(cpu.reduce((a, b) => a + b, 0) / (60 * cpu.length), 12)
+    expect(integrator!.reason).toContain('per point p0')
+  })
+  test('no receipt or no run phase: absent with the reason, never unjudged; realtimeFactor and paceFloor absent with their condition', () => {
+    const verdicts = performanceBudget(limits, undefined)
+    expect(verdicts.map(v => [v.key, v.status])).toEqual([['integratorBudget_cpu_s_per_s', 'absent'], ['realtimeFactor_sim_s_per_wall_s', 'absent'], ['paceFloor_sim_s_per_wall_s', 'absent']])
+    expect(verdicts.every(v => (v.reason ?? '').length > 0)).toBe(true)
+    expect(performanceBudget(limits, receipt())[0]).toMatchObject({ status: 'absent', reason: expect.stringContaining('no run phase') })
+    expect(performanceBudget(() => undefined, withRun([30]))[0]).toMatchObject({ status: 'red', reason: expect.stringContaining('not a number') })
   })
 })

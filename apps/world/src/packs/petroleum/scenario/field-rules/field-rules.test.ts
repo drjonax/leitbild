@@ -247,6 +247,10 @@ cases.push(
 const live = syn({ verifiedRanges: liveRanges, verifiedStreamRange: pin.s2.verifiedStreamRange })
 const routed = (n: number, route_m: number) => mod(rf1(live, n, false), f => { placeApart(f, routeLo / 2); conn(f, 'multiphase-pipeline').parameters.routeLength_m = route_m })
 const [rc48, rc50, rf1Line] = [linePoint('RC-48'), linePoint('RC-50'), linePoint('rf1')]
+const inWarningBox = (n: number, route_m: number) => (liveRanges.jointRegion ?? [])
+  .some(box => box.warning !== undefined && box.routeLength_m[0] <= route_m && route_m <= box.routeLength_m[1] && box.gasRate_Sm3_per_s[0] <= n * perWell.gas && n * perWell.gas <= box.gasRate_Sm3_per_s[1])
+const warnProducers = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
+  .find(n => n !== rc48.producers_count && n !== rf1Line.producers_count && inWarningBox(n, rf1Line.routeLength_m))!
 cases.push(
   ['AR-11-in-V5-route-max', routed(rf1Producers, routeHi), null],
   ['AR-11-out-V5-route-beyond', routed(rf1Producers, routeHi + 1), 'connection_parameter_unverified'],
@@ -256,7 +260,10 @@ cases.push(
   ['AR-11-in-V5-corner-producers-max-route-min', routed(hi, registerRange[0]), null],
   // RC-50's configuration with the route 1 m below the verified lower end (W2-02: the pack's own outside test of RC-50).
   ['AR-11-out-V5-route-below-RC-50', routed(rc50.producers_count!, routeLo - 1), 'connection_parameter_unverified'],
-  ['AR-11-in-V5-warning-RC-48', routed(rc48.producers_count!, rc48.routeLength_m), null, ['connection_restart_unverified']],
+  // Owner Q-P5-1 (a): the warning boxes leave out RC-48's verified point. The inside test takes, as the predicate does, the
+  // fewest producers at RF-1's route, other than RC-48's and RF-1's counts, whose stream lies inside a box with `warning`.
+  [`AR-11-in-V5-warning-producers-${warnProducers}-rf1-route`, routed(warnProducers, rf1Line.routeLength_m), null, ['connection_restart_unverified']],
+  ['AR-11-contrast-V5-warning-RC-48', routed(rc48.producers_count!, rc48.routeLength_m), null, []],
   ['AR-11-contrast-V5-warning-rf1', routed(rf1Line.producers_count!, rf1Line.routeLength_m), null, []],
 )
 // AR-12, AR-13 (at the register range ends, length = distance, and 1 m short)
@@ -354,7 +361,7 @@ describe('RF-1 at the pin (blocks only, no stand-in)', () => {
     const raw = { ...rf1S2Case.items[2]!, parameters: { innerDiameter_m: 'op01-c-multiphase-pipeline#noSuchKey' } }
     expect(() => createConnectionObject(connectionItemSchema.parse(raw), context(), pin, s2, [])).toThrow(z.ZodError)
   })
-  test.each([[lo, ['connection_restart_unverified']], [rf1Producers, []], [hi, []]] as const)('RF-1 with %p producers: warnings %p', (n, warnings) => {
+  test.each([[lo, []], [warnProducers, ['connection_restart_unverified']], [rf1Producers, []], [hi, []]] as const)('RF-1 with %p producers: warnings %p', (n, warnings) => {
     const { issues, warnings: got } = compile(rf1(pin, n, false))
     expect(issues).toEqual([])
     expect(got).toEqual([...warnings])

@@ -61,6 +61,22 @@ describe('createBdf2Integrator', () => {
     expect(y()[0]).toBeCloseTo(hand, 11) // the restarted recurrence; BDF1 at each scan costs accuracy (|y − e^-2| ≈ 0.009)
   })
 
+  // repin-2 (case-RC-47's perf counters: restarts 1800, newtonIterations 0 over three 60 s points). restarts counts the
+  // history discards, one per scan (10 per simulated second at 0.1 s, the CDR estimate's 10 restarts per second), so a
+  // 60 s point gives 600; newtonIterations counts Newton updates, so a start already at the step equation's root
+  // (RC-47's steady start, maxRelativeChange 0) gives 0 with one residual per step plus one per Jacobian colour.
+  test('counters over 60 s: restarts one per scan; Newton updates 0 at a fixed point, more than 0 off it', () => {
+    const integrate = (start: number) => {
+      const { system } = chain([2, 50, 400])
+      system.setState(Float64Array.from([start, start, start]))
+      return createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 60)
+    }
+    const still = integrate(0), moving = integrate(1)
+    for (const report of [still, moving]) expect([report.scans, report.restarts, report.steps, report.diagnostics.bdf1Steps]).toEqual([600, 600, 1200, 600])
+    expect([still.diagnostics.newtonIterations, still.diagnostics.residualEvaluations, still.diagnostics.jacobianBuilds]).toEqual([0, 1200 + 3 + 1, 1])
+    expect(moving.diagnostics.newtonIterations).toBeGreaterThan(0)
+  })
+
   test('E-1 and E-12 are counted between accepted steps, never located', () => {
     let k = 0
     const { system } = chain([1], {
