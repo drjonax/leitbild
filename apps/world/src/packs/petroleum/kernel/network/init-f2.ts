@@ -84,6 +84,11 @@ export type SteadinessRecord =
 
 const preIntegrationSteps = 300 // xbuild:literal BDF1 steps of the short integration (numerical, recorded in the receipt)
 const worstRows = 5 // xbuild:literal rows listed in StartResidual.worst (report length), not a plant value
+/** Non-monotone line search (Grippo, Lampariello and Lucidi, SIAM J. Numer. Anal. 23 (1986)): a trial is accepted
+ * when its scaled max residual is below the largest of the last `nonMonotoneWindow` accepted ones (numerical setting,
+ * fix-steady-rc47). The S2 table is bilinear in (ln p, T), so f has kinks at the grid lines; at rf1 the line and
+ * manifold pressures cross the 4.899 MPa line on the way to the root, and a monotone max-norm search stalled there. */
+const nonMonotoneWindow = 5 // xbuild:literal numerical: accepted residuals remembered by the line search, not a plant value
 
 /** The damped Newton over z = (y, openings) from (y, u); returns the solution and its residual record. */
 const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, settings: DampedNewtonSettings): F2Start & { readonly converged: boolean } => {
@@ -103,6 +108,7 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
   }
   const r = new Float64Array(N), trial = new Float64Array(N)
   let refused: Error | undefined
+  const accepted: number[] = []
   let size = residual(y, u, r), lu: { A: Float64Array; pivot: Int32Array } | undefined, iterations = 0, previous = Number.POSITIVE_INFINITY, fresh = false
   for (; size > settings.tolerance && iterations < settings.maxIterations; iterations++) {
     if (lu === undefined || size / previous > settings.contractionLimit) {
@@ -122,15 +128,17 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
     const step = Float64Array.from(r, v => -v)
     solveDense(lu.A, lu.pivot, step)
     let lambda = 1, next = Number.POSITIVE_INFINITY
+    const bar = Math.max(size, ...accepted)
     const yt = new Float64Array(n), ut = new Float64Array(m)
     for (; lambda >= settings.minimumDamping_fraction; lambda /= 2) {
       for (let i = 0; i < n; i++) yt[i] = y[i]! + lambda * step[i]!
       for (let k = 0; k < m; k++) ut[k] = u[k]! + lambda * step[n + k]!
       // A trial outside a law's domain (an `unsupported` or validity event at the iterate) is a failed trial (numerics); at the floor its error stands.
       try { next = residual(yt, ut, trial) } catch (error) { if (!(error instanceof UnsupportedError || error instanceof ValidityEvent)) throw error; next = Number.POSITIVE_INFINITY; refused = error }
-      if (next < size) break
+      if (next < bar) break
     }
-    if (!(next < size)) { if (fresh) { if (refused !== undefined && !Number.isFinite(next)) throw refused; break } lu = undefined; continue } // a stale Jacobian failed the line search: refresh once
+    if (!(next < bar)) { if (fresh) { if (refused !== undefined && !Number.isFinite(next)) throw refused; break } lu = undefined; continue } // a stale Jacobian failed the line search: refresh once
+    accepted.push(size); if (accepted.length > nonMonotoneWindow) accepted.shift()
     y = Float64Array.from(yt); u = Float64Array.from(ut); r.set(trial); previous = size; size = next; fresh = false
   }
   const order = [...r.keys()].sort((a, b) => Math.abs(r[b]!) - Math.abs(r[a]!)).slice(0, worstRows)

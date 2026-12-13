@@ -176,8 +176,10 @@ export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_
     // Backtrack on the residual's max norm: halve until it decreases (kinks between cells or phase sets).
     let step = 1
     let next = residual(x + dx, T + dT)
-    while (norm(next.r) >= size && step > fdStep) { step /= 2; next = residual(x + step * dx, T + step * dT) }
+    // Inside the tolerance a full step that does not reduce the residual means round-off: stop there, without the
+    // backtracking (halving to √ε cost ~27 of ~30 evaluations per solve; D2-32, fix-steady-rc47).
     if (size <= settings.tolerance && !(norm(next.r) < size)) return state(now.e, Math.exp(x), T, V_m3, k) // at round-off
+    while (norm(next.r) >= size && step > fdStep) { step /= 2; next = residual(x + step * dx, T + step * dT) }
     x += step * dx; T += step * dT; now = next
   }
   return fail(`UV solve on ${face.volumeId}`, settings, `residuals ${now.r.join(', ')} at (${Math.exp(x)} Pa, ${T} K)`)
@@ -207,8 +209,8 @@ export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: numb
     dT *= Math.min(1, maxTStep / Math.abs(dT))
     let step = 1
     let next = residual(T + dT)
+    if (Math.abs(now.r) <= settings.tolerance && !(Math.abs(next.r) < Math.abs(now.r))) return state(now.e, pressure_Pa, T, undefined, k) // at round-off, without backtracking (as solveUV)
     while (Math.abs(next.r) >= Math.abs(now.r) && step > fdStep) { step /= 2; next = residual(T + step * dT) }
-    if (Math.abs(now.r) <= settings.tolerance && !(Math.abs(next.r) < Math.abs(now.r))) return state(now.e, pressure_Pa, T, undefined, k) // at round-off
     T += step * dT; now = next
   }
   return fail(`PS solve on ${face.volumeId}`, settings, `residual ${now.r} at ${T} K`)
