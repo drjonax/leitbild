@@ -121,6 +121,45 @@ const presenceMismatch = z.object({
   evaluations: z.number().int().positive().optional(),
 }).strict()
 
+const tablePhase = z.enum(['gas', 'oil', 'aqueous'])
+/** S2, D2-39: every logged runtime state of the run (point, volume, the face family the split was read on, p, T, exact
+ * composition over `components`, ions included) with the split's β per phase of its K-set (`removed`: D2-27 took the
+ * phase out at that β); `route`, optional, the table route's phase properties for the property comparison.
+ * calc/presence-check-s2-run/presence_check.py re-flashes each with the generating model into `output`. */
+export const loggedStatesSchema = z.object({
+  label: z.literal('logged runtime states (D2-39)'),
+  components: z.array(z.string().min(1)).min(1),
+  output: z.literal('presence-check.json'),
+  states: z.array(z.object({
+    pointId: z.string().min(1), volumeId: z.string().min(1), familyId: z.string().min(1), stream: z.string().min(1).optional(),
+    pressure_Pa: finite.positive(), temperature_K: finite.positive(), moleFraction_mol_per_mol: z.array(finite).min(1),
+    split: z.array(z.object({ phase: tablePhase, beta: finite, removed: z.literal(true).optional() }).strict()).min(1),
+    evaluations: z.number().int().positive(),
+    route: z.partialRecord(tablePhase, z.object({ density_kg_per_m3: finite, enthalpy_J_per_kg: finite, viscosity_Pa_s: finite, moleFraction_mol_per_mol: z.array(finite).min(1) }).strict()).optional(),
+  }).strict()).min(1),
+}).strict()
+
+const d8Class = z.enum(['present', 'boundary', 'absent'])
+/** S2, D2-39: presence-check.json beside the receipt (calc/presence-check-s2-run/presence_check.py): per logged state,
+ * whether it is a gating state, the split's and the generating-model re-flash's D-8 class per phase, and whether one is
+ * present and the other absent; linked to the receipt by its sha256 (`provenance.receipt.sha256`). */
+export const presenceCheckSchema = z.object({
+  label: z.literal('presence check (D2-39)'),
+  case: z.string().regex(/^RC-\d\d$/),
+  gatingRule: z.object({ page: z.string().min(1), rule: z.string().min(1), gatedCases: z.array(z.string()) }).strict(),
+  items: z.array(z.object({
+    pointId: z.string().min(1), volumeId: z.string().min(1), familyId: z.string().min(1), pressure_Pa: finite, temperature_K: finite,
+    gating: z.boolean(),
+    phases: z.array(z.object({ phase: tablePhase, split: d8Class, splitBeta: finite, reFlash: d8Class, reFlashBeta: finite, mismatch: z.boolean() }).strict()).length(tablePhase.options.length),
+    mismatch: z.boolean(),
+    boundary: z.array(tablePhase),
+  }).strict()),
+  mismatchStates_count: z.number().int().nonnegative(),
+  mismatchPhases_count: z.number().int().nonnegative(),
+  provenance: z.object({ receipt: z.object({ path: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/) }).strict() }).passthrough(),
+}).strict()
+export type PresenceCheck = z.output<typeof presenceCheckSchema>
+
 /** S2, D2-31: per point and HY-4 link, the branch held through init's start integration and the gas mass fraction
  * range there (an excursion across 0.8 is recorded, not flagged: the case and steady solve apply the switch). */
 const startIntegration = z.object({
@@ -200,6 +239,7 @@ export const caseReceiptSchema = z.object({
   openings: z.array(openings).optional(),
   directionOnly: directionOnly.optional(),
   presenceMismatches: z.array(presenceMismatch).optional(),
+  loggedStates: loggedStatesSchema.optional(),
   startIntegration: startIntegration.optional(),
   impliedHeat: impliedHeat.optional(),
   rangeEnd: rangeEnd.optional(),

@@ -814,6 +814,19 @@
         "model/reference-cases.md#s2-gate-keys-per-case"
       ],
       "reason": "plan-RC-52, REL plan-rc52"
+    },
+    "gates/presence-rule.ts": {
+      "estimate": 120,
+      "keys": [
+        "propertyPhasePresenceMismatch_count"
+      ],
+      "headings": [
+        "model/phase-properties.md#phase-presence",
+        "model/phase-properties.md#property-gate-keys",
+        "model/phase-properties.md#property-gate-keys-on-s2-states",
+        "model/build-readiness.md#keys-per-gate"
+      ],
+      "reason": "owner D2-39 (mismatch-rule)"
     }
   }
 }

@@ -1,12 +1,13 @@
 // Boundary test of the S2 gate rules (gates/s2-rules.ts) on fixture receipts: the lead-criterion cap (D2-07), the
 // boundary-limited label (D2-08), D2-17's not-evidence label, the γ comparison (D2-13, D2-16), the HY-4 crossing
-// (D2-15), steadiness, the reference places under a gate tolerance, and the two slice counts.
+// (D2-15), steadiness, the reference places under a gate tolerance, the slice counts, and the presence count (D2-39).
 import { describe, expect, test } from 'bun:test'
 import type { RegisterRow } from '../scenario/field-rules/register.ts'
-import { caseReceiptSchema, type CaseReceipt, type GammaComparisons } from './receipt.ts'
+import { caseReceiptSchema, presenceCheckSchema, type CaseReceipt, type GammaComparisons } from './receipt.ts'
 import type { ReferenceLookup } from './references.ts'
 import { judgeCase, type CaseResult, type Fence, type KeyStatus } from './rules.ts'
-import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, performanceBudget, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed } from './s2-rules.ts'
+import { propertyPhasePresenceMismatch } from './presence-rule.ts'
+import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, performanceBudget, templateRangeEndCasesNotPassed } from './s2-rules.ts'
 
 const key = 'rc47FieldMassClosureError_fraction'
 const values: Record<string, unknown> = { rc47FieldMassClosureTolerance_fraction: 1e-6, rc48CheckTolerance_count: 0 }
@@ -116,21 +117,47 @@ describe('slice counts', () => {
   })
 })
 
-describe('propertyPhasePresenceMismatch_count (D2-30): counted per state from the RC-47 receipt', () => {
-  const aq = { phase: 'aqueous', split: 'absent', table: 'present', beta: 2e-12 }, oil = { phase: 'oil', split: 'present', table: 'absent', beta: 0.01 }
-  const m = (over: Record<string, unknown> = {}) => ({ pointId: 'rf1', volumeId: 'OP01.S.23VG001', pressure_Pa: 2e5, temperature_K: 333.3, phases: [aq], ...over })
+describe('propertyPhasePresenceMismatch_count (D2-39): as the page counts it, from presence-check.json', () => {
+  const sha = 'd'.repeat(64)
+  const state = (over: Record<string, unknown> = {}) => ({ pointId: 'RC-48', volumeId: 'OP01.S.23VG003', familyId: 'rf1-compressor-stage-gas', pressure_Pa: 1.47e6, temperature_K: 308.7, ...over })
+  const logged = (states: ReadonlyArray<Record<string, unknown>>) => ({ label: 'logged runtime states (D2-39)', components: ['methane'], output: 'presence-check.json',
+    states: states.map(s => ({ ...s, moleFraction_mol_per_mol: [1], split: [{ phase: 'gas', beta: 1 }], evaluations: 1 })) })
+  type Cls = 'present' | 'boundary' | 'absent'
+  const phases = (oil: [Cls, Cls], aq: [Cls, Cls] = ['absent', 'absent']) => [
+    { phase: 'gas', split: 'present', splitBeta: 1, reFlash: 'present', reFlashBeta: 0.999, mismatch: false },
+    { phase: 'oil', split: oil[0], splitBeta: 0, reFlash: oil[1], reFlashBeta: 0, mismatch: new Set(oil).size === 2 && !oil.includes('boundary') },
+    { phase: 'aqueous', split: aq[0], splitBeta: 0, reFlash: aq[1], reFlashBeta: 0, mismatch: new Set(aq).size === 2 && !aq.includes('boundary') },
+  ]
+  const item = (over: Record<string, unknown> = {}, ph = phases(['absent', 'boundary'])) => ({ ...state(), gating: true, phases: ph, mismatch: ph.some(p => p.mismatch), boundary: ph.filter(p => p.split === 'boundary' || p.reFlash === 'boundary').map(p => p.phase), ...over })
+  const check = (items: ReadonlyArray<Record<string, unknown>>, over: Record<string, unknown> = {}) => presenceCheckSchema.parse({
+    label: 'presence check (D2-39)', case: 'RC-47', gatingRule: { page: 'model/phase-properties.md#property-gate-keys', rule: 'every logged state of a gated run', gatedCases: ['RC-47'] },
+    items, mismatchStates_count: 0, mismatchPhases_count: 0, provenance: { receipt: { path: 'calc/rc47-s2-run/receipt.json', sha256: sha }, neqsim: '3.30.1' }, ...over })
+  const corner = [{ pointId: 'RC-48', volumeId: 'OP01.S.23VG003', pressure_Pa: 1.47e6, temperature_K: 308.7, phases: [{ phase: 'oil', split: 'absent', table: 'present', beta: 3e-10 }] }]
+  const r = (states = [state()], over: Record<string, unknown> = {}) => receipt({ loggedStates: logged(states), presenceMismatches: corner, ...over })
+
   test.each([
-    ['no mismatch: green at 0', [], 'green', 0],
-    ['two phases at one state count once', [m({ phases: [aq, oil] })], 'red', 1],
-    ['two volumes count twice', [m(), m({ volumeId: 'OP01.S.23VG002' })], 'red', 2],
-    ['one volume and phase at two distinct states counts twice', [m(), m({ temperature_K: 333.4 })], 'red', 2],
-  ] as const)('%s', (_, log, status, count) => {
-    const verdict = propertyPhasePresenceMismatch(0, receipt({ presenceMismatches: log }))
+    ['the corner log fires but the re-flash agrees (boundary only): green at 0, corner log a note', [state()], [item()], 'green', 0, 'diagnostic, not the count'],
+    ['present against absent at a gating state counts', [state()], [item({}, phases(['absent', 'present']))], 'red', 1, 'oil split absent'],
+    ['two phases at one state count once', [state()], [item({}, phases(['absent', 'present'], ['present', 'absent']))], 'red', 1, 'aqueous split present'],
+    ['a mismatch at a state that is not gating is not counted', [state()], [item({ gating: false }, phases(['absent', 'present']))], 'green', 0, '0 at gating states'],
+    ['two logged states with mismatches count twice', [state(), state({ pointId: 'rf1' })], [item({}, phases(['present', 'absent'])), item({ pointId: 'rf1' }, phases(['present', 'absent']))], 'red', 2, '2 logged states'],
+  ] as const)('%s', (_, states, items, status, count, reason) => {
+    const verdict = propertyPhasePresenceMismatch(0, r([...states]), { check: check(items), receiptSha256: sha })
     expect([verdict.status, verdict.measured]).toEqual([status, count])
+    expect(verdict.reason).toContain(reason)
   })
-  test('no RC-47 receipt, or one without the log: absent', () => {
-    expect(propertyPhasePresenceMismatch(0, undefined).status).toBe('absent')
-    expect(propertyPhasePresenceMismatch(0, receipt()).status).toBe('absent')
+
+  test.each([
+    ['no RC-47 receipt', undefined, {}, 'RC-47 receipt absent'],
+    ['a receipt without logged states (today: corner log only)', receipt({ presenceMismatches: corner }), {}, 'carries no loggedStates'],
+    ['the check file missing', r(), { problem: 'presence-check.json absent' }, 'presence-check.json absent'],
+    ['a check of another receipt', r(), { check: check([item()]), receiptSha256: 'f'.repeat(64) }, 'checked another receipt'],
+    ['a logged state left unchecked', r([state(), state({ volumeId: 'OP01.S.23VG002' })]), { check: check([item()]), receiptSha256: sha }, 'not re-flashed: OP01.S.23VG002'],
+  ] as const)('absent, with the corner log as a note: %s', (_, rc47, input, reason) => {
+    const verdict = propertyPhasePresenceMismatch(0, rc47, input)
+    expect([verdict.status, verdict.measured]).toEqual(['absent', undefined])
+    expect(verdict.reason).toContain(reason)
+    if (rc47 !== undefined) expect(verdict.reason).toContain('diagnostic, not the count (D2-39): the runtime corner log holds 1 state(s)')
   })
 })
 

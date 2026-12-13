@@ -2,7 +2,8 @@
 // Usage: bun run gates --slice S1|S2 [--case RC-01] --petrokb <repo> --commit <leitbild sha> --out <dir> [--junit <file>]
 // Reads calc/<rc>-<slice>-run/receipt.json; pages are hashed at the blocks' pin with `git show`, never a working tree.
 // S2 adds gates/s2-rules.ts: the receipt labels and refusals (γ from gamma-check.json beside the receipt), and the slice
-// counts; assemblyRefusalUntested_count reads the pack's own test run as junit (--junit, else run here into <out>).
+// counts (presence from presence-check.json beside the RC-47 receipt, D2-39); assemblyRefusalUntested_count reads the
+// pack's own test run as junit (--junit, else run here into <out>).
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -12,8 +13,9 @@ import { op01S1Gates } from '../blocks/op01-s1-gates.ts'
 import { op01S2Gates } from '../blocks/op01-s2-gates.ts'
 import { op01TemplateParametersS2 } from '../blocks/op01-template-parameters-s2.ts'
 import { z } from 'zod'
-import { caseReceiptSchema, gammaComparisonsSchema, type CaseReceipt } from '../gates/receipt.ts'
-import { applyS2Rules, assemblyRefusalUntested, type GammaCheck, junitOutcomes, performanceBudget, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed, type TemplateCase } from '../gates/s2-rules.ts'
+import { caseReceiptSchema, gammaComparisonsSchema, presenceCheckSchema, type CaseReceipt } from '../gates/receipt.ts'
+import { propertyPhasePresenceMismatch, type PresenceCheckInput } from '../gates/presence-rule.ts'
+import { applyS2Rules, assemblyRefusalUntested, type GammaCheck, junitOutcomes, performanceBudget, templateRangeEndCasesNotPassed, type TemplateCase } from '../gates/s2-rules.ts'
 import { s2Register } from '../scenario/field-rules/register.ts'
 import { proposedReferences, referenceLookup } from '../gates/references.ts'
 import { gateMarkdown, gateReport } from '../gates/report.ts'
@@ -98,6 +100,18 @@ const gammaOf = (receipt: CaseReceipt, path: string): GammaCheck => {
   return parsed.success ? { ...check, comparisons: parsed.data, receiptSha256 } : { ...check, problem: `${receipt.gammaStates.output} does not parse: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}` }
 }
 
+/** D2-39: presence-check.json beside a receipt that logs its states (calc/presence-check-s2-run/presence_check.py), linked
+ * to the receipt by its sha256. */
+const presenceOf = (receipt: CaseReceipt | undefined, path: string | undefined): PresenceCheckInput => {
+  if (receipt?.loggedStates === undefined || path === undefined) return {}
+  const file = join(dirname(path), receipt.loggedStates.output)
+  if (!existsSync(file)) return { problem: `${receipt.loggedStates.output} absent` }
+  const parsed = presenceCheckSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
+  const receiptSha256 = createHash('sha256').update(readFileSync(path)).digest('hex')
+  return parsed.success ? { check: parsed.data, receiptSha256 } : { problem: `${receipt.loggedStates.output} does not parse: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}` }
+}
+
+const receiptPaths = new Map<string, string>()
 const cases: Array<CaseResult & { receipt?: string }> = []
 for (const [caseId, keys] of caseKeys) {
   if (only !== undefined && caseId !== only) continue
@@ -115,6 +129,7 @@ for (const [caseId, keys] of caseKeys) {
   const references = referencesOf(caseId)
   const judged = judgeCase(fence, references, caseId, keys, parsed.data, { pin, commit, pageSha256 })
   receipts.set(caseId, parsed.data)
+  receiptPaths.set(caseId, path)
   if (!s2) { cases.push({ receipt, ...judged }); continue }
   cases.push({ receipt, ...applyS2Rules(judged, parsed.data, references, gammaOf(parsed.data, path)) })
 }
@@ -133,7 +148,7 @@ const sliceKeys = () => {
   return [
     { source: 'op01-template-parameters-s2#templateCases (run-in-s2) and the case receipts', ...templateRangeEndCasesNotPassed(fence.value('templateRangeEndCasesNotPassed_count'), templateCases, cases, receipts.get('RC-47')) },
     { source: `scenario/field-rules/register.ts against ${junit}`, ...assemblyRefusalUntested(fence.value('assemblyRefusalUntested_count'), s2Register, outcomes) },
-    { source: 'the RC-47 receipt presenceMismatches (D2-27, D2-30)', ...propertyPhasePresenceMismatch(fence.value('propertyPhasePresenceMismatch_count'), receipts.get('RC-47')) },
+    { source: 'the RC-47 receipt loggedStates re-flashed in presence-check.json (D2-39)', ...propertyPhasePresenceMismatch(fence.value('propertyPhasePresenceMismatch_count'), receipts.get('RC-47'), presenceOf(receipts.get('RC-47'), receiptPaths.get('RC-47'))) },
     ...performanceBudget(fence.value, receipts.get('RC-47')).map(verdict => ({ source: 'the RC-47 receipt perf (CDR Performance budget)', ...verdict })),
   ]
 }
