@@ -178,3 +178,24 @@ export const consistentLineStart = (input: LineStartInput): LineStart => {
   if (!(size <= lineStartTolerance)) return unsupported('init-f2 (line start)', `the start did not settle in ${shotIterations} passes (worst scaled ${size})`)
   return { cells, faces, shots: shots + 1, worstCell_scaled: size }
 }
+
+/** The start whose arrival meets the 20HV5001 pressure target (the start guess's half of init's opening row): the
+ * manifold pressure is shot by secant from `manifold_Pa`, the manifold at each pressure from `manifoldAt` (its caller:
+ * isenthalpic from the wellhead), each start from the caller's guess shifted by the manifold's change. Every start is
+ * `consistentLineStart`; the shot ends when the arrival misses the target by at most the start tolerance (relative). */
+// spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
+export const lineStartAtArrival = (input: Omit<LineStartInput, 'manifold'>, target: { readonly arrival_Pa: number; readonly manifold_Pa: number; readonly manifoldAt: (pressure_Pa: number) => FlashState }): LineStart & { readonly manifold: FlashState } => {
+  const at = (pm: number, guess: LineStartInput['guess']) => {
+    const manifold = target.manifoldAt(pm), start = consistentLineStart({ ...input, manifold, guess })
+    return { pm, manifold, start, miss: (start.cells.at(-1)!.state.pressure_Pa - target.arrival_Pa) / target.arrival_Pa }
+  }
+  const shifted = (pm: number) => input.guess.map(g => ({ pressure_Pa: g.pressure_Pa + pm - target.manifold_Pa, temperature_K: g.temperature_K }))
+  let a = at(target.manifold_Pa, input.guess)
+  let b = Math.abs(a.miss) <= lineStartTolerance ? a : at(a.pm - a.miss * target.arrival_Pa, shifted(a.pm - a.miss * target.arrival_Pa))
+  for (let i = 0; Math.abs(b.miss) > lineStartTolerance; i++) {
+    if (i === shotIterations) return unsupported('init-f2 (line start)', `no manifold pressure brings the arrival to ${target.arrival_Pa} Pa (miss ${b.miss}, relative)`)
+    const pm = b.pm - (b.miss * (b.pm - a.pm)) / (b.miss - a.miss)
+    ;[a, b] = [b, at(pm, shifted(pm))]
+  }
+  return { ...b.start, manifold: b.manifold }
+}

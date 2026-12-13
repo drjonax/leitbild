@@ -298,7 +298,11 @@ export const createConnectedField = (
         parts.forEach((part, k) => part.steady.openingResidual(r.subarray(size + openingAt[k]!, size + openingAt[k]! + part.steady.openings.length)))
       } finally { setSteady(false) }
     },
-    startGuess: (pointId, x) => parts.forEach((part, k) => part.steady.startGuess(pointId, slice(x, k))),
+    // Each part's guess; then each connection's end states re-start the platform behind that end (the line's manifold).
+    startGuess: (pointId, x) => {
+      parts.forEach((part, k) => part.steady.startGuess(pointId, slice(x, k)))
+      joined.forEach(({ c, from, to }) => { for (const end of c.steady.startPorts?.() ?? []) { const p = end.side === 'from' ? from : to, k = platforms.indexOf(p); p.steady.startAtPort?.(c[end.side].portId, end.state, slice(x, k)) } })
+    },
     openingGuess: pointId => Float64Array.from(parts.flatMap(part => [...part.steady.openingGuess(pointId)])),
     openingPattern: () => parts.flatMap((part, k) => part.steady.openingReads.map(columns => columns.map(j => j + offsets[k]!))),
     applyOpenings,

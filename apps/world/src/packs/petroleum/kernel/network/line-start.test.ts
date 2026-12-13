@@ -9,7 +9,6 @@ import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { stateAtPT } from '../properties/uv.ts'
 import { faceOf, fieldStream, heatCapacityFlow, molesOf } from './subsystem-f2.ts'
 import { mixtureOfState } from '../equipment/choke.ts'
-import type { UnsupportedError } from '../unsupported.ts'
 import { createLineF2 } from './subsystem-f2-line.ts'
 
 const table = loadPropertyTableS2()
@@ -33,7 +32,7 @@ const started = (line: LineParameters, at = pointOf('rf1')) => {
   const y = new Float64Array(part.size)
   part.steady.startGuess(at.pointId, y) // the plan's linear (p, T) guess, then the consistent start
   const dy = new Float64Array(part.size)
-  const manifold = stateAtPT(fromFace, at.n, at.departure.pressure_Pa, at.departure.temperature_K, false)
+  const m = part.steady.startPorts!()[0]!.state, manifold = stateAtPT(fromFace, at.n, m.pressure_Pa, m.temperature_K, false) // the manifold the start was shot to
   const flows = part.derivative(0, y, { from: { plantId: 'cg', portId: 'prod-out', volumeId: 'm', state: manifold }, to: { plantId: 's', portId: 'inlet', volumeId: 's', state: { pressure_Pa: at.slugCatcher.pressure_Pa } as never } }, dy)
   part.evaluate(0, y) // the links' D2-15 record takes this state's gas mass fractions
   return { ...at, part, y, dy, flows, cells: part.truth().cells, faces: lineGeometry(line, closure.cells, closure).faces }
@@ -50,20 +49,18 @@ describe('line start from the plan\'s linear (p, T) guess at every RC-47 point (
   const rf1 = started(hand(12454.5))
   // RC-48 and RC-49 hold the producer count at its range ends (the line's throughput and ends at the point); RC-50 the
   // route at its minimum (op01-template-parameters-s2#pipelineRouteLengthRange_m, 3900 m).
-  // RC-49 (8 producers): the line start settles (arrival ≈ 4.31 MPa) but below the slug catcher's 4.43 MPa, so
-  // 20HV5001's opening needs a reverse drop (plan-RC-13): an accepted-state refusal, tested below.
-  test.each([['rf1', 12454.5], ['RC-48', 12454.5], ['RC-50', 3900]] as const)('%s (route %p m): the start settles; every scaled row of dy/dt within the start tolerance', (pointId, route) => {
+  // The manifold pressure is shot so that the arrival meets 20HV5001's target (line-arrival); at RC-49 the hot
+  // reference's manifold (5.66 MPa) left the arrival below the slug catcher (4.31 < 4.43 MPa).
+  test.each([['rf1', 12454.5], ['RC-48', 12454.5], ['RC-49', 12454.5], ['RC-50', 3900]] as const)('%s (route %p m): the start settles, every scaled row of dy/dt within the start tolerance, and the arrival meets the 20HV5001 target', (pointId, route) => {
     const s = pointId === 'rf1' ? rf1 : started(hand(route), pointOf(pointId))
     const worst = worstRows(s)
     console.log(`${pointId} start: worst scaled row per kind`, JSON.stringify(Object.fromEntries(worst)))
     for (const [, v] of worst) expect(v).toBeLessThanOrEqual(startTolerance)
     expect(Math.abs(s.flows.to.component_mol_per_s.reduce((a, b) => a + b, 0) / s.scales.inflow_mol_per_s - 1)).toBeLessThan(1e-9)
-  }, 120_000)
-  test('RC-49: the start stops at 20HV5001 naming plan-RC-13 (arrival below the slug catcher; no reverse law built)', () => {
-    let raised: unknown
-    try { started(hand(12454.5), pointOf('RC-49')) } catch (error) { raised = error }
-    expect((raised as UnsupportedError).unit).toBe('plan-RC-13 (link reverse flow)')
-  }, 300_000)
+    const arrival = fieldStream('line-arrival', pointId).pressure_Pa
+    console.log(`${pointId} start: arrival ${s.cells.at(-1)!.pressure_Pa} Pa vs target ${arrival} Pa; manifold ${JSON.stringify(s.part.steady.startPorts!()[0]!.state.pressure_Pa)} Pa`)
+    expect(Math.abs(s.cells.at(-1)!.pressure_Pa / arrival - 1)).toBeLessThanOrEqual(startTolerance)
+  }, 900_000)
   test('FA-01 (OE-15, no slip in a valve): the arrival cell holds the throughput composition, so the link delivers the flowing composition and its gas mass fraction', () => {
     const { n } = rf1, N = rf1.cells.length, inv = rf1.y.subarray((N - 1) * (n.length + 1), (N - 1) * (n.length + 1) + n.length)
     const [cell, into, total] = [inv.reduce((a, b) => a + b, 0), rf1.flows.to.component_mol_per_s.reduce((a, b) => a + b, 0), n.reduce((a, b) => a + b, 0)]

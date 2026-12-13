@@ -11,7 +11,7 @@ import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { chokeTravelDerivative, createLawMonitor, createStartBranches } from '../equipment/choke.ts'
-import { buildDriftTable, type DriftTable } from '../equipment/drift.ts'
+import { bracketedRoot, buildDriftTable, type DriftTable } from '../equipment/drift.ts'
 import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters } from '../equipment/line.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
@@ -19,7 +19,7 @@ import type { PropertyFace } from '../properties/face.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
-import { consistentLineStart } from './line-start.ts'
+import { lineStartAtArrival } from './line-start.ts'
 import { components, faceOf, fieldStream, heatCapacityFlow, massOf, molesOf, negate, openingRoot, travelStops, travelValve, type F2Context, type F2Steady, type PatternBlock, type Segment } from './subsystem-f2.ts'
 
 export type F2Connection = ConnectionSubsystem & { readonly steady: F2Steady }
@@ -62,7 +62,7 @@ export const createLineF2 = (config: {
   const hvTravel = travelValve('OP01.S.20HV5001', hvRow), monitor = createLawMonitor(), branches = createStartBranches()
   const target = arrival.pressure_Pa
   let views: F2InventoryView[] = [], guesses = geometry.cells.map(() => ({ pressure_Pa: NaN, temperature_K: NaN }))
-  let demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size)
+  let startManifold: FlashState | undefined, demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size)
   let last: { from: InventoryFlow; to: InventoryFlow; fromState: F2InventoryView['state'] | undefined; gmf: [number, number]; loss: number } = { from: emptyFlow(nc), to: emptyFlow(nc), fromState: undefined, gmf: [NaN, NaN], loss: 0 }
   const evaluate = (y: Float64Array) => {
     views = layout.inventories.map((inv, k) => f2InventoryView(inv, y, lineFace, guesses[k]!, flash))
@@ -106,7 +106,16 @@ export const createLineF2 = (config: {
     openingReads: [[...Array.from({ length: nc + 1 }, (_, i) => cell(N - 1)[0] + i), hv]],
     startGuess: (point, y) => {
       if (point !== pointId) throw new Error(`unsupported: the line was built at ${pointId}, not ${point}`)
-      const W = departure.massFlow_kg_per_s, n = molesOf(W, departure.moleFraction_mol_per_mol), manifold = stateAtPT(fromFace, n, departure.pressure_Pa, departure.temperature_K, false)
+      const W = departure.massFlow_kg_per_s, n = molesOf(W, departure.moleFraction_mol_per_mol)
+      // The manifold behind the line at pressure p: the wellstream at the wellhead's enthalpy (chokes isenthalpic),
+      // T bracketed about the departure's, widening by doubling (numerical). The start shoots p so that the arrival
+      // meets 20HV5001's target (line-arrival), and the manifold's platform starts there (`startPorts`).
+      const wellhead = fieldStream('cg-wellhead', pointId), H = stateAtPT(faceOf(table, 'OP01.CG.tree-to-choke'), n, wellhead.pressure_Pa, wellhead.temperature_K, false).H_J
+      const manifoldAt = (p: number) => {
+        const excess = (T: number) => stateAtPT(fromFace, n, p, T, false).H_J - H
+        for (let m = 0; m <= marchWidenings; m++) { const T = bracketedRoot(excess, departure.temperature_K - 2 ** m, departure.temperature_K + 2 ** m, 1e-12 * departure.temperature_K); if (T !== undefined) return stateAtPT(fromFace, n, p, T, false) } // xbuild:literal numerical: T tolerance (relative)
+        return unsupported('init-f2 (line start)', `no manifold temperature within ±${2 ** marchWidenings} K of ${departure.temperature_K} K holds the wellhead enthalpy at ${p} Pa`)
+      }
       // The plan's Init row guess: per cell p linear in route distance between the departure (cg-manifold-outlet) and
       // arrival (line-arrival) states, T the arrival's (the cold end: a warmer first pass left the arrival cell's energy
       // root below the freezing line at RC-49, an artefact; the converged start is no colder). The steady start then
@@ -114,7 +123,8 @@ export const createLineF2 = (config: {
       const length = geometry.cells.reduce((s, c) => s + c.length_m, 0)
       let along = 0
       const guess = geometry.cells.map(c => { const x = (along + c.length_m / 2) / length; along += c.length_m; return { pressure_Pa: departure.pressure_Pa + x * (arrival.pressure_Pa - departure.pressure_Pa), temperature_K: arrival.temperature_K } })
-      const start = consistentLineStart({ geometry, drift, lineFace, fromFace, departureLink: links.from, manifold, throughput_mol_per_s: n, W_kg_per_s: W, guess, scales: { ...scales, face_kg_per_s2: faceScale }, flash })
+      const start = lineStartAtArrival({ geometry, drift, lineFace, fromFace, departureLink: links.from, throughput_mol_per_s: n, W_kg_per_s: W, guess, scales: { ...scales, face_kg_per_s2: faceScale }, flash }, { arrival_Pa: target, manifold_Pa: departure.pressure_Pa, manifoldAt })
+      startManifold = start.manifold
       // Each cell's moles scaled to fill its volume exactly at its solved (p, T): the face fluxes read only intensive
       // properties and the volume fractions, so the scale changes none of them, and the UV re-solve returns (p, T).
       start.cells.forEach((c, k) => { const inv = layout.inventories[k]!, f = geometry.cells[k]!.volume_m3 / c.state.V_m3; y.set(c.N.map(v => v * f), inv.offset); y[inv.offset + nc] = f * (c.state.H_J - c.state.pressure_Pa * c.state.V_m3); guesses[k] = { pressure_Pa: c.state.pressure_Pa, temperature_K: c.state.temperature_K } })
@@ -155,6 +165,7 @@ export const createLineF2 = (config: {
     lawRecords: () => monitor.report(),
     donorSides: () => Int8Array.from(donors),
     gammaStates: () => [],
+    startPorts: () => (startManifold === undefined ? [] : [{ side: 'from' as const, state: startManifold }]),
     startIntegration: on => branches.set(on),
     startRecords: () => branches.report(),
   }
@@ -175,4 +186,6 @@ export const createLineF2 = (config: {
     }),
   }
 }
+/** Doublings of the manifold T bracket (±1 to ±256 K; numerical). */
+const marchWidenings = 8 // xbuild:literal numerical: T bracket doublings
 const emptyFlow = (nc: number): InventoryFlow => ({ component_mol_per_s: new Float64Array(nc), enthalpy_W: 0 })

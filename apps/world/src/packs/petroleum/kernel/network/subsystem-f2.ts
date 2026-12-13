@@ -66,6 +66,10 @@ export interface F2Steady {
   /** D2-31: init's start integration on or off (HY-4 links keep their t = 0 branch while on), and the links' records. */
   readonly startIntegration?: ((on: boolean) => void) | undefined
   readonly startRecords?: (() => ReadonlyArray<StartBranchRecord>) | undefined
+  /** A connection's start states at its ends (the line: the manifold it was started from, `from`). */
+  readonly startPorts?: (() => ReadonlyArray<{ readonly side: 'from' | 'to'; readonly state: Pick<FlashState, 'pressure_Pa' | 'temperature_K'> }>) | undefined
+  /** A platform re-started at its port volume's state from the connection's start (after `startGuess`). */
+  readonly startAtPort?: ((portId: string, state: Pick<FlashState, 'pressure_Pa' | 'temperature_K'>, y: Float64Array) => void) | undefined
   /** An accepted step's end (its last evaluation is at that state): discrete states held through a step update here
    * (Silvia: the F0 crossings' hold and the direction-only check, interfaces §1, §4; SE-04). */
   readonly accepted?: (() => void) | undefined
@@ -178,6 +182,16 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   const face = faceOf(table, manifold.tag), wellFace = faceOf(table, 'OP01.CG.tree-to-choke')
   const monitor = createLawMonitor(), branches = createStartBranches()
   const prodOut = config.ports.find(p => p.portId === 'prod-out') ?? unsupportedPort(plantId, 'prod-out')
+  const outlet = fieldStream('cg-manifold-outlet', pointId)
+  /** The manifold at (p, T) with the wellstream, and each choke at the opening that passes the target rate there. */
+  const start = (s: Pick<FlashState, 'pressure_Pa' | 'temperature_K'>, y: Float64Array) => {
+    f2InventoryStart(inventory, face, { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, feed_mol_per_mol: outlet.moleFraction_mol_per_mol }, y)
+    guess = { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K }
+    // The opening that passes the target rate with the wellhead at the target's curve state (only its points read).
+    const excess = (w: typeof wells[number], k: number) => (h: number) => wellChokeFlow(curve, chokes[k]!, h, target, s.pressure_Pa).massFlow_kg_per_s - target * w.massPerStandardVolume_kg_per_Sm3
+    demands = Float64Array.from(wells, (w, k) => openingRoot(excess(w, k), chokes[k]!.tag))
+    travelAt.forEach((o, k) => { y[o] = demands[k]! })
+  }
   let view: F2InventoryView | undefined, points: ReadonlyArray<WellPoint> = [], demands = new Float64Array(producers), guess = { pressure_Pa: NaN, temperature_K: NaN }, scans = 0, held = new Float64Array(layout.size)
   const evaluate = (y: Float64Array) => {
     view = f2InventoryView(inventory, y, face, guess, flash)
@@ -194,15 +208,8 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     openings: wells.map(w => ({ valveTag: w.chokeTag, target: { kind: 'well-rate', wellId: w.wellId, ref: 'op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s' } })),
     openingResidual: r => points.forEach((p, k) => { r[k] = (p.rate_Sm3_per_s - target) / target }),
     openingReads: chokes.map((_, k) => [...Array.from({ length: nc + 1 }, (_, i) => inventory.offset + i), travelAt[k]!]),
-    startGuess: (point, y) => {
-      const s = fieldStream('cg-manifold-outlet', point)
-      f2InventoryStart(inventory, face, { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, feed_mol_per_mol: s.moleFraction_mol_per_mol }, y)
-      guess = { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K }
-      // The opening that passes the target rate with the wellhead at the target's curve state (only its points read).
-      const excess = (w: typeof wells[number], k: number) => (h: number) => wellChokeFlow(curve, chokes[k]!, h, target, s.pressure_Pa).massFlow_kg_per_s - target * w.massPerStandardVolume_kg_per_Sm3
-      demands = Float64Array.from(wells, (w, k) => openingRoot(excess(w, k), chokes[k]!.tag))
-      travelAt.forEach((o, k) => { y[o] = demands[k]! })
-    },
+    startGuess: (point, y) => start(fieldStream('cg-manifold-outlet', point), y),
+    startAtPort: (portId, state, y) => { if (portId !== prodOut.portId) unsupportedPort(plantId, portId); start(state, y) },
     openingGuess: () => Float64Array.from(demands),
     applyOpenings: u => { demands = Float64Array.from(u) },
     rowOwner: row => (row < nc ? `${manifold.tag}.N[${row}]` : row === nc ? `${manifold.tag}.U` : `${chokes[travelAt.indexOf(row)]!.tag}.h`),
