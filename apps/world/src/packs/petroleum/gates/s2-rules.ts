@@ -1,7 +1,8 @@
 // S2 rules on a judged case (LB, wire-rc47) and the two slice counts the gate runner computes. Labels never change a
 // status (D2-08); a refusal turns a passing key into `reported` (not passed) with its reason and leaves a failing one as
 // it is. Owner rulings: D2-07 lead criterion cap, D2-08/D2-12 boundary-limited, D2-17 not evidence, D2-13/D2-16 γ
-// against NeqSim, D2-15 the HY-4 switch crossing.
+// against NeqSim (class A from xwrite/bands.json at the pin, every γ state compared, the check file linked to this
+// receipt by its sha256: SE-R03), D2-15 the HY-4 switch crossing; D2-14's flags and direction-only result as notes.
 import type { RegisterRow } from '../scenario/field-rules/register.ts'
 import type { CaseReceipt, GammaComparisons } from './receipt.ts'
 import type { ReferenceLookup } from './references.ts'
@@ -10,15 +11,26 @@ import { compare, type CaseResult, type KeyStatus, type KeyVerdict } from './rul
 const passes = (status: KeyStatus): boolean => status === 'green' || status === 'green-ref'
 const place = (e: { readonly element?: string | undefined; readonly fieldLifePoint?: string | undefined }): string => `${e.element ?? '(case)'}@${e.fieldLifePoint ?? '-'}`
 
+/** The γ check the gate applies (SE-R03): class A of bands.json at the pin, the comparisons (from gamma-check.json beside
+ * the receipt, or inline), why they are missing, and the receipt's own sha256 a check file must name. */
+export interface GammaCheck { readonly classA: number; readonly comparisons?: GammaComparisons | undefined; readonly problem?: string | undefined; readonly receiptSha256?: string | undefined }
+
 /** What refuses keys of an S2 receipt, each with the keys it reaches (undefined: every key of the receipt). */
-const receiptRefusals = (receipt: CaseReceipt, gamma: GammaComparisons | undefined, gammaProblem: string | undefined): Array<{ readonly reason: string; readonly keys?: ReadonlyArray<string> }> => {
+const receiptRefusals = (receipt: CaseReceipt, gamma: GammaCheck): Array<{ readonly reason: string; readonly keys?: ReadonlyArray<string> }> => {
   const out: Array<{ reason: string; keys?: ReadonlyArray<string> }> = []
   const records = [...(receipt.steadiness === undefined ? [] : [{ pointId: '-', steadiness: receipt.steadiness }]), ...(receipt.points ?? [])]
   for (const r of records.filter(r => !r.steadiness.steady)) out.push({ reason: `not steady at ${r.pointId} by ${r.steadiness.label} (D2-07)` })
-  if (receipt.gammaStates !== undefined && gamma === undefined) out.push({ reason: `derived γ not compared with NeqSim (D2-13): ${gammaProblem ?? 'gamma-check.json absent'}` })
-  for (const item of gamma?.items ?? []) {
-    if (item.pass && item.relativeError !== null && item.relativeError <= gamma!.tolerance.rel) continue
-    out.push({ reason: `derived γ misses NeqSim at ${item.site}@${item.pointId}: ${item.relativeError} > ${gamma!.tolerance.rel}${item.note === undefined ? '' : ` (${item.note})`} (D2-16, remedy CR-37)`, ...(item.affects === undefined ? {} : { keys: item.affects }) })
+  const g = gamma.comparisons, classA = gamma.classA
+  if (receipt.gammaStates !== undefined && g === undefined) out.push({ reason: `derived γ not compared with NeqSim (D2-13): ${gamma.problem ?? 'gamma-check.json absent'}` })
+  if (g !== undefined && g.tolerance.rel !== classA) out.push({ reason: `the γ check's tolerance ${g.tolerance.rel} is not class A ${classA} of xwrite/bands.json at the pin (D2-16)` })
+  const linked = (g?.provenance?.receipt as { sha256?: unknown } | undefined)?.sha256
+  if (g !== undefined && gamma.receiptSha256 !== undefined && linked !== gamma.receiptSha256) out.push({ reason: `${receipt.gammaStates?.output ?? 'the γ check'} checked another receipt (sha256 ${String(linked)}, this one ${gamma.receiptSha256}) (D2-13)` })
+  const compared = new Set((g?.items ?? []).map(i => `${i.site}@${i.pointId}`))
+  const uncompared = g === undefined ? [] : (receipt.gammaStates?.states ?? []).map(st => `${st.site}@${st.pointId}`).filter(at => !compared.has(at))
+  if (uncompared.length > 0) out.push({ reason: `derived γ not compared with NeqSim at ${uncompared.join(', ')} (D2-13)` })
+  for (const item of g?.items ?? []) {
+    if (item.pass && item.relativeError !== null && item.relativeError <= classA) continue
+    out.push({ reason: `derived γ misses NeqSim at ${item.site}@${item.pointId}: ${item.relativeError} > ${classA}${item.note === undefined ? '' : ` (${item.note})`} (D2-16, remedy CR-37)`, ...(item.affects === undefined ? {} : { keys: item.affects }) })
   }
   for (const link of receipt.gasFractionSwitch?.links ?? []) {
     if (link.crossings.length === 0) continue
@@ -31,10 +43,10 @@ const receiptRefusals = (receipt: CaseReceipt, gamma: GammaComparisons | undefin
 /** The S2 rules on a judged case: every gated reference place must be measured even under a gate tolerance; the
  * receipt's refusals (steadiness, γ, HY-4 crossing) and D2-17's not-evidence label make a passing key `reported`; the
  * lead criterion caps `green` at `green-ref`; `boundaryLimited` is carried as a display label. */
-export const applyS2Rules = (result: CaseResult, receipt: CaseReceipt | undefined, references: ReferenceLookup, gamma?: GammaComparisons, gammaProblem?: string): CaseResult => {
+export const applyS2Rules = (result: CaseResult, receipt: CaseReceipt | undefined, references: ReferenceLookup, gamma: GammaCheck): CaseResult => {
   if (receipt === undefined || result.status === 'stale' || result.status === 'not run') return result
-  const compared = gamma ?? receipt.gammaComparisons
-  const refusals = receiptRefusals(receipt, compared, gammaProblem)
+  const compared = gamma.comparisons ?? receipt.gammaComparisons
+  const refusals = receiptRefusals(receipt, { ...gamma, comparisons: compared })
   const keys = result.keys.map((verdict): KeyVerdict => {
     const entry = receipt.keys.find(k => k.key === verdict.key)
     if (entry === undefined || entry.status !== 'measured') return verdict
@@ -58,7 +70,10 @@ export const applyS2Rules = (result: CaseResult, receipt: CaseReceipt | undefine
   // A missing NeqSim value (null) is the worst there is at its point.
   const rank = (e: number | null | undefined) => (e === undefined ? -Infinity : e === null ? Infinity : e)
   for (const item of compared?.items ?? []) if (rank(item.relativeError) > rank(worst.get(item.pointId)?.relativeError)) worst.set(item.pointId, item)
-  const notes = [...worst].map(([pointId, w]) => `derived γ, worst relative error against NeqSim at ${pointId}: ${w.relativeError} (${w.site}; tolerance ${compared!.tolerance.rel})`)
+  const notes = [...worst].map(([pointId, w]) => `derived γ, worst relative error against NeqSim at ${pointId}: ${w.relativeError} (${w.site}; tolerance ${gamma.classA})`)
+  // D2-14 (SE-R05): openings above the owner's figure flagged, and the direction-only element's result per point.
+  for (const o of receipt.openings ?? []) for (const r of o.records.filter(x => x.flagged)) notes.push(`${o.valveTag} flagged above ${o.flagAbove.fraction} (${o.flagAbove.source}) at ${r.pointId}/${r.state}: ${r.opening_fraction}`)
+  for (const p of receipt.directionOnly?.points ?? []) notes.push(`${receipt.directionOnly!.valveTag} (${receipt.directionOnly!.label}) at ${p.pointId}: reverse flow blocked ${p.reverseFlowBlocked}, ${p.switches} switches (D2-14)`)
   return { ...result, reasons: [...result.reasons, ...notes], keys }
 }
 

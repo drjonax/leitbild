@@ -8,6 +8,7 @@ import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.
 import type { PackRuntimeConnection, PackRuntimeEmission } from '../../../simulation/protocol.ts'
 import { op01Icss } from '../blocks/op01-icss.ts'
 import { fieldFromPlatforms } from '../kernel/case/field.ts'
+import type { connectedFieldAt } from '../kernel/case/rc47.ts'
 import rf1Case from '../kernel/case/rf1-case.json'
 import rf1S2Case from '../kernel/case/rf1-s2-case.json'
 import { UnsupportedError } from '../kernel/unsupported.ts'
@@ -185,20 +186,30 @@ describe('the runtime\'s own refusal ids through sendCommand (LB-25)', () => {
 })
 
 describe('the connected RF-1 (stage S2) at connect (LB-01)', () => {
-  test('compiled through World, its connection objects are told apart from its platforms; the field is refused by name until case-RC-47', async () => {
+  const compile = async (items: typeof rf1S2Case.items) => {
     const routing = createDirectRoutingAdapter()
     const { packs } = createWorldApplicationAssembly({ routing })
-    const compiled = await compileScenarioDefinition({
+    return compileScenarioDefinition({
       id: 'petroleum-rf1-s2', title: 'OP-01 RF-1 S2', world: { startsAt, environment: {} }, view: { map: { center: rf1S2Case.items[0]!.location!, zoom: 9 } },
-      packs: [{ id: 'petroleum', config: rf1S2Case.config, items: rf1S2Case.items.map(({ pack: _pack, ...item }) => item) }],
+      packs: [{ id: 'petroleum', config: rf1S2Case.config, items: items.map(({ pack: _pack, ...item }) => item) }],
     }, packs, { routing })
-    const connecting = createPetroleumPackRuntimeAdapter().connect({
-      simulationRunId: 'run-petroleum-rf1-s2' as SimulationRunId,
-      scenario: { scenarioId: compiled.id, runtimeIds: ['petroleum.local'], world: compiled.world, initialObjects: compiled.initialObjects, connections: [], runtimeConfig: compiled.packConfigs.petroleum },
-    })
-    const links = rf1S2Case.items.filter(item => item.type === 'connection').map(item => item.id)
-    const error = await connecting.then(() => undefined, (refused: unknown) => refused)
+  }
+  // Test double: records what the adapter builds the connected field from and stops there (the real start runs minutes).
+  const built: Array<Parameters<typeof connectedFieldAt>[0]> = []
+  const recording: typeof connectedFieldAt = input => { built.push(input); throw new Error('double: built') }
+  const connectTo = async (compiled: Awaited<ReturnType<typeof compile>>) => createPetroleumPackRuntimeAdapter({ buildConnectedField: recording }).connect({
+    simulationRunId: 'run-petroleum-rf1-s2' as SimulationRunId,
+    scenario: { scenarioId: compiled.id, runtimeIds: ['petroleum.local'], world: compiled.world, initialObjects: compiled.initialObjects, connections: [], runtimeConfig: compiled.packConfigs.petroleum },
+  }).then(() => undefined, (refused: unknown) => refused as Error)
+  test('compiled through World, its connection objects are told apart from its platforms and build the connected field at rf1 (case-RC-47 Leitbild run)', async () => {
+    expect((await connectTo(await compile(rf1S2Case.items)))?.message).toBe('double: built')
+    expect(built.map(input => [input.pointId, input.platforms.map(p => p.plantId).sort(), input.connections.map(c => c.connectionKind).sort(), input.alarmIds])).toEqual([
+      ['rf1', ['plant:rf1-carl-gustaf', 'plant:rf1-silvia'], ['chemical-umbilical', 'multiphase-pipeline', 'power-and-fibre-cable', 'water-injection-line'], []]])
+  })
+  test('a connected field at a template range end is refused by name (a Run builds RF-1 at rf1)', async () => {
+    const items = rf1S2Case.items.map(item => (item.id === 'plant:rf1-carl-gustaf' ? { ...item, parameters: { producers_count: 2 } } : item))
+    const error = await connectTo(await compile(items as typeof rf1S2Case.items))
     expect(error).toBeInstanceOf(UnsupportedError)
-    expect([(error as UnsupportedError).unit, links.every(id => (error as Error).message.includes(id))]).toEqual(['case-RC-47 (field)', true])
+    expect((error as UnsupportedError).unit).toBe('case-RC-48 to RC-50 in a Run')
   })
 })

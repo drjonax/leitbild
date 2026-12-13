@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 const sha = z.string().regex(/^[0-9a-f]{40}$/)
 const finite = z.number().finite()
+const commitId = z.string().regex(/^[0-9a-f]{7,40}$/)
 
 const element = z.object({
   /** Stream, system, tag or limit id as op01-rc-reference-outputs names it; left out on a case-wide count. */
@@ -25,9 +26,8 @@ const measured = z.object({
   /** S2, D2-08: the key reads flow across the F0 boundary at 20VA002; a label, not a status change. The receipt then
    * carries `boundary`. */
   boundaryLimited: z.literal(true).optional(),
-  /** S2, plan-RC-47: the interim forms the key's value passed through (each a label, not a status change). */
-  /** `MP p held (W2-23)` (D2-17): the key reads the MP gas link's hydraulics at its held pressure; boundary-limited and
-   * not counted as evidence (the gate reports it, never passes it). */
+  /** S2: the interim forms the key's value passed through, per key (SE-R01; labels). `MP p held (W2-23)` (D2-17) only on
+   * a key reading the MP gas link's hydraulics: not evidence (reported, never passed); closure keys stay real checks. */
   labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'reference-referenced (W-17, W2-26)'])).optional(),
 }).strict()
 
@@ -77,7 +77,7 @@ const gammaStates = z.object({
   output: z.literal('gamma-check.json'),
   states: z.array(z.object({
     site: z.string().min(1), pointId: z.string().min(1), volumeId: z.string().min(1), pressure_Pa: finite.positive(), temperature_K: finite.positive(),
-    moleFraction_mol_per_mol: z.array(finite.nonnegative()).min(1), derived: finite, affects: z.array(z.string().min(1)).optional(),
+    moleFraction_mol_per_mol: z.array(finite.nonnegative()).min(1), derived: finite, derivedMassRoute: finite.optional(), affects: z.array(z.string().min(1)).optional(),
   }).strict()).min(1),
 }).strict()
 
@@ -118,7 +118,7 @@ const directionOnly = z.object({
 const presenceMismatch = z.object({
   pointId: z.string().min(1), volumeId: z.string().min(1), pressure_Pa: finite, temperature_K: finite,
   phases: z.array(z.object({ phase: z.enum(['gas', 'oil', 'aqueous']), split: z.enum(['present', 'absent']), table: z.enum(['present', 'absent']), beta: finite }).strict()).min(1),
-  evaluations: z.number().int().positive(),
+  evaluations: z.number().int().positive().optional(),
 }).strict()
 
 /** S2, D2-31: per point and HY-4 link, the branch held through init's start integration and the gas mass fraction
@@ -126,6 +126,18 @@ const presenceMismatch = z.object({
 const startIntegration = z.object({
   label: z.literal('D2-31: HY-4 branch held at t = 0 in the start integration'),
   links: z.array(z.object({ pointId: z.string().min(1), linkId: z.string().min(1), branch: z.enum(['iec-gas-capped', 'hy4-hem-subcritical']), minimum: finite, maximum: finite, crossedSwitch: z.boolean() }).strict()),
+}).strict()
+
+/** S2, D2-29 (SE-R06): the F0 train's implied heat per node and point; a node reading a validity-event stream is marked. */
+const impliedHeat = z.object({ label: z.literal('D2-29: F0 held-temperature implied heat per node'), nodes: z.array(z.union([
+  z.object({ pointId: z.string().min(1), nodeId: z.string().min(1), W: finite }).strict(),
+  z.object({ pointId: z.string().min(1), nodeId: z.string().min(1), status: z.literal('validity event, not evaluated'), streamId: z.string().min(1), reads: z.enum(['outlet', 'inflow']), reasonId: z.string().min(1), detail: z.string().min(1), pressure_Pa: finite, temperature_K: finite }).strict(),
+])) }).strict()
+/** S2, rc48/49/50CheckError_count (SE-R02): the three clauses of the key note at one template range end. */
+const rangeEnd = z.object({ templateCase: z.string().min(1), parameter: z.string().min(1), end: z.enum(['min', 'max']), value: finite,
+  instantiation: z.object({ refused: z.boolean(), codes: z.array(z.string()), warnings: z.array(z.string()), expectedWarnings: z.array(z.string()) }).strict(),
+  tests: z.array(z.object({ test: z.string().min(1), kind: z.enum(['inside', 'outside']), passed: z.boolean(), packTest: z.string().min(1).optional() }).strict()),
+  steadyRun: z.object({ receiptSha256: z.string().regex(/^[0-9a-f]{64}$/), commit: commitId, steady: z.boolean() }).strict().optional(),
 }).strict()
 
 const boundaryNode = z.object({
@@ -149,7 +161,8 @@ const absent = z.object({
 export const caseReceiptSchema = z.object({
   case: z.string().regex(/^RC-\d\d$/),
   pin: sha,
-  leitbild: z.object({ commit: z.string().regex(/^[0-9a-f]{7,40}$/) }),
+  /** SE-R04: `dirty` only on a `--scratch` receipt written from a tree with uncommitted pack code; the gate holds it stale. */
+  leitbild: z.object({ commit: commitId, dirty: z.literal(true).optional() }),
   /** Kernel and fidelity label, e.g. "F0". */
   fidelity: z.string().min(1),
   /** Wiki pages the run read, paths under the OP-01 root, with sha256 of the page text at the pin. */
@@ -170,6 +183,9 @@ export const caseReceiptSchema = z.object({
     /** S2 (F2): Newton iterations and Jacobian refreshes of the implicit integrator, summed over the case's runs. */
     newtonIterations: z.number().int().nonnegative().optional(),
     jacobianRefreshes: z.number().int().nonnegative().optional(),
+    /** SE-R07: CPU per phase timed alone; `run` gives integratorBudget_cpu_s_per_s, the whole-point CPU is context. */
+    phases: z.array(z.object({ pointId: z.string().min(1), phase: z.enum(['start', 'run', 'steadySolve']), simulated_s: finite.nonnegative(), cpu_s: finite.nonnegative() }).strict()).optional(),
+    integratorBudget_cpu_s_per_s: finite.nonnegative().optional(),
   }),
   /** S2, D2-08 and D2-12: present when any key is `boundaryLimited`; one entry per F0 boundary node crossed. */
   boundary: z.object({ fidelity: z.literal('F0'), nodes: z.array(boundaryNode).min(1) }).strict().optional(),
@@ -183,6 +199,8 @@ export const caseReceiptSchema = z.object({
   directionOnly: directionOnly.optional(),
   presenceMismatches: z.array(presenceMismatch).optional(),
   startIntegration: startIntegration.optional(),
+  impliedHeat: impliedHeat.optional(),
+  rangeEnd: rangeEnd.optional(),
   /** S2, init-f2: the start residual f(y0), never scaled away (`StartResidual`). */
   start: startResidual.optional(),
 })

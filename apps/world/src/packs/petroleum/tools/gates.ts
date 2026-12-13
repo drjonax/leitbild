@@ -11,8 +11,9 @@ import { op01RcReferenceOutputsS2 } from '../blocks/op01-rc-reference-outputs-s2
 import { op01S1Gates } from '../blocks/op01-s1-gates.ts'
 import { op01S2Gates } from '../blocks/op01-s2-gates.ts'
 import { op01TemplateParametersS2 } from '../blocks/op01-template-parameters-s2.ts'
-import { caseReceiptSchema, gammaComparisonsSchema, type CaseReceipt, type GammaComparisons } from '../gates/receipt.ts'
-import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed, type TemplateCase } from '../gates/s2-rules.ts'
+import { z } from 'zod'
+import { caseReceiptSchema, gammaComparisonsSchema, type CaseReceipt } from '../gates/receipt.ts'
+import { applyS2Rules, assemblyRefusalUntested, type GammaCheck, junitOutcomes, propertyPhasePresenceMismatch, templateRangeEndCasesNotPassed, type TemplateCase } from '../gates/s2-rules.ts'
 import { s2Register } from '../scenario/field-rules/register.ts'
 import { proposedReferences, referenceLookup } from '../gates/references.ts'
 import { gateMarkdown, gateReport } from '../gates/report.ts'
@@ -77,13 +78,24 @@ if (only !== undefined && !caseKeys.has(only)) throw new Error(`${only} has no k
 
 const s2 = slice === 'S2'
 const receipts = new Map<string, CaseReceipt>()
-/** D2-13: the check-gamma output beside a receipt that lists γ states (or the receipt's own inline comparison). */
-const gammaOf = (receipt: CaseReceipt, path: string): { gamma?: GammaComparisons; problem?: string } => {
-  if (receipt.gammaStates === undefined || receipt.gammaComparisons !== undefined) return {}
+/** D2-16 (SE-R03): class A of xwrite/bands.json at the pin, read by the gate itself, never from the check's file. */
+let bandsClassA: number | undefined
+const classA = (): number => {
+  if (bandsClassA !== undefined) return bandsClassA
+  const shown = Bun.spawnSync(['git', '-C', petrokb, 'show', `${pin}:xwrite/bands.json`])
+  if (shown.exitCode !== 0) throw new Error(`git show ${pin}:xwrite/bands.json failed: ${shown.stderr.toString()}`)
+  return (bandsClassA = z.object({ classes: z.object({ A: z.object({ rel: z.number().positive() }) }) }).parse(JSON.parse(shown.stdout.toString())).classes.A.rel)
+}
+/** D2-13: the check-gamma output beside a receipt that lists γ states (or the receipt's own inline comparison), linked to
+ * the receipt by its sha256. */
+const gammaOf = (receipt: CaseReceipt, path: string): GammaCheck => {
+  const check = { classA: classA() }
+  if (receipt.gammaStates === undefined || receipt.gammaComparisons !== undefined) return check
   const file = join(dirname(path), receipt.gammaStates.output)
-  if (!existsSync(file)) return { problem: `${receipt.gammaStates.output} absent` }
+  if (!existsSync(file)) return { ...check, problem: `${receipt.gammaStates.output} absent` }
   const parsed = gammaComparisonsSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
-  return parsed.success ? { gamma: parsed.data } : { problem: `${receipt.gammaStates.output} does not parse: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}` }
+  const receiptSha256 = createHash('sha256').update(readFileSync(path)).digest('hex')
+  return parsed.success ? { ...check, comparisons: parsed.data, receiptSha256 } : { ...check, problem: `${receipt.gammaStates.output} does not parse: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}` }
 }
 
 const cases: Array<CaseResult & { receipt?: string }> = []
@@ -104,8 +116,7 @@ for (const [caseId, keys] of caseKeys) {
   const judged = judgeCase(fence, references, caseId, keys, parsed.data, { pin, commit, pageSha256 })
   receipts.set(caseId, parsed.data)
   if (!s2) { cases.push({ receipt, ...judged }); continue }
-  const { gamma, problem } = gammaOf(parsed.data, path)
-  cases.push({ receipt, ...applyS2Rules(judged, parsed.data, references, gamma, problem) })
+  cases.push({ receipt, ...applyS2Rules(judged, parsed.data, references, gammaOf(parsed.data, path)) })
 }
 
 /** S2 slice counts. The pack's own refusal tests: `bun test --reporter=junit` over scenario/field-rules, unless given. */

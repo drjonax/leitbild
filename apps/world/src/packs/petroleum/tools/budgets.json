@@ -180,7 +180,7 @@
       ]
     },
     "gates/": {
-      "estimate": 300,
+      "estimate": 390,
       "keys": [
         "every case key"
       ],
@@ -190,7 +190,7 @@
         "model/reference-cases.md#how-every-case-runs",
         "model/reference-cases.md#gate-keys-per-case"
       ],
-      "reason": "plan-RC-03: #reference-outputs is RC-01's subsection; the block's section is #reference-outputs-6 | serves every case key | REL plan-rc03 applied"
+      "reason": "plan-RC-03: #reference-outputs is RC-01's subsection; the block's section is #reference-outputs-6 | serves every case key | REL plan-rc03 applied | REL rc47: 390"
     },
     "tools/xbuild-check.ts": {
       "estimate": 280,
@@ -651,7 +651,7 @@
       "reason": "REL plan-rc47: F0 boundary node at 20VA002 and 27VG001 (D2-08, D2-12)"
     },
     "kernel/case/rc47.ts": {
-      "estimate": 150,
+      "estimate": 160,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -786,6 +786,17 @@
         "model/computational-design-review.md#field-coupling-and-integrator"
       ],
       "reason": "owner D2-32 lever 1 (banded LU after RCM), brought forward from RC-13"
+    },
+    "tools/run-case-range-ends.ts": {
+      "estimate": 110,
+      "plumbing": true,
+      "keys": [
+        "rc48CheckError_count",
+        "rc49CheckError_count",
+        "rc50CheckError_count"
+      ],
+      "headings": [],
+      "reason": "fix-rc47 SE-R02"
     }
   }
 }

@@ -6,8 +6,12 @@
 // RC-02 runs the scenario once per field-life point, its train's feed set to the point (D-04 run length each).
 // RC-03 and RC-02-envelope (3b) run the F1 field, truth sampled every scan; RC-03 `--substeps 2` adds a convergence run.
 // RC-47 (S2, F2) runs the connected RF-1 at each `--point` (rf1, RC-48, RC-49, RC-50; comma list; rf1 when not given)
-// through tools/run-case-rc47.ts; its receipt goes to petroKB calc/rc47-s2-run/receipt.json.
-// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--scenario <json>]
+// through tools/run-case-rc47.ts; its receipt goes to petroKB calc/rc47-s2-run/receipt.json. RC-48 to RC-50 write
+// rcNNCheckError_count from the range end's instantiation, the pack's refusal tests at that end and the RC-47 run at
+// the point (`--rc47 <receipt>`; tools/run-case-range-ends.ts).
+// SE-R04: a receipt is refused from a tree with uncommitted pack code; `--scratch` writes it marked `leitbild.dirty`,
+// which the gate holds stale.
+// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--scratch]
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -29,7 +33,9 @@ import type { NetworkFlows } from '../kernel/network/train/solve.ts'
 import { loadPropertyTable, type PropertyTable } from '../kernel/properties/table-reader.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
-import { compileRc47, loadRc47Kernel, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Tables, type Rc47PointRun, type RunRc47Point } from './run-case-rc47.ts'
+import { runRc47Point, type Rc47PointRun } from '../kernel/case/rc47.ts'
+import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Tables, type RunRc47Point } from './run-case-rc47.ts'
+import { rangeEndCases, rangeEndOutcome } from './run-case-range-ends.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
 
@@ -109,7 +115,7 @@ export interface CaseEntry {
   readonly points?: ReadonlyArray<string>
   /** The case scenario when `--scenario` is not given (S1: rf1-case.json). */
   readonly scenario?: string
-  readonly run: (context: { readonly scenario: { items: unknown[]; config: unknown; runLength_s: number }; readonly substeps: number; readonly points: ReadonlyArray<string> }) => Promise<CaseOutcome>
+  readonly run: (context: { readonly scenario: { items: unknown[]; config: unknown; runLength_s: number }; readonly substeps: number; readonly points: ReadonlyArray<string>; readonly option: (name: string) => string | undefined; readonly commit: string }) => Promise<CaseOutcome>
 }
 type Run = Awaited<ReturnType<typeof runField>>
 const perfOf = (runs: ReadonlyArray<Run>, end_s: number) => runs.map(run => ({ fieldLifePoint: run.feed.fieldLifePoint, simulated_s: end_s, wall_s: run.wall_s, cpu_s: run.cpu_s, scans: run.report.scans, restarts: run.report.restarts }))
@@ -167,8 +173,9 @@ export const caseRegistry: Readonly<Record<string, CaseEntry>> = {
   },
   'RC-47': {
     points: rc47Points, scenario: rc47ScenarioPath,
-    run: async ({ scenario, points }) => rc47Outcome(scenario, points, await loadRc47Kernel()),
+    run: async ({ scenario, points }) => rc47Outcome(scenario, points, runRc47Point),
   },
+  ...Object.fromEntries(rangeEndCases.map(caseId => [caseId, { scenario: rc47ScenarioPath, run: context => rangeEndOutcome(caseId, context) } satisfies CaseEntry])),
 }
 
 /** RC-47 over its points with `runPoint` (kernel/case/rc47.ts, or a test double), each point timed on its own. */
@@ -177,7 +184,7 @@ export const rc47Outcome = async (scenario: { items: unknown[]; config: unknown 
   const runs: Rc47PointRun[] = [], wall: number[] = [], cpu: number[] = []
   for (const pointId of points) {
     const cpu0 = cpuUsage(), wall0 = performance.now()
-    runs.push(runPoint({ ...compiled, pointId }))
+    runs.push(runPoint({ ...compiled, pointId }, () => cpuSeconds({ user: 0, system: 0 })))
     wall.push((performance.now() - wall0) / MS_PER_S)
     cpu.push(cpuSeconds(cpu0))
   }
@@ -214,7 +221,13 @@ const main = async () => {
   const points = process.argv.includes('--point') ? arg('point').split(',') : entry.points?.slice(0, 1) ?? []
   if (points.some(point => !(entry.points ?? []).includes(point))) throw new Error(`unsupported: --point ${points.join(',')} for ${caseId}; it admits ${(entry.points ?? []).join(', ') || 'no point'}`)
   const scenario = await Bun.file(arg('scenario', entry.scenario ?? defaultScenarioPath)).json()
-  const { runs, end_s, keys, diagnostics, inputFiles = [], receipt } = await entry.run({ scenario, substeps, points })
+  const git = (...args: string[]) => { const out = Bun.spawnSync(['git', ...args], { cwd: blocksDir }); if (out.exitCode !== 0) throw new Error(`git ${args.join(' ')} failed: ${out.stderr.toString()}`); return out.stdout.toString().trim() }
+  const commit = git('rev-parse', 'HEAD')
+  // SE-R04 (D2-32: receipts come from the final commit): uncommitted pack code refuses the receipt unless --scratch.
+  const dirty = git('status', '--porcelain', '--', new URL('../../../', import.meta.url).pathname) // apps/world/src
+  if (dirty !== '' && !process.argv.includes('--scratch')) throw new Error(`refused: uncommitted pack code, a receipt names ${commit} (give --scratch for a run that is not pin-valid):\n${dirty}`)
+  const option = (name: string) => (process.argv.includes(`--${name}`) ? arg(name) : undefined)
+  const { runs, end_s, keys, diagnostics, inputFiles = [], receipt } = await entry.run({ scenario, substeps, points, option, commit })
   const perf = perfOf(runs, end_s)
   const total = (name: 'simulated_s' | 'wall_s' | 'cpu_s' | 'scans' | 'restarts') => perf.reduce((sum, row) => sum + row[name], 0)
   const pages = new Map<string, string>()
@@ -230,12 +243,10 @@ const main = async () => {
   }
   const pins = [...new Set([...read.values()].map(meta => meta.pin))]
   if (pins.length !== 1) throw new Error(`the run read blocks at ${pins.length} pins: ${pins.join(', ')}`)
-  const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: blocksDir })
-  if (head.exitCode !== 0) throw new Error(`git rev-parse HEAD failed: ${head.stderr.toString()}`)
   console.log(JSON.stringify(caseReceiptSchema.passthrough().parse({
     case: caseId.replace(/-envelope$/, ''),
     pin: pins[0],
-    leitbild: { commit: head.stdout.toString().trim() },
+    leitbild: { commit, ...(dirty === '' ? {} : { dirty: true as const }) },
     fidelity: receipt?.fidelity ?? runs[0]!.field.fidelity,
     consumedPages: [...pages].sort().map(([page, sha256]) => ({ page, sha256 })),
     commands: rc01Commands,

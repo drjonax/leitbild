@@ -36,7 +36,7 @@ export const setLoopModeCapability = capability(setLoopModeCommandId, 'Set a loo
 export const acknowledgeAlarmCapability = capability(acknowledgeAlarmCommandId, 'Acknowledge an alarm', 'Acknowledges an unacknowledged alarm (F1; AS-2) at the next control-node scan; refused with `not-unacknowledged` or `unknown-alarm`.', acknowledgeAlarmInputSchema, false)
 export const petroleumCommandCapabilities = [setLoopSetPointCapability, setLoopModeCapability, acknowledgeAlarmCapability]
 
-const writer = <S extends z.ZodType<{ objectId: string }>>(schema: S, apply: (subsystem: PlatformSubsystem, input: z.output<S>, commandId: string) => WriteResult) => (field: Field, payload: unknown, commandId: string): WriteResult => {
+const writer = <S extends z.ZodType<{ objectId: string }>>(schema: S, apply: (subsystem: PlatformSubsystem, input: z.output<S>, commandId: string) => WriteResult) => (field: Pick<Field, 'subsystems'>, payload: unknown, commandId: string): WriteResult => {
   const parsed = schema.safeParse(payload)
   if (!parsed.success) return { ok: false, reasonId: 'invalid-command', message: `invalid command: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}` }
   const subsystem = field.subsystems.find(item => item.plantId === parsed.data.objectId)
@@ -48,7 +48,7 @@ const writer = <S extends z.ZodType<{ objectId: string }>>(schema: S, apply: (su
  * refusals carry a reason id: the kernel's, or `invalid-command`, `unknown-platform`, `no-process` and
  * `acknowledgement-not-built` (an F0 alarm has no AS-2 state). */
 // spec: interfaces/io-pack-contract.md#commands-io--plant
-export const petroleumWrites: Readonly<Record<string, (field: Field, payload: unknown, commandId: string) => WriteResult>> = {
+export const petroleumWrites: Readonly<Record<string, (field: Pick<Field, 'subsystems'>, payload: unknown, commandId: string) => WriteResult>> = {
   [setLoopSetPointCommandId]: writer(setLoopSetPointInputSchema, (s, input, commandId) => s.write(input.loopTag, { kind: 'set-point', value: input.value, commandId })),
   [setLoopModeCommandId]: writer(setLoopModeInputSchema, (s, { loopTag, mode, output }, commandId) => s.write(loopTag, { kind: 'mode', mode, ...(output === undefined ? {} : { output }), commandId })),
   [acknowledgeAlarmCommandId]: writer(acknowledgeAlarmInputSchema, (s, input, commandId) => s.acknowledge?.(input.alarmId, commandId)

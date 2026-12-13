@@ -44,7 +44,7 @@ export const platformStateCapability = defineSimulationQueryCapability({
 
 /** A platform's process truth from the kernel, keyed by its plantId, at the simulation time of its last scan. */
 // spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
-export const platformState = (field: Field, plantId: string, time: RunTimeMapping): PlatformState => {
+export const platformState = (field: Pick<Field, 'truth' | 'get'>, plantId: string, time: RunTimeMapping): PlatformState => {
   const truth = field.truth(plantId)
   return {
     objectId: plantId,
@@ -62,14 +62,14 @@ export const platformState = (field: Field, plantId: string, time: RunTimeMappin
 }
 
 /** The queried platform id; a platform the Run lacks is refused as an unknown target. */
-const platformOf = (field: Field, raw: unknown): string => {
+const platformOf = (field: Pick<Field, 'subsystems'>, raw: unknown): string => {
   const { objectId } = inputSchema.parse(raw)
   return field.subsystems.some(item => item.plantId === objectId) ? objectId : rejectCapabilityTarget(`No platform ${objectId}; platform ids are this Run's objects of the petroleum category.`)
 }
 
 /** The query's answer. */
 // spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
-export const answerPlatformState = (field: Field, time: RunTimeMapping, raw: unknown): PlatformState => platformState(field, platformOf(field, raw), time)
+export const answerPlatformState = (field: Pick<Field, 'subsystems' | 'truth' | 'get'>, time: RunTimeMapping, raw: unknown): PlatformState => platformState(field, platformOf(field, raw), time)
 
 const flowsSchema = z.record(z.string(), z.array(finite))
 const streamFlowsSchema = z.object({
@@ -91,7 +91,7 @@ export const streamFlowsCapability = defineSimulationQueryCapability({
 
 /** The kernel's flows of the last scan as plain arrays; a platform with no process carries none and is refused. */
 // spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
-export const answerStreamFlows = (field: Field, time: RunTimeMapping, raw: unknown): StreamFlows => {
+export const answerStreamFlows = (field: Pick<Field, 'subsystems' | 'truth'>, time: RunTimeMapping, raw: unknown): StreamFlows => {
   const objectId = platformOf(field, raw)
   const { flows, ...truth } = field.truth(objectId)
   if (flows === undefined) return rejectCapabilityTarget(`Platform ${objectId} has no process in this stage, so it carries no stream flows.`)

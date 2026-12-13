@@ -40,6 +40,7 @@ const sameCommit = (a: string, b: string): boolean => a.length >= shortSha && b.
 export const staleness = (receipt: CaseReceipt, run: RunUnderTest): string[] => [
   ...(receipt.pin === run.pin ? [] : [`receipt pin ${receipt.pin} is not the run pin ${run.pin}`]),
   ...(sameCommit(receipt.leitbild.commit, run.commit) ? [] : [`receipt commit ${receipt.leitbild.commit} is not the commit under test ${run.commit}`]),
+  ...(receipt.leitbild.dirty === true ? [`receipt written from uncommitted code on ${receipt.leitbild.commit} (--scratch; D2-32)`] : []),
   ...receipt.consumedPages.filter(p => p.sha256 !== run.pageSha256(p.page)).map(p => `${p.page} differs from the page at the pin`),
 ]
 

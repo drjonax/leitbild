@@ -16,10 +16,11 @@ const references: ReferenceLookup = k => (k === key ? points.map(p => ({ element
 const pin = 'c'.repeat(40)
 const run = { pin, commit: 'abcdef1', pageSha256: () => 'a'.repeat(64) }
 const steady = { label: 'lead criterion (W2-01)', method: 'steady-solve', newtonTolerance: 1.6e-9, maxScaledResidual: 1e-10, iterations: 3, steady: true } as const
+const linked = 'e'.repeat(64)
 const gammaItem = { site: 'OP01.CG.20XV0001', pointId: 'rf1', volumeId: 'OP01.CG.manifold', pressure_Pa: 7e6, temperature_K: 330, derived: 1.3, reference: 1.305, relativeError: 0.004, pass: true }
 const gamma = (over: Partial<typeof gammaItem> = {}): GammaComparisons => ({
   label: 'derived γ (W2-05)', reference: { tool: 'NeqSim', version: '3.30.1', output: 'gamma-check.json' }, tolerance: { rel: 0.01, source: 'class A (D2-16)' },
-  upperBound: { value: 4, source: 'node_guard.py' }, items: [{ ...gammaItem, ...over }],
+  upperBound: { value: 4, source: 'node_guard.py' }, items: [{ ...gammaItem, ...over }], provenance: { receipt: { path: 'receipt.json', sha256: linked } },
 })
 const receipt = (over: Record<string, unknown> = {}, keyOver: Record<string, unknown> = {}): CaseReceipt => caseReceiptSchema.parse({
   case: 'RC-47', pin, leitbild: { commit: 'abcdef1' }, fidelity: 'F2', consumedPages: [], commands: [],
@@ -29,7 +30,7 @@ const receipt = (over: Record<string, unknown> = {}, keyOver: Record<string, unk
   points: points.map(pointId => ({ pointId, steadiness: steady, start: { maxScaled: 1e-10, iterations: 3, worst: [], hotReferenceCheck: [] } })),
   ...over,
 })
-const s2 = (r: CaseReceipt, g?: GammaComparisons, problem?: string) => applyS2Rules(judgeCase(fence, references, 'RC-47', [key], r, run), r, references, g, problem)
+const s2 = (r: CaseReceipt, g?: GammaComparisons, problem?: string) => applyS2Rules(judgeCase(fence, references, 'RC-47', [key], r, run), r, references, { classA: 0.01, comparisons: g, problem, receiptSha256: g === undefined ? undefined : linked })
 const gammaStates = { label: 'derived γ (W2-05)', components: ['methane'], upperBound: { value: 4, source: 'x' }, output: 'gamma-check.json', states: [{ site: 's', pointId: 'rf1', volumeId: 'v', pressure_Pa: 1e6, temperature_K: 300, moleFraction_mol_per_mol: [1], derived: 1.3 }] }
 
 describe('applyS2Rules', () => {
@@ -42,6 +43,10 @@ describe('applyS2Rules', () => {
     ['a HY-4 crossing flags, not accepted', receipt({ gasFractionSwitch: { threshold: 0.8, source: 'choke.ts', links: [{ linkId: 'manifold-cell1', pointId: 'rf1', minimum: 0.78, maximum: 0.81, crossings: [{ step: 12, t_s: 0.6 }] }] } }), undefined, undefined, 'reported', 'flagged, not accepted (D2-15)'],
     ['a point not steady refuses', receipt({ points: [{ pointId: 'rf1', steadiness: { ...steady, steady: false }, start: { maxScaled: 1, iterations: 50, worst: [], hotReferenceCheck: [] } }] }), undefined, undefined, 'reported', 'not steady at rf1'],
     ['D2-17: MP p held is not evidence', receipt({}, { labels: ['MP p held (W2-23)'] }), undefined, undefined, 'reported', 'not counted as evidence'],
+    ['SE-R01: a closure key with its interim labels but no MP p held reaches green-ref', receipt({}, { labels: ['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)'] }), undefined, undefined, 'green-ref', 'capped at green-ref'],
+    ['SE-R03: a check file at a tolerance other than class A refuses', receipt(), { ...gamma(), tolerance: { rel: 0.5, source: 'file' } }, undefined, 'reported', 'not class A 0.01'],
+    ['SE-R03: a γ state with no comparison refuses', receipt({ gammaStates }), gamma(), undefined, 'reported', 'not compared with NeqSim at s@rf1'],
+    ['SE-R03: a check file of another receipt refuses', receipt(), { ...gamma(), provenance: { receipt: { sha256: 'f'.repeat(64) } } }, undefined, 'reported', 'checked another receipt'],
     ['a reference place not measured is absent under a gate tolerance', receipt({}, { elements: [{ element: 'field', fieldLifePoint: 'rf1', error: 0 }] }), undefined, undefined, 'absent', 'field@RC-48'],
     ['red stays red with a refusal', receipt({}, { value: 1.5e-6 }), gamma({ pass: false, relativeError: 0.5 }), undefined, 'red', 'derived γ misses'],
   ] as Array<[string, CaseReceipt, GammaComparisons | undefined, string | undefined, KeyStatus, string | undefined]>)('%s', (_, r, g, problem, status, reason) => {
@@ -55,7 +60,22 @@ describe('applyS2Rules', () => {
     expect(s2(receipt(), gamma()).reasons).toEqual(['derived γ, worst relative error against NeqSim at rf1: 0.004 (OP01.CG.20XV0001; tolerance 0.01)'])
     const plain = receipt({ boundary: undefined, points: undefined }, { label: undefined, boundaryLimited: undefined })
     const judged = judgeCase(fence, () => undefined, 'RC-47', [key], plain, run)
-    expect(applyS2Rules(judged, plain, () => undefined)).toEqual({ ...judged, reasons: [] })
+    expect(applyS2Rules(judged, plain, () => undefined, { classA: 0.01 })).toEqual({ ...judged, reasons: [] })
+  })
+
+  test('SE-R05: 20PV5001 openings above the owner figure and the direction-only result are notes, not refusals', () => {
+    const r = receipt({
+      openings: [{ valveTag: 'OP01.S.20PV5001', flagAbove: { fraction: 0.9, source: 'owner D2-14 ("about 90 % open")' }, records: [{ pointId: 'rf1', state: 'run-max', opening_fraction: 0.95, flagged: true }, { pointId: 'rf1', state: 'steady', opening_fraction: 0.5, flagged: false }] }],
+      directionOnly: { valveTag: 'OP01.S.20NRV5001', label: 'direction-only (W2-16)', setting: { reopen_Pa: 1000, label: 'xbuild:literal (D2-14 hysteresis)' }, points: [{ pointId: 'rf1', reverseFlowBlocked: false, switches: 0 }] },
+    })
+    const out = s2(r)
+    expect(out.reasons).toEqual(['OP01.S.20PV5001 flagged above 0.9 (owner D2-14 ("about 90 % open")) at rf1/run-max: 0.95', 'OP01.S.20NRV5001 (direction-only (W2-16)) at rf1: reverse flow blocked false, 0 switches (D2-14)'])
+    expect(out.keys[0]!.status).toBe('green-ref')
+  })
+
+  test('SE-R04: a receipt from uncommitted code is stale', () => {
+    const r = receipt({ leitbild: { commit: 'abcdef1', dirty: true } })
+    expect(judgeCase(fence, references, 'RC-47', [key], r, run).status).toBe('stale')
   })
 })
 
@@ -92,7 +112,7 @@ describe('slice counts', () => {
 
 describe('propertyPhasePresenceMismatch_count (D2-30): counted per state from the RC-47 receipt', () => {
   const aq = { phase: 'aqueous', split: 'absent', table: 'present', beta: 2e-12 }, oil = { phase: 'oil', split: 'present', table: 'absent', beta: 0.01 }
-  const m = (over: Record<string, unknown> = {}) => ({ pointId: 'rf1', volumeId: 'OP01.S.23VG001', pressure_Pa: 2e5, temperature_K: 333.3, phases: [aq], evaluations: 4, ...over })
+  const m = (over: Record<string, unknown> = {}) => ({ pointId: 'rf1', volumeId: 'OP01.S.23VG001', pressure_Pa: 2e5, temperature_K: 333.3, phases: [aq], ...over })
   test.each([
     ['no mismatch: green at 0', [], 'green', 0],
     ['two phases at one state count once', [m({ phases: [aq, oil] })], 'red', 1],

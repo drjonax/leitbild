@@ -15,14 +15,14 @@ import type {
   PackRuntimeHealth,
 } from '../../../simulation/protocol.ts'
 import { fieldFromPlatforms } from '../kernel/case/field.ts'
-import { unsupported } from '../kernel/unsupported.ts'
-import type { Field, FieldEvent } from '../kernel/network/field.ts'
+import { connectedFieldAt, runPointOf } from '../kernel/case/rc47.ts'
+import type { ConnectedField, F2FieldEvent, Field } from '../kernel/network/field.ts'
 import type { PetroleumRefusalId } from '../kernel/network/subsystem.ts'
 import { loadPropertyTable } from '../kernel/properties/table-reader.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { petroleumObservationDeclarations } from '../observation/declarations.ts'
 import { petroleumObservationRead } from '../observation/read.ts'
-import { petroleumObjectData, type ConnectionPackData } from '../scenario/connections.ts'
+import { fieldConnectionOf, petroleumObjectData, type ConnectionPackData } from '../scenario/connections.ts'
 import { petroleumConfigSchema, petroleumPackId, platformPackDataSchema, type PlatformPackData } from '../scenario/model.ts'
 import { createCheckpointStore } from './checkpoint.ts'
 import { MS_PER_S, runClockFor, runTimeMapping } from './clock.ts'
@@ -49,8 +49,8 @@ const configurationOf = ({ definition, template, fluidId, operatingPoint, ports,
 /** World's runtime protocol for the petroleum kernel: commands enter only through the validated write path. */
 // spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
 export const createPetroleumPackRuntimeAdapter = (
-  /** The field builder; a test passes a double (an advance that raises a validity event). */
-  options: { readonly buildField?: typeof fieldFromPlatforms } = {},
+  /** The field builders; a test passes a double (an advance that raises a validity event; a connected field). */
+  options: { readonly buildField?: typeof fieldFromPlatforms; readonly buildConnectedField?: typeof connectedFieldAt } = {},
 ): PackRuntimeAdapter => ({
   id: petroleumRuntimeId,
   version: petroleumRuntimeVersion,
@@ -77,12 +77,11 @@ export const createPetroleumPackRuntimeAdapter = (
     const { alarmIds, fidelity } = petroleumConfigSchema.parse(config.scenario.runtimeConfig)
     const platforms = [...data].map(([plantId, { process, ports }]) => ({ plantId, process, ports }))
     // LB-20: at F0 the K set is read at assembly, so a start outside the table is refused with the event's reason id.
-    let field: Field
-    if (links.size > 0) unsupported('case-RC-47 (field)', `the connected field of ${[...links.keys()].join(', ')} (fieldFromConnectedPlatforms)`)
-    try { field = (options.buildField ?? fieldFromPlatforms)(platforms, { alarmIds, fidelity, propertyTable: loadPropertyTable(), start: restored ?? undefined }) }
+    let field: Field | ConnectedField // S2: connection items build the connected field at F2 as case-RC-47 does (no checkpoint, RC-40)
+    try { field = links.size > 0 ? (options.buildConnectedField ?? connectedFieldAt)({ platforms, connections: [...links.values()].map(fieldConnectionOf), alarmIds, pointId: runPointOf([...data.values()].map(p => p.parameters)) }).field : (options.buildField ?? fieldFromPlatforms)(platforms, { alarmIds, fidelity, propertyTable: loadPropertyTable(), start: restored ?? undefined }) }
     catch (error) { throw error instanceof ValidityEvent ? refusal(error.reasonId, error.message) : error }
     // The adapter is one subscriber of the field's events; it emits those of each advance after it.
-    const pending: FieldEvent[] = []
+    const pending: F2FieldEvent[] = [] // an F2 `unsupported` stop rethrows on advance: the Run degrades naming its unit
     field.subscribe(event => { pending.push(event) })
     const time = runTimeMapping(config.scenario.world.startsAt)
     // LB-21, SE-01: a fresh Run journals every waived refusal and every field-check warning with its first emission (no handler listens at connect).
@@ -116,7 +115,7 @@ export const createPetroleumPackRuntimeAdapter = (
       // The kernel's own validity field event is published once, below, from the event it raised.
       emit([
         ...starting.splice(0),
-        ...pending.splice(0).flatMap(event => event.kind === 'validity' ? []
+        ...pending.splice(0).flatMap(event => event.kind !== 'alarm' ? []
           : [alarmSignal({ simulationRunId: config.simulationRunId, plantId: event.plantId, locationId: data.get(event.plantId)!.controlLocation.inCommand, transition: event.transition, time })]),
         ...(stopped === undefined ? [] : [validitySignal(config.simulationRunId, time, stopped, kernelSeconds())]),
       ])
