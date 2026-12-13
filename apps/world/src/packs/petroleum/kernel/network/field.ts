@@ -189,6 +189,10 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
    * each accepted step of `advance`, each converged steady solve on `system`), one entry per distinct state. The start
    * integration's steps are not logged (D2-31: a numerical device). */
   readonly presenceMismatches: () => ReadonlyArray<PresenceMismatch>
+  /** A read of the running field (a query): `read` runs, then every part's held state, warm-start guesses included,
+   * and the field's own are put back bit for bit, so no read changes a later step (CDR: steps independent of pace and
+   * of reads; RC-45). Nothing is logged meanwhile. */
+  readonly preserve: <T>(read: () => T) => T
   readonly start: F2Start
   readonly connection: (itemId: string) => ReturnType<ConnectionSubsystem['truth']>
   readonly system: SteadySystem
@@ -240,7 +244,7 @@ export const createConnectedField = (
   let y: Float64Array = new Float64Array(size)
   // The last right-hand side's instant, state and presence mismatches (logged only once the state is accepted, NUM-02).
   let last: { t_s: number; y?: Float64Array; mismatches: ReadonlyArray<PresenceMismatch> } = { t_s: 0, mismatches: [] }
-  let starting = false
+  let starting = false, reading = false
   const presence = createPresenceLog()
   const derivative = (t_s: number, x: Float64Array, dy: Float64Array) => {
     last = { t_s, mismatches: [] }
@@ -279,9 +283,12 @@ export const createConnectedField = (
       parts.forEach(part => part.steady.accepted?.())
       if (!starting) presence.add(last.mismatches)
     },
+    // The log's evaluation is itself a read: every part's state and warm start are put back after it, so logging changes
+    // no later evaluation (a run and a query of it take the same path).
     converged: (x, u) => {
-      const held = system.openingGuess(undefined)
-      try { system.steadyResidual(x, u, new Float64Array(size + openings.length)); presence.add(last.mismatches) } finally { applyOpenings(held) }
+      if (reading) return
+      const saved = { y: Float64Array.from(y), last }, restores = parts.map(part => part.steady.keep())
+      try { system.steadyResidual(x, u, new Float64Array(size + openings.length)); presence.add(last.mismatches) } finally { restores.forEach(r => r()); y = saved.y; last = saved.last }
     },
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
     scan: t_s => platforms.forEach(p => p.scan(t_s, () => {})),
@@ -358,6 +365,11 @@ export const createConnectedField = (
       }
     },
     presenceMismatches: () => presence.states(),
+    preserve: read => {
+      const saved = { y: Float64Array.from(y), last, reading }, restores = parts.map(part => part.steady.keep())
+      reading = true
+      try { return read() } finally { restores.forEach(r => r()); y = saved.y; last = saved.last; reading = saved.reading }
+    },
     truth: plantId => ({ time_s, ...get(plantId).truth() }),
     connection: itemId => (connections.find(c => c.itemId === itemId) ?? refuse(`no connection ${itemId} in this field`)).truth(),
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),

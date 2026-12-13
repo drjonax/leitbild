@@ -117,16 +117,14 @@ export const closure = (balance: SegmentBalance): ReadonlyArray<{ readonly eleme
   })
 
 /** RC-47's measurement on a running field without moving it (a Run's query, LB-10): the D2-07 (i) steady solve from the
- * field's state and the closure there, as runRc47Point takes them. The field is put back at its state, openings and views
- * after it, and the steady state is not logged as accepted (a query is read-only). */
+ * field's state and the closure there, as runRc47Point takes them, inside `field.preserve`: every part's held state,
+ * the F0 hold, the check element, the law records and the UV warm-start guesses are put back bit for bit, and nothing is
+ * logged as accepted (a query is read-only and changes no later step). */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
-export const runningFieldClosure = (field: Pick<ConnectedField, 'system' | 'balance' | 'time_s'>, start: DampedNewtonSettings = rc47Settings().start) => {
-  const { system } = field, y = system.state(), held = system.openingGuess(undefined)
-  try {
-    const steady = steadySolve({ ...system, converged: undefined }, y, start)
-    return { steadiness: steady.record, closure: closure(field.balance(steady.start.y0, Float64Array.from(steady.start.openings, o => o.opening_fraction))) }
-  } finally { system.setState(y); system.applyOpenings(held); system.derivative(field.time_s(), y, new Float64Array(system.size)) }
-}
+export const runningFieldClosure = (field: Pick<ConnectedField, 'system' | 'balance' | 'preserve'>, start: DampedNewtonSettings = rc47Settings().start) => field.preserve(() => {
+  const steady = steadySolve(field.system, field.system.state(), start)
+  return { steadiness: steady.record, closure: closure(field.balance(steady.start.y0, Float64Array.from(steady.start.openings, o => o.opening_fraction))) }
+})
 
 /** RC-47 at `input.pointId`. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure

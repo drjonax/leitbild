@@ -19,7 +19,7 @@ const flow = (n: number): InventoryFlow => ({ component_mol_per_s: Float64Array.
 const hooks = (over: Partial<F2Steady>): F2Steady => ({
   openings: [], openingResidual: () => {}, openingReads: [], startGuess: (_, y) => { y.fill(1) }, openingGuess: () => new Float64Array(0), applyOpenings: () => {},
   rowOwner: r => `row${r}`, scale: () => Float64Array.of(1), blocks: [[0, 1, 0, 1]], ends: { port: [[0, 1]] }, phaseState: () => [], balance: () => ({ flows: [], heats: [] }),
-  endStops: () => [], started: () => {}, setSteady: () => {}, lawRecords: () => [], donorSides: () => new Int8Array(0), gammaStates: () => [], ...over,
+  endStops: () => [], started: () => {}, setSteady: () => {}, lawRecords: () => [], donorSides: () => new Int8Array(0), gammaStates: () => [], keep: () => () => {}, ...over,
 })
 const platform = (plantId: string, segment: Segment, feedIn: boolean): F2Platform & { u: number; n: () => number } => {
   let n = 1
@@ -29,13 +29,13 @@ const platform = (plantId: string, segment: Segment, feedIn: boolean): F2Platfor
     derivative: () => {}, scan: () => {}, values: { read: () => n }, write: () => ({ ok: true as const }), truth: () => ({ pressures_Pa: {}, values: [], loops: [], alarms: [] }), checkpoint: () => { throw new Error('none') },
     portVolume: (portId: string) => ({ plantId, portId, volumeId: plantId, state: { pressure_Pa: n } as FlashState }),
     portDerivative: (_t: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => { dy[0] = inflows.get('port')!.component_mol_per_s[0]! + (feedIn ? q : -self.u * y[0]!) },
-    steady: hooks(feedIn
+    steady: hooks({ keep: () => { const s = { n, u: self.u }; return () => { n = s.n; self.u = s.u } }, ...(feedIn
       ? { balance: () => ({ flows: [{ streamId: 'feed', from: 'outside', to: segment, flow: flow(q), heatCapacity_W_per_K: 10 }], heats: [] }) }
       : {
           openings: [{ valveTag: 'U', target: { kind: 'pressure', volumeId: plantId, ref: 'op01-field-hot-reference#fieldStreams[streamId=line-arrival,pointId=rf1].pressure_Pa' } }],
           openingResidual: r => { r[0] = (n - target) / target }, openingReads: [[0]], openingGuess: (): Float64Array => Float64Array.of(self.u), applyOpenings: u => { self.u = u[0]! },
           balance: () => ({ flows: [{ streamId: 'out', from: segment, to: 'outside', flow: flow(self.u * n) }], heats: [] }),
-        }),
+        }) }),
   }
   return self
 }

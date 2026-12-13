@@ -5,7 +5,7 @@
 // exchange at a platform edge is refused. The doubles' "pressure" is the inventory itself.
 import { describe, expect, test } from 'bun:test'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
-import { closure } from '../case/rc47.ts'
+import { closure, runningFieldClosure } from '../case/rc47.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
@@ -21,23 +21,25 @@ const flow = (n: number): InventoryFlow => ({ component_mol_per_s: Float64Array.
 const hooks = (over: Partial<F2Steady>): F2Steady => ({
   openings: [], openingResidual: () => {}, openingReads: [], startGuess: (_, y) => { y.fill(1) }, openingGuess: () => new Float64Array(0), applyOpenings: () => {},
   rowOwner: r => `row${r}`, scale: () => Float64Array.of(1), blocks: [[0, 1, 0, 1]], ends: { port: [[0, 1]] }, phaseState: () => [], balance: () => ({ flows: [], heats: [] }),
-  endStops: () => [], started: () => {}, setSteady: () => {}, lawRecords: () => [], donorSides: () => new Int8Array(0), gammaStates: () => [], ...over,
+  endStops: () => [], started: () => {}, setSteady: () => {}, lawRecords: () => [], donorSides: () => new Int8Array(0), gammaStates: () => [], keep: () => () => {}, ...over,
 })
-const platform = (plantId: string, segment: Segment, feedIn: boolean, fed = false, onDerivative: (t: number, y: number) => void = () => {}): F2Platform & { u: number } => {
-  let n = 1, inflow = 0
+const platform = (plantId: string, segment: Segment, feedIn: boolean, fed = false, onDerivative: (t: number, y: number) => void = () => {}, wobble = 0): F2Platform & { u: number } => {
+  // `warm`: the last evaluated state, felt by f at 1e-13 of the distance (as a UV solve's warm-start guess is, to a few
+  // ulps): a read that moved it would show in the next steps.
+  let n = 1, inflow = 0, warm = 1
   const self: F2Platform & { u: number } = {
     plantId, process: 'none' as const, ports: [{ portId: 'port', kind: 'k', usedInS1: false, ...(fed ? { at: { kind: 'node' as const, id: 'X' } } : {}) }], size: 1, u: 1,
     state: () => Float64Array.of(n), setState: (y: Float64Array) => { n = y[0]! }, evaluate: (_: number, y: Float64Array) => { n = y[0]! },
     derivative: () => {}, scan: () => {}, values: { read: () => n }, write: () => ({ ok: true as const }), truth: () => ({ pressures_Pa: {}, values: [], loops: [], alarms: [] }), checkpoint: () => { throw new Error('none') },
     portVolume: (portId: string) => ({ plantId, portId, volumeId: plantId, state: { pressure_Pa: n } as FlashState }),
-    portDerivative: (t: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => { onDerivative(t, y[0]!); inflow = inflows.get('port')!.component_mol_per_s[0]!; dy[0] = inflow + (feedIn ? q : -self.u * y[0]!) },
-    steady: hooks(feedIn
+    portDerivative: (t: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => { onDerivative(t, y[0]!); inflow = inflows.get('port')!.component_mol_per_s[0]!; const d = 1e-13 * (warm - y[0]!); warm = y[0]!; dy[0] = inflow + (feedIn ? q * (1 + wobble * Math.sin(t)) : -self.u * y[0]!) + d },
+    steady: hooks({ keep: () => { const s = { n, u: self.u, warm, inflow }; return () => { n = s.n; self.u = s.u; warm = s.warm; inflow = s.inflow } }, ...(feedIn
       ? { balance: () => ({ flows: [{ streamId: 'feed', from: 'outside', to: segment, flow: flow(q), heatCapacity_W_per_K: 10 }], heats: [] }) }
       : {
           openings: [{ valveTag: 'U', target: { kind: 'pressure', volumeId: plantId, ref: 'op01-field-hot-reference#fieldStreams[streamId=line-arrival,pointId=rf1].pressure_Pa' } }],
           openingResidual: r => { r[0] = (n - target) / target }, openingReads: [[0]], openingGuess: (): Float64Array => Float64Array.of(self.u), applyOpenings: u => { self.u = u[0]! },
           balance: () => ({ flows: [{ streamId: 'out', from: segment, to: 'outside', flow: flow(self.u * n) }], heats: [] }),
-        }),
+        }) }),
   }
   return self
 }
@@ -83,7 +85,7 @@ describe('createConnectedField', () => {
   ])('refused: %s', (_, run, expected) => expect(outcome(run)).toBe(expected))
 })
 
-const parts = (onDerivative?: (t: number, y: number) => void) => [[platform('A', 'cg-topsides', true), platform('B', 'silvia-train', false, false, onDerivative)], [connection()]] as const
+const parts = (onDerivative?: (t: number, y: number) => void, wobble = 0) => [[platform('A', 'cg-topsides', true, false, undefined, wobble), platform('B', 'silvia-train', false, false, onDerivative)], [connection()]] as const
 
 describe('SE-01, SE-02: the field keeps its last completed scan; connections hold the state', () => {
   test('SE-02: after an advance the connection holds its slice of y (its truth reads it)', () => {
@@ -132,5 +134,40 @@ describe('NUM-02: presence mismatches are logged at accepted states only', () =>
     const logged = field.presenceMismatches().map(m => m.temperature_K - 300)
     expect(logged.length).toBeGreaterThan(0)
     for (const n of logged) expect(Math.abs(n - target)).toBeLessThan(1e-9) // the steady n_B; FD trials sit ≥ 6e-8 away
+  })
+})
+
+describe('a run does not depend on pace or reads (CDR: Restore at a scan instant; RC-45)', () => {
+  // The feed varies in time (±10 %), so the field moves and a read's steady solve visits states away from it.
+  const build = () => createConnectedField(...parts(undefined, 0.1), options())
+  const settle = { ...options().start, maxIterations: 50 }
+  test('(c) advance(60) = advance(10) × 6 = advance(0.1) × 600, bit for bit', () => {
+    const [one, ten, fine] = [build(), build(), build()]
+    one.advance(60)
+    for (let k = 1; k <= 6; k++) ten.advance(10 * k)
+    for (let k = 1; k <= 600; k++) fine.advance(k / 10)
+    expect([...ten.system.state()]).toEqual([...one.system.state()])
+    expect([...fine.system.state()]).toEqual([...one.system.state()])
+    expect(closure(fine.balance(fine.system.state(), fine.system.openingGuess(undefined)))).toEqual(closure(one.balance(one.system.state(), one.system.openingGuess(undefined))))
+  })
+  test('(a) a field read (the closure query) N times between advances is bit-identical to one never read', () => {
+    const [read, plain] = [build(), build()]
+    for (let k = 1; k <= 20; k++) {
+      read.advance(k / 10); plain.advance(k / 10)
+      for (let r = 0; r < 3; r++) runningFieldClosure(read, settle)
+    }
+    expect([...read.system.state()]).toEqual([...plain.system.state()])
+    expect([...read.system.openingGuess(undefined)]).toEqual([...plain.system.openingGuess(undefined)])
+  })
+  test('(b) the query leaves the field bit-identical: state, openings, f at the state, nothing logged', () => {
+    const field = build()
+    field.advance(0.5)
+    const f = () => { const dy = new Float64Array(field.system.size); field.system.derivative(field.time_s(), field.system.state(), dy); return [...dy] }
+    const before = { y: [...field.system.state()], u: [...field.system.openingGuess(undefined)], logged: field.presenceMismatches().length }
+    runningFieldClosure(field, settle)
+    expect({ y: [...field.system.state()], u: [...field.system.openingGuess(undefined)], logged: field.presenceMismatches().length }).toEqual(before)
+    const g = build(); g.advance(0.5)
+    const fg = (() => { const dy = new Float64Array(g.system.size); g.system.derivative(g.time_s(), g.system.state(), dy); return [...dy] })()
+    expect(f()).toEqual(fg) // the warm start (felt by f) as if never read
   })
 })

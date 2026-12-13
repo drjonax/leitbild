@@ -260,5 +260,10 @@ export const createLawMonitor = () => {
       Object.assign(r, { min: Math.min(r.min, gasMassFraction), max: Math.max(r.max, gasMassFraction), last: gasMassFraction })
     },
     report: (): ReadonlyArray<LawRecord> => [...records].map(([linkId, r]) => ({ linkId, minGasMassFraction: r.min, maxGasMassFraction: r.max, crossings: r.crossings, flagged: r.crossings.length > 0 })),
+    /** The records as they stand; the returned function puts them back (a read of the field changes nothing). */
+    keep: (): (() => void) => {
+      const saved = [...records].map(([id, r]) => [id, { ...r, crossings: [...r.crossings] }] as const)
+      return () => { records.clear(); for (const [id, r] of saved) records.set(id, { ...r, crossings: [...r.crossings] }) }
+    },
   }
 }

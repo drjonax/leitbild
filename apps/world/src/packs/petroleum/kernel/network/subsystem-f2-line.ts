@@ -165,6 +165,10 @@ export const createLineF2 = (config: {
     lawRecords: () => monitor.report(),
     donorSides: () => Int8Array.from(donors),
     gammaStates: () => [],
+    keep: () => {
+      const saved = { views, guesses, demand, donors: Int8Array.from(donors), y0: Float64Array.from(y0), last, scans, startManifold }, restoreMonitor = monitor.keep()
+      return () => { ({ views, guesses, demand, last, scans, startManifold } = saved); donors = Int8Array.from(saved.donors); y0 = Float64Array.from(saved.y0); restoreMonitor() }
+    },
     startPorts: () => (startManifold === undefined ? [] : [{ side: 'from' as const, state: startManifold }]),
     startIntegration: on => branches.set(on),
     startRecords: () => branches.report(),

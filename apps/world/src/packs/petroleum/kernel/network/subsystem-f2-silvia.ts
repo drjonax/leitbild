@@ -226,6 +226,10 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       f0 = solveF0(outflows())
     },
     setSteady: on => { steadyMode = on },
+    keep: () => {
+      const saved = { v5, v2, weir_m3_per_s, y: Float64Array.from(y), guesses, demands: new Map(demands), outputs: Float64Array.from(outputs), mpGas_mol_per_s, check, steadyMode, f0, last, run: { ...run } }
+      return () => { ({ v5, v2, weir_m3_per_s, guesses, mpGas_mol_per_s, check, steadyMode, f0, last } = saved); y = Float64Array.from(saved.y); demands = new Map(saved.demands); outputs = Float64Array.from(saved.outputs); Object.assign(run, saved.run) }
+    },
     accepted: () => {
       check = directionOnlyUpdate(gasLink.check!, check, v5!.state.pressure_Pa, p27)
       f0 = solveF0((last = outflows()))

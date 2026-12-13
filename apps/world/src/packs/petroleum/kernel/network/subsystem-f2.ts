@@ -70,6 +70,9 @@ export interface F2Steady {
   readonly startPorts?: (() => ReadonlyArray<{ readonly side: 'from' | 'to'; readonly state: Pick<FlashState, 'pressure_Pa' | 'temperature_K'> }>) | undefined
   /** A platform re-started at its port volume's state from the connection's start (after `startGuess`). */
   readonly startAtPort?: ((portId: string, state: Pick<FlashState, 'pressure_Pa' | 'temperature_K'>, y: Float64Array) => void) | undefined
+  /** Everything a part holds between evaluations (views, UV warm-start guesses, demands, held F0 and check, law
+   * records); the returned function puts it back bit for bit (`ConnectedField.preserve`: a read changes no later step). */
+  readonly keep: () => () => void
   /** An accepted step's end (its last evaluation is at that state): discrete states held through a step update here
    * (Silvia: the F0 crossings' hold and the direction-only check, interfaces §1, §4; SE-04). */
   readonly accepted?: (() => void) | undefined
@@ -229,6 +232,10 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     startIntegration: on => branches.set(on),
     startRecords: () => branches.report(),
     donorSides: () => new Int8Array(0),
+    keep: () => {
+      const saved = { view, points, demands: Float64Array.from(demands), guess, held: Float64Array.from(held), scans }, restoreMonitor = monitor.keep()
+      return () => { ({ view, points, guess, scans } = saved); demands = Float64Array.from(saved.demands); held = Float64Array.from(saved.held); restoreMonitor() }
+    },
     gammaStates: () => points.map(p => gasGamma(`${chokes[wells.findIndex(w => w.wellId === p.wellId)]!.tag} inlet`, wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false))),
   }
   return {
