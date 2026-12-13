@@ -6,7 +6,9 @@
 // pressure, by Q = Q_ref f(h)/f(h_ref) at the point's hot-reference outlet flow and h_ref = 0.8 (D2-24, D2-26, W2-26); 20VA002's gas to F0 at the MP set point (`MP p held (W2-23)`, D2-17: in
 // the steady solve its rate is the unknown that holds 20VA002 at the set point; in the run it is held at that rate).
 // Five CA loops on the scan; measurement is truth sampled at the scan. F0 is solved inside f in the steady residual
-// and held between scans in integration (the integrator's scan hook is the only per-step hook it gives).
+// and held per accepted step in integration, as is the direction-only check (interfaces §1, §4; SE-04). PRC-01
+// (interfaces §2): every F2 draw (composition, h, ρ, γ) and what is read of it (the energy key's c_p, D2-24's Q_ref)
+// is on the volume's face; D2-28's stream families apply to the F0 train's outlets only.
 import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
@@ -97,10 +99,10 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const downstreamOf: Readonly<Record<string, () => number>> = { 'OP01.S.20LV5001': () => v2!.state.pressure_Pa, '20LV2001': () => p3 }
   const dropOf = (tag: string, upstream: number): number => drops.get(tag) ?? upstream - downstreamOf[tag]!()
   const references = new Map<string, { readonly flow_m3_per_s: number; readonly opening_fraction: number; readonly characteristic: string }>()
-  /** D2-24: Q_ref (the point's hot-reference outlet stream, its phase density on the volume's face) and h_ref (owner
-   * D2-26: the duty opening of the sizing rule C_max = 1.25 × C at duty on a linear valve; no block key carries 1.25). */
+  /** D2-24: Q_ref (the point's hot-reference outlet stream, its phase density on the volume's face, PRC-01) and h_ref
+   * (owner D2-26: the duty opening of the sizing rule C_max = 1.25 × C at duty on a linear valve; no block key carries 1.25). */
   const referenceOf = (tag: string, volumeId: string, phase: 'aqueous') => references.get(tag) ?? (() => {
-    const s = fieldStream(streamOf[tag]!, pointId), face = streamFaceOf(table, volumeId, streamOf[tag]!), characteristic = String(tank(tag).characteristic) // face: D2-28
+    const s = fieldStream(streamOf[tag]!, pointId), face = faceOf(table, volumeId), characteristic = String(tank(tag).characteristic)
     if (characteristic !== 'linear') throw new Error(`unsupported: D2-26's h_ref is the linear duty opening; ${tag} is ${characteristic}`)
     const ref = { flow_m3_per_s: s.massFlow_kg_per_s / face.propertyAt(phase, 'density_kg_per_m3', s.pressure_Pa, s.temperature_K), opening_fraction: referenceOpening, characteristic }
     references.set(tag, ref)
@@ -140,7 +142,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     const oil5 = liquid('OP01.S.20LV5001', a, 'oil', travel('OP01.S.20LV5001')), aq5 = referenced('OP01.S.20LV5002', a, travel('OP01.S.20LV5002'))
     const oil2 = liquid('20LV2001', b, 'oil', travel('20LV2001')), water2 = referenced('20LV2002', b, travel('20LV2002'))
     const mpGas = drawPhase(b.state, 'gas', mpGas_mol_per_s)
-    return { pv, oil5, aq5, oil2, water2, mpGas, heated: heaterOutlet(heater, false, negate(oil5)) }
+    return { pv, oil5, aq5, oil2, water2, mpGas, heated: heaterOutlet(heater, negate(oil5)) }
   }
   const entries = (o: ReturnType<typeof outflows>): TrainEntry[] => [feedEntry,
     { streamId: '20PV5001-gas', to: '27VG001', ...negate(o.pv) }, { streamId: '20VA002-gas', to: gasRoute(s1, 'mp-gas').id, ...negate(o.mpGas) },
@@ -206,7 +208,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       const o = last!, out = f0!, heatedAt = fieldStream('20HA5001-outlet', pointId)
       return {
         flows: [
-          { streamId: '20PV5001-gas', from: 'hub-inlet-train' as const, to: 'silvia-train' as const, flow: negate(o.pv), heatCapacity_W_per_K: heatCapacityFlow(streamFaceOf(table, slug, '20VA005-gas'), gasOnly(v5!.state), massOf(negate(o.pv))) },
+          { streamId: '20PV5001-gas', from: 'hub-inlet-train' as const, to: 'silvia-train' as const, flow: negate(o.pv), heatCapacity_W_per_K: heatCapacityFlow(face5, gasOnly(v5!.state), massOf(negate(o.pv))) },
           { streamId: '20LV5002-aqueous', from: 'hub-inlet-train' as const, to: 'outside' as const, flow: negate(o.aq5) },
           { streamId: '20HA5001-outlet', from: 'hub-inlet-train' as const, to: 'silvia-train' as const, flow: o.heated.flow,
             heatCapacity_W_per_K: heatCapacityFlow(face2, stateAtPT(face2, o.heated.flow.component_mol_per_s, heatedAt.pressure_Pa, heatedAt.temperature_K, false), massOf(o.heated.flow)) },
@@ -224,6 +226,10 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       f0 = solveF0(outflows())
     },
     setSteady: on => { steadyMode = on },
+    accepted: () => {
+      check = directionOnlyUpdate(gasLink.check!, check, v5!.state.pressure_Pa, p27)
+      f0 = solveF0((last = outflows()))
+    },
     lawRecords: () => [],
     donorSides: () => new Int8Array(0),
     gammaStates: () => [gasGamma('20PV5001 inlet', face5, v5!.state), gasGamma('MP gas link (s2s3-mp-sep, 20XV2004, 20NRV2001) inlet', face2, v2!.state)],
@@ -239,8 +245,6 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     portDerivative,
     scan: t_s => {
       measurement.sample(t_s, values)
-      check = directionOnlyUpdate(gasLink.check!, check, v5!.state.pressure_Pa, p27)
-      f0 = solveF0((last = outflows()))
       controllers?.forEach((c, k) => { scanController(loops[k]!, c, measurement.read(loops[k]!.controlledVariableTag), scanPeriod_s); outputs[k] = c.output })
       loops.forEach((l, k) => { for (const d of valveDemands(l, outputs[k]!)) demands.set(d.valveTag, d.demand_fraction) })
       const h = travel('OP01.S.20PV5001')

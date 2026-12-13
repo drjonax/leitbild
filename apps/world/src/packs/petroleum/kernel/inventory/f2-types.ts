@@ -61,13 +61,6 @@ export interface InventoryFlow {
   readonly enthalpy_W: number
 }
 
-/** Logic to network write port: a valve's demanded travel, applied at the scan and held to the next (zero-order hold).
- * CA outputs (through split ranges) and, from RC-53, safety-node final-element demands (0 or 1) use it. */
-export interface ValveDemandPort { readonly setDemand: (valveTag: string, demand_fraction: number) => void }
-
-/** Logic to network write port: HX-6 tripped (duty 0) or not, from RC-53. */
-export interface HeaterTripPort { readonly setTripped: (heaterTag: string, tripped: boolean) => void }
-
 /** D2-08 reason, verbatim; the gate shows `green (boundary-limited)` / `green-ref (boundary-limited)`. */
 export const boundaryLimitedReason = 'flow across the F0 boundary at 20VA002'
 

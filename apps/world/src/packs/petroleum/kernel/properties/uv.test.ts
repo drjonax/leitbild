@@ -6,7 +6,7 @@ import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import type { FaceField, PropertyFace } from './face.ts'
 import { molarMassesAtPin } from './molar-mass.ts'
 import { loadPropertyTableS2, s2PropertyFace } from './table-s2/adapter.ts'
-import { d8Split, solvePS, solveUV, stateAtPT, takePresenceMismatches } from './uv.ts'
+import { collectPresenceMismatches, createPresenceLog, d8Split, solvePS, solveUV, stateAtPT } from './uv.ts'
 import { splitPhases } from './node-split.ts'
 import { ValidityEvent } from './validity.ts'
 
@@ -59,6 +59,25 @@ describe('UV and PS answers do not depend on the start guess (regression: histor
     const [c, d] = [s.temperature_K - 3, s.temperature_K + 3].map(T => solvePS(face, n, at.S_J_per_K, s.pressure_Pa, T, settings))
     expect(Math.abs(c!.temperature_K - d!.temperature_K)).toBeLessThanOrEqual(8 * Number.EPSILON * s.temperature_K)
   })
+
+  // NUM-01: the rf1 line and manifold cross the 4.899 MPa grid line (fix-steady-rc47), where the bilinear route kinks in
+  // ln p. Roots on the line and inside the difference stencil around it; guesses below and above; tolerance 1e-14.
+  test.each([0, 1e-9, -1e-9, 3e-8, -3e-8, 2e-7, -4e-7])('root at the 4.899 MPa grid line (offset %p) from either side: the same (p, T) to 8 ulps', offset => {
+    const s = (op01FieldHotReference.get('fieldStreams' as never) as ReadonlyArray<{ streamId: string; pointId: string; moleFraction_mol_per_mol: number[] }>).find(x => x.streamId === 'line-arrival' && x.pointId === 'rf1')!
+    const table = loadPropertyTableS2(), face = s2PropertyFace(table, components, 'OP01.C.rf1-multiphase-pipeline')
+    const line = table.grid.pressure_Pa.find(p => Math.abs(p / 4.899e6 - 1) < 1e-3)!
+    const n = Float64Array.from(s.moleFraction_mol_per_mol, x => x * 1000), settings = { tolerance: 1e-14, maxIterations: 30 }
+    for (const T of [278.37, 282.44, 285, 288.36]) {
+      const p = line * (1 + offset), at = stateAtPT(face, n, p, T, true), U = at.H_J - p * at.V_m3
+      const solved = [[0.97, -2], [1.03, 2], [1 - 2e-7, 1e-6], [1 + 2e-7, -1e-6]].map(([f, dT]) => solveUV(face, n, U, at.V_m3, { pressure_Pa: f! * p, temperature_K: T + dT! }, settings))
+      for (const x of solved) {
+        expect(Math.abs(x.pressure_Pa / solved[0]!.pressure_Pa - 1)).toBeLessThanOrEqual(8 * Number.EPSILON)
+        expect(Math.abs(x.temperature_K / solved[0]!.temperature_K - 1)).toBeLessThanOrEqual(8 * Number.EPSILON)
+      }
+      const [c, d] = [T - 3, T + 3].map(g => solvePS(face, n, at.S_J_per_K, p, g, settings).temperature_K)
+      expect(Math.abs(c! / d! - 1)).toBeLessThanOrEqual(8 * Number.EPSILON)
+    }
+  })
 })
 
 describe('UV round trip on the S2 face (line-arrival at rf1, three phases)', () => {
@@ -94,19 +113,24 @@ describe('D2-27: presence by D-8 (CR-33 keys); an absent phase leaves the split,
     expect(raw(0.1) > 1e-6 && raw(0.1) < 0.005).toBe(true)
   })
   test('D-8 absent where the table holds it absent: agrees, leaves the split, nothing logged', () => {
-    takePresenceMismatches()
-    expect(stateAtPT(faceWith('stable-absent'), feed(1e-5), 5e6, 300, false).phases.map(p => p.phase)).toEqual(['gas'])
-    expect(takePresenceMismatches()).toEqual([])
+    const { value, mismatches } = collectPresenceMismatches(() => stateAtPT(faceWith('stable-absent'), feed(1e-5), 5e6, 300, false))
+    expect(value.phases.map(p => p.phase)).toEqual(['gas'])
+    expect(mismatches).toEqual([])
   })
   test('D-8 absent where the table holds it present: logged, not raised, and it leaves the split', () => {
-    takePresenceMismatches()
-    expect(stateAtPT(faceWith('present'), feed(1e-5), 5e6, 300, false).phases.map(p => p.phase)).toEqual(['gas'])
-    expect(takePresenceMismatches().map(m => [m.volumeId, m.phases.map(x => [x.phase, x.split, x.table]), m.evaluations])).toEqual([['ideal', [['aqueous', 'absent', 'present']], 1]])
+    const { value, mismatches } = collectPresenceMismatches(() => stateAtPT(faceWith('present'), feed(1e-5), 5e6, 300, false))
+    expect(value.phases.map(p => p.phase)).toEqual(['gas'])
+    expect(mismatches.map(m => [m.volumeId, m.phases.map(x => [x.phase, x.split, x.table])])).toEqual([['ideal', [['aqueous', 'absent', 'present']]]])
+    expect(collectPresenceMismatches(() => 0).mismatches).toEqual([]) // nothing carries over between collections
   })
   test('D2-30: one volume and phase at two distinct states logs two states; a repeat of a state logs none', () => {
-    takePresenceMismatches()
-    for (const T of [300, 301, 300]) stateAtPT(faceWith('present'), feed(1e-5), 5e6, T, false)
-    expect(takePresenceMismatches().map(m => [m.temperature_K, m.evaluations])).toEqual([[300, 2], [301, 1]])
+    const log = createPresenceLog()
+    for (const T of [300, 301, 300]) log.add(collectPresenceMismatches(() => stateAtPT(faceWith('present'), feed(1e-5), 5e6, T, false)).mismatches)
+    expect(log.states().map(m => m.temperature_K)).toEqual([300, 301])
+  })
+  test('NUM-02: an evaluation outside a collection logs nothing (a trial state is never counted)', () => {
+    stateAtPT(faceWith('present'), feed(1e-5), 5e6, 302, false)
+    expect(collectPresenceMismatches(() => stateAtPT(faceWith('present'), feed(1e-5), 5e6, 300, false)).mismatches.map(m => m.temperature_K)).toEqual([300])
   })
   test('the re-split conserves component moles to round-off', () => {
     const n = feed(1e-5), s = d8Split(faceWith('stable-absent'), n, 5e6, 300)
@@ -135,10 +159,9 @@ describe('D2-27: the reference phase leaving re-bases K', () => {
     const raw = splitPhases(n, face.ksetAt(5e6, 300))
     const beta = raw.amounts[0]! / n.reduce((a, b) => a + b, 0)
     expect(beta > 0 && beta <= 1e-6).toBe(true)
-    takePresenceMismatches()
-    const s = d8Split(face, n, 5e6, 300)
+    const { value: s, mismatches } = collectPresenceMismatches(() => d8Split(face, n, 5e6, 300))
     expect(s.phases).toEqual(['oil', 'aqueous'])
     n.forEach((v, i) => expect(Math.abs(s.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
-    expect(takePresenceMismatches().map(m => m.phases.map(x => [x.phase, x.split, x.table]))).toEqual([[['gas', 'absent', 'present']]])
+    expect(mismatches.map(m => m.phases.map(x => [x.phase, x.split, x.table]))).toEqual([[['gas', 'absent', 'present']]])
   })
 })

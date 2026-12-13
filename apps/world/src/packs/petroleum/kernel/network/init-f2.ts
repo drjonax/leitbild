@@ -5,12 +5,12 @@
 // copied). It never copies `#linePackResults` into the cells. The start residual f(y0) goes to the receipt, never
 // scaled away. D2-07 (i) (lead criterion, W2-01): RC-47 and RC-48 to RC-50 are steady when every scaled residual of
 // the same solve is at most the Newton tolerance; RC-52's window criterion is the case's (record type below).
-// The short integration is BDF1 with the logic scans off and the openings held at their guess; the Newton Jacobian
-// is coloured on the f pattern for y (each opening row reads one volume, whose states never share a colour) and
-// dense for the openings, refreshed when the residual's contraction exceeds the limit.
+// The short integration is BDF1 with the logic scans off and the openings held at their guess (the F0 hold and the
+// direction-only check update per accepted step, SE-04); the Newton Jacobian is coloured on the f pattern for y (each
+// opening row reads one volume, whose states never share a colour) and dense for the openings, refreshed when the
+// residual's contraction exceeds the limit. Trials follow SE-03 (integrator-f2.ts isDomainRefusal).
 import { ValidityEvent } from '../properties/validity.ts'
-import { UnsupportedError } from '../unsupported.ts'
-import { colourColumns, colouredJacobian, createBdf2Integrator, factorDense, solveDense, type ImplicitKernelSystem, type NewtonSettings } from './integrator-f2.ts'
+import { colourColumns, isDomainRefusal, colouredJacobian, createBdf2Integrator, factorDense, solveDense, type ImplicitKernelSystem, type NewtonSettings } from './integrator-f2.ts'
 
 /** What closes an opening solved at t = 0 (`#field-hot-reference-s2-1`): a CA loop's CV = SP; a CG choke's producer
  * rate = the plateau rate per well; 20HV5001 (hand-set, no loop) the point's `line-arrival` pressure. */
@@ -43,6 +43,8 @@ export interface SteadySystem extends ImplicitKernelSystem {
   readonly hotReferenceCheck: (y: Float64Array) => ReadonlyArray<{ readonly element: string; readonly relativeError: number }>
   /** D2-31: the start integration on or off (each HY-4 link keeps its t = 0 branch while on). */
   readonly startIntegration?: ((on: boolean) => void) | undefined
+  /** A converged steady state (the start, or a D2-07 steady solve) at (y, openings): an accepted state (NUM-02). */
+  readonly converged?: ((y: Float64Array, openings: Float64Array) => void) | undefined
 }
 
 /** No default; plan-RC-47 names each value (CDR Unresolved decisions 4). */
@@ -73,14 +75,12 @@ export interface F2Start {
 /** D2-07 label; keys it caps are at most `green-ref`. */
 export const leadCriterionLabel = 'lead criterion (W2-01)'
 
-/** The steadiness record a case receipt carries (D2-07). `steady-solve`: RC-47, RC-48 to RC-50. `window`: RC-52 (over
- * the last window simulated, every conserved quantity's relative change and each loop's CV inside `controlBand_si`). */
-export type SteadinessRecord =
-  | { readonly label: typeof leadCriterionLabel; readonly method: 'steady-solve'; readonly newtonTolerance: number; readonly maxScaledResidual: number; readonly iterations: number; readonly steady: boolean
-      /** RC-47: the run with scan and loops live before the solve (60 s, D2-07 (ii)'s window as a lead value); its
-       * largest relative change of a conserved quantity is a logged diagnostic, not a criterion (REL). */
-      readonly preRun?: { readonly duration_s: number; readonly maxRelativeChange: number } }
-  | { readonly label: typeof leadCriterionLabel; readonly method: 'window'; readonly window_s: number; readonly relativeChangeLimit: number; readonly maxRelativeChange: number; readonly loops: ReadonlyArray<{ readonly loopTag: string; readonly inBand: boolean }>; readonly steady: boolean }
+/** The steadiness record a case receipt carries (D2-07): `steady-solve`, RC-47 and RC-48 to RC-50 (RC-52's `window`
+ * record is parked with case-RC-52, REL). */
+export type SteadinessRecord = { readonly label: typeof leadCriterionLabel; readonly method: 'steady-solve'; readonly newtonTolerance: number; readonly maxScaledResidual: number; readonly iterations: number; readonly steady: boolean
+  /** RC-47: the run with scan and loops live before the solve (60 s, D2-07 (ii)'s window as a lead value); its
+   * largest relative change of a conserved quantity is a logged diagnostic, not a criterion (REL). */
+  readonly preRun?: { readonly duration_s: number; readonly maxRelativeChange: number } }
 
 const preIntegrationSteps = 300 // xbuild:literal BDF1 steps of the short integration (numerical, recorded in the receipt)
 const worstRows = 5 // xbuild:literal rows listed in StartResidual.worst (report length), not a plant value
@@ -107,7 +107,7 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
     return size
   }
   const r = new Float64Array(N), trial = new Float64Array(N)
-  let refused: Error | undefined
+  let refused: ValidityEvent | undefined
   const accepted: number[] = []
   let size = residual(y, u, r), lu: { A: Float64Array; pivot: Int32Array } | undefined, iterations = 0, previous = Number.POSITIVE_INFINITY, fresh = false
   for (; size > settings.tolerance && iterations < settings.maxIterations; iterations++) {
@@ -130,14 +130,15 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
     let lambda = 1, next = Number.POSITIVE_INFINITY
     const bar = Math.max(size, ...accepted)
     const yt = new Float64Array(n), ut = new Float64Array(m)
+    refused = undefined
     for (; lambda >= settings.minimumDamping_fraction; lambda /= 2) {
       for (let i = 0; i < n; i++) yt[i] = y[i]! + lambda * step[i]!
       for (let k = 0; k < m; k++) ut[k] = u[k]! + lambda * step[n + k]!
-      // A trial outside a law's domain (an `unsupported` or validity event at the iterate) is a failed trial (numerics); at the floor its error stands.
-      try { next = residual(yt, ut, trial) } catch (error) { if (!(error instanceof UnsupportedError || error instanceof ValidityEvent)) throw error; next = Number.POSITIVE_INFINITY; refused = error }
+      // SE-03: a trial outside the model's domain (a validity event) is a failed trial; an `unsupported` stops undamped.
+      try { next = residual(yt, ut, trial) } catch (error) { if (!isDomainRefusal(error)) throw error; next = Number.POSITIVE_INFINITY; refused = error }
       if (next < bar) break
     }
-    if (!(next < bar)) { if (fresh) { if (refused !== undefined && !Number.isFinite(next)) throw refused; break } lu = undefined; continue } // a stale Jacobian failed the line search: refresh once
+    if (!(next < bar)) { if (fresh) { if (refused !== undefined) throw refused; break } lu = undefined; continue } // a stale Jacobian failed the line search: refresh once; a fresh one ends with the last refusal
     accepted.push(size); if (accepted.length > nonMonotoneWindow) accepted.shift()
     y = Float64Array.from(yt); u = Float64Array.from(ut); r.set(trial); previous = size; size = next; fresh = false
   }
@@ -164,7 +165,7 @@ export const initF2 = (system: SteadySystem, pointId: string, settings: DampedNe
   if (settings.preIntegration_s > 0) {
     const step = settings.preIntegration_s / preIntegrationSteps
     system.startIntegration?.(true) // D2-31: HY-4 branches held at t = 0 for the start integration only
-    try { createBdf2Integrator({ scanPeriod_s: step, stepsPerScan: 1, newton: settings, boundarySteps: [] }).advance({ ...system, scan: () => {} }, 0, settings.preIntegration_s) } catch (error) {
+    try { createBdf2Integrator({ scanPeriod_s: step, stepsPerScan: 1, newton: settings }).advance({ ...system, scan: () => {} }, 0, settings.preIntegration_s) } catch (error) {
       if (error instanceof ValidityEvent) throw new ValidityEvent('start-not-converged', `the short integration at ${pointId} stopped: ${error.message}`)
       throw error
     } finally { system.startIntegration?.(false) }
@@ -172,6 +173,7 @@ export const initF2 = (system: SteadySystem, pointId: string, settings: DampedNe
   const solved = dampedNewton(system, Float64Array.from(system.state()), u, settings)
   if (!solved.converged) throw new ValidityEvent('start-not-converged', `damped Newton at ${pointId}: max scaled residual ${solved.residual.maxScaled} > ${settings.tolerance} after ${solved.residual.iterations} iterations (worst ${solved.residual.worst.map(w => `${w.owner} ${w.scaled}`).join(', ')})`)
   const { converged: _, ...start } = solved
+  system.converged?.(start.y0, Float64Array.from(start.openings, o => o.opening_fraction))
   return start
 }
 
@@ -179,5 +181,6 @@ export const initF2 = (system: SteadySystem, pointId: string, settings: DampedNe
 // spec: model/computational-design-review.md#field-coupling-and-integrator
 export const steadySolve = (system: SteadySystem, y: Float64Array, settings: DampedNewtonSettings): { readonly start: F2Start; readonly record: SteadinessRecord } => {
   const { converged, ...start } = dampedNewton(system, Float64Array.from(y), system.openingGuess(undefined), settings)
+  if (converged) system.converged?.(start.y0, Float64Array.from(start.openings, o => o.opening_fraction))
   return { start, record: { label: leadCriterionLabel, method: 'steady-solve', newtonTolerance: settings.tolerance, maxScaledResidual: start.residual.maxScaled, iterations: start.residual.iterations, steady: converged } }
 }

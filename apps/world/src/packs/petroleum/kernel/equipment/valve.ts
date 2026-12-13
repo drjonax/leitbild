@@ -5,7 +5,6 @@
 import { one } from '../../blocks/reader.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
-import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import { molarFlowOf, molarMassesAtPin } from '../properties/molar-mass.ts'
@@ -161,12 +160,10 @@ export interface GasLink {
   readonly check?: DirectionOnlyCheck | undefined
 }
 
-/** C of one element: a valve row's C (scaled by f(h) for the first, the control valve), a header link's A√(2/K),
- * nothing for the direction-only element; any other element raises. */
+/** C of one element: a valve row's C (scaled by f(h) for the first, the control valve), nothing for the direction-only
+ * element; any other element raises (a header link's A√(2/K) is parked with CR-43, REL). */
 const elementCoefficient = (link: GasLink, element: string): { readonly C: number; readonly row?: Row } | undefined => {
   if (element === link.check?.valveTag) return undefined
-  const pipe = op01SCompression.get('headers').flatMap(h => h.links).find(l => l.linkId === element)
-  if (pipe !== undefined) return { C: Math.PI * pipe.bore_m ** 2 / 4 * Math.sqrt(2 / pipe.lossCoefficient_dimensionless) } // xbuild:literal circle area
   const row = f2ValveRow(element)
   return { C: numberOf(row, 'flowCoefficientMax_m2', element), row }
 }

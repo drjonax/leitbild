@@ -41,7 +41,7 @@ describe('solveF0WithBoundaries', () => {
     expect(sum(back, components.indexOf('methane'))).toBeGreaterThan(0)
   })
 
-  test('energy closes by construction with the held-T heat (machine work and cooler duty 0 at F0)', () => {
+  test('energy closes by construction with the held-T heat (machine work and cooler duty absent at F0, lumped)', () => {
     const H = (flows: ReadonlyArray<{ enthalpy_W: number }>) => flows.reduce((s, f) => s + f.enthalpy_W, 0)
     const heat = solution.heldTemperatureHeat_W.reduce((s, q) => s + q.W, 0)
     expect((H(out) + H(back) - H(entries) - heat) / Math.abs(H(entries))).toBeCloseTo(0, 9)
@@ -49,7 +49,7 @@ describe('solveF0WithBoundaries', () => {
     // D2-29: the per-node log is kept and, with every node evaluated, sums to the lumped term.
     expect(solution.heldTemperatureLog.map(q => q.nodeId)).toEqual(['27VG001'])
     expect(solution.heldTemperatureLog.reduce((s, q) => s + ('W' in q ? q.W : Number.NaN), 0) / heat).toBeCloseTo(1, 9)
-    expect([solution.machineWork_W, solution.coolerDuty_W]).toEqual([0, 0])
+    expect([solution.workAndDuty, 'machineWork_W' in solution, 'coolerDuty_W' in solution]).toEqual(['lumped (D2-29)', false, false]) // SE-05: absent, never 0
   })
 
   test.each([

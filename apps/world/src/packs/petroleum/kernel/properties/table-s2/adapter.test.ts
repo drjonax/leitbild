@@ -26,8 +26,8 @@ const rows = (width: number, perNode: ReadonlyArray<ReadonlyArray<number> | unde
 }
 // Nodes n = i * 2 + j: [0] (1e5 Pa, 300 K), [1] (1e5, 310), [2] (1e6, 300), [3] (1e6, 310).
 const M = 0.02, Z = 1
-const props = (h: ReadonlyArray<number>, rho = 1): ReadonlyArray<ReadonlyArray<number>> => h.map(hn => [rho, M, M / rho, Z, hn, 0, 1e-5])
-const family = (o: { h?: ReadonlyArray<number>; oil?: ReadonlyArray<number>; oilLnK?: ReadonlyArray<ReadonlyArray<number> | undefined>; extrapolated?: ShapedFamilyS2['cells']['extrapolatedCorners']; density?: number } = {}): ShapedFamilyS2 => {
+const props = (h: ReadonlyArray<number>, rho = 1, m: ReadonlyArray<number> = h.map(() => M)): ReadonlyArray<ReadonlyArray<number>> => h.map((hn, n) => [rho, m[n]!, m[n]! / rho, Z, hn, 0, 1e-5])
+const family = (o: { h?: ReadonlyArray<number>; oil?: ReadonlyArray<number>; oilLnK?: ReadonlyArray<ReadonlyArray<number> | undefined>; extrapolated?: ShapedFamilyS2['cells']['extrapolatedCorners']; density?: number; molarMass?: ReadonlyArray<number> } = {}): ShapedFamilyS2 => {
   const h = o.h ?? [0, 2.5 * R / M * 10, 0, 2.5 * R / M * 10]
   const oil = o.oil ?? [1, 1, 1, 1]
   const lnK = o.oilLnK ?? [0, 1, 2, 3].map(n => tableComponents.map(() => -n))
@@ -36,7 +36,7 @@ const family = (o: { h?: ReadonlyArray<number>; oil?: ReadonlyArray<number>; oil
     familyId: 'synthetic', base: 'test', z: tableComponents.map(() => 1 / nc),
     presence: Object.fromEntries([p('gas', [1, 1, 1, 1]), p('oil', oil), p('aqueous', [-1, -1, -1, -1])]) as ShapedFamilyS2['presence'],
     beta: { gas: rows(1, []), oil: rows(1, []), aqueous: rows(1, []) },
-    props: { gas: rows(7, props(h, o.density)), oil: rows(7, oil.map(f => (f === 1 ? props([0])[0] : undefined))), aqueous: rows(7, []) },
+    props: { gas: rows(7, props(h, o.density, o.molarMass)), oil: rows(7, oil.map(f => (f === 1 ? props([0])[0] : undefined))), aqueous: rows(7, []) },
     lnK: { oil: rows(nc, lnK.map((row, n) => (oil[n]! >= 0 ? row : undefined))), aqueous: rows(nc, []) },
     composition: { gas: rows(nc, []), oil: rows(nc, []), aqueous: rows(nc, []) },
     failedNode: {}, repaired: [], caloricNotes: [],
@@ -57,6 +57,16 @@ describe('s2PropertyFace on a synthetic 2 × 2 family', () => {
     ['ideal gas: γ = c_p/(c_p − R/M) = 2.5/1.5', (f: ShapedFamilyS2) => face(f).gasGammaAt(pm, 305).gamma, 2.5 / 1.5],
     ['ln μ interpolation', (f: ShapedFamilyS2) => face(f).propertyAt('gas', 'viscosity_Pa_s', pm, 305), 1e-5],
   ])('%s', (_, read, expected) => { expect(read(family())).toBeCloseTo(expected, 6) })
+
+  test('NUM-03: with the node gas M changing along T, γ is formed per mole on the route (c_p = ∂(h M)/∂T, v = Z R T/p)', () => {
+    // M 0.02 → 0.022 between 300 and 310 K; h 0 → h1 per kg. At 305 K: c_p = h' M + h M' per mole; ideal gas: c_v = c_p − R.
+    const h1 = 2.5 * R / M * 10, f = family({ molarMass: [0.02, 0.022, 0.02, 0.022] })
+    const cp = (h1 / 10) * 0.021 + (h1 / 2) * (0.002 / 10)
+    const g = face(f).gasGammaAt(pm, 305)
+    expect(g.cp_J_per_mol_K).toBeCloseTo(cp, 6)
+    expect(g.gamma).toBeCloseTo(cp / (cp - R), 9)
+    expect(g.gammaMassRoute).toBeCloseTo((h1 / 10) * 0.021 / ((h1 / 10) * 0.021 - R), 9) // the earlier mixed basis, reported
+  })
 
   test('an incipient corner drops out of the weights (renormalised over the present ones)', () => {
     const f = family({ h: [0, 10, 20, 30], oil: [1, 1, 1, 1] })
@@ -165,10 +175,6 @@ describe('D2-28: outlet stream families from op01-property-method-s2#streamFamil
     ['23VG001-gas', undefined], ['20VA002-gas', undefined], ['20VA002-oil', undefined], ['20VA003-liquid', undefined],
   ]
   test.each(cases)('%s → %s', (streamId, family) => expect(streamFamilyOf(streamId)).toBe(family))
-  test('a stream two families name is refused, none picked', () => {
-    const declared = [{ familyId: 'a', volumes: ['water legs of 20VA002'] }, { familyId: 'b', volumes: ['20VA002 water leg'] }]
-    expect(() => streamFamilyOf('20VA002-water', declared)).toThrow('unsupported: 20VA002-water is named by op01-property-method-s2#streamFamilies a and b')
-  })
   test('every mapped family is a family of the S2 table', () => {
     const table = loadPropertyTableS2()
     for (const [, family] of cases) if (family !== undefined) expect(table.families.some(f => f.familyId === family)).toBe(true)

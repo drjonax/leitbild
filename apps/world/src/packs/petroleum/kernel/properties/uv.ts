@@ -14,6 +14,7 @@ import type { StateKSet } from './k-table.ts'
 import type { TablePhase } from './table-reader.ts'
 import { presenceOf } from './freezing.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
+import { unsupported } from '../unsupported.ts'
 
 /** Newton settings of a UV or PH solve; no default (absent is absent). `tolerance` is on the scaled residuals
  * (|V_sum − V|/V and |U_sum − U|/(N_total · R · T)). */
@@ -68,20 +69,33 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
   return { split, phases, V, H, S }
 }
 
-/** D2-27/D2-30: every distinct evaluated state (volume, p, T exactly) where the split's D-8 class and the table
- * disagree on a phase, its phases listed (the gate counts states for `propertyPhasePresenceMismatch_count`). */
-export interface PresenceMismatch { readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly phases: Array<{ readonly phase: TablePhase; readonly split: 'present' | 'absent'; readonly table: 'present' | 'absent'; readonly beta: number }>; evaluations: number }
-const mismatches = new Map<string, PresenceMismatch>()
-const logMismatch = (face: PropertyFace, phase: TablePhase, split: 'present' | 'absent', beta: number, p: number, T: number) => {
-  const key = `${face.volumeId}|${p}|${T}`
-  const at = mismatches.get(key) ?? (mismatches.set(key, { volumeId: face.volumeId, pressure_Pa: p, temperature_K: T, phases: [], evaluations: 0 }), mismatches.get(key)!)
-  const known = at.phases.some(x => x.phase === phase)
-  if (!known) at.phases.push({ phase, split, table: split === 'present' ? 'absent' : 'present', beta })
-  if (!known || at.phases[0]!.phase === phase) at.evaluations++
+/** D2-27/D2-30: a state (volume, p, T exactly) where the split's D-8 class and the table disagree on a phase, its
+ * phases listed. The gate counts accepted states (`propertyPhasePresenceMismatch_count`): an evaluation logs only inside
+ * `collectPresenceMismatches`, and its owner keeps what it accepts (the field: accepted steps and converged solves, NUM-02). */
+export interface PresenceMismatch { readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly phases: ReadonlyArray<{ readonly phase: TablePhase; readonly split: 'present' | 'absent'; readonly table: 'present' | 'absent'; readonly beta: number }> }
+type Log = Map<string, { volumeId: string; pressure_Pa: number; temperature_K: number; phases: Array<PresenceMismatch['phases'][number]> }>
+const merge = (into: Log, m: PresenceMismatch) => {
+  const key = `${m.volumeId}|${m.pressure_Pa}|${m.temperature_K}`
+  const at = into.get(key) ?? (into.set(key, { volumeId: m.volumeId, pressure_Pa: m.pressure_Pa, temperature_K: m.temperature_K, phases: [] }), into.get(key)!)
+  for (const p of m.phases) if (!at.phases.some(x => x.phase === p.phase)) at.phases.push(p)
 }
-/** The logged mismatches since the last take (a case run takes them at its start and end). */
+let collecting: Log | undefined
+const logMismatch = (face: PropertyFace, phase: TablePhase, split: 'present' | 'absent', beta: number, p: number, T: number) => {
+  if (collecting !== undefined) merge(collecting, { volumeId: face.volumeId, pressure_Pa: p, temperature_K: T, phases: [{ phase, split, table: split === 'present' ? 'absent' : 'present', beta }] })
+}
+/** `evaluate` with the mismatches of every state it evaluates collected, one entry per distinct state. */
 // spec: model/phase-properties.md#phase-properties-at-runtime
-export const takePresenceMismatches = (): ReadonlyArray<PresenceMismatch> => { const out = [...mismatches.values()]; mismatches.clear(); return out }
+export const collectPresenceMismatches = <T>(evaluate: () => T): { readonly value: T; readonly mismatches: ReadonlyArray<PresenceMismatch> } => {
+  const outer = collecting, log: Log = new Map()
+  collecting = log
+  try { return { value: evaluate(), mismatches: [...log.values()] } } finally { collecting = outer }
+}
+/** An owner's log of accepted states (D2-30: per distinct state; a repeat adds nothing). */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const createPresenceLog = () => {
+  const log: Log = new Map()
+  return { add: (states: ReadonlyArray<PresenceMismatch>): void => { for (const m of states) merge(log, m) }, states: (): ReadonlyArray<PresenceMismatch> => [...log.values()] }
+}
 
 /** D2-27 (page *Phase properties at runtime* item 6, D-8): the split at (p, T) with every D-8-absent phase removed and
  * the split solved again without it (component moles conserved); where the table holds that phase present at a corner
@@ -112,7 +126,7 @@ const without = (from: StateKSet, absent: ReadonlyArray<string>, N: Float64Array
   if (ref !== from.reference) Kref.forEach((k, c) => {
     if (k > 0 || !(N[c]! > 0) || carried.has(c) || from.ions.includes(c)) return
     const holders = keep.filter(i => from.K[i]![c]! > 0)
-    if (holders.length !== 1) throw new Error(`unsupported: component ${c} is held by ${holders.length} kept phases once ${from.phases[from.reference]} leaves the split at ${where} (D2-27)`)
+    if (holders.length !== 1) unsupported('a later case (D2-27 re-base)', `component ${c} held by ${holders.length} kept phases once ${from.phases[from.reference]} leaves the split at ${where}`)
     carried.set(c, keep.indexOf(holders[0]!))
   })
   return { ...from, phases: keep.map(i => from.phases[i]!), outletIds: keep.map(i => from.outletIds[i]!), K, reference: keep.indexOf(ref), carried }
@@ -129,6 +143,10 @@ const presence = (e: unknown, face: PropertyFace, phase: TablePhase, beta: numbe
 const fdStep = Math.sqrt(Number.EPSILON)
 /** Newton steps taken inside the tolerance until the residual stops falling (numerical setting). */
 const polishSteps = 3 // xbuild:literal numerical: polish steps at round-off
+/** A Newton correction at or below this (relative, in p and T) is round-off: the polish ends (NUM-01). */
+const roundOff = 4 * Number.EPSILON // xbuild:literal numerical: round-off correction, 4 ulps
+/** At the residual's noise floor (no full step reduces it) a correction at or below this is still taken (NUM-01). */
+const floorStep = 64 * Number.EPSILON // xbuild:literal numerical: correction taken at the residual's noise floor, 64 ulps
 const maxLnPStep = 0.5 // xbuild:literal Newton step limit in ln p (numerical safeguard across cell kinks), not a plant value
 const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeguard across cell kinks), not a plant value
 const state = (e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number): FlashState => {
@@ -146,43 +164,55 @@ const fail = (what: string, settings: FlashSettings, detail: string): never => {
 // spec: model/operating-equations.md#oe-02-energy-balance-per-volume
 export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3: number, guess: { readonly pressure_Pa: number; readonly temperature_K: number }, settings: FlashSettings): FlashState => inVolume(face.volumeId, () => {
   const n = total(N_mol)
-  if (!(n > 0 && V_m3 > 0)) throw new Error(`unsupported: UV solve on ${face.volumeId} with ${n} mol in ${V_m3} m3`)
+  if (!(n > 0 && V_m3 > 0)) unsupported('a later case (empty inventory)', `the UV solve on ${face.volumeId} with ${n} mol in ${V_m3} m3`)
   const R = face.gasConstant_J_per_mol_K
-  const residual = (x: number, T: number): { r: [number, number]; e: Evaluated } => {
-    const p = Math.exp(x)
+  const residual = (p: number, T: number): { r: [number, number]; e: Evaluated } => {
     const e = evaluate(face, N_mol, p, T, false)
     return { r: [(e.V - V_m3) / V_m3, (e.H - p * e.V - U_J) / (n * R * T)], e }
   }
   const norm = (r: readonly [number, number]) => Math.max(Math.abs(r[0]), Math.abs(r[1]))
-  let x = Math.log(guess.pressure_Pa), T = guess.temperature_K
-  let now = residual(x, T)
+  // Newton in (ln p, T), p carried as itself (p ← p e^dx): an endpoint held as ln p is quantised to one ulp of ln p,
+  // 8 to 16 ulps of p (NUM-01).
+  let p = guess.pressure_Pa, T = guess.temperature_K
+  let now = residual(p, T)
   let polished = 0
   for (let k = 0; k <= settings.maxIterations; k++) {
     const size = norm(now.r)
-    // Inside the tolerance the solve polishes to round-off (until the residual stops falling), so (p, T) does not depend
-    // on the start guess: the guess is the previous evaluation's, and a stiff law downstream (a link at a small drop)
-    // turns a guess-dependent answer into a history-dependent f, which stalls the implicit step's Newton.
-    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(now.e, Math.exp(x), T, V_m3, k)
+    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(now.e, p, T, V_m3, k)
     if (k === settings.maxIterations) break
-    const hx = fdStep * Math.max(1, Math.abs(x)), hT = fdStep * T
-    const [a, b] = [residual(x + hx, T).r, residual(x, T + hT).r]
-    const J = [[(a[0] - now.r[0]) / hx, (b[0] - now.r[0]) / hT], [(a[1] - now.r[1]) / hx, (b[1] - now.r[1]) / hT]] as const
-    const det = J[0][0] * J[1][1] - J[0][1] * J[1][0]
-    if (!(Math.abs(det) > 0)) fail(`UV solve on ${face.volumeId}`, settings, 'singular Jacobian')
-    let dx = -(now.r[0] * J[1][1] - now.r[1] * J[0][1]) / det
-    let dT = -(now.r[1] * J[0][0] - now.r[0] * J[1][0]) / det
-    const limit = Math.min(1, maxLnPStep / Math.abs(dx), maxTStep / Math.abs(dT))
-    dx *= limit; dT *= limit
+    // Inside the tolerance the solve polishes to round-off, so (p, T) does not depend on the start guess (the guess is
+    // the previous evaluation's; a guess-dependent answer makes f history-dependent, NUM-01). The step is solved on the
+    // forward-difference Jacobian, then, where that full step does not reduce the residual (a table grid line inside the
+    // difference stencil), on the backward one; a step below round-off in both p and T ends the polish.
+    const newton = (sign: 1 | -1) => {
+      const pp = p * Math.exp(sign * fdStep), hx = Math.log(pp / p), hT = sign * fdStep * T
+      const [a, b] = [residual(pp, T).r, residual(p, T + hT).r]
+      const J = [[(a[0] - now.r[0]) / hx, (b[0] - now.r[0]) / hT], [(a[1] - now.r[1]) / hx, (b[1] - now.r[1]) / hT]] as const
+      const det = J[0][0] * J[1][1] - J[0][1] * J[1][0]
+      if (!(Math.abs(det) > 0)) fail(`UV solve on ${face.volumeId}`, settings, 'singular Jacobian')
+      const dx = -(now.r[0] * J[1][1] - now.r[1] * J[0][1]) / det, dT = -(now.r[1] * J[0][0] - now.r[0] * J[1][0]) / det
+      const limit = Math.min(1, maxLnPStep / Math.abs(dx), maxTStep / Math.abs(dT))
+      return { dx: dx * limit, dT: dT * limit }
+    }
+    let { dx, dT } = newton(1)
+    if (size <= settings.tolerance && Math.abs(dx) <= roundOff && Math.abs(dT) <= roundOff * T) { p *= Math.exp(dx); T += dT; return state(residual(p, T).e, p, T, V_m3, k + 1) } // the last correction, taken
+    let next = residual(p * Math.exp(dx), T + dT)
+    if (size <= settings.tolerance && !(norm(next.r) < size)) {
+      ({ dx, dT } = newton(-1))
+      next = residual(p * Math.exp(dx), T + dT)
+      // Neither full step reduces it: the residual is at its round-off (halving to √ε cost ~27 of ~30 evaluations per
+      // solve; D2-32, fix-steady-rc47).
+      if (!(norm(next.r) < size)) {
+        if (Math.abs(dx) <= floorStep && Math.abs(dT) <= floorStep * T) { p *= Math.exp(dx); T += dT; return state(next.e, p, T, V_m3, k + 1) }
+        return state(now.e, p, T, V_m3, k)
+      }
+    }
     // Backtrack on the residual's max norm: halve until it decreases (kinks between cells or phase sets).
     let step = 1
-    let next = residual(x + dx, T + dT)
-    // Inside the tolerance a full step that does not reduce the residual means round-off: stop there, without the
-    // backtracking (halving to √ε cost ~27 of ~30 evaluations per solve; D2-32, fix-steady-rc47).
-    if (size <= settings.tolerance && !(norm(next.r) < size)) return state(now.e, Math.exp(x), T, V_m3, k) // at round-off
-    while (norm(next.r) >= size && step > fdStep) { step /= 2; next = residual(x + step * dx, T + step * dT) }
-    x += step * dx; T += step * dT; now = next
+    while (norm(next.r) >= size && step > fdStep) { step /= 2; next = residual(p * Math.exp(step * dx), T + step * dT) }
+    p *= Math.exp(step * dx); T += step * dT; now = next
   }
-  return fail(`UV solve on ${face.volumeId}`, settings, `residuals ${now.r.join(', ')} at (${Math.exp(x)} Pa, ${T} K)`)
+  return fail(`UV solve on ${face.volumeId}`, settings, `residuals ${now.r.join(', ')} at (${p} Pa, ${T} K)`)
 })
 
 /** T and the split for component moles N at pressure p and entropy S (J/K); the volume is free. Entropy from the face
@@ -191,7 +221,7 @@ export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number, settings: FlashSettings): FlashState => inVolume(face.volumeId, () => {
   const n = total(N_mol)
-  if (!(n > 0)) throw new Error(`unsupported: PS solve on ${face.volumeId} with ${n} mol`)
+  if (!(n > 0)) unsupported('a later case (empty inventory)', `the PS solve on ${face.volumeId} with ${n} mol`)
   const scale = n * face.gasConstant_J_per_mol_K
   const residual = (T: number) => {
     const e = evaluate(face, N_mol, pressure_Pa, T, true)
@@ -200,17 +230,29 @@ export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: numb
   let T = guessTemperature_K
   let now = residual(T), polished = 0
   for (let k = 0; k <= settings.maxIterations; k++) {
-    if (Math.abs(now.r) <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(now.e, pressure_Pa, T, undefined, k) // polished as solveUV
+    const size = Math.abs(now.r)
+    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(now.e, pressure_Pa, T, undefined, k)
     if (k === settings.maxIterations) break
-    const hT = fdStep * T
-    const slope = (residual(T + hT).r - now.r) / hT
-    if (!(slope > 0)) fail(`PS solve on ${face.volumeId}`, settings, `dS/dT ${slope}`)
-    let dT = -now.r / slope
-    dT *= Math.min(1, maxTStep / Math.abs(dT))
-    let step = 1
+    const newton = (sign: 1 | -1) => { // the polish rule of solveUV (NUM-01)
+      const hT = sign * fdStep * T
+      const slope = (residual(T + hT).r - now.r) / hT
+      if (!(slope > 0)) fail(`PS solve on ${face.volumeId}`, settings, `dS/dT ${slope}`)
+      const dT = -now.r / slope
+      return dT * Math.min(1, maxTStep / Math.abs(dT))
+    }
+    let dT = newton(1)
+    if (size <= settings.tolerance && Math.abs(dT) <= roundOff * T) { T += dT; return state(residual(T).e, pressure_Pa, T, undefined, k + 1) }
     let next = residual(T + dT)
-    if (Math.abs(now.r) <= settings.tolerance && !(Math.abs(next.r) < Math.abs(now.r))) return state(now.e, pressure_Pa, T, undefined, k) // at round-off, without backtracking (as solveUV)
-    while (Math.abs(next.r) >= Math.abs(now.r) && step > fdStep) { step /= 2; next = residual(T + step * dT) }
+    if (size <= settings.tolerance && !(Math.abs(next.r) < size)) {
+      dT = newton(-1)
+      next = residual(T + dT)
+      if (!(Math.abs(next.r) < size)) {
+        if (Math.abs(dT) <= floorStep * T) { T += dT; return state(next.e, pressure_Pa, T, undefined, k + 1) }
+        return state(now.e, pressure_Pa, T, undefined, k)
+      }
+    }
+    let step = 1
+    while (Math.abs(next.r) >= size && step > fdStep) { step /= 2; next = residual(T + step * dT) }
     T += step * dT; now = next
   }
   return fail(`PS solve on ${face.volumeId}`, settings, `residual ${now.r} at ${T} K`)

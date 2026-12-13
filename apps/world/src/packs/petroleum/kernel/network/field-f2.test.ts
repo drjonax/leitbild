@@ -4,10 +4,14 @@
 // starts by init-f2, the segment closure of the hand case is exact (rc47 `closure`), and every pressure-or-rate
 // exchange at a platform edge is refused. The doubles' "pressure" is the inventory itself.
 import { describe, expect, test } from 'bun:test'
+import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { closure } from '../case/rc47.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
-import type { FlashState } from '../properties/uv.ts'
-import { createConnectedField, type PortConnection } from './field.ts'
+import type { PropertyFace } from '../properties/face.ts'
+import { stateAtPT, type FlashState } from '../properties/uv.ts'
+import { ValidityEvent } from '../properties/validity.ts'
+import { unsupported, UnsupportedError } from '../unsupported.ts'
+import { createConnectedField, type F2FieldEvent, type PortConnection } from './field.ts'
 import { createBdf2Integrator } from './integrator-f2.ts'
 import type { F2Connection } from './subsystem-f2-line.ts'
 import type { F2Platform, F2Steady, Segment } from './subsystem-f2.ts'
@@ -19,14 +23,14 @@ const hooks = (over: Partial<F2Steady>): F2Steady => ({
   rowOwner: r => `row${r}`, scale: () => Float64Array.of(1), blocks: [[0, 1, 0, 1]], ends: { port: [[0, 1]] }, phaseState: () => [], balance: () => ({ flows: [], heats: [] }),
   endStops: () => [], started: () => {}, setSteady: () => {}, lawRecords: () => [], donorSides: () => new Int8Array(0), gammaStates: () => [], ...over,
 })
-const platform = (plantId: string, segment: Segment, feedIn: boolean, fed = false): F2Platform & { u: number } => {
+const platform = (plantId: string, segment: Segment, feedIn: boolean, fed = false, onDerivative: (t: number, y: number) => void = () => {}): F2Platform & { u: number } => {
   let n = 1, inflow = 0
   const self: F2Platform & { u: number } = {
     plantId, process: 'none' as const, ports: [{ portId: 'port', kind: 'k', usedInS1: false, ...(fed ? { at: { kind: 'node' as const, id: 'X' } } : {}) }], size: 1, u: 1,
     state: () => Float64Array.of(n), setState: (y: Float64Array) => { n = y[0]! }, evaluate: (_: number, y: Float64Array) => { n = y[0]! },
     derivative: () => {}, scan: () => {}, values: { read: () => n }, write: () => ({ ok: true as const }), truth: () => ({ pressures_Pa: {}, values: [], loops: [], alarms: [] }), checkpoint: () => { throw new Error('none') },
     portVolume: (portId: string) => ({ plantId, portId, volumeId: plantId, state: { pressure_Pa: n } as FlashState }),
-    portDerivative: (_: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => { inflow = inflows.get('port')!.component_mol_per_s[0]!; dy[0] = inflow + (feedIn ? q : -self.u * y[0]!) },
+    portDerivative: (t: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => { onDerivative(t, y[0]!); inflow = inflows.get('port')!.component_mol_per_s[0]!; dy[0] = inflow + (feedIn ? q : -self.u * y[0]!) },
     steady: hooks(feedIn
       ? { balance: () => ({ flows: [{ streamId: 'feed', from: 'outside', to: segment, flow: flow(q), heatCapacity_W_per_K: 10 }], heats: [] }) }
       : {
@@ -38,10 +42,10 @@ const platform = (plantId: string, segment: Segment, feedIn: boolean, fed = fals
   return self
 }
 const connection = (from = 'A', to = 'B'): F2Connection => {
-  let through: [number, number] = [0, 0]
+  let through: [number, number] = [0, 0], held = new Float64Array(1)
   return {
     itemId: 'line', connectionKind: 'multiphase-pipeline', from: { plantId: from, portId: 'port' }, to: { plantId: to, portId: 'port' }, size: 1,
-    state: () => new Float64Array(1), setState: () => {}, evaluate: () => {}, truth: () => ({ cells: [{ cellId: 'c', pressure_Pa: 0, temperature_K: 0, gasVolumeFraction: 1 }], faces: [] }),
+    state: () => Float64Array.from(held), setState: y => { held = Float64Array.from(y) }, evaluate: () => {}, truth: () => ({ cells: [{ cellId: 'c', pressure_Pa: 0, temperature_K: 0, gasVolumeFraction: 1 }], faces: [{ faceId: 'f', massFlow_kg_per_s: held[0]! }] }),
     derivative: (_, y, ends, dy) => {
       through = [c * (ends.from.state.pressure_Pa - y[0]!), c * (y[0]! - ends.to.state.pressure_Pa)]
       dy[0] = through[0] - through[1]
@@ -51,7 +55,7 @@ const connection = (from = 'A', to = 'B'): F2Connection => {
   }
 }
 const options = (edges: ReadonlyArray<PortConnection> = []) => ({
-  integrator: createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton: { tolerance: 1e-10, maxIterations: 4, contractionLimit: 0.5 }, boundarySteps: [] }),
+  integrator: createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton: { tolerance: 1e-10, maxIterations: 4, contractionLimit: 0.5 } }),
   properties: { tableId: 't', tableSha256: 's', kset: 'table-per-state' as const }, pointId: 'rf1', edges,
   start: { tolerance: 1e-12, maxIterations: 50, contractionLimit: 0.5, minimumDamping_fraction: 2 ** -6, preIntegration_s: 0 },
 })
@@ -73,8 +77,60 @@ describe('createConnectedField', () => {
   })
   test.each([
     ['a fed port at a connection end', () => createConnectedField([platform('A', 'cg-topsides', true, true), platform('B', 'silvia-train', false)], [connection()], options()), 'unsupported: a pressure-or-rate exchange at a platform edge: port A/port of line is fed (a boundary feed into X)'],
-    ['a bare port connection at a connected port', () => createConnectedField([platform('A', 'cg-topsides', true), platform('B', 'silvia-train', false)], [connection()], options([{ from: { plantId: 'A', portId: 'port' }, to: { plantId: 'B', portId: 'port' } }])), 'unsupported: a pressure-or-rate exchange at a platform edge: a bare port connection at A/port, which line uses'],
+    ['a bare port connection at a connected port', () => createConnectedField([platform('A', 'cg-topsides', true), platform('B', 'silvia-train', false)], [connection()], options([{ from: { plantId: 'A', portId: 'port' }, to: { plantId: 'B', portId: 'port' } }])), 'unsupported: a pressure-or-rate exchange at a platform edge: 1 bare port connections in an F2 field (only connection subsystems cross a port)'],
     ['an end naming no port', () => createConnectedField([platform('A', 'cg-topsides', true), platform('B', 'silvia-train', false)], [connection('A', 'Z')], options()), 'unsupported: connection line names Z/port, no port of a platform in this field'],
     ['two connections on one port', () => createConnectedField([platform('A', 'cg-topsides', true), platform('B', 'silvia-train', false)], [connection(), connection()], options()), 'unsupported: a second connection (line) on port A/port'],
   ])('refused: %s', (_, run, expected) => expect(outcome(run)).toBe(expected))
+})
+
+const parts = (onDerivative?: (t: number, y: number) => void) => [[platform('A', 'cg-topsides', true), platform('B', 'silvia-train', false, false, onDerivative)], [connection()]] as const
+
+describe('SE-01, SE-02: the field keeps its last completed scan; connections hold the state', () => {
+  test('SE-02: after an advance the connection holds its slice of y (its truth reads it)', () => {
+    const field = createConnectedField(...parts(), options())
+    field.advance(0.2)
+    expect(field.connection('line').faces[0]!.massFlow_kg_per_s).toBe(field.system.state()[2]!)
+  })
+  test.each([
+    ['a validity event', () => { throw new ValidityEvent('outside-table', 'test') }, 'validity'],
+    ['a mid-run unsupported', () => unsupported('plan-RC-13 (link reverse flow)', 'a reverse drop'), 'unsupported'],
+  ] as const)('%s in scan 3: time and state at scan 2, published at its instant, rethrown on every later advance', (_, raise, kind) => {
+    let armed = false
+    const field = createConnectedField(...parts((t, _y) => { if (armed && t > 0.25) raise() }), options())
+    const reference = createConnectedField(...parts(), options())
+    reference.advance(0.2)
+    const events: F2FieldEvent[] = []
+    field.subscribe(e => { events.push(e) })
+    armed = true
+    expect(() => field.advance(0.5)).toThrow()
+    expect(field.time_s()).toBeCloseTo(0.2, 12)
+    expect([...field.system.state()]).toEqual([...reference.system.state()])
+    expect(events.map(e => e.kind)).toEqual([kind])
+    expect(events[0]!.kind !== 'alarm' && events[0]!.t_s > 0.25 && events[0]!.t_s <= 0.3).toBe(true)
+    if (events[0]!.kind === 'unsupported') expect(events[0]!.unit).toBe('plan-RC-13 (link reverse flow)')
+    armed = false
+    expect(() => field.advance(0.6)).toThrow(kind === 'validity' ? ValidityEvent : UnsupportedError)
+    expect(events.length).toBe(1)
+  })
+})
+
+describe('NUM-02: presence mismatches are logged at accepted states only', () => {
+  // Platform B's evaluation splits a methane-water feed with a D-8-absent aqueous phase the table holds present (D2-27)
+  // at T = 300 K + n_B: every evaluated n_B is a distinct state, FD and Newton trials included.
+  const components = op01FluidBasis.get('components') as ReadonlyArray<string>, water = components.indexOf('water')
+  const feed = Float64Array.from(components, (_, i) => (i === components.indexOf('methane') ? 100 : i === water ? 1e-5 : 0))
+  const present = ['present', 'present', 'present', 'present'] as const
+  const face: PropertyFace = {
+    volumeId: 'B', familyId: 'ideal', adapter: 'table-s2', tableSha256: '-', gasConstant_J_per_mol_K: 8.314, fields: new Set(),
+    ksetAt: (_, T) => ({ outletIds: ['gas', 'aqueous'], phases: ['gas', 'aqueous'], reference: 0, K: [Float64Array.from(components, () => 1), Float64Array.from(components, (_, i) => (i === water ? 1e9 : 1e-3))], carried: new Map(), familyId: 'ideal', cell: [0, 0], ions: [], temperature_K: T, belowFreezingAqueousCorner: false, water }),
+    presenceAt: () => ({ familyId: 'ideal', cell: [0, 0], corners: { gas: present, oil: present, aqueous: present } }),
+    propertyAt: (_, field) => (field === 'compressibility_fraction' ? 1 : 0), heatCapacityAt: () => { throw new Error('not read') }, gasGammaAt: () => { throw new Error('not read') },
+  }
+  test('the logged states are the start and the accepted steps, never a trial', () => {
+    const field = createConnectedField(...parts((_, y) => { stateAtPT(face, feed, 5e6, 300 + y, false) }), options())
+    field.advance(0.3)
+    const logged = field.presenceMismatches().map(m => m.temperature_K - 300)
+    expect(logged.length).toBeGreaterThan(0)
+    for (const n of logged) expect(Math.abs(n - target)).toBeLessThan(1e-9) // the steady n_B; FD trials sit ≥ 6e-8 away
+  })
 })

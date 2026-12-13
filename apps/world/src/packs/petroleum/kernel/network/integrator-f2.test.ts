@@ -30,7 +30,7 @@ const chain = (lambda: ReadonlyArray<number>, extra: Partial<ImplicitKernelSyste
     derivative: (_, x, dy) => { for (let i = 0; i < n; i++) dy[i] = -lambda[i]! * (x[i]! - (i === 0 ? 0 : x[i - 1]!)) },
     evaluate: () => {}, scan: t => { scans.push(t) },
     pattern: () => banded(n, 1), scale: () => new Float64Array(n).fill(1),
-    donorSides: () => new Int8Array(0), endStops: () => [], applyEndStop: () => {}, phaseState: () => [],
+    donorSides: () => new Int8Array(0), endStops: () => [], phaseState: () => [],
     ...extra,
   }
   return { system, scans, y: () => y }
@@ -41,7 +41,7 @@ describe('createBdf2Integrator', () => {
   test('one scan of two steps is BDF1 then BDF2 (hand recurrence), the scan at its end', () => {
     const lambda = 1000, h = 0.05
     const { system, scans, y } = chain([lambda])
-    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 0.1)
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.1)
     const y1 = 1 / (1 + lambda * h)
     const y2 = (4 / 3 * y1 - 1 / 3) / (1 + 2 / 3 * lambda * h)
     expect(y()[0]).toBeCloseTo(y2, 12)
@@ -51,7 +51,7 @@ describe('createBdf2Integrator', () => {
 
   test('the Jacobian is built once and reused across scans; history restarts at each scan', () => {
     const { system, y } = chain([2, 50, 400])
-    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 1)
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 1)
     expect(report.scans).toBe(10)
     expect(report.diagnostics.jacobianBuilds).toBe(1)
     expect(report.diagnostics.jacobianReuses).toBe(19)
@@ -67,7 +67,7 @@ describe('createBdf2Integrator', () => {
       donorSides: () => Int8Array.of(k % 3 === 0 ? 1 : -1, 1),
       phaseState: () => [{ volumeId: 'cell-1', phases: k++ % 4 < 2 ? ['gas', 'oil'] : ['gas'], gasVolumeFraction: 0.7, lineCell: true }],
     })
-    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 0.4)
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.4)
     expect(report.diagnostics.phaseAppearance).toEqual([{ volumeId: 'cell-1', count: 3 }])
     expect(report.diagnostics.minimumGasFraction).toBe(0.7)
     expect(report.diagnostics.donorSwitches.drift).toBe(0)
@@ -77,7 +77,7 @@ describe('createBdf2Integrator', () => {
   test('Newton failing after a refresh raises integrator-not-converged', () => {
     const { system } = chain([1], { derivative: (_, x, dy) => { dy[0] = Math.sign(x[0]! - 0.5) * 1e6 } })
     let raised: unknown
-    try { createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 0.1) } catch (error) { raised = error }
+    try { createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.1) } catch (error) { raised = error }
     expect((raised as ValidityEvent).reasonId).toBe('integrator-not-converged')
   })
 
@@ -86,22 +86,29 @@ describe('createBdf2Integrator', () => {
     ['an event function', { events: () => new Float64Array(1) }, 'event location'],
   ])('%s is refused in RC-47', (_, extra, message) => {
     const { system } = chain([1], extra)
-    expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).advance(system, 0, 0.1)).toThrow(message)
+    expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.1)).toThrow(message)
   })
 
-  test('checkpoint is parked; a boundary step off the scan grid is refused', () => {
-    expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [] }).checkpoint()).toThrow('unsupported')
-    expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, boundarySteps: [{ kind: 'boundary-step', streamId: 'x', t_s: 0.15 }] })).toThrow('off the')
+  test('checkpoint is parked', () => {
+    expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).checkpoint()).toThrow('unsupported')
+  })
+
+  test('SE-04, NUM-02: each accepted step is handed to the system once, at its end time and state, before the scan', () => {
+    const calls: Array<readonly [number, number]> = [], { system, scans } = chain([1000], {})
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance({ ...system, accepted: (t, y) => { calls.push([t, y[0]!]) }, scan: t => { scans.push(t); calls.push([t, Number.NaN]) } }, 0, 0.2)
+    expect(calls.length).toBe(report.steps + report.scans)
+    expect(calls.map(([t]) => Math.round(t * 1e6) / 1e6)).toEqual([0.05, 0.1, 0.1, 0.15, 0.2, 0.2])
+    expect(Number.isNaN(calls[2]![1])).toBe(true) // the scan after the scan interval's two steps
   })
 })
 
-describe('Newton iterates outside a law’s domain (damped, never accepted)', () => {
-  // y' = −λ y, one BDF1 step to y* = 1/(1 + λh) = 1/6; the law refuses (unsupported) at states below 0.9 `faults`
-  // times, as an end link refuses a reverse drop at an iterate.
-  const run = (faults: number, below = 0.9, error: () => Error = () => new UnsupportedError('plan-RC-13 (link reverse flow)', 'a reverse drop')) => {
+describe('SE-03: Newton iterates outside the model’s domain (damped, never accepted); not-built refusals never damped', () => {
+  // y' = −λ y, one BDF1 step to y* = 1/(1 + λh) = 1/6; the model refuses (a validity event) at states below 0.9
+  // `faults` times, as a face read outside the table at an iterate.
+  const run = (faults: number, below = 0.9, error: () => Error = () => new ValidityEvent('outside-table', 'pressure_Pa below the grid')) => {
     let left = faults
     const { system, y } = chain([50], { derivative: (_, x, dy) => { if (x[0]! < below && left-- > 0) throw error(); dy[0] = -50 * x[0]! } })
-    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, boundarySteps: [] }).advance(system, 0, 0.1)
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton }).advance(system, 0, 0.1)
     return { y: y()[0]!, damped: report.diagnostics.dampedIterates }
   }
   test('one refused iterate: the update is halved, the step converges to the same y*', () => {
@@ -109,6 +116,11 @@ describe('Newton iterates outside a law’s domain (damped, never accepted)', ()
     expect(r.y).toBeCloseTo(1 / 6, 12)
     expect(r.damped).toBe(1)
   })
-  test('refused down to the damping floor: the iterate’s own error stands', () => expect(() => run(1000, 0.9999)).toThrow('unsupported'))
+  test('refused down to the damping floor: the iterate’s own error stands', () => expect(() => run(1000, 0.9999)).toThrow('outside-table'))
+  test('an unsupported (not built) stops at once with its unit, undamped', () => {
+    let raised: unknown
+    try { run(1, 0.9, () => new UnsupportedError('plan-RC-13 (link reverse flow)', 'a reverse drop')) } catch (error) { raised = error }
+    expect((raised as UnsupportedError).unit).toBe('plan-RC-13 (link reverse flow)')
+  })
   test('an error that is not a domain refusal is never damped', () => expect(() => run(1, 0.9, () => new Error('boom'))).toThrow('boom'))
 })

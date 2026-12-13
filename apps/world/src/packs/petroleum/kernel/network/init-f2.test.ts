@@ -2,6 +2,7 @@
 // and one opening closing y1 at its target p* (row (y1 − p*)/p*). Steady: y1 = p*, u = c p*, y0 = √(c p*/k).
 import { describe, expect, test } from 'bun:test'
 import { ValidityEvent } from '../properties/validity.ts'
+import { unsupported, type UnsupportedError } from '../unsupported.ts'
 import { initF2, leadCriterionLabel, steadySolve, type SteadySystem } from './init-f2.ts'
 
 const k = 0.5, c = 2, target = 2
@@ -12,7 +13,7 @@ const double = (guess: readonly [number, number], opening: number): SteadySystem
     size: 2, state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
     derivative: (_, x, dy) => f(x, u, dy), evaluate: () => {}, scan: () => { throw new Error('no scans in the short integration') },
     pattern: () => ({ size: 2, columnStart: Int32Array.of(0, 2, 3), rows: Int32Array.of(0, 1, 1) }), scale: () => Float64Array.of(1, 1),
-    donorSides: () => new Int8Array(0), endStops: () => [], applyEndStop: () => {}, phaseState: () => [],
+    donorSides: () => new Int8Array(0), endStops: () => [], phaseState: () => [],
     openings: [{ valveTag: 'XV', target: { kind: 'pressure', volumeId: 'V1', ref: 'op01-field-hot-reference#fieldStreams[streamId=line-arrival,pointId=rf1].pressure_Pa' } }],
     steadyResidual: (x, uu, r) => { f(x, uu, r); r[2] = (x[1]! - target) / target },
     startGuess: (_, out) => { out.set(guess) }, openingGuess: () => Float64Array.from(u), applyOpenings: next => { u = Float64Array.from(next) },
@@ -44,5 +45,21 @@ describe('initF2 and steadySolve', () => {
     try { initF2(double([1, 1], 1), 'rf1', { ...settings, maxIterations: 0, preIntegration_s: 0 }) } catch (error) { raised = error }
     expect((raised as ValidityEvent).reasonId).toBe('start-not-converged')
     expect((raised as ValidityEvent).message).toContain('V')
+  })
+
+  test('NUM-02: the converged start and a converged steady solve are handed to the system, nothing else', () => {
+    const seen: number[][] = [], system = { ...double([1, 1], 1), converged: (y: Float64Array, u: Float64Array) => { seen.push([...y, ...u]) } }
+    initF2(system, 'rf1', settings)
+    steadySolve(system, Float64Array.of(2, 2), settings)
+    expect(seen.length).toBe(2)
+    for (const z of seen) expect([z[0]!, z[1]!, z[2]!].map((v, i) => v / [Math.sqrt((c * target) / k), target, c * target][i]! - 1).every(e => Math.abs(e) < 1e-9)).toBe(true)
+  })
+
+  test('SE-03: a not-built refusal at a trial stops the solve with its unit, undamped', () => {
+    const system = double([1, 1], 1)
+    const refusing = { ...system, steadyResidual: (x: Float64Array, u: Float64Array, r: Float64Array) => { if (u[0]! > 1.5) unsupported('plan-RC-13 (link reverse flow)', 'a reverse drop'); system.steadyResidual(x, u, r) } }
+    let raised: unknown
+    try { initF2(refusing, 'rf1', { ...settings, preIntegration_s: 0 }) } catch (error) { raised = error }
+    expect((raised as UnsupportedError).unit).toBe('plan-RC-13 (link reverse flow)')
   })
 })

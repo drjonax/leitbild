@@ -26,8 +26,7 @@ describe('PRC F2', () => {
     ['E-6: no aqueous layer', () => outcome(() => slugCatcherLevels(sc, { aqueous_m3: 0, oil_m3: 5 })), 'validity: layer-lost'],
     ['E-7: no gas space', () => outcome(() => slugCatcherLevels(sc, { aqueous_m3: 1, oil_m3: full })), 'validity: gas-space-lost'],
     ['HX-6 duty at rf1', () => heaterOf('OP01.S.20HA5001', 'rf1').duty_W, 303642],
-    ['HX-6 adds its duty to the inlet enthalpy flow', () => heaterOutlet(heaterOf('OP01.S.20HA5001', 'rf1'), false, inlet).flow.enthalpy_W, -5e5 + 303642],
-    ['HX-6 tripped adds nothing', () => heaterOutlet(heaterOf('OP01.S.20HA5001', 'rf1'), true, inlet).duty_W, 0],
+    ['HX-6 adds its duty to the inlet enthalpy flow', () => heaterOutlet(heaterOf('OP01.S.20HA5001', 'rf1'), inlet).flow.enthalpy_W, -5e5 + 303642],
     ['HX-6 at a tag without a duty is refused', () => outcome(() => heaterOf('OP01.S.20VA005', 'rf1')), 'unsupported: op01-field-hot-reference#fieldEquipment[tag=OP01.S.20VA005,pointId=rf1].duty_W is absent'],
   ]
   test.each(cases)('%s', (_, run, expected) => typeof expected === 'number' ? expect(run() as number).toBeCloseTo(expected, 9) : expect(run()).toEqual(expected))

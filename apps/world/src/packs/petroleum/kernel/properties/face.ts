@@ -42,14 +42,17 @@ export const derivedGammaLabel = 'derived γ (W2-05)'
  * key's denominator sums ṁ c_p over phases (rc47). */
 export interface HeatCapacity { readonly phase: TablePhase; readonly cp_J_per_kg_K: number }
 
-/** The gas phase's derived caloric values (D2-13): from the gas phase's own h and v on the face, never the mixture's;
- * c_p as `HeatCapacity`, c_v = c_p − T v α_p²/κ_T with α_p, κ_T from the same route's v. Admissible only with c_v > 0,
- * c_p > c_v and γ ≤ `propertyDerivationBasis.gammaUpperBound` (blocks/property-derivation-basis.ts); outside, the read
- * raises `gamma-out-of-bound`, never clamped. */
+/** The gas phase's derived caloric values (D2-13): from the gas phase's own h and v on the face, never the mixture's,
+ * on one basis (NUM-03): per mole of the node's gas, v = Z R T/p, c_p = ∂(h M)/∂T on the route, c_v = c_p − T v α_p²/κ_T
+ * with α_p, κ_T from v. Per kg: divide by the state's gas M. Admissible only with c_v > 0, c_p > c_v and γ ≤
+ * `propertyDerivationBasis.gammaUpperBound` (blocks/property-derivation-basis.ts); outside, the read raises
+ * `gamma-out-of-bound`, never clamped. `gammaMassRoute`: the earlier mixed basis (c_p = ∂h/∂T per kg, v at the node M),
+ * reported in the γ comparison until CR-37, never used by a law. */
 export interface DerivedGamma {
-  readonly cp_J_per_kg_K: number
-  readonly cv_J_per_kg_K: number
+  readonly cp_J_per_mol_K: number
+  readonly cv_J_per_mol_K: number
   readonly gamma: number
+  readonly gammaMassRoute: number
   readonly label: typeof derivedGammaLabel
 }
 

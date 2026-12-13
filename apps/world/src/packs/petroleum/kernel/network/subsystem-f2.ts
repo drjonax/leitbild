@@ -21,6 +21,7 @@ import type { ConnectedPlatform, PortVolumeState } from './field.ts'
 import type { OpeningTarget } from './init-f2.ts'
 import type { HeldHeatEntry } from './train/boundary.ts'
 import type { SubnetworkPort } from './subsystem.ts'
+import { unsupported } from '../unsupported.ts'
 
 /** The four RC-47 segments (`model/hot-reference.md` *Segments*); `outside` is beyond the field. */
 export type Segment = 'cg-topsides' | 'interfield-line' | 'hub-inlet-train' | 'silvia-train'
@@ -65,8 +66,9 @@ export interface F2Steady {
   /** D2-31: init's start integration on or off (HY-4 links keep their t = 0 branch while on), and the links' records. */
   readonly startIntegration?: ((on: boolean) => void) | undefined
   readonly startRecords?: (() => ReadonlyArray<StartBranchRecord>) | undefined
-  /** The line's start march against the field hot reference (arrival p, T, inventory, end-cell gas mass fractions). */
-  readonly startRecord?: (() => unknown) | undefined
+  /** An accepted step's end (its last evaluation is at that state): discrete states held through a step update here
+   * (Silvia: the F0 crossings' hold and the direction-only check, interfaces §1, §4; SE-04). */
+  readonly accepted?: (() => void) | undefined
 }
 export interface ValveRecords {
   readonly opening: { readonly valveTag: string; readonly runMin: number; readonly runMax: number; readonly now: number }
@@ -76,7 +78,9 @@ export interface ValveRecords {
   /** D2-29: the F0 per-node implied-heat log at the last F0 solve. */
   readonly f0HeatLog: ReadonlyArray<HeldHeatEntry>
 }
-export interface GammaState { readonly site: string; readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly gasMoleFraction: ReadonlyArray<number>; readonly derivedGamma: number }
+/** `derivedGamma` on the one molar basis (NUM-03); `derivedGammaMassRoute` the earlier mixed basis, both reported in
+ * the NeqSim comparison until CR-37 (the comparison's pass rests on `derivedGamma`). */
+export interface GammaState { readonly site: string; readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly gasMoleFraction: ReadonlyArray<number>; readonly derivedGamma: number; readonly derivedGammaMassRoute: number }
 export type F2Platform = ConnectedPlatform & { readonly steady: F2Steady }
 
 /** Field-wide row scales (plan-RC-47 Settings): N rows by the point's field inflow, U rows by Σ ṁ c_p × 1 K. */
@@ -143,8 +147,7 @@ export const travelStops = (tags: ReadonlyArray<string>, offsets: ReadonlyArray<
 // spec: model/hot-reference.md#valve-openings-and-controller-outputs
 export const openingRoot = (excess: (h: number) => number, what: string): number => {
   const h = bracketedRoot(excess, Number.EPSILON, 1, Number.EPSILON)
-  if (h === undefined) throw new Error(`unsupported: no opening in (0, 1] passes the hot-reference flow of ${what}`)
-  return h
+  return h ?? unsupported('a later case (an opening past full travel)', `an opening in (0, 1] that passes the hot-reference flow of ${what}`)
 }
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const portStateOf = (plantId: string, portId: string, view: F2InventoryView): PortVolumeState => ({ plantId, portId, volumeId: view.volumeId, state: view.state })
@@ -241,9 +244,9 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
 // spec: model/phase-properties.md#phase-properties-at-runtime
 export const gasGamma = (site: string, face: PropertyFace, state: Pick<FlashState, 'pressure_Pa' | 'temperature_K' | 'split'>): GammaState => {
   const j = state.split.phases.indexOf('gas')
-  if (j < 0) throw new Error(`unsupported: no gas phase at ${site}`)
-  const x = state.split.moles[j]!, total = x.reduce((a, b) => a + b, 0)
-  return { site, volumeId: face.volumeId, pressure_Pa: state.pressure_Pa, temperature_K: state.temperature_K, gasMoleFraction: Array.from(x, v => v / total), derivedGamma: face.gasGammaAt(state.pressure_Pa, state.temperature_K).gamma }
+  if (j < 0) unsupported('a later case (no gas at a γ site)', site)
+  const x = state.split.moles[j]!, total = x.reduce((a, b) => a + b, 0), g = face.gasGammaAt(state.pressure_Pa, state.temperature_K)
+  return { site, volumeId: face.volumeId, pressure_Pa: state.pressure_Pa, temperature_K: state.temperature_K, gasMoleFraction: Array.from(x, v => v / total), derivedGamma: g.gamma, derivedGammaMassRoute: g.gammaMassRoute }
 }
 /** Row scales at the point (plan-RC-47 Settings): the field's inflow (the producers' wellstream and Silvia's own feed)
  * in mol/s, and its Σ ṁ c_p in W/K, each inlet on its face at its state. */
@@ -257,4 +260,4 @@ export const f2Scales = (table: PropertyTableS2, pointId: string, producers: num
   return { inflow_mol_per_s: producers * sum(n) + sum(feed.moles), heatCapacity_W_per_K: producers * wells + heatCapacityFlow(feed.face, feed.state, feedMass) }
 }
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
-export const unsupportedPort = (plantId: string, what: string): never => { throw new Error(`unsupported: ${plantId} has no ${what} at F2 (or it is read before its first evaluation)`) }
+export const unsupportedPort = (plantId: string, what: string): never => unsupported(`a later case (${plantId} at F2)`, `${what} (or a read before its first evaluation)`)

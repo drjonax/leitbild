@@ -6,6 +6,7 @@ import type { FlashState } from '../properties/uv.ts'
 import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
+const noHem = (): never => { throw new Error('the gas form reads no HEM inlet') }
 const choke: Choke = { tag: 'T', characteristic: 'equal-percentage', rangeability: 50, flowCoefficientMax_m2: 0.000408, pressureDropRatioFactor_fraction: 0.54, strokeTime_s: 60, positionerTimeConstant_s: 0.1 }
 const inlet: ChokeCurveProps = { rate_Sm3_per_s: 1.5, inletPressure_Pa: 26.3e6, inletDensity_kg_per_m3: 200, inletEnthalpy_J_per_kg: 0, gamma: 1.65, hemCriticalRatio_fraction: 0.46, gasMassFraction: 0.96 }
 const fgxt = 1.65 / 1.4 * 0.54
@@ -14,12 +15,11 @@ const iec = (f: number, xs: number) => 0.000408 * f * (1 - xs / (3 * fgxt)) * Ma
 describe('choke flow (HY-4 gas branch, capped)', () => {
   const f37 = 50 ** (0.37 - 1)
   const cases: ReadonlyArray<readonly [string, () => unknown, unknown]> = [
-    ['choked at the HEM cap 0.46 < F_γ x_T', () => chokeFlow(choke, 0.37, inlet, 4.98e6).massFlow_kg_per_s, iec(f37, 0.46)],
-    ['subcritical below the cap: x_s = x', () => chokeFlow(choke, 0.37, inlet, 26.3e6 * 0.9).massFlow_kg_per_s, iec(f37, 0.1)],
-    ['F_γ x_T binds when the cap lies above it', () => chokeFlow(choke, 1, { ...inlet, hemCriticalRatio_fraction: 0.9 }, 1e6).massFlow_kg_per_s, iec(1, fgxt)],
-    ['zero travel is shut', () => chokeFlow(choke, 0, inlet, 4.98e6).regime, 'shut'],
-    ['below gas mass fraction 0.8 without its HEM inlet: refused', () => outcome(() => chokeFlow(choke, 0.37, { ...inlet, gasMassFraction: 0.79 }, 4.98e6)), 'unsupported'],
-    ['Δp ≤ 0 is refused', () => outcome(() => chokeFlow(choke, 0.37, inlet, 26.3e6)), 'unsupported'],
+    ['choked at the HEM cap 0.46 < F_γ x_T', () => chokeFlow(choke, 0.37, inlet, 4.98e6, noHem).massFlow_kg_per_s, iec(f37, 0.46)],
+    ['subcritical below the cap: x_s = x', () => chokeFlow(choke, 0.37, inlet, 26.3e6 * 0.9, noHem).massFlow_kg_per_s, iec(f37, 0.1)],
+    ['F_γ x_T binds when the cap lies above it', () => chokeFlow(choke, 1, { ...inlet, hemCriticalRatio_fraction: 0.9 }, 1e6, noHem).massFlow_kg_per_s, iec(1, fgxt)],
+    ['zero travel is shut', () => chokeFlow(choke, 0, inlet, 4.98e6, noHem).regime, 'shut'],
+    ['Δp ≤ 0 is refused', () => outcome(() => chokeFlow(choke, 0.37, inlet, 26.3e6, noHem)), 'unsupported'],
     ['travel: full stroke rate when far from the demand', () => chokeTravelDerivative(choke, 1, 0.2), 1 / 60],
     ['travel: linear zone near the demand', () => chokeTravelDerivative(choke, 0.3701, 0.37), 0.0001 / 0.1],
     ['travel: at rest on the demand', () => chokeTravelDerivative(choke, 0.37, 0.37), 0],
@@ -52,10 +52,9 @@ describe('HEM (HY-4) against the ideal-gas nozzle', () => {
   })
   test('small drop: ṁ → C √(ρ Δp) (C_dA_t = C/√2)', () => {
     const dp = p1 * 1e-5
-    expect(hemFlow(ps, gasInlet, 0.01, p1 - dp, 1) / (0.01 * Math.sqrt(gasInlet.density_kg_per_m3 * dp))).toBeCloseTo(1, 4)
+    expect(hemFlow(ps, gasInlet, 0.01, p1 - dp) / (0.01 * Math.sqrt(gasInlet.density_kg_per_m3 * dp))).toBeCloseTo(1, 4)
   })
-  test('a link at or past the HEM maximum is refused (subcritical only, plan-RC-13)', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * (1 - critical - 1e-3), 1))).toBe('unsupported'))
-  test('a link drop past the range it was searched to is refused', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * 0.9, 0.05))).toBe('unsupported'))
+  test('a link at or past the HEM maximum is refused (subcritical only, plan-RC-13)', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * (1 - critical - 1e-3)))).toBe('unsupported'))
   test('D2-22 at a choke: subcritical G(p_2) below the maximum', () => expect(hemChokeFlux(ps, gasInlet, p1 * 0.8)).toEqual({ flux_kg_per_m2_s: hemFlux(ps, gasInlet, p1 * 0.8), regime: 'hy4-hem-subcritical' }))
   test('D2-22 at a choke: critical G(p_t*) past it, the search reading only drops up to p_2', () => {
     read.length = 0

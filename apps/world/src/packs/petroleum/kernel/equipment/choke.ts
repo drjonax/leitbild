@@ -83,7 +83,7 @@ export interface Choke {
 /** f(h) of a characteristic; f(0) = 0 (the runtime rule for equal percentage). */
 // spec: systems/wells/trees-and-chokes.md#equations-and-validity
 export const inherentCharacteristic = (characteristic: string, h: number): number => {
-  if (!(h >= 0 && h <= 1)) throw new Error(`unsupported: travel ${h} outside [0, 1]`)
+  if (!(h >= 0 && h <= 1)) unsupported('case-RC-53 (E-2)', `travel ${h} outside [0, 1]`)
   if (h === 0) return 0
   if (characteristic === 'equal-percentage') return equalPercentageRangeability ** (h - 1)
   if (characteristic === 'linear') return h
@@ -119,16 +119,15 @@ export const iecGasFlow = (C: number, xT: number, gamma: number, p1: number, rho
 export const gammaXT = (gamma: number, xT: number): number => gamma / airGamma * xT
 
 /** Mass flow through the choke, kg/s, from the curve properties at the well's rate. Δp ≤ 0 raises. Below 0.8 HEM
- * (D2-22) on `hem`'s inlet at the same rate; without it the HEM branch raises. */
+ * (D2-22) on `hem`'s inlet at the same rate (read only on that branch). */
 // spec: systems/wells/trees-and-chokes.md#equations-and-validity
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number, hem?: () => HemInlet, branch?: MultiphaseLaw): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
+export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number, hem: () => HemInlet, branch?: MultiphaseLaw): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
   const x = (inlet.inletPressure_Pa - downstream_Pa) / inlet.inletPressure_Pa
   if (!(x > 0)) return unsupported('plan-RC-13 (choke reverse flow)', `${choke.tag} drop ratio ${x}`)
   const f = inherentCharacteristic(choke.characteristic, travel_fraction)
   if (f === 0) return { massFlow_kg_per_s: 0, regime: 'shut' }
   if ((branch ?? hy4Law(inlet.gasMassFraction)) === 'iec-gas-capped') return { massFlow_kg_per_s: iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, x, inlet.hemCriticalRatio_fraction), regime: 'iec-gas-capped' }
-  if (hem === undefined) return unsupported('case-RC-47 (HEM inlet)', `${choke.tag} at gas mass fraction ${inlet.gasMassFraction} without its HEM inlet`)
   const { ps, mixture } = hem()
   const G = hemChokeFlux(ps, mixture, downstream_Pa)
   return { massFlow_kg_per_s: choke.flowCoefficientMax_m2 * f / Math.SQRT2 * G.flux_kg_per_m2_s, regime: G.regime }
@@ -137,7 +136,7 @@ export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCur
 /** dh/dt toward the demand at the full-stroke rate limit (linear zone of width τ_p/T); a stop reached raises (E-2). */
 // spec: systems/wells/trees-and-chokes.md#dynamics-of-interest
 export const chokeTravelDerivative = (choke: Choke, demand_fraction: number, travel_fraction: number): number => {
-  if (!(demand_fraction >= 0 && demand_fraction <= 1)) throw new Error(`unsupported: demand ${demand_fraction} on ${choke.tag}`)
+  if (!(demand_fraction >= 0 && demand_fraction <= 1)) unsupported('case-RC-53 (E-2)', `demand ${demand_fraction} on ${choke.tag}`)
   const limit = 1 / choke.strokeTime_s
   const rate = Math.min(Math.max((demand_fraction - travel_fraction) / choke.positionerTimeConstant_s, -limit), limit)
   if (travel_fraction < 0 || travel_fraction > 1 || (travel_fraction === 1 && rate > 0) || (travel_fraction === 0 && rate < 0)) return unsupported('case-RC-53', `E-2 location (${choke.tag} at ${travel_fraction})`)
@@ -201,7 +200,7 @@ export const hemFlux = (ps: PsFlash, inlet: Mixture, throat_Pa: number): number 
   const t = ps(inlet.component_mol, inlet.entropy_J_per_K, throat_Pa, inlet.temperature_K)
   const [mass, volume, enthalpy] = t.phases.reduce(([m, v, h], p) => [m + p.moles * p.molarMass_kg_per_mol, v + p.moles * p.molarVolume_m3_per_mol, h + p.moles * p.molarEnthalpy_J_per_mol], [0, 0, 0])
   const drop = inlet.enthalpy_J_per_kg - enthalpy / mass
-  if (!(drop >= 0)) throw new Error(`unsupported: HEM enthalpy drop ${drop} J/kg at ${throat_Pa} Pa is negative`)
+  if (!(drop >= 0)) unsupported('plan-RC-13 (HEM)', `a negative HEM enthalpy drop ${drop} J/kg at ${throat_Pa} Pa`)
   return mass / volume * Math.sqrt(2 * drop)
 }
 
@@ -235,13 +234,12 @@ export const hemChokeFlux = (ps: PsFlash, inlet: Mixture, downstream_Pa: number)
   return { flux_kg_per_m2_s: hemFlux(ps, inlet, inlet.pressure_Pa * (1 - hemCriticalRatio(ps, inlet, x))), regime: 'hy4-hem-critical' }
 }
 
-/** Subcritical HEM mass flow at an end link, kg/s: C_dA_t = C/√2 (W2-14) times G(p_2). A drop at or past
- * `searchedTo`, or where G no longer rises at p_2 (critical: plan-RC-13), raises. */
+/** Subcritical HEM mass flow at an end link, kg/s: C_dA_t = C/√2 (W2-14) times G(p_2). A drop where G no longer rises
+ * at p_2 (critical: plan-RC-13) raises; the rise test decides, no search bound (D2-21, REL). */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number, searchedTo: number): number => {
+export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number): number => {
   const x = (inlet.pressure_Pa - downstream_Pa) / inlet.pressure_Pa
   if (!(x > 0)) return unsupported('plan-RC-13 (link reverse flow)', `HEM drop ratio ${x}`)
-  if (!(x < searchedTo)) return unsupported('plan-RC-13 (HEM critical search)', `drop ratio ${x} at or past ${searchedTo}`)
   const G2 = hemFlux(ps, inlet, downstream_Pa)
   if (!rises(ps, inlet, downstream_Pa, G2)) return unsupported('plan-RC-13 (HEM critical at a link)', `G no longer rises at drop ratio ${x}`)
   return C_m2 / Math.SQRT2 * G2

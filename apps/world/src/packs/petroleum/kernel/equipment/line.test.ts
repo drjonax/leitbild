@@ -52,14 +52,13 @@ describe('OE-14 on a riser face (Nicklin), OE-16, E-13, OE-15', () => {
   const J = alphaG * (1 - alphaG) * s
   const [G, L] = [A * 50 * (alphaG * j + J), A * 800 * ((1 - alphaG) * j - J)]
   const flux = faceFlux(face, geometry, a, b, 1, drift)
-  const link = lineEndLink(geometry, 'to', 'V', { tag: 'HV', characteristic: 'equal-percentage', flowCoefficientMax_m2: 0.0033, pressureDropRatioFactor_fraction: 0.54 }, 0.45)
+  const link = lineEndLink(geometry, 'to', 'V', { tag: 'HV', characteristic: 'equal-percentage', flowCoefficientMax_m2: 0.0033, pressureDropRatioFactor_fraction: 0.54 })
   const cases: ReadonlyArray<readonly [string, () => unknown, unknown]> = [
     ['gas: component 0 at 10 mol per 0.2 kg', () => flux.gas.component_mol_per_s[0], 50 * G],
     ['gas: enthalpy at 1e4 J per 0.2 kg', () => flux.gas.enthalpy_W, 5e4 * G],
     ['liquid: component 1 at 5 mol per 0.5 kg', () => flux.liquid.component_mol_per_s[1], 10 * L],
     ['donors: convective and drift from the upstream cell', () => flux.donor, { convective: 'from', drift: 'from' }],
     ['dW/dt = A[Δp/Δx − ρ̄ g sin θ − τ_HY-2]', () => faceMomentumDerivative(face, geometry, a, b, 1, drift), A * (1e4 / 10 - rho * 9.80665 - homogeneousFriction(0.23022, 4.5e-5, rho, 3.2e-4 * (1 - alphaG) + 1.2e-5 * alphaG, j))],
-    ['a face valve travel raises (E-2, RC-53)', () => outcome(() => faceMomentumDerivative(face, geometry, a, b, 1, drift, 1)), 'unsupported: E-2 at the face valve of f is built in case-RC-53'],
     ['E-13: a cell without gas space', () => outcome(() => faceFlux(face, geometry, a, state(4.99e6, 0), 1, drift)), 'validity: line-cell-liquid-full at undefined'.split(' at')[0]],
     ['OE-16 submerged: U π D Δx (T − T_sea)', () => cellHeatLoss(geometry, geometry.cells[30]!, 280.15), 90 * Math.PI * 0.23022 * 12454.5 / 50 * 3],
     ['OE-16 above the sea: adiabatic', () => cellHeatLoss(geometry, geometry.cells[0]!, 280.15), 0],

@@ -589,7 +589,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2) | join-rc47: 340"
     },
     "kernel/properties/uv.ts": {
-      "estimate": 150,
+      "estimate": 180,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -601,7 +601,7 @@
         "model/operating-equations.md#oe-02-energy-balance-per-volume",
         "model/phase-properties.md#phase-properties-at-runtime"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | fix-rc47 K (NUM-01 flash on p, polish): 180; REL to confirm"
     },
     "kernel/properties/face.ts": {
       "estimate": 80,

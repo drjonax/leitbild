@@ -4,9 +4,9 @@
 // degenerate. Phase flags from each node record (`flag`, `present`); incipient corners dropped from the property
 // weights; extrapolated-corner K formed from the receipt's `fromNodes`; a failed node makes its cells validity events
 // for every phase; a null caloric value the read needs is a validity event (D-31). The S1 reader is not changed.
-// c_p is ∂h/∂T of the same bilinear route; the gas phase's c_v = c_p − T v α_p²/κ_T from its own v = Z R T/(p M) on
-// the route, M held in the derivatives (D2-13, `derived γ (W2-05)`), bounded by c_v > 0, c_p > c_v, γ ≤ the S1
-// generator's bound.
+// c_p is ∂h/∂T of the same bilinear route. Derived γ (D2-13, `derived γ (W2-05)`): per mole of the gas phase, c_v =
+// c_p − T v α_p²/κ_T with v = Z R T/p and c_p = ∂(h M)/∂T on the route (NUM-03), bounded by c_v > 0, c_p > c_v, γ ≤
+// the S1 generator's bound.
 import type { ShapedFamilyS2, TablePhaseS2 } from '../../../blocks/reader.ts'
 import { loadPhasePropertiesTableS2, phasePropertiesTableS2Meta as meta } from '../../../blocks/phase-properties-table-s2.ts'
 import { op01PropertyMethodS2 } from '../../../blocks/op01-property-method-s2.ts'
@@ -75,7 +75,8 @@ const rolePhrases: Readonly<Record<string, ReadonlyArray<string>>> = { liquid: [
 /** D2-28: the family an outlet stream `<tag>-<role>` is read on, where a family's `volumes` text names both the tag and
  * the role's leg; undefined (the node's family) where none does; two families naming it raise (none is picked). */
 // spec: model/phase-properties.md#s2-stream-families
-export const streamFamilyOf = (streamId: string, declared: ReadonlyArray<DeclaredFamily> = op01PropertyMethodS2.get('streamFamilies' as never)): string | undefined => {
+export const streamFamilyOf = (streamId: string): string | undefined => {
+  const declared: ReadonlyArray<DeclaredFamily> = op01PropertyMethodS2.get('streamFamilies' as never)
   const m = /^([0-9A-Z]+)-([a-z]+)$/.exec(streamId)
   if (m === null) throw new Error(`unsupported: outlet stream id ${streamId} is not <tag>-<role>`)
   const phrases = rolePhrases[m[2]!] ?? []
@@ -134,18 +135,21 @@ export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray
     }),
     heatCapacityAt,
     gasGammaAt: (p, T) => inVolume(volumeId, () => {
-      const cp = heatCapacityAt('gas', p, T).cp_J_per_kg_K
-      const Z = blend('gas', 'compressibility_fraction', p, T), M = blend('gas', 'molarMass_kg_per_mol', p, T)
-      // α_p, κ_T at the phase's composition: from Z on the route with M held. M's change between nodes is the
-      // equilibrium gas changing composition, not expansion (in rf1-separator-oil at 0.2 MPa it would make α < 0).
-      const v = (Z.value * R * T) / (p * M.value)
+      // NUM-03 (D2-13): one basis, per mole of the gas phase on the route. Molar volume v = Z R T/p and molar enthalpy
+      // h·M, each from its node rows; α_p, κ_T from v, c_p from h·M, so the equilibrium gas's change of composition
+      // between nodes enters every derivative the same way (the route holds no other composition). γ needs no M.
+      const h = blend('gas', 'enthalpy_J_per_kg', p, T), Z = blend('gas', 'compressibility_fraction', p, T), M = blend('gas', 'molarMass_kg_per_mol', p, T)
+      const v = (Z.value * R * T) / p
       const alpha = Z.dT / Z.value + 1 / T // ∂ln v/∂T at p
       const kappa = (1 - Z.dLnP / Z.value) / p // −∂ln v/∂p at T
+      const cp = h.dT * M.value + h.value * M.dT
       const cv = cp - (T * v * alpha * alpha) / kappa
       const gamma = cp / cv
       const bound = propertyDerivationBasis.gammaUpperBound.value
-      if (!(kappa > 0 && cv > 0 && cp > cv && gamma <= bound)) throw new ValidityEvent('gamma-out-of-bound', `derived γ ${gamma} (c_p ${cp}, c_v ${cv}, κ_T ${kappa}) at (${p} Pa, ${T} K) on ${familyId}: outside c_v > 0, c_p > c_v, γ ≤ ${bound} (${propertyDerivationBasis.gammaUpperBound.source})`)
-      return { cp_J_per_kg_K: cp, cv_J_per_kg_K: cv, gamma, label: derivedGammaLabel }
+      if (!(kappa > 0 && cv > 0 && cp > cv && gamma <= bound)) throw new ValidityEvent('gamma-out-of-bound', `derived γ ${gamma} (c_p ${cp}, c_v ${cv} J/(mol K), κ_T ${kappa}) at (${p} Pa, ${T} K) on ${familyId}: outside c_v > 0, c_p > c_v, γ ≤ ${bound} (${propertyDerivationBasis.gammaUpperBound.source})`)
+      // The previous mixed basis (c_p = ∂h/∂T per kg with v per kg at the node M), reported beside it until CR-37.
+      const massRoute = (h.dT * M.value) / (h.dT * M.value - (T * v * alpha * alpha) / kappa)
+      return { cp_J_per_mol_K: cp, cv_J_per_mol_K: cv, gamma, gammaMassRoute: massRoute, label: derivedGammaLabel }
     }),
   }
 }

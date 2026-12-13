@@ -52,8 +52,6 @@ export interface EndLink {
   /** C of the elements in series at full travel, m2. */
   readonly seriesCoefficient_m2: number
   readonly throatArea: 'C/sqrt2 (W2-14)'
-  /** HEM critical drop ratio at the point, computed once at init (choke.ts hemCriticalRatio). */
-  readonly hemCriticalRatio_fraction: number
 }
 
 export interface LineGeometry {
@@ -109,7 +107,7 @@ export const lineGeometry = (parameters: LineParameters, cells: LineClosureInput
 
 /** The end link at `end`: the valve from its block row, the pipe from the valve to the end cell's centre. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
-export const lineEndLink = (geometry: LineGeometry, end: 'from' | 'to', volumeId: string, valve: { readonly tag: string; readonly characteristic: string; readonly flowCoefficientMax_m2: number; readonly pressureDropRatioFactor_fraction?: number | undefined }, hemCriticalRatio_fraction: number): EndLink => {
+export const lineEndLink = (geometry: LineGeometry, end: 'from' | 'to', volumeId: string, valve: { readonly tag: string; readonly characteristic: string; readonly flowCoefficientMax_m2: number; readonly pressureDropRatioFactor_fraction?: number | undefined }): EndLink => {
   const cell = end === 'from' ? geometry.cells[0]! : geometry.cells[geometry.cells.length - 1]!
   const D = geometry.innerDiameter_m
   const pipeLength_m = cell.length_m / 2
@@ -117,7 +115,7 @@ export const lineEndLink = (geometry: LineGeometry, end: 'from' | 'to', volumeId
   const pipeCoefficient_m2 = geometry.area_m2 * Math.sqrt(2 / K)
   return {
     end, valveTag: valve.tag, volumeId, characteristic: valve.characteristic, valveCoefficientMax_m2: valve.flowCoefficientMax_m2, pressureDropRatioFactor_fraction: valve.pressureDropRatioFactor_fraction,
-    pipeLength_m, pipeCoefficient_m2, seriesCoefficient_m2: (valve.flowCoefficientMax_m2 ** -2 + pipeCoefficient_m2 ** -2) ** (-1 / 2), throatArea: 'C/sqrt2 (W2-14)', hemCriticalRatio_fraction,
+    pipeLength_m, pipeCoefficient_m2, seriesCoefficient_m2: (valve.flowCoefficientMax_m2 ** -2 + pipeCoefficient_m2 ** -2) ** (-1 / 2), throatArea: 'C/sqrt2 (W2-14)',
   }
 }
 
@@ -136,7 +134,7 @@ const lumps = (state: FlashState): { readonly gas: PhaseLump; readonly liquid: P
 /** A mass flow (kg/s) of a phase lump as component and enthalpy flows; a flow out of a cell without the phase raises. */
 const carried = (lump: PhaseLump, massFlow: number, into: { moles: Float64Array; enthalpy: number }): void => {
   if (massFlow === 0) return
-  if (!(lump.mass > 0)) throw new Error(`unsupported: ${massFlow} kg/s drawn from an absent phase`)
+  if (!(lump.mass > 0)) unsupported('a later case (a phase leaving a line cell)', `${massFlow} kg/s drawn from an absent phase`)
   for (let i = 0; i < into.moles.length; i++) into.moles[i]! += massFlow * lump.moles[i]! / lump.mass
   into.enthalpy += massFlow * lump.enthalpy / lump.mass
 }
@@ -172,11 +170,10 @@ export const faceFlux = (face: LineFace, geometry: LineGeometry, a: FlashState, 
 }
 
 /** OE-14 dW_f/dt, kg/s2: A[(p_c − p_c+1)/Δx_f − ρ̄ g sin θ − τ_f], τ_f from (a)'s HY-6 shear or HY-2 on the mixture
- * (viscosities of the table's mean state). A face valve travel raises (closure and loss are RC-53's, E-2). */
+ * (viscosities of the table's mean state). A face valve's law is parked with RC-53 (E-2, REL). */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/hydraulics.md#hy-7-drift-closure-for-oe-14
-export const faceMomentumDerivative = (face: LineFace, geometry: LineGeometry, a: FlashState, b: FlashState, W_kg_per_s: number, drift: DriftTable, travel?: number): number => {
-  if (travel !== undefined) return unsupported('case-RC-53', `E-2 at the face valve of ${face.faceId}`)
+export const faceMomentumDerivative = (face: LineFace, geometry: LineGeometry, a: FlashState, b: FlashState, W_kg_per_s: number, drift: DriftTable): number => {
   const A = geometry.area_m2
   const { meanDensity, j, liquidFraction } = faceState(face, a, b, W_kg_per_s, A)
   const { mean } = drift.inputs
@@ -203,12 +200,12 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
   const f = inherentCharacteristic(link.characteristic, travel)
   const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2) ** (-1 / 2)
   let massFlow = 0
-  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = hemFlow((N, S, p, T) => solvePS(upstream.face, N, S, p, T, settings), mix, C, p2, link.hemCriticalRatio_fraction)
+  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = hemFlow((N, S, p, T) => solvePS(upstream.face, N, S, p, T, settings), mix, C, p2)
   else if (C > 0) {
     if (link.pressureDropRatioFactor_fraction === undefined || Number.isFinite(link.pipeCoefficient_m2)) return unsupported('CR-39 (x_T of a link series)', `the gas form on ${link.valveTag} at gas mass fraction ${mix.gasMassFraction}`)
     if (!(p2 < p1)) return unsupported('plan-RC-13 (link reverse flow)', `${link.valveTag} at Δp ${p1 - p2}`)
     const gamma = upstream.face.gasGammaAt(p1, upstream.state.temperature_K).gamma
-    massFlow = iecGasFlow(C, link.pressureDropRatioFactor_fraction, gamma, p1, mix.density_kg_per_m3, (p1 - p2) / p1, link.hemCriticalRatio_fraction)
+    massFlow = iecGasFlow(C, link.pressureDropRatioFactor_fraction, gamma, p1, mix.density_kg_per_m3, (p1 - p2) / p1)
   }
   const flow = { component_mol_per_s: mix.component_mol.map(n => massFlow * n / mix.mass_kg), enthalpy_W: massFlow * mix.enthalpy_J_per_kg }
   return { flow, law, gasMassFraction: mix.gasMassFraction }

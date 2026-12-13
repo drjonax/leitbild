@@ -10,14 +10,14 @@
 // cell is drawn by its link in situ (OE-15), so at steady state it holds the throughput composition (no-slip fill).
 // Its (p, T) are shot so that the departure link from the manifold passes the throughput rate and the manifold's
 // enthalpy flow closes cell 1's energy. No HY-7 call of its own: the face law is inverted, not re-derived.
-import { factorDense, solveDense } from './integrator-f2.ts'
+import { factorDense, isDomainRefusal, solveDense } from './integrator-f2.ts'
 import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, type EndLink, type LineGeometry } from '../equipment/line.ts'
 import { bracketedRoot, type DriftTable } from '../equipment/drift.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { stateAtPT, type FlashSettings, type FlashState } from '../properties/uv.ts'
-import { ValidityEvent } from '../properties/validity.ts'
+import type { ValidityEvent } from '../properties/validity.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
-import { unsupported, UnsupportedError } from '../unsupported.ts'
+import { unsupported } from '../unsupported.ts'
 
 export interface LineStartInput {
   readonly geometry: LineGeometry
@@ -25,12 +25,11 @@ export interface LineStartInput {
   readonly lineFace: PropertyFace
   readonly fromFace: PropertyFace
   readonly departureLink: EndLink
-  /** The manifold's start state and the throughput (mol/s per component, kg/s) and its enthalpy flow there, W. */
+  /** The manifold's start state and the throughput (mol/s per component, kg/s). */
   readonly manifold: FlashState
   readonly throughput_mol_per_s: Float64Array
   readonly W_kg_per_s: number
-  readonly manifoldEnthalpy_W: number
-  /** Per cell (p, T) of the forward march: the first guess. */
+  /** Per cell (p, T): the first guess (the plan's Init row: linear between the departure and arrival states). */
   readonly guess: ReadonlyArray<{ readonly pressure_Pa: number; readonly temperature_K: number }>
   /** The integrator's row scales: N rows, U rows, W rows. */
   readonly scales: { readonly inflow_mol_per_s: number; readonly heatCapacity_W_per_K: number; readonly face_kg_per_s2: number }
@@ -41,16 +40,15 @@ export interface LineStart { readonly cells: ReadonlyArray<CellStart>; readonly 
 
 /** Scaled tolerance of the start as a whole (numerical): every dN/dt, dU/dt, dW/dt row of the start state meets it.
  * The alternating passes settle near 2e-8 scaled (their floor at rf1), so the start is taken a decade above. */
-export const lineStartTolerance = 1e-7 // xbuild:literal numerical: start tolerance (scaled rows)
+const lineStartTolerance = 1e-7 // xbuild:literal numerical: start tolerance (scaled rows)
 /** Scaled tolerance of each cell solve and each cell's energy root (numerical). */
 const cellTolerance = 1e-10 // xbuild:literal numerical: cell-solve tolerance (scaled rows)
 const cellIterations = 40 // xbuild:literal numerical: Newton cap per cell solve
 const shotIterations = 300 // xbuild:literal numerical: cap on the backward/forward passes
 const dampingFloor = 2 ** -20 // xbuild:literal numerical: damping floor of the cell solve
-const domain = (e: unknown) => e instanceof UnsupportedError || e instanceof ValidityEvent || (e instanceof Error && e.message.startsWith('unsupported:'))
-
-/** Damped Newton with a forward-difference Jacobian on F(u) (max-norm backtracking; a trial outside a law's domain or
- * with a non-positive mole count is a failed trial). */
+/** Damped Newton with a forward-difference Jacobian on F(u) (max-norm backtracking; a trial with a non-positive mole
+ * count, or outside the model's domain (a validity event, SE-03), is a failed trial; an `unsupported` stops undamped;
+ * with every trial failed the last refusal is raised). */
 const newton = (F: (u: Float64Array) => Float64Array, u0: Float64Array, step: (u: Float64Array, i: number) => number, positive: (u: Float64Array) => boolean, cap: number, what: string): { readonly u: Float64Array; readonly size: number } => {
   let u = Float64Array.from(u0), r = F(u)
   const norm = (v: Float64Array) => v.reduce((m, x) => Math.max(m, Math.abs(x)), 0)
@@ -61,12 +59,13 @@ const newton = (F: (u: Float64Array) => Float64Array, u0: Float64Array, step: (u
     for (let j = 0; j < m; j++) { const h = step(u, j), up = Float64Array.from(u); up[j]! += h; const rj = F(up); for (let i = 0; i < m; i++) A[i * m + j] = (rj[i]! - r[i]!) / h }
     const d = Float64Array.from(r, v => -v)
     solveDense(A, factorDense(A, m), d)
-    let lambda = 1, done = false
+    let lambda = 1, done = false, refused: ValidityEvent | undefined
     for (; lambda >= dampingFloor; lambda /= 2) {
       const trial = Float64Array.from(u, (v, i) => v + lambda * d[i]!)
       if (!positive(trial)) continue
-      try { const rt = F(trial); if (norm(rt) < size) { u = trial; r = rt; done = true; break } } catch (e) { if (!domain(e)) throw e }
+      try { const rt = F(trial); refused = undefined; if (norm(rt) < size) { u = trial; r = rt; done = true; break } } catch (e) { if (!isDomainRefusal(e)) throw e; refused = e }
     }
+    if (!done && refused !== undefined) throw refused
     if (!done) return unsupported('init-f2 (line start)', `${what}: no decrease below scaled residual ${size} (the face law does not carry the throughput here)`)
   }
   return { u, size: norm(r) }
@@ -119,9 +118,15 @@ export const consistentLineStart = (input: LineStartInput): LineStart => {
       const out = (T: number) => { const a = at(m, p, T); return k < N - 1 ? (f => f.gas.enthalpy_W + f.liquid.enthalpy_W)(flux(k, a, cells[k + 1]!.state, faces[k]!)) : (a.H_J / mass) * W }
       const r = (T: number) => (Hin - out(T) - cellHeatLoss(geometry, geometry.cells[k]!, T)) / scales.heatCapacity_W_per_K
       const T0 = cells[k]!.state.temperature_K
-      let T = T0
-      for (let i = 0; i < cellIterations && Math.abs(r(T)) > cellTolerance; i++) { const h = Math.sqrt(Number.EPSILON) * T, d = (r(T + h) - r(T)) / h; T -= r(T) / d }
-      if (!(Math.abs(r(T)) <= cellTolerance)) return unsupported('init-f2 (line start)', `cell ${k + 1}: no temperature closes its energy (scaled ${r(T)})`)
+      let T = T0, rT = r(T)
+      for (let i = 0; i < cellIterations && Math.abs(rT) > cellTolerance; i++) {
+        const h = Math.sqrt(Number.EPSILON) * T, step = -rT / ((r(T + h) - rT) / h)
+        // SE-03: a trial T outside the model's domain (a validity event, e.g. aqueous freezing) is backtracked.
+        for (let lambda = 1; ; lambda /= 2) {
+          try { rT = r(T + lambda * step); T += lambda * step; break } catch (e) { if (!isDomainRefusal(e) || lambda <= dampingFloor) throw e }
+        }
+      }
+      if (!(Math.abs(rT) <= cellTolerance)) return unsupported('init-f2 (line start)', `cell ${k + 1}: no temperature closes its energy (scaled ${rT})`)
       cells[k] = { N: m, state: at(m, p, T) }
       Hin = out(T)
     }

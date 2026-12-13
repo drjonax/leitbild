@@ -7,7 +7,7 @@
 // injected provider (the S2 face at RF-1, D2-11). A boundary node fed by an entry (27VG001) stays an F0 node and its
 // entry is the crossing; one fed by none (20VA002, an F2 inventory) leaves the network, and what is routed to it
 // crosses back. At F0 machines and coolers pass moles through: their work and duty are inside the held-T heat of the
-// node they feed, so `machineWork_W` and `coolerDuty_W` are 0 here and the segment's W + Q is the sum of the heats.
+// node they feed, so neither is published (absent, never 0: SE-05) and the segment's W + Q is the sum of the heats.
 import { boundaryLimitedReasons, type F0BoundaryCrossing, type F0BoundaryVolumeId, type InventoryFlow } from '../../inventory/f2-types.ts'
 import type { PropertyFace } from '../../properties/face.ts'
 import { splitToOutlets } from '../../properties/node-split.ts'
@@ -24,8 +24,8 @@ export interface TrainEntry {
   readonly enthalpy_W: number
 }
 
-/** The F0 solve with its boundary nodes: crossings back to F2, the held-T heat per node, machine work and cooler duty
- * (explicit energy terms of the silvia-train segment), and (NUM addition) what leaves the field at the train's own
+/** The F0 solve with its boundary nodes: crossings back to F2, the held-T heat (machine work and cooler duty inside it,
+ * `lumped (D2-29)`: absent as terms of their own), and (NUM addition) what leaves the field at the train's own
  * boundaries (export gas, oil, produced water), which the field closure counts as out. */
 export interface F0Solution {
   readonly crossings: ReadonlyArray<F0BoundaryCrossing>
@@ -33,14 +33,16 @@ export interface F0Solution {
   readonly heldTemperatureHeat_W: ReadonlyArray<{ readonly nodeId: string; readonly W: number }>
   /** D2-29: the per-node implied-heat log; a node whose internal stream cannot be evaluated is marked, never dropped. */
   readonly heldTemperatureLog: ReadonlyArray<HeldHeatEntry>
-  readonly machineWork_W: number
-  readonly coolerDuty_W: number
+  /** SE-05: machine work and cooler duty are not evaluated at F0; they are inside the held-T heat. */
+  readonly workAndDuty: typeof lumpedWorkAndDuty
   readonly boundaryOutflows: ReadonlyArray<{ readonly target: string; readonly flow: InventoryFlow }>
 }
 
 /** One node of the implied-heat log (D2-29). */
 export type HeldHeatEntry = { readonly nodeId: string; readonly W: number }
   | { readonly nodeId: string; readonly status: 'validity event, not evaluated'; readonly streamId: string; readonly reasonId: string; readonly detail: string; readonly pressure_Pa: number; readonly temperature_K: number }
+/** SE-05's label for F0 machine work and cooler duty: absent, inside the held-T heat (D2-29). */
+export const lumpedWorkAndDuty = 'lumped (D2-29)'
 /** The lumped term's node id (D2-29). */
 export const lumpedHeldHeat = 'lumped over the boundary streams (D2-29, boundary-limited)'
 
@@ -126,5 +128,5 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
     ...entries.filter(e => !nodeIds.has(e.to)).map(e => ({ target: e.to, flow: { component_mol_per_s: e.component_mol_per_s, enthalpy_W: e.enthalpy_W } }))]
   const sumH = (flows: ReadonlyArray<{ readonly flow: InventoryFlow }>) => flows.reduce((sum, f) => sum + f.flow.enthalpy_W, 0)
   const lumped = sumH(boundaryOutflows) + sumH(crossings.filter(c => c.direction === 'f0-to-f2')) - entries.reduce((sum, e) => sum + e.enthalpy_W, 0)
-  return { crossings, heldTemperatureHeat_W: [{ nodeId: lumpedHeldHeat, W: lumped }], heldTemperatureLog, machineWork_W: 0, coolerDuty_W: 0, boundaryOutflows }
+  return { crossings, heldTemperatureHeat_W: [{ nodeId: lumpedHeldHeat, W: lumped }], heldTemperatureLog, workAndDuty: lumpedWorkAndDuty, boundaryOutflows }
 }

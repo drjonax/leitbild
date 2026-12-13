@@ -6,8 +6,8 @@ import { ValidityEvent, type ValidityReasonId } from '../properties/validity.ts'
 import type { AdvanceReport, Integrator, IntegratorState, KernelSystem } from './integrator.ts'
 import type { PlatformSubsystem, SubsystemCheckpoint, SubsystemTruth } from './subsystem.ts'
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
-import type { FlashState } from '../properties/uv.ts'
-import { unsupported } from '../unsupported.ts'
+import { collectPresenceMismatches, createPresenceLog, type FlashState, type PresenceMismatch } from '../properties/uv.ts'
+import { unsupported, UnsupportedError } from '../unsupported.ts'
 import type { F2AdvanceReport, F2Integrator, JacobianPattern } from './integrator-f2.ts'
 import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
 import type { F2Connection } from './subsystem-f2-line.ts'
@@ -173,11 +173,22 @@ export interface ConnectionSubsystem {
   readonly truth: () => { readonly cells: ReadonlyArray<{ readonly cellId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly gasVolumeFraction: number }>; readonly faces: ReadonlyArray<{ readonly faceId: string; readonly massFlow_kg_per_s: number }> }
 }
 
+/** An F2 field's events: `FieldEvent`, plus a stop on a not-built refusal met mid-run (SE-01: published with its unit,
+ * rethrown on every later advance, like a validity event). */
+export type F2FieldEvent = FieldEvent | { readonly kind: 'unsupported'; readonly t_s: number; readonly unit: string; readonly message: string }
+
 /** The F2 field: `Field` with the F2 integrator, its start, and the connections' truth. Checkpoint parked (RC-40).
  * NUM additions (case-RC-47): the steady system, each part's F2 hooks, and the segment balance at (y, openings). */
-export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance'> {
+export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'subscribe'> {
   readonly fidelity: 'F2'
+  /** SE-01: a validity event or an `unsupported` mid-run stops the field at its last completed scan (state and time),
+   * publishes once at the instant whose evaluation raised it, and is rethrown on every later advance. */
   readonly advance: (to_s: number) => F2AdvanceReport
+  readonly subscribe: (handler: (event: F2FieldEvent) => void) => () => void
+  /** D2-30 (NUM-02): the presence mismatches of the accepted states since the field was built (the converged start,
+   * each accepted step of `advance`, each converged steady solve on `system`), one entry per distinct state. The start
+   * integration's steps are not logged (D2-31: a numerical device). */
+  readonly presenceMismatches: () => ReadonlyArray<PresenceMismatch>
   readonly start: F2Start
   readonly connection: (itemId: string) => ReturnType<ConnectionSubsystem['truth']>
   readonly system: SteadySystem
@@ -197,10 +208,9 @@ const patternOf = (size: number, blocks: ReadonlyArray<PatternBlock>): JacobianP
 }
 
 /** Platforms and connections under one F2 integrator, started at `pointId` by init-f2. Refused (construction,
- * `unsupported`): a connection whose end names no port of its platform, a port with two connections, and any bare
- * `PortConnection` or fed port (a boundary feed) at a port a connection uses (a pressure-or-rate exchange at a platform
- * edge). NUM additions: `start` (the damped-Newton settings) and `edges` (bare exchanges, refused where they meet a
- * connection); each part carries its F2 hooks (`steady`). */
+ * `unsupported`): a connection whose end names no port of its platform, a port with two connections, a fed port (a
+ * boundary feed) a connection uses, and any bare `PortConnection` (a pressure-or-rate exchange at a platform edge).
+ * NUM additions: `start` (the damped-Newton settings) and `edges`; each part carries its F2 hooks (`steady`). */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 // spec: model/computational-design-review.md#field-coupling-and-integrator
 export const createConnectedField = (
@@ -219,8 +229,7 @@ export const createConnectedField = (
     return platform
   }
   const joined = connections.map(c => ({ c, from: endOf(c.from, c.itemId), to: endOf(c.to, c.itemId) }))
-  for (const edge of options.edges ?? []) for (const end of [edge.from, edge.to]) if (used.has(`${end.plantId}/${end.portId}`)) refuse(`a pressure-or-rate exchange at a platform edge: a bare port connection at ${end.plantId}/${end.portId}, which ${connections.find(c => [c.from, c.to].some(e => e.plantId === end.plantId && e.portId === end.portId))!.itemId} uses`)
-  if ((options.edges ?? []).length > 0) refuse(`${options.edges!.length} bare port connections in an F2 field (only connection subsystems cross a port)`)
+  if ((options.edges ?? []).length > 0) refuse(`a pressure-or-rate exchange at a platform edge: ${options.edges!.length} bare port connections in an F2 field (only connection subsystems cross a port)`)
   const parts = [...platforms.map(p => ({ id: p.plantId, size: p.size, steady: p.steady })), ...connections.map(c => ({ id: c.itemId, size: c.size, steady: c.steady }))]
   const offsets: number[] = []
   const size = parts.reduce((at, part) => (offsets.push(at), at + part.size), 0)
@@ -229,7 +238,15 @@ export const createConnectedField = (
   const slice = (y: Float64Array, k: number) => y.subarray(offsets[k]!, offsets[k]! + parts[k]!.size)
   const each = <T>(v: Float64Array, k: number, n: (part: typeof parts[number]) => number, at: number[]) => v.subarray(at[k]!, at[k]! + n(parts[k]!))
   let y: Float64Array = new Float64Array(size)
+  // The last right-hand side's instant, state and presence mismatches (logged only once the state is accepted, NUM-02).
+  let last: { t_s: number; y?: Float64Array; mismatches: ReadonlyArray<PresenceMismatch> } = { t_s: 0, mismatches: [] }
+  let starting = false
+  const presence = createPresenceLog()
   const derivative = (t_s: number, x: Float64Array, dy: Float64Array) => {
+    last = { t_s, mismatches: [] }
+    last = { t_s, y: Float64Array.from(x), mismatches: collectPresenceMismatches(() => rhs(t_s, x, dy)).mismatches }
+  }
+  const rhs = (t_s: number, x: Float64Array, dy: Float64Array) => {
     const xs = parts.map((_, k) => slice(x, k)), dys = parts.map((_, k) => slice(dy, k))
     platforms.forEach((p, k) => p.evaluate(t_s, xs[k]!))
     const inflows = platforms.map(() => new Map<string, InventoryFlow>())
@@ -253,15 +270,25 @@ export const createConnectedField = (
   const system: SteadySystem = {
     size, openings,
     state: () => Float64Array.from(y),
-    setState: x => { y = Float64Array.from(x); platforms.forEach((p, k) => p.setState(slice(y, k))) },
+    setState: x => { y = Float64Array.from(x); platforms.forEach((p, k) => p.setState(slice(y, k))); connections.forEach((c, j) => c.setState(slice(y, platforms.length + j))) },
     derivative,
+    // An accepted step: its last evaluation made at its state (re-made if a later trial moved it), then each part's
+    // per-step hook (SE-04) and the state's presence mismatches into the log (NUM-02; not in the start integration).
+    accepted: (t_s, x) => {
+      if (last.y === undefined || last.y.some((v, i) => v !== x[i])) derivative(t_s, x, new Float64Array(size))
+      parts.forEach(part => part.steady.accepted?.())
+      if (!starting) presence.add(last.mismatches)
+    },
+    converged: (x, u) => {
+      const held = system.openingGuess(undefined)
+      try { system.steadyResidual(x, u, new Float64Array(size + openings.length)); presence.add(last.mismatches) } finally { applyOpenings(held) }
+    },
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
     scan: t_s => platforms.forEach(p => p.scan(t_s, () => {})),
     pattern: () => pattern,
     scale: () => { const out = new Float64Array(size); parts.forEach((part, k) => out.set(part.steady.scale(), offsets[k]!)); return out },
     donorSides: () => Int8Array.from(parts.flatMap(part => [...part.steady.donorSides()])),
     endStops: x => parts.flatMap((part, k) => part.steady.endStops(slice(x, k))),
-    applyEndStop: (valveTag, stop) => unsupported('case-RC-53', `E-2 at ${valveTag} (${stop})`),
     phaseState: () => parts.flatMap(part => part.steady.phaseState()),
     steadyResidual: (x, u, r) => {
       setSteady(true)
@@ -275,7 +302,7 @@ export const createConnectedField = (
     openingGuess: pointId => Float64Array.from(parts.flatMap(part => [...part.steady.openingGuess(pointId)])),
     openingPattern: () => parts.flatMap((part, k) => part.steady.openingReads.map(columns => columns.map(j => j + offsets[k]!))),
     applyOpenings,
-    startIntegration: on => parts.forEach(part => part.steady.startIntegration?.(on)),
+    startIntegration: on => { starting = on; parts.forEach(part => part.steady.startIntegration?.(on)) },
     rowOwner: row => { const k = offsets.filter(o => o <= row).length - 1; return `${parts[k]!.id}:${parts[k]!.steady.rowOwner(row - offsets[k]!)}` },
     hotReferenceCheck: x => {
       system.evaluate(0, x)
@@ -297,28 +324,36 @@ export const createConnectedField = (
   derivative(0, start.y0, new Float64Array(size))
   parts.forEach(part => part.steady.started(start.openings, start.controllerOutputs))
   const { integrator, properties } = options
-  let time_s = 0, stopped: ValidityEvent | undefined
-  const handlers = new Set<(event: FieldEvent) => void>()
+  let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }
+  const handlers = new Set<(event: F2FieldEvent) => void>()
   const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
+  const scan = system.scan
+  const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); completed = { t_s, y: system.state() } } }
   return {
     subsystems: platforms, fidelity: 'F2', scanPeriod_s: integrator.scanPeriod_s, properties, start, system, parts, get,
     time_s: () => time_s,
     advance: to_s => {
       if (stopped !== undefined) throw stopped
-      const before = { t_s: time_s, y: system.state() }
+      completed = { t_s: time_s, y: system.state() }
       try {
-        const report = integrator.advance(system, time_s, to_s)
+        const report = integrator.advance(run, time_s, to_s)
         time_s = Math.max(time_s, to_s)
         return report
       } catch (error) {
-        if (!(error instanceof ValidityEvent)) throw error
-        system.setState(before.y)
-        time_s = before.t_s
+        if (!(error instanceof ValidityEvent || error instanceof UnsupportedError)) throw error
+        const at = last.t_s
+        system.setState(completed.y)
+        derivative(completed.t_s, completed.y, new Float64Array(size)) // views and truth back at the completed scan (no law record)
+        time_s = completed.t_s
         stopped = error
-        for (const handler of handlers) handler({ kind: 'validity', t_s: time_s, reasonId: error.reasonId, message: error.message, ...(error.volumeId === undefined ? {} : { volumeId: error.volumeId }) })
+        const event: F2FieldEvent = error instanceof ValidityEvent
+          ? { kind: 'validity', t_s: at, reasonId: error.reasonId, message: error.message, ...(error.volumeId === undefined ? {} : { volumeId: error.volumeId }) }
+          : { kind: 'unsupported', t_s: at, unit: error.unit, message: error.message }
+        for (const handler of handlers) handler(event)
         throw error
       }
     },
+    presenceMismatches: () => presence.states(),
     truth: plantId => ({ time_s, ...get(plantId).truth() }),
     connection: itemId => (connections.find(c => c.itemId === itemId) ?? refuse(`no connection ${itemId} in this field`)).truth(),
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),
