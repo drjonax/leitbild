@@ -1,7 +1,7 @@
 // The runtime presence logs (NUM; moved out of uv.ts in code-rc52): the D2-27/D2-30 mismatch log and the D2-39 log of
 // solved states the gate re-flashes. A solve logs only inside a collection; its owner keeps what it accepts (NUM-02).
 import type { PropertyFace } from './face.ts'
-import { presenceOf } from './freezing.ts'
+import { freezingRule, presenceOf } from './freezing.ts'
 import type { TablePhase } from './table-reader.ts'
 
 /** D2-27/D2-30: a state (volume, p, T exactly) where the split's D-8 class and the table disagree on a phase, its
@@ -66,31 +66,47 @@ export const createPresenceLog = () => {
   return { add: (states: ReadonlyArray<PresenceMismatch>): void => { for (const m of states) merge(log, m) }, states: (): ReadonlyArray<PresenceMismatch> => [...log.values()] }
 }
 
-export interface LoggedStateEntry extends LoggedState { readonly evaluations: number }
+/** `sampledAt_s`: the first window boundary that sampled the state (Q-LOGSCOPE interim (a)). */
+/** D2-48: the near-boundary band, a factor about each D-8 threshold (op01-property-method#presenceAbsentBeta_mol_per_mol,
+ * #presencePresentBeta_mol_per_mol). */
+export const nearBoundaryFactor = 10 // xbuild:literal owner D2-48: near-boundary band, factor 10 about each D-8 threshold
+/** D2-48: a β within `nearBoundaryFactor` of a D-8 threshold (absent ≤ β ≤ 10·absent, or present/10 ≤ β ≤ 10·present). */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const nearPresenceBoundary = (beta: number): boolean => {
+  const { absentBeta_mol_per_mol: a, presentBeta_mol_per_mol: p } = freezingRule
+  return (beta >= a && beta <= nearBoundaryFactor * a) || (beta >= p / nearBoundaryFactor && beta <= nearBoundaryFactor * p)
+}
+export interface LoggedStateEntry extends LoggedState { readonly evaluations: number; readonly sampledAt_s?: number }
 /** D2-39: an owner's log of the states of its accepted evaluations (NUM-02): each state whose D-8 classes differ from
  * the last logged state of its (volume, family, k), k its order among that face's solves in the evaluation (the line's
  * cells share one face: k tells them apart), and every state of the latest evaluation (the steady end of a run); an
- * exact repeat (volume, family, p, T, composition) merges into its entry (`evaluations`). */
+ * exact repeat (volume, family, p, T, composition) merges into its entry (`evaluations`). `sample(t_s)` keeps every
+ * state of the latest evaluation (D2-48: each face at a 60 s window boundary). A state with a β near a D-8 threshold
+ * (`nearPresenceBoundary`) is always kept (D2-48). A non-finite value is a
+ * defect and raises (SR-00: an empty stream logs nothing). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 export const createStateLog = () => {
-  const entries = new Map<string, LoggedState & { evaluations: number }>(), classes = new Map<string, string>()
-  let latest = new Map<string, LoggedState & { evaluations: number }>()
+  type Entry = LoggedState & { evaluations: number; sampledAt_s?: number }
+  const entries = new Map<string, Entry>(), classes = new Map<string, string>()
+  let latest = new Map<string, Entry>()
   const keyOf = (s: LoggedState) => `${s.volumeId}|${s.familyId}|${s.pressure_Pa}|${s.temperature_K}|${s.moleFraction_mol_per_mol.join(',')}`
   const classOf = (s: LoggedState) => s.split.map(x => `${x.phase}:${presenceOf(x.beta)}`).join(',')
   return {
     add: (states: ReadonlyArray<LoggedState>): void => {
-      const next = new Map<string, LoggedState & { evaluations: number }>(), order = new Map<string, number>()
+      const next = new Map<string, Entry>(), order = new Map<string, number>()
       for (const s of states) {
+        if (![s.pressure_Pa, s.temperature_K, ...s.moleFraction_mol_per_mol, ...s.split.map(x => x.beta)].every(Number.isFinite)) throw new Error(`defect: a logged state of ${s.volumeId}/${s.familyId} holds a non-finite value (SR-00)`)
         const face = `${s.volumeId}|${s.familyId}`, ordinal = order.get(face) ?? 0
         order.set(face, ordinal + 1)
         const k = keyOf(s), owner = `${face}|${ordinal}`, c = classOf(s)
         if (next.has(k)) continue // one evaluation counts once per state
-        const kept = entries.get(k) ?? (classes.get(owner) !== c ? (classes.set(owner, c), entries.set(k, { ...s, evaluations: latest.get(k)?.evaluations ?? 0 }).get(k)!) : undefined)
+        const kept = entries.get(k) ?? (classes.get(owner) !== c || s.split.some(x => nearPresenceBoundary(x.beta)) ? (classes.set(owner, c), entries.set(k, { ...s, evaluations: latest.get(k)?.evaluations ?? 0 }).get(k)!) : undefined)
         if (kept !== undefined) kept.evaluations++
         next.set(k, kept ?? { ...s, evaluations: (latest.get(k)?.evaluations ?? 0) + 1 })
       }
       latest = next
     },
+    sample: (t_s: number): void => { for (const [k, s] of latest) { const e = entries.get(k) ?? entries.set(k, s).get(k)!; e.sampledAt_s ??= t_s } },
     states: (): ReadonlyArray<LoggedStateEntry> => [...entries.values(), ...[...latest].flatMap(([k, s]) => (entries.has(k) ? [] : [s]))].map(s => ({ ...s })),
   }
 }

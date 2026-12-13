@@ -8,11 +8,12 @@ import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { closure, runningFieldClosure } from '../case/rc47.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import type { PropertyFace } from '../properties/face.ts'
-import { stateAtPT, type FlashState } from '../properties/uv.ts'
+import { collectPresenceMismatches, stateAtPT, type FlashState } from '../properties/uv.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { unsupported, UnsupportedError } from '../unsupported.ts'
 import { createConnectedField, type F2FieldEvent, type PortConnection } from './field.ts'
 import { createBdf2Integrator } from './integrator-f2.ts'
+import { evaluateAlarm, levelLimitPoint } from '../logic/alarms.ts'
 import type { F2Connection } from './subsystem-f2-line.ts'
 import type { F2Platform, F2Steady, Segment } from './subsystem-f2.ts'
 
@@ -135,6 +136,13 @@ describe('NUM-02: presence mismatches are logged at accepted states only', () =>
     expect(logged.length).toBeGreaterThan(0)
     for (const n of logged) expect(Math.abs(n - target)).toBeLessThan(1e-9) // the steady n_B; FD trials sit ≥ 6e-8 away
   })
+  test('SR-00: an empty stream (ΣN = 0) logs no state; a non-empty one logs finite fractions', () => {
+    const empty = collectPresenceMismatches(() => stateAtPT(face, new Float64Array(feed.length), 5e6, 304, false))
+    expect(empty.states).toEqual([])
+    const full = collectPresenceMismatches(() => stateAtPT(face, feed, 5e6, 304, false))
+    expect(full.states.length).toBe(1)
+    expect(full.states[0]!.moleFraction_mol_per_mol.every(Number.isFinite)).toBe(true)
+  })
   test('D2-39: the logged states are the accepted ones (aqueous removed by D-8), and a query adds none', () => {
     const field = createConnectedField(...parts((_, y) => { stateAtPT(face, feed, 5e6, 300 + y, false) }), options())
     field.advance(0.3)
@@ -147,6 +155,20 @@ describe('NUM-02: presence mismatches are logged at accepted states only', () =>
     }
     runningFieldClosure(field, { ...options().start, maxIterations: 50 })
     expect(field.loggedStates()).toEqual(logged)
+  })
+  test('SR-11: RC-52\'s watch observers (view reads, phaseState, an alarm point, y) change nothing: y, logged states and reports bit-identical', () => {
+    const build = () => createConnectedField(...parts((_, y) => { stateAtPT(face, feed, 5e6, 300 + y, false) }, 0.1), options())
+    const [watched, plain] = [build(), build()]
+    const point = levelLimitPoint('B', 'levelAlarmHigh_m', 4.5), seen: number[] = []
+    watched.watch({
+      accepted: (_, y) => { seen.push(Math.abs(y[1]! - y[0]!)) },
+      scan: t_s => { watched.system.phaseState(); seen.push(watched.get('B').values.read(point.variableId)); evaluateAlarm(point, watched.get('B').values.read(point.variableId), t_s) },
+    })
+    const reports = [watched, plain].map(f => [f.advance(0.5), f.advance(1)])
+    expect(seen.length).toBe(30)
+    expect([...watched.system.state()]).toEqual([...plain.system.state()])
+    expect(watched.loggedStates()).toEqual(plain.loggedStates())
+    expect(reports[0]).toEqual(reports[1]!)
   })
 })
 

@@ -191,6 +191,8 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   readonly presenceMismatches: () => ReadonlyArray<PresenceMismatch>
   /** D2-39: the states the gate re-flashes, from the same accepted evaluations as `presenceMismatches` (createStateLog). */
   readonly loggedStates: () => ReadonlyArray<LoggedStateEntry>
+  /** Q-LOGSCOPE interim (a): every state of the last accepted evaluation kept in `loggedStates`, marked `sampledAt_s`. */
+  readonly sampleLoggedStates: (t_s: number) => void
   /** A read of the running field (a query): `read` runs, then every part's held state, warm-start guesses included,
    * and the field's own are put back bit for bit, so no read changes a later step (CDR: steps independent of pace and
    * of reads; RC-45). Nothing is logged meanwhile. */
@@ -206,7 +208,8 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
    * Jacobian), runs from here on. That is the restart rule's restart and refresh, with no event code. */
   readonly restart: (step: ProducerStep, integrator: F2Integrator) => void
   /** Observers of the run (RC-52's window and alarms): each accepted step's (t, y) after its hooks, and each scan's
-   * instant after the logic (truth at the scan). Not called in init's start integration or a steady solve. */
+   * instant after the logic (truth at the scan). Not called in init's start integration or a steady solve. An observer
+   * only reads (views, `phaseState`, its own state); anything that evaluates the field goes inside `preserve` (SR-11). */
   readonly watch: (observer: RunObserver) => () => void
 }
 export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined }
@@ -380,6 +383,7 @@ export const createConnectedField = (
     },
     presenceMismatches: () => presence.states(),
     loggedStates: () => stateLog.states(),
+    sampleLoggedStates: t_s => stateLog.sample(t_s),
     preserve: read => {
       const saved = { y: Float64Array.from(y), last, reading }, restores = parts.map(part => part.steady.keep())
       reading = true

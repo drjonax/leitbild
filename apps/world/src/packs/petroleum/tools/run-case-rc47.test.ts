@@ -12,7 +12,7 @@ import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { UnsupportedError } from '../kernel/unsupported.ts'
 
 const keys = ['rc47FieldMassClosureError_fraction', 'rc47SegmentMassClosureError_fraction']
-const diagnostics = { bdf1Steps: 600, bdf2Steps: 600, newtonIterations: 2400, maxNewtonIterationsPerStep: 3, worstContraction: 0.1, maxScaledResidual: 1e-10, residualEvaluations: 9000, jacobianBuilds: 2, jacobianReuses: 1198, refreshes: { newtonFailed: 1, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, endStops: [], chattering: 0, dampedIterates: 0, phaseAppearance: [], minimumGasFraction: 0.2 }
+const diagnostics = { bdf1Steps: 600, bdf2Steps: 600, newtonIterations: 2400, maxNewtonIterationsPerStep: 3, worstContraction: 0.1, maxScaledResidual: 1e-10, residualEvaluations: 9000, jacobianBuilds: 2, jacobianReuses: 1198, refreshes: { newtonFailed: 1, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, endStops: [], chattering: 0, dampedIterates: 0, predictorFallbacks: 0, phaseAppearance: [], minimumGasFraction: 0.2 }
 /** Test double for kernel/case/rc47.ts `runRc47Point` (the real point runs minutes). */
 const double = (inputs: Rc47PointInput[]) => (input: Rc47PointInput): Rc47PointRun => {
   inputs.push(input)

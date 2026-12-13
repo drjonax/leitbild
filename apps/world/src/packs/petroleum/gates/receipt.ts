@@ -26,9 +26,10 @@ const measured = z.object({
   /** S2, D2-08: the key reads flow across the F0 boundary at 20VA002; a label, not a status change. The receipt then
    * carries `boundary`. */
   boundaryLimited: z.literal(true).optional(),
-  /** S2: the interim forms the key's value passed through, per key (SE-R01; labels). `MP p held (W2-23)` (D2-17) only on
-   * a key reading the MP gas link's hydraulics: not evidence (reported, never passed); closure keys stay real checks. */
-  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'reference-referenced (W-17, W2-26)'])).optional(),
+  /** S2: the interim forms the key's value passed through, per key (SE-R01; labels). `MP p held (W2-23)` (D2-17, D2-40):
+   * boundary-limited, a display label only. `MP link hydraulics (W2-23, D2-17)`: the key reads the link's Δp across
+   * 20XV2004/20NRV2001 or the suction pressure through it: not evidence (reported, never passed) (SR-01). */
+  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'MP link hydraulics (W2-23, D2-17)', 'reference-referenced (W-17, W2-26)'])).optional(),
 }).strict()
 
 /** S2, D2-07: how steadiness was judged (kernel/network/init-f2.ts `SteadinessRecord`). */
@@ -38,7 +39,12 @@ export const steadinessSchema = z.discriminatedUnion('method', [
     /** RC-47: the run with scan and loops live before the solve; its largest relative change is logged, not judged. */
     preRun: z.object({ duration_s: finite.nonnegative(), maxRelativeChange: finite }).strict().optional(),
   }).strict(),
-  z.object({ label: z.literal('lead criterion (W2-01)'), method: z.literal('window'), window_s: finite, relativeChangeLimit: finite, maxRelativeChange: finite, loops: z.array(z.object({ loopTag: z.string().min(1), inBand: z.boolean() }).strict()), steady: z.boolean() }).strict(),
+  /** RC-52 (D2-41, SR-08): the window judged (`start_s` to `end_s` after the step, up to `cap_s`) over `scope`; each loop's
+   * band with its source. */
+  z.object({
+    label: z.literal('lead criterion (W2-01)'), method: z.literal('window'), scope: z.string().min(1), window_s: finite, start_s: finite.nonnegative(), end_s: finite.nonnegative(), cap_s: finite.positive(),
+    relativeChangeLimit: finite, maxRelativeChange: finite, loops: z.array(z.object({ loopTag: z.string().min(1), inBand: z.boolean(), band: finite, source: z.string().min(1) }).strict()), steady: z.boolean(),
+  }).strict(),
 ])
 
 /** S2, D2-13 (OQ-1): derived γ against NeqSim (the outside reference, `check-gamma` in the case run) at the RC-47 choke
@@ -124,18 +130,18 @@ const presenceMismatch = z.object({
 const tablePhase = z.enum(['gas', 'oil', 'aqueous'])
 /** S2, D2-39: every logged runtime state of the run (point, volume, the face family the split was read on, p, T, exact
  * composition over `components`, ions included) with the split's β per phase of its K-set (`removed`: D2-27 took the
- * phase out at that β); `route`, optional, the table route's phase properties for the property comparison.
+ * phase out at that β); `sampledAt_s`, a window-boundary sample (Q-LOGSCOPE interim (a), the rule in `scope`).
  * calc/presence-check-s2-run/presence_check.py re-flashes each with the generating model into `output`. */
 export const loggedStatesSchema = z.object({
   label: z.literal('logged runtime states (D2-39)'),
   components: z.array(z.string().min(1)).min(1),
   output: z.literal('presence-check.json'),
+  scope: z.object({ label: z.literal('logged-state scope (Q-LOGSCOPE)'), rule: z.string().min(1) }).strict().optional(),
   states: z.array(z.object({
-    pointId: z.string().min(1), volumeId: z.string().min(1), familyId: z.string().min(1), stream: z.string().min(1).optional(),
+    pointId: z.string().min(1), volumeId: z.string().min(1), familyId: z.string().min(1),
     pressure_Pa: finite.positive(), temperature_K: finite.positive(), moleFraction_mol_per_mol: z.array(finite).min(1),
     split: z.array(z.object({ phase: tablePhase, beta: finite, removed: z.literal(true).optional() }).strict()).min(1),
-    evaluations: z.number().int().positive(),
-    route: z.partialRecord(tablePhase, z.object({ density_kg_per_m3: finite, enthalpy_J_per_kg: finite, viscosity_Pa_s: finite, moleFraction_mol_per_mol: z.array(finite).min(1) }).strict()).optional(),
+    evaluations: z.number().int().positive(), sampledAt_s: finite.nonnegative().optional(),
   }).strict()).min(1),
 }).strict()
 
@@ -232,7 +238,8 @@ export const caseReceiptSchema = z.object({
   /** S2, RC-47 at several points in one receipt: each point's steadiness and start residual (D2-07). */
   points: z.array(z.object({ pointId: z.string().min(1), steadiness: steadinessSchema, start: startResidual }).strict()).optional(),
   /** S2, RC-47: a point a validity event stopped (the case did not run there): the event and the absent keys' reason. */
-  stoppedPoints: z.array(z.object({ pointId: z.string().min(1), reasonId: z.string().min(1), volumeId: z.string().min(1).optional(), detail: z.string().min(1), reason: z.string().min(1) }).strict()).optional(),
+  /** RC-52 (SR-06): `t_s`, the event's instant after the step; the end's records up to its last completed window stay. */
+  stoppedPoints: z.array(z.object({ pointId: z.string().min(1), reasonId: z.string().min(1), volumeId: z.string().min(1).optional(), detail: z.string().min(1), reason: z.string().min(1), t_s: finite.nonnegative().optional() }).strict()).optional(),
   gammaComparisons: gammaComparisonsSchema.optional(),
   gammaStates: gammaStates.optional(),
   gasFractionSwitch: gasFractionSwitch.optional(),

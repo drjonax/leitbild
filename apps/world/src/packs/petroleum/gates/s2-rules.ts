@@ -41,7 +41,7 @@ const receiptRefusals = (receipt: CaseReceipt, gamma: GammaCheck): Array<{ reado
 
 // spec: model/build-readiness.md#keys-per-gate
 /** The S2 rules on a judged case: every gated reference place must be measured even under a gate tolerance; the
- * receipt's refusals (steadiness, γ, HY-4 crossing) and D2-17's not-evidence label make a passing key `reported`; the
+ * receipt's refusals (steadiness, γ, HY-4 crossing) and D2-17's not-evidence label (`MP link hydraulics`, SR-01) make a passing key `reported`; the
  * lead criterion caps `green` at `green-ref`; `boundaryLimited` is carried as a display label. */
 export const applyS2Rules = (result: CaseResult, receipt: CaseReceipt | undefined, references: ReferenceLookup, gamma: GammaCheck): CaseResult => {
   if (receipt === undefined || result.status === 'stale' || result.status === 'not run') return result
@@ -50,15 +50,16 @@ export const applyS2Rules = (result: CaseResult, receipt: CaseReceipt | undefine
   const keys = result.keys.map((verdict): KeyVerdict => {
     const entry = receipt.keys.find(k => k.key === verdict.key)
     if (entry === undefined || entry.status !== 'measured') return verdict
-    const held = entry.labels?.includes('MP p held (W2-23)') === true
-    // D2-17's keys are boundary-limited too (W2-23): the label shows on both.
-    const labels = entry.boundaryLimited === true || held ? ['boundary-limited'] : []
+    // SR-01: `MP p held (W2-23)` is boundary-limited only (D2-08, D2-40); `MP link hydraulics (W2-23, D2-17)`, a key
+    // reading the link's Δp or the suction pressure through it, is also not evidence (D2-17).
+    const held = entry.labels?.includes('MP p held (W2-23)') === true, hydraulics = entry.labels?.includes('MP link hydraulics (W2-23, D2-17)') === true
+    const labels = entry.boundaryLimited === true || held || hydraulics ? ['boundary-limited'] : []
     const measuredAt = new Set(entry.elements.map(place))
     const missing = verdict.tolerance?.source === 'gate' ? (references(verdict.key) ?? []).map(place).filter(p => !measuredAt.has(p)) : []
     if (missing.length > 0 && passes(verdict.status)) return { ...verdict, status: 'absent', reason: `reference elements not measured: ${missing.join(', ')}`, labels }
     const reasons = [
       ...refusals.filter(r => r.keys === undefined || r.keys.includes(verdict.key)).map(r => r.reason),
-      ...(held ? ['MP p held (W2-23): boundary-limited, not counted as evidence (D2-17)'] : []),
+      ...(hydraulics ? ['MP link hydraulics (W2-23, D2-17): boundary-limited, not counted as evidence (D2-17)'] : []),
     ]
     const capped = entry.label === 'lead criterion (W2-01)' && verdict.status === 'green'
     const status: KeyStatus = reasons.length > 0 && passes(verdict.status) ? 'reported' : capped ? 'green-ref' : verdict.status

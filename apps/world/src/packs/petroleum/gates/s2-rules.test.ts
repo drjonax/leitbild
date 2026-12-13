@@ -43,7 +43,8 @@ describe('applyS2Rules', () => {
     ['γ states without the check output refuse', receipt({ gammaStates }), undefined, 'gamma-check.json absent', 'reported', 'not compared with NeqSim'],
     ['a HY-4 crossing flags, not accepted', receipt({ gasFractionSwitch: { threshold: 0.8, source: 'choke.ts', links: [{ linkId: 'manifold-cell1', pointId: 'rf1', minimum: 0.78, maximum: 0.81, crossings: [{ step: 12, t_s: 0.6 }] }] } }), undefined, undefined, 'reported', 'flagged, not accepted (D2-15)'],
     ['a point not steady refuses', receipt({ points: [{ pointId: 'rf1', steadiness: { ...steady, steady: false }, start: { maxScaled: 1, iterations: 50, worst: [], hotReferenceCheck: [] } }] }), undefined, undefined, 'reported', 'not steady at rf1'],
-    ['D2-17: MP p held is not evidence', receipt({}, { labels: ['MP p held (W2-23)'] }), undefined, undefined, 'reported', 'not counted as evidence'],
+    ['SR-01 (D2-40): MP p held on a green key is boundary-limited only, green-ref', receipt({}, { labels: ['MP p held (W2-23)'] }), undefined, undefined, 'green-ref', 'capped at green-ref'],
+    ['SR-01 (D2-17): MP link hydraulics on a green key is not evidence', receipt({}, { labels: ['MP link hydraulics (W2-23, D2-17)'] }), undefined, undefined, 'reported', 'not counted as evidence'],
     ['SE-R01: a closure key with its interim labels but no MP p held reaches green-ref', receipt({}, { labels: ['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)'] }), undefined, undefined, 'green-ref', 'capped at green-ref'],
     ['SE-R03: a check file at a tolerance other than class A refuses', receipt(), { ...gamma(), tolerance: { rel: 0.5, source: 'file' } }, undefined, 'reported', 'not class A 0.01'],
     ['SE-R03: a γ state with no comparison refuses', receipt({ gammaStates }), gamma(), undefined, 'reported', 'not compared with NeqSim at s@rf1'],
@@ -142,9 +143,27 @@ describe('propertyPhasePresenceMismatch_count (D2-39): as the page counts it, fr
     ['a mismatch at a state that is not gating is not counted', [state()], [item({ gating: false }, phases(['absent', 'present']))], 'green', 0, '0 at gating states'],
     ['two logged states with mismatches count twice', [state(), state({ pointId: 'rf1' })], [item({}, phases(['present', 'absent'])), item({ pointId: 'rf1' }, phases(['present', 'absent']))], 'red', 2, '2 logged states'],
   ] as const)('%s', (_, states, items, status, count, reason) => {
-    const verdict = propertyPhasePresenceMismatch(0, r([...states]), { check: check(items), receiptSha256: sha })
+    const verdict = propertyPhasePresenceMismatch(0, [{ receipt: r([...states]), input: { check: check(items), receiptSha256: sha } }])
     expect([verdict.status, verdict.measured]).toEqual([status, count])
     expect(verdict.reason).toContain(reason)
+  })
+  // SR-09 (D2-43): every judged S2 receipt that logs states counts; one without its check makes the key absent.
+  const rc52 = (states = [state()]) => receipt({ case: 'RC-52', loggedStates: logged(states) })
+  const sha52 = 'b'.repeat(64)
+  test('RC-52\'s logged states count with RC-47\'s, per state over the union', () => {
+    const verdict = propertyPhasePresenceMismatch(0, [
+      { receipt: r(), input: { check: check([item({}, phases(['absent', 'present']))]), receiptSha256: sha } },
+      { receipt: rc52(), input: { check: check([item({}, phases(['present', 'absent']))], { case: 'RC-52', provenance: { receipt: { path: 'calc/rc52-s2-run/receipt.json', sha256: sha52 } } }), receiptSha256: sha52 } },
+      { receipt: receipt({ case: 'RC-48' }), input: {} },
+    ])
+    expect([verdict.status, verdict.measured]).toEqual(['red', 2])
+    expect(verdict.reason).toContain('over RC-47, RC-52')
+    expect(verdict.reason).toContain('RC-52 OP01.S.23VG003')
+  })
+  test('an RC-52 receipt that logs states without its check: absent', () => {
+    const verdict = propertyPhasePresenceMismatch(0, [{ receipt: r(), input: { check: check([item()]), receiptSha256: sha } }, { receipt: rc52(), input: { problem: 'presence-check.json absent' } }])
+    expect(verdict.status).toBe('absent')
+    expect(verdict.reason).toContain('RC-52 presence-check.json not checked')
   })
 
   test.each([
@@ -154,7 +173,7 @@ describe('propertyPhasePresenceMismatch_count (D2-39): as the page counts it, fr
     ['a check of another receipt', r(), { check: check([item()]), receiptSha256: 'f'.repeat(64) }, 'checked another receipt'],
     ['a logged state left unchecked', r([state(), state({ volumeId: 'OP01.S.23VG002' })]), { check: check([item()]), receiptSha256: sha }, 'not re-flashed: OP01.S.23VG002'],
   ] as const)('absent, with the corner log as a note: %s', (_, rc47, input, reason) => {
-    const verdict = propertyPhasePresenceMismatch(0, rc47, input)
+    const verdict = propertyPhasePresenceMismatch(0, rc47 === undefined ? [] : [{ receipt: rc47, input }])
     expect([verdict.status, verdict.measured]).toEqual(['absent', undefined])
     expect(verdict.reason).toContain(reason)
     if (rc47 !== undefined) expect(verdict.reason).toContain('diagnostic, not the count (D2-39): the runtime corner log holds 1 state(s)')

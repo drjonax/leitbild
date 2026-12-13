@@ -128,7 +128,8 @@ const maxLnPStep = 0.5 // xbuild:literal Newton step limit in ln p (numerical sa
 const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeguard across cell kinks), not a plant value
 const state = (face: PropertyFace, N: Float64Array, e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number): FlashState => {
   const n = total(N)
-  logState({ volumeId: face.volumeId, familyId: face.familyId, pressure_Pa: p, temperature_K: T, moleFraction_mol_per_mol: Array.from(N, v => v / n), split: e.trace })
+  // SR-00: an empty stream (ΣN = 0, an F0 outlet with no moles) has no state to re-flash: nothing is logged.
+  if (n > 0) logState({ volumeId: face.volumeId, familyId: face.familyId, pressure_Pa: p, temperature_K: T, moleFraction_mol_per_mol: Array.from(N, v => v / n), split: e.trace })
   const gas = e.phases.find(phase => phase.phase === 'gas')
   const volume = V_m3 ?? e.V
   return { pressure_Pa: p, temperature_K: T, split: e.split, phases: e.phases, gasVolumeFraction: gas === undefined ? 0 : (gas.moles * gas.molarVolume_m3_per_mol) / volume, iterations }

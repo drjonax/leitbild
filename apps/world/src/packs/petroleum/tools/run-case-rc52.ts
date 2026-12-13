@@ -1,19 +1,21 @@
-// RC-52 in the headless case runner (NUM, code-rc52): `--case RC-52 --end RC-48|RC-49` runs one rate end through
-// kernel/case/rc52.ts on the connected RF-1 scenario (compileRc47) and assembles its receipt fields in RC-47's pattern:
-// keys, perf with each phase's CPU (integratorBudget from the run alone, SE-R07), the F0 boundary at 20VA002 (D2-08),
-// the window record per end (D2-07 (ii)), and the case's log (the window trend, alarm transitions, producers, 20PV5001,
-// MP p, T and gas draw). A validity event stops the end: its keys are absent with the event's reason (D2-34's wording
-// for E-6 at 20VA002 at RC-49).
+// RC-52 in the headless case runner (NUM, code-rc52; fix-rc52): `--case RC-52 --end RC-48[,RC-49]` runs each rate end
+// through kernel/case/rc52.ts on the connected RF-1 scenario (compileRc47) and joins them into one receipt in RC-47's
+// pattern (SR-04): keys over the ends (the level key's elements per end; the alarm key one case-wide element, the count
+// summed over both ends, SR-03), perf with each phase's CPU (integratorBudget from the run alone, SE-R07), the F0
+// boundary at 20VA002 and 27VG001 (D2-08, D2-12; SR-10), the window record per end (D2-07 (ii)), the logged states with
+// their scope (D2-48), and each end's log. A validity event stops its end: the end's keys are absent with RC-52's own
+// wording (SR-06), its records up to the stop kept.
 import type { CaseReceipt } from '../gates/receipt.ts'
-import { rc52Ends, type Rc52End, type Rc52EndRun, type Rc52Key } from '../kernel/case/rc52.ts'
+import { rc52Ends, type Rc52End, type Rc52EndRun } from '../kernel/case/rc52.ts'
 import type { F2AdvanceReport, F2Diagnostics } from '../kernel/network/integrator-f2.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
-import { loggedStatesOver, rc47StopRulings, rc47Tables } from './run-case-rc47.ts'
+import { loggedStatesOver, rc47KeysOver, rc47Tables } from './run-case-rc47.ts'
 
-/** `--end`: one of rc52Ends (RC-48 first, D2-41; a ruling comes before RC-49). */
-export const rc52EndOf = (end: string | undefined): Rc52End => {
-  if (!rc52Ends.includes(end as Rc52End)) throw new Error(`unsupported: --end ${end ?? '(none)'} for RC-52; it admits ${rc52Ends.join(', ')}`)
-  return end as Rc52End
+/** `--end`: a comma list of rc52Ends (RC-48 first, D2-41; a ruling comes before RC-49). */
+export const rc52EndsOf = (ends: string | undefined): ReadonlyArray<Rc52End> => {
+  const list = (ends ?? '').split(',')
+  if (list.some(e => !rc52Ends.includes(e as Rc52End)) || new Set(list).size !== list.length) throw new Error(`unsupported: --end ${ends ?? '(none)'} for RC-52; it admits ${rc52Ends.join(', ')} (comma list)`)
+  return list as ReadonlyArray<Rc52End>
 }
 
 /** The integrator diagnostics of a run's advances in one: counts summed, `max…`/`worst…` the largest, the smallest α^g. */
@@ -23,42 +25,76 @@ export const mergedDiagnostics = (reports: ReadonlyArray<F2AdvanceReport>): F2Di
   const appearance = new Map(a.phaseAppearance.map(p => [p.volumeId, p.count]))
   for (const p of b.phaseAppearance) appearance.set(p.volumeId, (appearance.get(p.volumeId) ?? 0) + p.count)
   return {
-    ...sum({ bdf1Steps: a.bdf1Steps, bdf2Steps: a.bdf2Steps, newtonIterations: a.newtonIterations, residualEvaluations: a.residualEvaluations, jacobianBuilds: a.jacobianBuilds, jacobianReuses: a.jacobianReuses, dampedIterates: a.dampedIterates }, { bdf1Steps: b.bdf1Steps, bdf2Steps: b.bdf2Steps, newtonIterations: b.newtonIterations, residualEvaluations: b.residualEvaluations, jacobianBuilds: b.jacobianBuilds, jacobianReuses: b.jacobianReuses, dampedIterates: b.dampedIterates }),
+    ...sum({ bdf1Steps: a.bdf1Steps, bdf2Steps: a.bdf2Steps, newtonIterations: a.newtonIterations, residualEvaluations: a.residualEvaluations, jacobianBuilds: a.jacobianBuilds, jacobianReuses: a.jacobianReuses, dampedIterates: a.dampedIterates, predictorFallbacks: a.predictorFallbacks }, { bdf1Steps: b.bdf1Steps, bdf2Steps: b.bdf2Steps, newtonIterations: b.newtonIterations, residualEvaluations: b.residualEvaluations, jacobianBuilds: b.jacobianBuilds, jacobianReuses: b.jacobianReuses, dampedIterates: b.dampedIterates, predictorFallbacks: b.predictorFallbacks }),
     maxNewtonIterationsPerStep: Math.max(a.maxNewtonIterationsPerStep, b.maxNewtonIterationsPerStep), worstContraction: Math.max(a.worstContraction, b.worstContraction), maxScaledResidual: Math.max(a.maxScaledResidual, b.maxScaledResidual),
     refreshes: sum(a.refreshes, b.refreshes), donorSwitches: sum(a.donorSwitches, b.donorSwitches),
     phaseAppearance: [...appearance].map(([volumeId, count]) => ({ volumeId, count })), minimumGasFraction: Math.min(a.minimumGasFraction, b.minimumGasFraction),
   }
 }, undefined)
 
-/** The receipt fields of one RC-52 end (everything but case, pin, commit, pages and commands); a stopped end gives its
- * absent keys and its stop only. */
-export const rc52ReceiptFields = (end: Rc52End, run: Rc52EndRun | ValidityEvent, wall_s: number, cpu_s: number) => {
-  if (!('keys' in run)) {
-    const ruling = rc47StopRulings.find(r => r.pointId === end && r.reasonId === run.reasonId && r.volumeId === run.volumeId)?.ruling
-    const reason = `${ruling === undefined ? '' : `${ruling}: `}${run.message}`
-    return {
-      fidelity: 'F2', keys: ['rc52LevelDeviationError_m', 'rc52AlarmLimitExcursionError_count'].map(key => ({ key, status: 'absent' as const, reason })),
-      perf: { simulated_s: 0, wall_s, cpu_s, scans: 0, restarts: 0 }, tables: [],
-      fields: { stoppedPoints: [{ pointId: end, reasonId: run.reasonId, ...(run.volumeId === undefined ? {} : { volumeId: run.volumeId }), detail: run.detail, reason }] },
-      diagnostics: { end, wall_s, cpu_s },
-    }
-  }
-  const total = (f: (r: F2AdvanceReport) => number) => run.reports.reduce((s, r) => s + f(r), 0)
-  const integrator = mergedDiagnostics(run.reports)
-  const runCpu = run.phases.find(p => p.phase === 'run')!.cpu_s
+/** SR-06 (D2-34's pattern): the wording an RC-52 end's validity stop leads with. E-6 at 20VA002 after the step is a
+ * boot drain of the step, not RC-47's hot-reference ruling. */
+export const rc52StopWording = (end: Rc52End, event: ValidityEvent, t_s: number | undefined): string | undefined =>
+  event.reasonId === 'layer-lost' && event.volumeId === 'OP01.S.20VA002' && t_s !== undefined ? `E-6 layer-lost at 20VA002 at t = ${t_s} s after the step to ${end} (W2-31; CR-46)` : undefined
+
+/** One end as run: the kernel's run, or the event that stopped its start (nothing ran), with its timing. */
+export interface Rc52EndOutcome { readonly end: Rc52End; readonly run: Rc52EndRun | ValidityEvent; readonly wall_s: number; readonly cpu_s: number }
+const ranOf = (o: Rc52EndOutcome): o is Rc52EndOutcome & { run: Rc52EndRun } => 'keys' in o.run
+const keyNames = ['rc52LevelDeviationError_m', 'rc52AlarmLimitExcursionError_count'] as const
+const alarmKey = 'rc52AlarmLimitExcursionError_count'
+
+/** The RC-52 keys over the ends: an end stopped or not steady leaves a key absent with its reason. The level key's
+ * elements are per end (an end not run is missing at the gate); the alarm key is case-wide over both rate steps
+ * (op01-rc-reference-outputs-s2#rc52): one element with no point, the counts summed, absent until both ends ran. */
+export const rc52KeysOver = (ends: ReadonlyArray<Rc52EndOutcome>): CaseReceipt['keys'] => {
+  const perEnd = ends.map(o => {
+    if (ranOf(o) && o.run.stopped === undefined) return { pointId: o.end, keys: o.run.keys }
+    const event = ranOf(o) ? o.run.stopped!.event : o.run as ValidityEvent, t_s = ranOf(o) ? o.run.stopped!.t_s : undefined
+    const wording = rc52StopWording(o.end, event, t_s)
+    const reason = `${wording === undefined ? '' : `${wording}: `}${t_s === undefined ? 'at the start: ' : ''}${event.message}`
+    return { pointId: o.end, keys: keyNames.map(key => ({ key, status: 'absent' as const, reason })) }
+  })
+  const joined = rc47KeysOver(perEnd as Parameters<typeof rc47KeysOver>[0])
+  const missing = rc52Ends.filter(e => !ends.some(o => o.end === e))
+  return joined.map(k => {
+    if (k.key !== alarmKey || k.status !== 'measured') return k
+    const counts = k.elements.map(e => `${e.fieldLifePoint} ${e.error}`).join(', ')
+    if (missing.length > 0) return { key: k.key, status: 'absent' as const, reason: `case-wide over both rate steps: ${missing.join(', ')} not run (per end: ${counts})` }
+    const total = k.elements.reduce((s, e) => s + e.error, 0)
+    return { ...k, value: total, elements: [{ error: total }] }
+  })
+}
+
+/** The receipt fields of RC-52 over its ends (everything but case, pin, commit, pages and commands). */
+export const rc52ReceiptFields = (ends: ReadonlyArray<Rc52EndOutcome>) => {
+  const runs = ends.filter(ranOf).map(o => ({ ...o, run: o.run }))
+  const reports = runs.flatMap(o => o.run.reports), integrator = mergedDiagnostics(reports)
+  const total = (f: (r: F2AdvanceReport) => number) => reports.reduce((s, r) => s + f(r), 0)
+  const simulated_s = runs.reduce((s, o) => s + o.run.simulated_s, 0), runCpu = runs.reduce((s, o) => s + o.run.phases.find(p => p.phase === 'run')!.cpu_s, 0)
   const perf: CaseReceipt['perf'] = {
-    simulated_s: run.simulated_s, wall_s, cpu_s, scans: total(r => r.scans), restarts: total(r => r.restarts),
+    simulated_s, wall_s: ends.reduce((s, o) => s + o.wall_s, 0), cpu_s: ends.reduce((s, o) => s + o.cpu_s, 0), scans: total(r => r.scans), restarts: total(r => r.restarts),
     newtonIterations: integrator?.newtonIterations ?? 0, jacobianRefreshes: integrator === undefined ? 0 : integrator.refreshes.newtonFailed + integrator.refreshes.rateDegraded + integrator.refreshes.event,
-    phases: run.phases.map(p => ({ pointId: end, ...p })), ...(run.simulated_s > 0 ? { integratorBudget_cpu_s_per_s: runCpu / run.simulated_s } : {}),
+    phases: runs.flatMap(o => o.run.phases.map(p => ({ pointId: o.end, ...p }))), ...(simulated_s > 0 ? { integratorBudget_cpu_s_per_s: runCpu / simulated_s } : {}),
   }
+  const stopped = ends.flatMap(o => {
+    const event = ranOf(o) ? o.run.stopped?.event : o.run as ValidityEvent
+    if (event === undefined) return []
+    const t_s = ranOf(o) ? o.run.stopped!.t_s : undefined, wording = rc52StopWording(o.end, event, t_s)
+    return [{ pointId: o.end, reasonId: event.reasonId, ...(event.volumeId === undefined ? {} : { volumeId: event.volumeId }), detail: event.detail, reason: `${wording === undefined ? '' : `${wording}: `}${event.message}`, ...(t_s === undefined ? {} : { t_s }) }]
+  })
+  const logged = loggedStatesOver(runs.map(o => ({ pointId: o.end, loggedStates: o.run.loggedStates })))
   return {
-    fidelity: 'F2', keys: run.keys.map(k => ({ ...k })) as ReadonlyArray<Rc52Key>, perf, tables: rc47Tables([run.tableSha256]),
+    fidelity: 'F2', keys: rc52KeysOver(ends), perf, tables: rc47Tables(runs.map(o => o.run.tableSha256)),
     fields: {
-      boundary: { fidelity: 'F0' as const, nodes: [{ volumeId: 'OP01.S.20VA002', reason: 'flow across the F0 boundary at 20VA002' }] },
-      steadiness: run.steadiness, start: run.start, points: [{ pointId: end, steadiness: run.steadiness, start: run.start }],
-      ...loggedStatesOver([{ pointId: end, loggedStates: run.loggedStates }]),
-      rc52: { end, windows: run.windows, alarms: run.alarms, log: run.log },
+      ...(runs.length === 0 ? {} : { boundary: { fidelity: 'F0' as const, nodes: [
+        { volumeId: 'OP01.S.20VA002' as const, reason: 'flow across the F0 boundary at 20VA002' as const },
+        { volumeId: 'OP01.S.27VG001' as const, reason: 'flow across the F0 boundary at 27VG001 (20PV5001 gas, D2-12)' as const },
+      ] } }),
+      points: runs.map(o => ({ pointId: o.end, steadiness: o.run.steadiness, start: o.run.start })),
+      ...(stopped.length > 0 ? { stoppedPoints: stopped } : {}),
+      ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary (sampledAt_s), and every state with a phase β within a factor 10 of a D-8 threshold' } } } : {}),
+      rc52: { ends: runs.map(o => ({ end: o.end, windows: o.run.windows, alarms: o.run.alarms, log: o.run.log, loggedStates_count: o.run.loggedStates.length })) },
     },
-    diagnostics: { end, integrator, wall_s, cpu_s },
+    diagnostics: { ends: ends.map(o => ({ end: o.end, integrator: ranOf(o) ? mergedDiagnostics(o.run.reports) : undefined, wall_s: o.wall_s, cpu_s: o.cpu_s })) },
   }
 }

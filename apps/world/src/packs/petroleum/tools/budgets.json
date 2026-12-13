@@ -535,7 +535,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/network/integrator-f2.ts": {
-      "estimate": 300,
+      "estimate": 310,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -567,7 +567,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/network/field.ts": {
-      "estimate": 340,
+      "estimate": 415,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -697,7 +697,7 @@
       "reason": "wire-rc47 (LB, 2026-12-12-s2): RC-47 case entry and S2 receipt fields (plan-RC-47 run-case row +50, split out of run-case.ts); new row for the lead to confirm"
     },
     "kernel/network/subsystem-f2.ts": {
-      "estimate": 280,
+      "estimate": 300,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -723,7 +723,7 @@
       "reason": "join-rc47 (lead; REL to confirm at relevance-rc47) | REL plan-rc52"
     },
     "kernel/network/subsystem-f2-silvia.ts": {
-      "estimate": 290,
+      "estimate": 330,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -803,7 +803,7 @@
       "reason": "fix-rc47 SE-R02"
     },
     "kernel/case/rc52.ts": {
-      "estimate": 140,
+      "estimate": 175,
       "keys": [
         "rc52LevelDeviationError_m",
         "rc52AlarmLimitExcursionError_count"
@@ -811,7 +811,11 @@
       "headings": [
         "model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends",
         "model/reference-cases.md#s2-reference-outputs",
-        "model/reference-cases.md#s2-gate-keys-per-case"
+        "model/reference-cases.md#s2-gate-keys-per-case",
+        "control/loops-separation.md#level-and-interface-loops",
+        "systems/separation/mp-lp-separators.md#instrumentation-and-visibility",
+        "field/reference-configurations.md#rf-1-instances-at-the-rf-1-point-s2",
+        "control/loops-hub-inlet.md#loops-of-the-hub-inlet"
       ],
       "reason": "plan-RC-52, REL plan-rc52"
     },
@@ -829,7 +833,7 @@
       "reason": "owner D2-39 (mismatch-rule)"
     },
     "kernel/properties/presence-log.ts": {
-      "estimate": 100,
+      "estimate": 115,
       "keys": [
         "propertyPhasePresenceMismatch_count"
       ],
@@ -839,7 +843,7 @@
       "reason": "owner D2-39 (loggedStates), code-rc52"
     },
     "tools/run-case-rc52.ts": {
-      "estimate": 90,
+      "estimate": 100,
       "plumbing": true,
       "keys": [
         "rc52LevelDeviationError_m",

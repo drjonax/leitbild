@@ -145,4 +145,12 @@ describe('D2-33: Newton trial iterates outside a law’s domain are backtracked,
     expect((raised as UnsupportedError).unit).toBe('plan-RC-13 (link reverse flow)')
   })
   test('an error that is not a domain refusal is never damped', () => expect(() => run(1, 0.9, () => new Error('boom'))).toThrow('boom'))
+  // λh = 2: y₁ = 1/3, BDF2's extrapolated predictor 2y₁ − y₀ = −1/3 is outside the model's domain (y ≥ 0, as a link's
+  // Δp > 0); the step starts from y₁ and is accepted at the hand value y₂ = (4/9 − 1/3)/(1 + 4/3) = 1/21.
+  test('a BDF2 predictor outside the domain: the step starts from y and is accepted (counted, the hand y₂)', () => {
+    const { system, y } = chain([40], { derivative: (_, x, dy) => { if (x[0]! < 0) throw new ValidityEvent('outside-table', 'below the grid'); dy[0] = -40 * x[0]! } })
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.1)
+    expect(y()[0]).toBeCloseTo(1 / 21, 12)
+    expect([report.diagnostics.bdf2Steps, report.diagnostics.predictorFallbacks, report.diagnostics.dampedIterates]).toEqual([1, 1, 0])
+  })
 })

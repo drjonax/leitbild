@@ -84,7 +84,10 @@ export type SteadySolveRecord = { readonly label: typeof leadCriterionLabel; rea
 /** D2-07 (ii) (RC-52, D2-41): the first steady window of `window_s` (the window's largest relative change of the scoped
  * inventories against `relativeChangeLimit`, each live loop's CV in band at every scan), or the last window before the
  * cap with `steady` false. */
-export type WindowRecord = { readonly label: typeof leadCriterionLabel; readonly method: 'window'; readonly window_s: number; readonly relativeChangeLimit: number; readonly maxRelativeChange: number; readonly loops: ReadonlyArray<{ readonly loopTag: string; readonly inBand: boolean }>; readonly steady: boolean }
+export type WindowRecord = {
+  readonly label: typeof leadCriterionLabel; readonly method: 'window'; readonly scope: string; readonly window_s: number; readonly start_s: number; readonly end_s: number; readonly cap_s: number
+  readonly relativeChangeLimit: number; readonly maxRelativeChange: number; readonly loops: ReadonlyArray<{ readonly loopTag: string; readonly inBand: boolean; readonly band: number; readonly source: string }>; readonly steady: boolean
+}
 
 const preIntegrationSteps = 300 // xbuild:literal BDF1 steps of the short integration (numerical, recorded in the receipt)
 const worstRows = 5 // xbuild:literal rows listed in StartResidual.worst (report length), not a plant value

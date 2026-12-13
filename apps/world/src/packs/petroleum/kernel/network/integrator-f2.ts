@@ -70,6 +70,8 @@ export interface F2Diagnostics {
   /** Newton updates halved because the full update left a law's domain (a validity event or an `unsupported` at the
    * iterate, never at an accepted state, D2-33); the full update is always tried first. */
   readonly dampedIterates: number
+  /** BDF2 steps whose extrapolated predictor left a law's domain and started from y instead (D2-33; fix-rc52 evidence). */
+  readonly predictorFallbacks: number
   /** E-1: β sign changes per volume between accepted steps, counted, not located (a non-zero count in RC-47 is a finding). */
   readonly phaseAppearance: ReadonlyArray<{ readonly volumeId: string; readonly count: number }>
   /** E-13: the smallest α^g over the run's cells; at 0 the `zero-gas bound (CDR Field closure item 4)` applies. */
@@ -191,7 +193,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
     advance: (system, from_s, to_s) => {
       if (system.events !== undefined) unsupported('case-RC-53', 'event location in f2-bdf2-scan (E-2)')
       const n = system.size
-      const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0 }
+      const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, predictorFallbacks: 0 }
       const appearance = new Map<string, number>(), phasesOf = new Map<string, string>()
       let minimumGasFraction = Number.POSITIVE_INFINITY
       if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), fresh: false } }
@@ -231,7 +233,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           let first = 0, previous = 0
           let degraded = false, damped = false
           // D2-33: BDF2's extrapolated predictor is a trial iterate; outside a law's domain it falls back to y (accepted).
-          try { f(t, x, fy) } catch (error) { if (yPrev === undefined || fellBack || !isDomainRefusal(error)) throw error; fellBack = true; d.dampedIterates++; x.set(y); f(t, x, fy) }
+          try { f(t, x, fy) } catch (error) { if (yPrev === undefined || fellBack || !isDomainRefusal(error)) throw error; fellBack = true; d.predictorFallbacks++; x.set(y); f(t, x, fy) }
           for (let k = 0; k <= newton.maxIterations; k++) {
             let size = 0
             for (let i = 0; i < n; i++) { G[i] = x[i]! - base[i]! - method.gamma * h * fy[i]!; size = Math.max(size, Math.abs(G[i]!) / (method.gamma * h * scale[i]!)) }

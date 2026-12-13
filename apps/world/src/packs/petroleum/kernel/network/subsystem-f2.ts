@@ -79,8 +79,8 @@ export interface F2Steady {
   readonly accepted?: (() => void) | undefined
   /** RC-52's step (D2-42) at the current scan instant, on the part's local y: Carl-Gustaf's producers on or off line. */
   readonly step?: ((step: ProducerStep, y: Float64Array) => void) | undefined
-  /** RC-52's end log (D2-42): each producer on line, its rate, choke regime and manifold-to-wellhead pressure ratio. */
-  readonly wells?: (() => ReadonlyArray<{ readonly wellId: string; readonly rate_Sm3_per_s: number; readonly regime: string; readonly pressureRatio_fraction: number }>) | undefined
+  /** RC-52's end log (D2-42): each producer on line, its rate and target, choke regime and manifold-to-wellhead pressure ratio. */
+  readonly wells?: (() => ReadonlyArray<{ readonly wellId: string; readonly rate_Sm3_per_s: number; readonly target_Sm3_per_s: number; readonly regime: string; readonly pressureRatio_fraction: number }>) | undefined
 }
 /** RC-52 (D2-42, OQ-52-3 (a)): the producer slots on line from the step on, an instantaneous change at t = 0⁺. */
 export interface ProducerStep { readonly kind: 'producers'; readonly online: ReadonlyArray<boolean> }
@@ -256,7 +256,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       for (const k of next) if (!active.includes(k)) { y[travelAt[k]!] = y[travelAt[0]!]!; demands[k] = demands[0]! }
       active = next
     },
-    wells: () => points.map(p => ({ wellId: p.wellId, rate_Sm3_per_s: p.rate_Sm3_per_s, regime: p.regime, pressureRatio_fraction: view!.state.pressure_Pa / p.wellheadPressure_Pa })),
+    wells: () => points.map(p => ({ wellId: p.wellId, rate_Sm3_per_s: p.rate_Sm3_per_s, target_Sm3_per_s: target, regime: p.regime, pressureRatio_fraction: view!.state.pressure_Pa / p.wellheadPressure_Pa })),
     gammaStates: () => points.map(p => gasGamma(`${chokes[wells.findIndex(w => w.wellId === p.wellId)]!.tag} inlet`, wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false))),
   }
   return {

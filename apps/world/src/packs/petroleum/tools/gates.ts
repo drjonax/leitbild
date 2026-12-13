@@ -2,7 +2,7 @@
 // Usage: bun run gates --slice S1|S2 [--case RC-01] --petrokb <repo> --commit <leitbild sha> --out <dir> [--junit <file>]
 // Reads calc/<rc>-<slice>-run/receipt.json; pages are hashed at the blocks' pin with `git show`, never a working tree.
 // S2 adds gates/s2-rules.ts: the receipt labels and refusals (γ from gamma-check.json beside the receipt), and the slice
-// counts (presence from presence-check.json beside the RC-47 receipt, D2-39); assemblyRefusalUntested_count reads the
+// counts (presence from presence-check.json beside each receipt that logs states, D2-39, D2-43); assemblyRefusalUntested_count reads the
 // pack's own test run as junit (--junit, else run here into <out>).
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -148,7 +148,7 @@ const sliceKeys = () => {
   return [
     { source: 'op01-template-parameters-s2#templateCases (run-in-s2) and the case receipts', ...templateRangeEndCasesNotPassed(fence.value('templateRangeEndCasesNotPassed_count'), templateCases, cases, receipts.get('RC-47')) },
     { source: `scenario/field-rules/register.ts against ${junit}`, ...assemblyRefusalUntested(fence.value('assemblyRefusalUntested_count'), s2Register, outcomes) },
-    { source: 'the RC-47 receipt loggedStates re-flashed in presence-check.json (D2-39)', ...propertyPhasePresenceMismatch(fence.value('propertyPhasePresenceMismatch_count'), receipts.get('RC-47'), presenceOf(receipts.get('RC-47'), receiptPaths.get('RC-47'))) },
+    { source: 'every judged S2 receipt\'s loggedStates re-flashed in its presence-check.json (D2-39, D2-43)', ...propertyPhasePresenceMismatch(fence.value('propertyPhasePresenceMismatch_count'), [...receipts].map(([caseId, receipt]) => ({ receipt, input: presenceOf(receipt, receiptPaths.get(caseId)) }))) },
     ...performanceBudget(fence.value, receipts.get('RC-47')).map(verdict => ({ source: 'the RC-47 receipt perf (CDR Performance budget)', ...verdict })),
   ]
 }

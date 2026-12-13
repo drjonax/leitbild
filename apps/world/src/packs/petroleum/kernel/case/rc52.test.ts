@@ -13,17 +13,23 @@ describe('RC-52 ends', () => {
   ] as const)('%s: %p slots, on line at the start and after the step', (end, slots, start, after) => {
     expect(rc52Producers(end, [])).toEqual({ slots, start: [...start], after: [...after] })
   })
-  test('loops: hub-inlet bands from controlBand_si, the MP loops from the gated items (0.448 mm, 0.1925 mm)', () => {
-    const loops = rc52Loops('RC-48')
-    expect(loops.map(l => [l.loopTag, l.band, l.gated])).toEqual([['OP01.S.20PIC5001', 62000, false], ['OP01.S.20LIC5001', 0.0046, false], ['OP01.S.20LIC5002', 0.0037, false], ['20LIC2001', 0.000448, true], ['20LIC2002', 0.0001925, true]])
+  test('loops: hub-inlet bands from controlBand_si; the MP loops have none (D2-47: the relative change alone judges them)', () => {
+    const loops = rc52Loops()
+    expect(loops.map(l => [l.loopTag, l.band?.value, l.gated])).toEqual([['OP01.S.20PIC5001', 62000, false], ['OP01.S.20LIC5001', 0.0046, false], ['OP01.S.20LIC5002', 0.0037, false], ['20LIC2001', undefined, true], ['20LIC2002', undefined, true]])
+    expect(loops[0]!.band!.source).toBe('op01-loops-hub-inlet#loops[loopTag=OP01.S.20PIC5001].controlBand_si')
     expect(loops.filter(l => l.gated).map(l => [l.variableId, l.setPoint])).toEqual([['oilBayLevel.OP01.S.20VA002', 0.94], ['interfaceLevel.OP01.S.20VA002', -0.2]])
   })
 })
 
 describe('the D2-07 (ii) window', () => {
   const owners = ['plant:P:M.N[0]', 'plant:P:M.N[1]', 'plant:P:M.U', 'plant:P:V.h', 'L:C1.N[0]', 'L:C1.N[1]', 'L:C1.U', 'L:f1.W', 'plant:S:OP01.S.20VA002.N[0]', 'plant:S:OP01.S.20VA002.N[1]', 'plant:S:OP01.S.20VA002.U', 'plant:S:OP01.S.20VA002.bay']
-  test('inventories by their rows; travel, face and bay rows left out', () => {
-    expect(inventoriesOf(owners.length, r => owners[r]!)).toEqual([{ volumeId: 'M', n: [0, 1], u: 2 }, { volumeId: 'C1', n: [4, 5], u: 6 }, { volumeId: 'OP01.S.20VA002', n: [8, 9], u: 10 }])
+  test('inventories by their rows, the bay row with them (SR-05); travel and face rows left out', () => {
+    expect(inventoriesOf(owners.length, r => owners[r]!)).toEqual([{ volumeId: 'M', n: [0, 1], u: 2 }, { volumeId: 'C1', n: [4, 5], u: 6 }, { volumeId: 'OP01.S.20VA002', n: [8, 9], u: 10, bay: 11 }])
+  })
+  test('hand case with a bay: |Δbay|/bay counts (SR-05)', () => {
+    const inv = { volumeId: 'V', n: [0], u: 1, bay: 2 }, first = Float64Array.of(100, 1000, 20)
+    expect(relativeChange(inv, first, Float64Array.of(100, 1000, 20.5), 300, 8)).toBeCloseTo(0.5 / 20, 15)
+    expect(() => relativeChange(inv, Float64Array.of(100, 1000, 0), first, 300, 8)).toThrow('unsupported')
   })
   test('hand case: max(‖ΔN‖₁/ΣN, |ΔU|/(NRT))', () => {
     const inv = { volumeId: 'M', n: [0, 1], u: 2 }, first = Float64Array.of(60, 40, 1000)

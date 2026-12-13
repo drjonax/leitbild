@@ -8,11 +8,11 @@
 // RC-47 (S2, F2) runs the connected RF-1 at each `--point` (rf1, RC-48, RC-49, RC-50; comma list; rf1 when not given)
 // through tools/run-case-rc47.ts; its receipt goes to petroKB calc/rc47-s2-run/receipt.json. RC-48 to RC-50 write
 // rcNNCheckError_count from the range end's instantiation, the pack's refusal tests at that end and the RC-47 run at
-// the point (`--rc47 <receipt>`; tools/run-case-range-ends.ts). RC-52 (S2, F2) runs one rate end, `--end RC-48|RC-49`,
+// the point (`--rc47 <receipt>`; tools/run-case-range-ends.ts). RC-52 (S2, F2) runs its rate ends joined in one receipt, `--end RC-48[,RC-49]`,
 // through tools/run-case-rc52.ts (cap: kernel/case/rc52.ts rc52Cap_s, owner D2-41).
 // SE-R04: a receipt is refused from a tree with uncommitted pack code; `--scratch` writes it marked `leitbild.dirty`,
 // which the gate holds stale.
-// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 end>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--scratch]
+// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--scratch]
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -38,7 +38,7 @@ import { runRc47Point, type Rc47PointRun, type Rc47StoppedPoint } from '../kerne
 import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Stopped, rc47Tables, type RunRc47Point } from './run-case-rc47.ts'
 import { rangeEndCases, rangeEndOutcome } from './run-case-range-ends.ts'
 import { runRc52End, type Rc52EndRun } from '../kernel/case/rc52.ts'
-import { rc52EndOf, rc52ReceiptFields } from './run-case-rc52.ts'
+import { rc52EndsOf, rc52ReceiptFields, type Rc52EndOutcome } from './run-case-rc52.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
 
@@ -180,7 +180,7 @@ export const caseRegistry: Readonly<Record<string, CaseEntry>> = {
   },
   'RC-52': {
     scenario: rc47ScenarioPath,
-    run: async ({ scenario, option }) => rc52Outcome(scenario, rc52EndOf(option('end')), runRc52End),
+    run: async ({ scenario, option }) => rc52Outcome(scenario, rc52EndsOf(option('end')), runRc52End),
   },
   ...Object.fromEntries(rangeEndCases.map(caseId => [caseId, { scenario: rc47ScenarioPath, run: context => rangeEndOutcome(caseId, context) } satisfies CaseEntry])),
 }
@@ -206,13 +206,17 @@ export const rc47Outcome = async (scenario: { items: unknown[]; config: unknown 
   return { runs: [], end_s: perf.simulated_s, keys, diagnostics, receipt: { fidelity, perf, tables: rc47Tables(runs.flatMap(run => ('stopped' in run ? [] : [run.tableSha256]))), fields: { waivers, ...fields } } }
 }
 
-/** RC-52 at one end with `runEnd` (kernel/case/rc52.ts, or a test double), timed; a validity event stops the end only. */
-export const rc52Outcome = async (scenario: { items: unknown[]; config: unknown }, end: Parameters<typeof runRc52End>[1], runEnd: typeof runRc52End): Promise<CaseOutcome> => {
+/** RC-52 over its ends with `runEnd` (kernel/case/rc52.ts, or a test double), each timed; a validity event stops its end only. */
+export const rc52Outcome = async (scenario: { items: unknown[]; config: unknown }, ends: ReadonlyArray<Parameters<typeof runRc52End>[1]>, runEnd: (input: Parameters<typeof runRc52End>[0], end: Parameters<typeof runRc52End>[1], cpu_s: () => number) => Rc52EndRun): Promise<CaseOutcome> => {
   const { waivers, ...compiled } = await compileRc47(scenario)
-  const cpu0 = cpuUsage(), wall0 = performance.now()
-  let run: Rc52EndRun | ValidityEvent
-  try { run = runEnd(compiled, end, () => cpuSeconds({ user: 0, system: 0 })) } catch (error) { if (!(error instanceof ValidityEvent)) throw error; run = error }
-  const { fidelity, keys, perf, tables, fields, diagnostics } = rc52ReceiptFields(end, run, (performance.now() - wall0) / MS_PER_S, cpuSeconds(cpu0))
+  const outcomes: Rc52EndOutcome[] = []
+  for (const end of ends) {
+    const cpu0 = cpuUsage(), wall0 = performance.now()
+    let run: Rc52EndRun | ValidityEvent
+    try { run = runEnd(compiled, end, () => cpuSeconds({ user: 0, system: 0 })) } catch (error) { if (!(error instanceof ValidityEvent)) throw error; run = error }
+    outcomes.push({ end, run, wall_s: (performance.now() - wall0) / MS_PER_S, cpu_s: cpuSeconds(cpu0) })
+  }
+  const { fidelity, keys, perf, tables, fields, diagnostics } = rc52ReceiptFields(outcomes)
   return { runs: [], end_s: perf.simulated_s, keys, diagnostics, receipt: { fidelity, perf, tables, fields: { waivers, ...fields } } }
 }
 

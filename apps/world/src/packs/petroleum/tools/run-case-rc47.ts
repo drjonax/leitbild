@@ -54,7 +54,7 @@ export const rc47Stopped = (pointId: string, event: ValidityEvent): Rc47StoppedP
   stoppedPointOf(pointId, event, rc47StopRulings.find(r => r.pointId === pointId && r.reasonId === event.reasonId && r.volumeId === event.volumeId)?.ruling)
 /** D2-39: the receipt's `loggedStates` over the points (absent when no point logged one). */
 export const loggedStatesOver = (runs: ReadonlyArray<Pick<Rc47PointRun, 'pointId' | 'loggedStates'>>) => {
-  const states = runs.flatMap(run => run.loggedStates.map(s => ({ pointId: run.pointId, volumeId: s.volumeId, familyId: s.familyId, pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, moleFraction_mol_per_mol: [...s.moleFraction_mol_per_mol], split: s.split.map(x => ({ ...x })), evaluations: s.evaluations })))
+  const states = runs.flatMap(run => run.loggedStates.map(s => ({ pointId: run.pointId, volumeId: s.volumeId, familyId: s.familyId, pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, moleFraction_mol_per_mol: [...s.moleFraction_mol_per_mol], split: s.split.map(x => ({ ...x })), evaluations: s.evaluations, ...(s.sampledAt_s === undefined ? {} : { sampledAt_s: s.sampledAt_s }) })))
   return states.length === 0 ? {} : { loggedStates: { label: 'logged runtime states (D2-39)' as const, components: [...op01FluidBasis.require('components', 'the component order of the logged states') as ReadonlyArray<string>], output: 'presence-check.json' as const, states } }
 }
 const ran = (run: Rc47PointRun | Rc47StoppedPoint): run is Rc47PointRun => !('stopped' in run)
