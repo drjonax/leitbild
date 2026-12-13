@@ -15,7 +15,6 @@ import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, type EndLi
 import { bracketedRoot, type DriftTable } from '../equipment/drift.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { stateAtPT, type FlashSettings, type FlashState } from '../properties/uv.ts'
-import type { ValidityEvent } from '../properties/validity.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import { unsupported } from '../unsupported.ts'
 
@@ -46,9 +45,13 @@ const cellTolerance = 1e-10 // xbuild:literal numerical: cell-solve tolerance (s
 const cellIterations = 40 // xbuild:literal numerical: Newton cap per cell solve
 const shotIterations = 300 // xbuild:literal numerical: cap on the backward/forward passes
 const dampingFloor = 2 ** -20 // xbuild:literal numerical: damping floor of the cell solve
+/** D2-33: an FD probe that leaves a law's domain is taken on the other side (a backward difference). */
+const probe = <T>(at: (h: number) => T, h: number): { readonly h: number; readonly f: T } => {
+  try { return { h, f: at(h) } } catch (e) { if (!isDomainRefusal(e)) throw e; return { h: -h, f: at(-h) } }
+}
+
 /** Damped Newton with a forward-difference Jacobian on F(u) (max-norm backtracking; a trial with a non-positive mole
- * count, or outside the model's domain (a validity event, SE-03), is a failed trial; an `unsupported` stops undamped;
- * with every trial failed the last refusal is raised). */
+ * count, or outside a law's domain (D2-33), is a failed trial; with every trial failed the last refusal is raised). */
 const newton = (F: (u: Float64Array) => Float64Array, u0: Float64Array, step: (u: Float64Array, i: number) => number, positive: (u: Float64Array) => boolean, cap: number, what: string): { readonly u: Float64Array; readonly size: number } => {
   let u = Float64Array.from(u0), r = F(u)
   const norm = (v: Float64Array) => v.reduce((m, x) => Math.max(m, Math.abs(x)), 0)
@@ -56,10 +59,10 @@ const newton = (F: (u: Float64Array) => Float64Array, u0: Float64Array, step: (u
     const size = norm(r)
     if (size <= cellTolerance) return { u, size }
     const m = u.length, A = new Float64Array(m * m)
-    for (let j = 0; j < m; j++) { const h = step(u, j), up = Float64Array.from(u); up[j]! += h; const rj = F(up); for (let i = 0; i < m; i++) A[i * m + j] = (rj[i]! - r[i]!) / h }
+    for (let j = 0; j < m; j++) { const { h, f: rj } = probe(hh => { const up = Float64Array.from(u); up[j]! += hh; return F(up) }, step(u, j)); for (let i = 0; i < m; i++) A[i * m + j] = (rj[i]! - r[i]!) / h }
     const d = Float64Array.from(r, v => -v)
     solveDense(A, factorDense(A, m), d)
-    let lambda = 1, done = false, refused: ValidityEvent | undefined
+    let lambda = 1, done = false, refused: Error | undefined
     for (; lambda >= dampingFloor; lambda /= 2) {
       const trial = Float64Array.from(u, (v, i) => v + lambda * d[i]!)
       if (!positive(trial)) continue
@@ -120,8 +123,8 @@ export const consistentLineStart = (input: LineStartInput): LineStart => {
       const T0 = cells[k]!.state.temperature_K
       let T = T0, rT = r(T)
       for (let i = 0; i < cellIterations && Math.abs(rT) > cellTolerance; i++) {
-        const h = Math.sqrt(Number.EPSILON) * T, step = -rT / ((r(T + h) - rT) / h)
-        // SE-03: a trial T outside the model's domain (a validity event, e.g. aqueous freezing) is backtracked.
+        const d = probe(hh => r(T + hh), Math.sqrt(Number.EPSILON) * T), step = -rT / ((d.f - rT) / d.h)
+        // D2-33: a trial T outside a law's domain (e.g. aqueous freezing) is backtracked.
         for (let lambda = 1; ; lambda /= 2) {
           try { rT = r(T + lambda * step); T += lambda * step; break } catch (e) { if (!isDomainRefusal(e) || lambda <= dampingFloor) throw e }
         }

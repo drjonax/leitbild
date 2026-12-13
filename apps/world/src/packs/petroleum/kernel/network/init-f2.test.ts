@@ -55,7 +55,15 @@ describe('initF2 and steadySolve', () => {
     for (const z of seen) expect([z[0]!, z[1]!, z[2]!].map((v, i) => v / [Math.sqrt((c * target) / k), target, c * target][i]! - 1).every(e => Math.abs(e) < 1e-9)).toBe(true)
   })
 
-  test('SE-03: a not-built refusal at a trial stops the solve with its unit, undamped', () => {
+  test('D2-33: a trial past the unbuilt law is backtracked; the solve converges to the steady state', () => {
+    // Opening 6 overshoots: trials with u > 6 refuse once each (a reverse drop at the iterate), never accepted.
+    const system = double([3, 0.5], 6)
+    let refusals = 0
+    const refusing = { ...system, steadyResidual: (x: Float64Array, u: Float64Array, r: Float64Array) => { if (u[0]! > 6 && refusals++ < 3) unsupported('plan-RC-13 (link reverse flow)', 'a reverse drop'); system.steadyResidual(x, u, r) } }
+    const start = initF2(refusing, 'rf1', { ...settings, preIntegration_s: 0 })
+    expect(start.y0[1]).toBeCloseTo(target, 10)
+  })
+  test('D2-33: an accepted state needing the unbuilt law stops at the floor and names its unit', () => {
     const system = double([1, 1], 1)
     const refusing = { ...system, steadyResidual: (x: Float64Array, u: Float64Array, r: Float64Array) => { if (u[0]! > 1.5) unsupported('plan-RC-13 (link reverse flow)', 'a reverse drop'); system.steadyResidual(x, u, r) } }
     let raised: unknown

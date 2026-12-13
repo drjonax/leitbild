@@ -9,7 +9,7 @@
 // (interfaces §1, §4), and the field logs presence mismatches only at accepted states (D2-30).
 import type { TablePhase } from '../properties/table-reader.ts'
 import { ValidityEvent } from '../properties/validity.ts'
-import { unsupported } from '../unsupported.ts'
+import { unsupported, UnsupportedError } from '../unsupported.ts'
 import type { AdvanceReport, IntegratorState, KernelSystem } from './integrator.ts'
 import { addEntry, bandOrder, createBandMatrix, factorBanded, solveBanded, type BandMatrix, type BandOrder } from './sparse.ts'
 
@@ -67,8 +67,8 @@ export interface F2Diagnostics {
   readonly jacobianReuses: number
   readonly refreshes: { readonly newtonFailed: number; readonly rateDegraded: number; readonly event: number }
   readonly donorSwitches: { readonly convective: number; readonly drift: number }
-  /** Newton updates halved because the full update left the model's domain (a validity event at the iterate, never
-   * at an accepted state; an `unsupported` is never damped, SE-03); the full update is always tried first. */
+  /** Newton updates halved because the full update left a law's domain (a validity event or an `unsupported` at the
+   * iterate, never at an accepted state, D2-33); the full update is always tried first. */
   readonly dampedIterates: number
   /** E-1: β sign changes per volume between accepted steps, counted, not located (a non-zero count in RC-47 is a finding). */
   readonly phaseAppearance: ReadonlyArray<{ readonly volumeId: string; readonly count: number }>
@@ -89,13 +89,12 @@ export interface F2Integrator {
   readonly restore: (saved: IntegratorState) => void
 }
 
-/** SE-03, one rule for every Newton of the F2 kernel (integrator, init-f2 damped Newton, line start): a trial iterate
- * that raises a validity event (a domain the model may not evaluate) is damped or backtracked; an `UnsupportedError`
- * (not built: the CR-39 gas form at a link, the HEM critical branch at a link, reverse flow, an end stop) is never
- * damped and stops with its unit named; any other error is a defect and passes through. When damping is exhausted the
- * last refusal is raised, not a bare "no decrease". */
+/** D2-33 (refining SE-03), one rule for every Newton of the F2 kernel (integrator, init-f2 damped Newton, line start):
+ * a trial iterate (line-search trial, damped update, FD probe) that leaves a law's domain, a validity event or an
+ * `UnsupportedError` (Δp ≤ 0 at a link, an unbuilt branch), is backtracked and never accepted; at the floor with the
+ * refusal standing, that refusal stops the run with its unit named. Any other error is a defect and passes through. */
 // spec: model/computational-design-review.md#field-coupling-and-integrator
-export const isDomainRefusal = (error: unknown): error is ValidityEvent => error instanceof ValidityEvent
+export const isDomainRefusal = (error: unknown): error is ValidityEvent | UnsupportedError => error instanceof ValidityEvent || error instanceof UnsupportedError
 
 /** Columns coloured so that no two in a colour share a row (greedy, pattern order). */
 // spec: model/computational-design-review.md#field-coupling-and-integrator
@@ -154,7 +153,12 @@ export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: 
   evaluate(y, f0)
   for (let colour = 0; colour < colouring.colours; colour++) {
     for (let j = 0; j < n; j++) if (colouring.colourOf[j] === colour) { step[j] = stepOf(j); yp[j] = y[j]! + step[j]! }
-    evaluate(yp, f1)
+    // D2-33: a probe that leaves a law's domain is taken on the other side of y (a backward difference for its colour).
+    try { evaluate(yp, f1) } catch (error) {
+      if (!isDomainRefusal(error)) throw error
+      for (let j = 0; j < n; j++) if (colouring.colourOf[j] === colour) { step[j] = -step[j]!; yp[j] = y[j]! + step[j]! }
+      evaluate(yp, f1)
+    }
     for (let j = 0; j < n; j++) {
       if (colouring.colourOf[j] !== colour) continue
       for (let k = pattern.columnStart[j]!; k < pattern.columnStart[j + 1]!; k++) { const r = pattern.rows[k]!; J[r * n + j] = (f1[r]! - f0[r]!) / step[j]! }
@@ -244,9 +248,8 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             if (k >= 2 && !damped && (size / first) ** (1 / k) > newton.contractionLimit) { degraded = true; break }
             if (k === newton.maxIterations) break
             solveBanded(lu, G)
-            // The full update first; where its iterate leaves the model's domain (a validity event), halve it (the
-            // iterate is not a state of the run). At the floor the iterate's own error stands. An `unsupported` stops
-            // the step undamped with its unit (SE-03).
+            // The full update first; where its iterate leaves a law's domain, halve it (the iterate is not a state of
+            // the run, D2-33). At the floor the iterate's own refusal stands and stops the run with its unit.
             let lambda = 1
             for (;;) {
               const trial = Float64Array.from(x, (v, i) => v - lambda * G[i]!)

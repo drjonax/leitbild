@@ -102,7 +102,7 @@ describe('createBdf2Integrator', () => {
   })
 })
 
-describe('SE-03: Newton iterates outside the model’s domain (damped, never accepted); not-built refusals never damped', () => {
+describe('D2-33: Newton trial iterates outside a law’s domain are backtracked, never accepted', () => {
   // y' = −λ y, one BDF1 step to y* = 1/(1 + λh) = 1/6; the model refuses (a validity event) at states below 0.9
   // `faults` times, as a face read outside the table at an iterate.
   const run = (faults: number, below = 0.9, error: () => Error = () => new ValidityEvent('outside-table', 'pressure_Pa below the grid')) => {
@@ -117,9 +117,15 @@ describe('SE-03: Newton iterates outside the model’s domain (damped, never acc
     expect(r.damped).toBe(1)
   })
   test('refused down to the damping floor: the iterate’s own error stands', () => expect(() => run(1000, 0.9999)).toThrow('outside-table'))
-  test('an unsupported (not built) stops at once with its unit, undamped', () => {
+  const reverse = () => new UnsupportedError('plan-RC-13 (link reverse flow)', 'a reverse drop')
+  test('a trial reversal (an unbuilt law at the iterate) is backtracked to the accepted step', () => {
+    const r = run(1, 0.9, reverse)
+    expect(r.y).toBeCloseTo(1 / 6, 12)
+    expect(r.damped).toBe(1)
+  })
+  test('an accepted state needing the unbuilt law stops at the floor and names its unit', () => {
     let raised: unknown
-    try { run(1, 0.9, () => new UnsupportedError('plan-RC-13 (link reverse flow)', 'a reverse drop')) } catch (error) { raised = error }
+    try { run(1000, 0.9999, reverse) } catch (error) { raised = error }
     expect((raised as UnsupportedError).unit).toBe('plan-RC-13 (link reverse flow)')
   })
   test('an error that is not a domain refusal is never damped', () => expect(() => run(1, 0.9, () => new Error('boom'))).toThrow('boom'))

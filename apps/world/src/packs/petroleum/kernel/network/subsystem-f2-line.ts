@@ -4,20 +4,20 @@
 // momentum (equipment/line.ts, HY-7 by drift.ts), OE-16 heat loss, and the two OE-15 end links against the live port
 // volumes the field passes in: what the line returns is the flow into each platform, never a pressure or a rate set
 // at a platform edge. The (a) drift table is built once, at the point. The end links search no HEM critical ratio
-// (D2-21): hemFlow tests subcriticality at the throat state it reads, so no state past the link's drop is read. An end
-// link's `unsupported` (the CR-39 gas form past 0.8) records its D2-15 crossing before it stops the run (SE-03).
+// (D2-21): hemFlow tests subcriticality at the throat state it reads, so no state past the link's drop is read. D2-15
+// records the links' gas mass fractions at accepted states only (D2-33).
 import { lineClosureInputs, type LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
-import { chokeTravelDerivative, createLawMonitor, createStartBranches, mixtureOfState } from '../equipment/choke.ts'
+import { chokeTravelDerivative, createLawMonitor, createStartBranches } from '../equipment/choke.ts'
 import { buildDriftTable, type DriftTable } from '../equipment/drift.ts'
 import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters } from '../equipment/line.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
-import { unsupported, UnsupportedError } from '../unsupported.ts'
+import { unsupported } from '../unsupported.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
 import { consistentLineStart } from './line-start.ts'
 import { components, faceOf, fieldStream, heatCapacityFlow, massOf, molesOf, negate, openingRoot, travelStops, travelValve, type F2Context, type F2Steady, type PatternBlock, type Segment } from './subsystem-f2.ts'
@@ -90,15 +90,9 @@ export const createLineF2 = (config: {
     last = { from: head.flow, to: tail.flow, fromState: ends.from.state, gmf: [head.gasMassFraction, tail.gasMassFraction], loss }
     return { from: negate(head.flow), to: tail.flow }
   }
-  /** OE-15 at an end link; an `unsupported` there (the CR-39 gas form past 0.8, a critical or reversed link) records
-   * the link's gas mass fraction for D2-15 first, then stops the run with its unit (SE-03). */
-  const linkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream: FlashState, travel: number) => {
-    const id = `${link.valveTag}-link`
-    try { return endLinkFlow(link, upstream, downstream, travel, flash, gmf => branches.branchOf(id, gmf)) } catch (error) {
-      if (error instanceof UnsupportedError && !branches.active()) monitor.record(id, mixtureOfState(upstream.face, upstream.state).gasMassFraction, scans + 1)
-      throw error
-    }
-  }
+  /** OE-15 at an end link (D2-31 holds the start integration's branch). */
+  const linkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream: FlashState, travel: number) =>
+    endLinkFlow(link, upstream, downstream, travel, flash, gmf => branches.branchOf(`${link.valveTag}-link`, gmf))
   /** The W rows' scale (plan-RC-47 Settings): A Δp / L between the departure and arrival hot-reference pressures. */
   const faceScale = Math.abs(geometry.area_m2 * (departure.pressure_Pa - arrival.pressure_Pa) / geometry.cells.reduce((s, c) => s + c.length_m, 0))
   const cell = (k: number): readonly [number, number] => [layout.inventories[k]!.offset, layout.inventories[k]!.offset + nc + 1]
@@ -113,11 +107,13 @@ export const createLineF2 = (config: {
     startGuess: (point, y) => {
       if (point !== pointId) throw new Error(`unsupported: the line was built at ${pointId}, not ${point}`)
       const W = departure.massFlow_kg_per_s, n = molesOf(W, departure.moleFraction_mol_per_mol), manifold = stateAtPT(fromFace, n, departure.pressure_Pa, departure.temperature_K, false)
-      // The plan's Init row guess: per cell (p, T) linear in route distance between the departure (cg-manifold-outlet)
-      // and arrival (line-arrival) states; the steady start then inverts the face law (line-start.ts).
+      // The plan's Init row guess: per cell p linear in route distance between the departure (cg-manifold-outlet) and
+      // arrival (line-arrival) states, T the arrival's (the cold end: a warmer first pass left the arrival cell's energy
+      // root below the freezing line at RC-49, an artefact; the converged start is no colder). The steady start then
+      // inverts the face law (line-start.ts).
       const length = geometry.cells.reduce((s, c) => s + c.length_m, 0)
       let along = 0
-      const guess = geometry.cells.map(c => { const x = (along + c.length_m / 2) / length; along += c.length_m; return { pressure_Pa: departure.pressure_Pa + x * (arrival.pressure_Pa - departure.pressure_Pa), temperature_K: departure.temperature_K + x * (arrival.temperature_K - departure.temperature_K) } })
+      const guess = geometry.cells.map(c => { const x = (along + c.length_m / 2) / length; along += c.length_m; return { pressure_Pa: departure.pressure_Pa + x * (arrival.pressure_Pa - departure.pressure_Pa), temperature_K: arrival.temperature_K } })
       const start = consistentLineStart({ geometry, drift, lineFace, fromFace, departureLink: links.from, manifold, throughput_mol_per_s: n, W_kg_per_s: W, guess, scales: { ...scales, face_kg_per_s2: faceScale }, flash })
       // Each cell's moles scaled to fill its volume exactly at its solved (p, T): the face fluxes read only intensive
       // properties and the volume fractions, so the scale changes none of them, and the UV re-solve returns (p, T).

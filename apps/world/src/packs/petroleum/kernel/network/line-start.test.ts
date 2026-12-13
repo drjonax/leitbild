@@ -1,5 +1,5 @@
 // The line's start (init-f2 row, Q61) at its boundary: createLineF2 at rf1 on the S2 table with hand line parameters
-// at every RC-47 point, from the plan's linear (p, T) guess. Checks: the start is steady under the laws as built; the
+// at every RC-47 point, from the plan's (p, T) guess. Checks: the start is steady under the laws as built; the
 // arrival cell holds the throughput composition (FA-01, OE-15); pressure falls along every face that is level or rising
 // and rises down the Carl-Gustaf riser (head). The row scales are the integrator's at the point for the line's throughput.
 import { describe, expect, test } from 'bun:test'
@@ -9,6 +9,7 @@ import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { stateAtPT } from '../properties/uv.ts'
 import { faceOf, fieldStream, heatCapacityFlow, molesOf } from './subsystem-f2.ts'
 import { mixtureOfState } from '../equipment/choke.ts'
+import type { UnsupportedError } from '../unsupported.ts'
 import { createLineF2 } from './subsystem-f2-line.ts'
 
 const table = loadPropertyTableS2()
@@ -49,8 +50,8 @@ describe('line start from the plan\'s linear (p, T) guess at every RC-47 point (
   const rf1 = started(hand(12454.5))
   // RC-48 and RC-49 hold the producer count at its range ends (the line's throughput and ends at the point); RC-50 the
   // route at its minimum (op01-template-parameters-s2#pipelineRouteLengthRange_m, 3900 m).
-  // RC-49 (8 producers) starts from neither guess: from the linear one the first forward pass needs a cell below
-  // 273.15 K (aqueous-freezing), from the old march the HEM link reverses (plan-RC-13); a start finding, wip/fix-rc47-k.md.
+  // RC-49 (8 producers): the line start settles (arrival ≈ 4.31 MPa) but below the slug catcher's 4.43 MPa, so
+  // 20HV5001's opening needs a reverse drop (plan-RC-13): an accepted-state refusal, tested below.
   test.each([['rf1', 12454.5], ['RC-48', 12454.5], ['RC-50', 3900]] as const)('%s (route %p m): the start settles; every scaled row of dy/dt within the start tolerance', (pointId, route) => {
     const s = pointId === 'rf1' ? rf1 : started(hand(route), pointOf(pointId))
     const worst = worstRows(s)
@@ -58,6 +59,11 @@ describe('line start from the plan\'s linear (p, T) guess at every RC-47 point (
     for (const [, v] of worst) expect(v).toBeLessThanOrEqual(startTolerance)
     expect(Math.abs(s.flows.to.component_mol_per_s.reduce((a, b) => a + b, 0) / s.scales.inflow_mol_per_s - 1)).toBeLessThan(1e-9)
   }, 120_000)
+  test('RC-49: the start stops at 20HV5001 naming plan-RC-13 (arrival below the slug catcher; no reverse law built)', () => {
+    let raised: unknown
+    try { started(hand(12454.5), pointOf('RC-49')) } catch (error) { raised = error }
+    expect((raised as UnsupportedError).unit).toBe('plan-RC-13 (link reverse flow)')
+  }, 300_000)
   test('FA-01 (OE-15, no slip in a valve): the arrival cell holds the throughput composition, so the link delivers the flowing composition and its gas mass fraction', () => {
     const { n } = rf1, N = rf1.cells.length, inv = rf1.y.subarray((N - 1) * (n.length + 1), (N - 1) * (n.length + 1) + n.length)
     const [cell, into, total] = [inv.reduce((a, b) => a + b, 0), rf1.flows.to.component_mol_per_s.reduce((a, b) => a + b, 0), n.reduce((a, b) => a + b, 0)]

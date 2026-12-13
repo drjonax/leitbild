@@ -8,7 +8,7 @@
 // The short integration is BDF1 with the logic scans off and the openings held at their guess (the F0 hold and the
 // direction-only check update per accepted step, SE-04); the Newton Jacobian is coloured on the f pattern for y (each
 // opening row reads one volume, whose states never share a colour) and dense for the openings, refreshed when the
-// residual's contraction exceeds the limit. Trials follow SE-03 (integrator-f2.ts isDomainRefusal).
+// residual's contraction exceeds the limit. Trials follow D2-33 (integrator-f2.ts isDomainRefusal).
 import { ValidityEvent } from '../properties/validity.ts'
 import { colourColumns, isDomainRefusal, colouredJacobian, createBdf2Integrator, factorDense, solveDense, type ImplicitKernelSystem, type NewtonSettings } from './integrator-f2.ts'
 
@@ -107,7 +107,7 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
     return size
   }
   const r = new Float64Array(N), trial = new Float64Array(N)
-  let refused: ValidityEvent | undefined
+  let refused: Error | undefined
   const accepted: number[] = []
   let size = residual(y, u, r), lu: { A: Float64Array; pivot: Int32Array } | undefined, iterations = 0, previous = Number.POSITIVE_INFINITY, fresh = false
   for (; size > settings.tolerance && iterations < settings.maxIterations; iterations++) {
@@ -117,9 +117,11 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
       for (let i = 0; i < N; i++) A.set(fy.subarray(i * n, i * n + n), i * N)
       // Every row against the openings, by forward differences (m evaluations).
       for (let k = 0; k < m; k++) {
-        const up = Float64Array.from(u), hk = Math.sqrt(Number.EPSILON) * Math.max(Math.abs(u[k]!), 1)
+        const up = Float64Array.from(u)
+        let hk = Math.sqrt(Number.EPSILON) * Math.max(Math.abs(u[k]!), 1)
         up[k]! += hk
-        residual(y, up, trial)
+        // D2-33: a probe that leaves a law's domain is taken on the other side.
+        try { residual(y, up, trial) } catch (error) { if (!isDomainRefusal(error)) throw error; hk = -hk; up[k] = u[k]! + hk; residual(y, up, trial) }
         for (let i = 0; i < N; i++) A[i * N + n + k] = (trial[i]! - r[i]!) / hk
       }
       lu = { A, pivot: factorDense(A, N) }
@@ -134,11 +136,11 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
     for (; lambda >= settings.minimumDamping_fraction; lambda /= 2) {
       for (let i = 0; i < n; i++) yt[i] = y[i]! + lambda * step[i]!
       for (let k = 0; k < m; k++) ut[k] = u[k]! + lambda * step[n + k]!
-      // SE-03: a trial outside the model's domain (a validity event) is a failed trial; an `unsupported` stops undamped.
-      try { next = residual(yt, ut, trial) } catch (error) { if (!isDomainRefusal(error)) throw error; next = Number.POSITIVE_INFINITY; refused = error }
+      // D2-33: a trial outside a law's domain (validity event or `unsupported`) is a failed trial; at the floor it stops.
+      try { next = residual(yt, ut, trial); refused = undefined } catch (error) { if (!isDomainRefusal(error)) throw error; next = Number.POSITIVE_INFINITY; refused = error }
       if (next < bar) break
     }
-    if (!(next < bar)) { if (fresh) { if (refused !== undefined) throw refused; break } lu = undefined; continue } // a stale Jacobian failed the line search: refresh once; a fresh one ends with the last refusal
+    if (!(next < bar)) { if (fresh) { if (refused !== undefined) throw refused; break } lu = undefined; continue } // a stale Jacobian failed the line search: refresh once; a fresh one ends with the refusal still standing at the floor
     accepted.push(size); if (accepted.length > nonMonotoneWindow) accepted.shift()
     y = Float64Array.from(yt); u = Float64Array.from(ut); r.set(trial); previous = size; size = next; fresh = false
   }
