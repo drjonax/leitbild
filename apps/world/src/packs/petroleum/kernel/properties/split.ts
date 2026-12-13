@@ -122,7 +122,7 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
   // steps to reach the region where Newton converges quadratically. At the centre t_i = Σ_j K_ij / phases ≥ 1/phases
   // > 0 for every component, inside the domain, and every phase starts at a share the size of its amount.
   let beta = free.map(() => 1 / phases)
-  let iterations = 0
+  let iterations = 0, atEdge = false
   for (; iterations < maxIterations; iterations++) {
     const g = free.map(() => 0)
     const H = free.map(() => free.map(() => 0))
@@ -151,6 +151,12 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
       const d = free.reduce((sum, j, a) => sum + step[a]! * (kset.K[j]![i]! - 1), 0)
       if (d < 0) alpha = Math.min(alpha, fractionToBoundary * t(beta, i) / -d)
     }
+    // At the domain's edge with a phase negative: a component with a vanishing feed share and a large K bounds the
+    // negative-flash domain (t_i > 0), and the minimum lies within round-off of that bound (a trace of TEG,
+    // z = 3.6e-28, K_aq = 5.6e5, bounds the aqueous β of a dry condensate at −3.1e-4, RC-50). The fraction-to-boundary
+    // step then only closes 99 % of the gap each time and the gradient never vanishes. The phase is absent; the caller
+    // drops it and splits again (splitOnline).
+    if (alpha < Math.sqrt(Number.EPSILON) && (beta.some(value => value < 0) || beta.reduce((sum, value) => sum + value, 0) > 1)) { atEdge = true; break }
     // Armijo, up to the rounding of the two evaluations of F: near the minimum the decrease a Newton step promises
     // (λ²/2, still above the stopping test) can lie below the rounding of F, where the test without it halves an exact
     // step for ever and the solve stalls (20VA004 at F1, fix-split-f1).
@@ -161,7 +167,7 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
     }
     beta = beta.map((value, a) => value + alpha * step[a]!)
   }
-  if (iterations >= maxIterations) throw new SplitNotConvergedError(`no convergence in ${maxIterations} Newton steps`)
+  if (!atEdge && iterations >= maxIterations) throw new SplitNotConvergedError(`no convergence in ${maxIterations} Newton steps`)
   const betaOf = (j: number) => (j === kset.reference ? 1 - beta.reduce((sum, value) => sum + value, 0) : beta[free.indexOf(j)]!)
   for (let j = 0; j < phases; j++) amounts[j] = betaOf(j) * activeTotal
   for (const i of active) {

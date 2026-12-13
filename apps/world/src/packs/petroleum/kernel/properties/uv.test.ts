@@ -165,3 +165,15 @@ describe('D2-27: the reference phase leaving re-bases K', () => {
     expect(mismatches.map(m => m.phases.map(x => [x.phase, x.split, x.table]))).toEqual([[['gas', 'absent', 'present']]])
   })
 })
+
+describe('split at the edge of the negative-flash domain (RC-50, the 20HA5001-outlet c_p read)', () => {
+  // The steady 20VA005 condensate at RC-50 (mol/s, as the run drew it) on hub-mixture at (1.47 MPa, 343 K), cell [7,18]:
+  // a dry feed (water 1.7e-4, TEG 3.6e-28 of the feed) whose aqueous β the trace of TEG bounds at −3.1e-4.
+  const feed = Float64Array.from([0.00919293518035081, 0.43595973849546604, 4.13031029897194, 2.003392721685819, 2.687297802130284, 0.8672157945715674, 1.7832752434246102, 0.8721059687408032, 1.048022323225882, 4.579775957050535, 2.1472291910163945, 1.1702930821761601, 0.4960294844048783, 0.2620942412690748, 0.08156119253845551, 0.017183329851321004, 0.0003487413061010757, 0.0038227683939255908, 0, 8.217301219278244e-27, 0, 0])
+  test('the split ends with aqueous absent; gas and oil hold every mole (was split-not-converged after 256 steps)', () => {
+    const face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.S.20VA002')
+    const s = stateAtPT(face, feed, 1.47e6, 343, false)
+    expect(s.phases.map(p => p.phase)).toEqual(['gas', 'oil'])
+    feed.forEach((v, i) => expect(Math.abs(s.split.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
+  })
+})
