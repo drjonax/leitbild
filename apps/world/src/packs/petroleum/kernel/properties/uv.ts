@@ -90,6 +90,23 @@ export const collectPresenceMismatches = <T>(evaluate: () => T): { readonly valu
   collecting = log
   try { return { value: evaluate(), mismatches: [...log.values()] } } finally { collecting = outer }
 }
+/** perf-props (D2-36): `evaluate` with the mismatches it logs returned, and logged to any enclosing collection exactly
+ * as if run there (same entries, same order, also when it throws), so that a caller reusing its value for bit-identical
+ * inputs can replay them (`replayPresenceMismatches`) and the log is unchanged. */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const recordPresenceMismatches = <T>(evaluate: () => T): { readonly value: T; readonly mismatches: ReadonlyArray<PresenceMismatch> } => {
+  const outer = collecting, log: Log = new Map()
+  collecting = log
+  try { return { value: evaluate(), mismatches: [...log.values()].map(m => ({ ...m, phases: [...m.phases] })) } } finally {
+    collecting = outer
+    if (outer !== undefined) for (const m of log.values()) merge(outer, m)
+  }
+}
+/** The mismatches a reused evaluation logged, logged again into the enclosing collection (if any). */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const replayPresenceMismatches = (mismatches: ReadonlyArray<PresenceMismatch>): void => {
+  if (collecting !== undefined) for (const m of mismatches) merge(collecting, m)
+}
 /** An owner's log of accepted states (D2-30: per distinct state; a repeat adds nothing). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 export const createPresenceLog = () => {
@@ -159,10 +176,36 @@ const fail = (what: string, settings: FlashSettings, detail: string): never => {
   throw new ValidityEvent('uv-not-converged', `${what} did not reach ${settings.tolerance} in ${settings.maxIterations} iterations (${detail})`)
 }
 
+/** perf-props (D2-36): a solve is a pure function of (face, N, U or S, V or p, guess, settings): the face reads only the
+ * table, and the presence log is replayed (`recordPresenceMismatches`). Where every input is bit-identical (Object.is
+ * per value) to a solve kept for the face, its state is returned unchanged, so f at a state that has not moved (the
+ * step's predictor at steady state, the scan's evaluation of the accepted state) re-uses its flashes. Per face, keyed by
+ * the energy argument; cleared when it holds `memoEntries` (numerical setting). */
+type Memo = { readonly N: Float64Array; readonly a: number; readonly b: number; readonly p: number; readonly T: number; readonly tolerance: number; readonly maxIterations: number; readonly state: FlashState; readonly mismatches: ReadonlyArray<PresenceMismatch> }
+const memoEntries = 4096 // xbuild:literal numerical: flash memo keys per face and kind before it is cleared
+const memoGuesses = 4 // xbuild:literal numerical: solves kept per key (a guess cycling at round-off between a few (p, T))
+const memos = new WeakMap<PropertyFace, { readonly uv: Map<number, Memo[]>; readonly ps: Map<number, Memo[]> }>()
+const memoOf = (face: PropertyFace) => memos.get(face) ?? (memos.set(face, { uv: new Map(), ps: new Map() }), memos.get(face)!)
+const memoised = (table: Map<number, Memo[]>, N: Float64Array, a: number, b: number, p: number, T: number, settings: FlashSettings, solve: () => FlashState): FlashState => {
+  const kept = table.get(a)
+  const hit = kept?.find(m => Object.is(m.a, a) && Object.is(m.b, b) && Object.is(m.p, p) && Object.is(m.T, T) && m.tolerance === settings.tolerance && m.maxIterations === settings.maxIterations && m.N.length === N.length && m.N.every((v, i) => Object.is(v, N[i])))
+  if (hit !== undefined) {
+    replayPresenceMismatches(hit.mismatches)
+    return hit.state
+  }
+  const { value, mismatches } = recordPresenceMismatches(solve)
+  if (kept === undefined && table.size >= memoEntries) table.clear()
+  const entry = { N: Float64Array.from(N), a, b, p, T, tolerance: settings.tolerance, maxIterations: settings.maxIterations, state: value, mismatches }
+  table.set(a, [entry, ...(table.get(a) ?? []).slice(0, memoGuesses - 1)])
+  return value
+}
+
 /** (p, T) and the split for component moles N (mol), internal energy U (J) in rigid volume V (m3). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 // spec: model/operating-equations.md#oe-02-energy-balance-per-volume
-export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3: number, guess: { readonly pressure_Pa: number; readonly temperature_K: number }, settings: FlashSettings): FlashState => inVolume(face.volumeId, () => {
+export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3: number, guess: { readonly pressure_Pa: number; readonly temperature_K: number }, settings: FlashSettings): FlashState =>
+  memoised(memoOf(face).uv, N_mol, U_J, V_m3, guess.pressure_Pa, guess.temperature_K, settings, () => solveUVFresh(face, N_mol, U_J, V_m3, guess, settings))
+const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3: number, guess: { readonly pressure_Pa: number; readonly temperature_K: number }, settings: FlashSettings): FlashState => inVolume(face.volumeId, () => {
   const n = total(N_mol)
   if (!(n > 0 && V_m3 > 0)) unsupported('a later case (empty inventory)', `the UV solve on ${face.volumeId} with ${n} mol in ${V_m3} m3`)
   const R = face.gasConstant_J_per_mol_K
@@ -219,7 +262,9 @@ export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_
  * (D-31 guard on s). A non-converged solve raises `uv-not-converged`. */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number, settings: FlashSettings): FlashState => inVolume(face.volumeId, () => {
+export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number, settings: FlashSettings): FlashState =>
+  memoised(memoOf(face).ps, N_mol, S_J_per_K, pressure_Pa, pressure_Pa, guessTemperature_K, settings, () => solvePSFresh(face, N_mol, S_J_per_K, pressure_Pa, guessTemperature_K, settings))
+const solvePSFresh = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number, settings: FlashSettings): FlashState => inVolume(face.volumeId, () => {
   const n = total(N_mol)
   if (!(n > 0)) unsupported('a later case (empty inventory)', `the PS solve on ${face.volumeId} with ${n} mol`)
   const scale = n * face.gasConstant_J_per_mol_K

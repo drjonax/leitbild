@@ -29,7 +29,7 @@ import { loopRow, rc47LoopTags, scanController, startController, valveDemands, t
 import { createMeasurement } from '../measurement/measurement.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
-import { stateAtPT, type FlashState } from '../properties/uv.ts'
+import { recordPresenceMismatches, replayPresenceMismatches, stateAtPT, type FlashState, type PresenceMismatch } from '../properties/uv.ts'
 import { trainInputsAt } from './inputs.ts'
 import type { SubnetworkPort } from './subsystem.ts'
 import { solveF0WithBoundaries, type F0Solution, type TrainEntry } from './train/boundary.ts'
@@ -57,6 +57,9 @@ export const referenceValue = (ref: string): number => {
   return value
 }
 const tank = (tag: string): Row => one([...op01SHubInlet.get('valves'), ...op01SMpSeparator.get('valves')] as ReadonlyArray<Row>, r => r.tag === tag || `OP01.S.${String(r.tag)}` === tag, `valve row ${tag}`)
+
+/** F0 solutions kept for reuse at bit-identical entries (numerical setting, perf-props). */
+const f0Kept = 4 // xbuild:literal numerical: F0 solutions kept
 
 /** Silvia's F2 platform at `pointId`; its own wells enter 20VA001 at `feed` (the S1 boundary stream at Silvia's point). */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
@@ -147,7 +150,24 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const entries = (o: ReturnType<typeof outflows>): TrainEntry[] => [feedEntry,
     { streamId: '20PV5001-gas', to: '27VG001', ...negate(o.pv) }, { streamId: '20VA002-gas', to: gasRoute(s1, 'mp-gas').id, ...negate(o.mpGas) },
     { streamId: '20VA002-oil', to: '20VA003', ...negate(o.oil2) }, { streamId: '20VA002-water', to: 'mp-water', ...negate(o.water2) }]
-  const solveF0 = (o: ReturnType<typeof outflows>) => solveF0WithBoundaries(train, entries(o), [mp, 'OP01.S.27VG001'], trainFace, held)
+  // perf-props (D2-36): the F0 solve is a pure function of its entries (train, faces and held states are fixed at the
+  // point), so where every entry is bit-identical (Object.is per value) to one of the last solves' (`f0Kept`; the slug
+  // catcher's warm-started UV solve cycles at round-off between two roots, so its gas entry alternates), that solution
+  // is reused unchanged, its presence-log entries replayed: the F0 hold per accepted step at a state that has not moved,
+  // and the steady residual's repeats.
+  type F0Memo = { readonly entries: ReadonlyArray<TrainEntry>; readonly solution: F0Solution; readonly mismatches: ReadonlyArray<PresenceMismatch> }
+  let f0Memo: ReadonlyArray<F0Memo> = []
+  const sameEntries = (a: ReadonlyArray<TrainEntry>, b: ReadonlyArray<TrainEntry>) => a.length === b.length && a.every((e, k) => {
+    const f = b[k]!
+    return e.streamId === f.streamId && e.to === f.to && Object.is(e.enthalpy_W, f.enthalpy_W) && e.component_mol_per_s.length === f.component_mol_per_s.length && e.component_mol_per_s.every((v, i) => Object.is(v, f.component_mol_per_s[i]))
+  })
+  const solveF0 = (o: ReturnType<typeof outflows>) => {
+    const e = entries(o), hit = f0Memo.find(m => sameEntries(m.entries, e))
+    if (hit !== undefined) { replayPresenceMismatches(hit.mismatches); return hit.solution }
+    const { value: solution, mismatches } = recordPresenceMismatches(() => solveF0WithBoundaries(train, e, [mp, 'OP01.S.27VG001'], trainFace, held))
+    f0Memo = [{ entries: e, solution, mismatches }, ...f0Memo.slice(0, f0Kept - 1)]
+    return solution
+  }
   const values = {
     read: (id: string): number => {
       const [kind, volumeId] = [id.slice(0, id.indexOf('.')), id.slice(id.indexOf('.') + 1)]

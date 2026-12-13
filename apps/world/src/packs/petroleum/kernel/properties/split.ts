@@ -92,64 +92,80 @@ export const splitOnline = (feed: Float64Array, kset: KSet): Split => {
   return { amounts, moles, iterations: iterations + reduced.iterations }
 }
 
+// perf-props (D2-36): the same arithmetic as before in the same order (bit-identical β and moles), written as flat
+// loops over the active components with K − 1 and z formed once per split instead of in closures per term.
 const splitFixed = (feed: Float64Array, kset: KSet): Split => {
-  const total = feed.reduce((sum, value) => sum + value, 0)
+  let total = 0
+  for (let i = 0; i < feed.length; i++) total = total + feed[i]!
   const phases = kset.K.length
-  const free = [...Array(phases).keys()].filter(j => j !== kset.reference)
+  const free: number[] = []
+  for (let j = 0; j < phases; j++) if (j !== kset.reference) free.push(j)
   const moles = kset.K.map(() => new Float64Array(feed.length))
   const amounts = new Float64Array(phases)
   if (total <= 0) return { amounts, moles, iterations: 0 }
-  const active = [...feed.keys()].filter(i => feed[i]! > 0 && !kset.carried.has(i))
-  const activeTotal = active.reduce((sum, i) => sum + feed[i]!, 0)
-  const z = (i: number) => feed[i]! / activeTotal
-  const t = (beta: number[], i: number) => 1 + free.reduce((sum, j, n) => sum + beta[n]! * (kset.K[j]![i]! - 1), 0)
+  const active: number[] = []
+  for (let i = 0; i < feed.length; i++) if (feed[i]! > 0 && !kset.carried.has(i)) active.push(i)
+  let activeTotal = 0
+  for (const i of active) activeTotal = activeTotal + feed[i]!
+  const na = active.length, nf = free.length
+  const z = new Float64Array(na)
+  for (let m = 0; m < na; m++) z[m] = feed[active[m]!]! / activeTotal
+  // km1[a * na + m] = K[free[a]][active[m]] − 1
+  const km1 = new Float64Array(nf * na)
+  for (let a = 0; a < nf; a++) { const K = kset.K[free[a]!]!; for (let m = 0; m < na; m++) km1[a * na + m] = K[active[m]!]! - 1 }
+  const t = (beta: ArrayLike<number>, m: number) => { let sum = 0; for (let a = 0; a < nf; a++) sum = sum + beta[a]! * km1[a * na + m]!; return 1 + sum }
   // F with a bound on its rounding error: a sum of active.length logarithm terms is exact to within
   // (active.length + 1) ε Σ |z_i ln t_i| (Higham, Accuracy and Stability of Numerical Algorithms, 2nd ed., 4.2).
-  const F = (beta: number[]): { value: number; rounding: number } => {
+  const F = (beta: ArrayLike<number>): { value: number; rounding: number } => {
     let value = 0
     let size = 0
-    for (const i of active) {
-      const ti = t(beta, i)
+    for (let m = 0; m < na; m++) {
+      const ti = t(beta, m)
       if (ti <= 0) return { value: Number.POSITIVE_INFINITY, rounding: 0 }
-      value -= z(i) * Math.log(ti)
-      size += Math.abs(z(i) * Math.log(ti))
+      const term = z[m]! * Math.log(ti)
+      value -= term
+      size += Math.abs(term)
     }
-    return { value, rounding: (active.length + 1) * Number.EPSILON * size }
+    return { value, rounding: (na + 1) * Number.EPSILON * size }
   }
+  const shifted = (beta: ArrayLike<number>, alpha: number, step: ArrayLike<number>) => { const out = new Array<number>(nf); for (let a = 0; a < nf; a++) out[a] = beta[a]! + alpha * step[a]!; return out }
   // Start at the centre of the phase simplex (every β = 1/phases), not at β = 0. β = 0 puts the whole feed in the
   // reference phase, where t_i = 1: with the gas as reference and absent, and K against it spanning many decades, each
   // full Newton step from there only about doubles a liquid's β (t_i ≈ 1 + β K_i), so it takes some log2(β* K_max)
   // steps to reach the region where Newton converges quadratically. At the centre t_i = Σ_j K_ij / phases ≥ 1/phases
   // > 0 for every component, inside the domain, and every phase starts at a share the size of its amount.
-  let beta = free.map(() => 1 / phases)
+  let beta: number[] = free.map(() => 1 / phases)
   let iterations = 0, atEdge = false
+  const g = new Array<number>(nf), H = free.map(() => new Array<number>(nf))
   for (; iterations < maxIterations; iterations++) {
-    const g = free.map(() => 0)
-    const H = free.map(() => free.map(() => 0))
-    for (const i of active) {
-      const ti = t(beta, i)
-      free.forEach((j, a) => {
-        g[a]! -= z(i) * (kset.K[j]![i]! - 1) / ti
-        free.forEach((k, b) => { H[a]![b]! += z(i) * (kset.K[j]![i]! - 1) * (kset.K[k]![i]! - 1) / (ti * ti) })
-      })
+    for (let a = 0; a < nf; a++) { g[a] = 0; for (let b = 0; b < nf; b++) H[a]![b] = 0 }
+    for (let m = 0; m < na; m++) {
+      const ti = t(beta, m), zi = z[m]!
+      for (let a = 0; a < nf; a++) {
+        const ka = km1[a * na + m]!
+        g[a]! -= zi * ka / ti
+        for (let b = 0; b < nf; b++) H[a]![b]! += zi * ka * km1[b * na + m]! / (ti * ti)
+      }
     }
     const step = solveLinear(H, g)
-    const slope = g.reduce((sum, value, a) => sum + value * step[a]!, 0)
+    let slope = 0
+    for (let a = 0; a < nf; a++) slope = slope + g[a]! * step[a]!
     const f0 = F(beta)
     // Newton decrement: below rounding of F, the minimum is reached (Boyd and Vandenberghe, 9.5.1). The decrement
     // (about the squared step) stops the loop while the step itself can still be ~√ε, so the last full step is taken
     // (where it keeps every t_i > 0): β is then the round-off root, not wherever the count of steps stopped. Without it
     // β jumps by up to ~1e-8 when that count changes, and the UV solve's (p, T) with it (D2-32, the F2 step's Newton).
     if (-slope <= Number.EPSILON * (1 + Math.abs(f0.value))) {
-      const last = beta.map((value, a) => value + step[a]!)
+      const last = shifted(beta, 1, step)
       if (Number.isFinite(F(last).value)) beta = last
       break
     }
     // Largest step that keeps every t_i > 0, shortened by the fraction-to-boundary rule (Nocedal and Wright, 16.6).
     let alpha = 1
-    for (const i of active) {
-      const d = free.reduce((sum, j, a) => sum + step[a]! * (kset.K[j]![i]! - 1), 0)
-      if (d < 0) alpha = Math.min(alpha, fractionToBoundary * t(beta, i) / -d)
+    for (let m = 0; m < na; m++) {
+      let d = 0
+      for (let a = 0; a < nf; a++) d = d + step[a]! * km1[a * na + m]!
+      if (d < 0) alpha = Math.min(alpha, fractionToBoundary * t(beta, m) / -d)
     }
     // At the domain's edge with a phase negative: a component with a vanishing feed share and a large K bounds the
     // negative-flash domain (t_i > 0), and the minimum lies within round-off of that bound (a trace of TEG,
@@ -161,18 +177,21 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
     // (λ²/2, still above the stopping test) can lie below the rounding of F, where the test without it halves an exact
     // step for ever and the solve stalls (20VA004 at F1, fix-split-f1).
     const armijoHolds = (next: { value: number; rounding: number }) => next.value <= f0.value + armijo * alpha * slope + f0.rounding + next.rounding
-    while (!armijoHolds(F(beta.map((value, a) => value + alpha * step[a]!)))) {
+    while (!armijoHolds(F(shifted(beta, alpha, step)))) {
       alpha /= 2
       if (alpha < Number.EPSILON) throw new SplitNotConvergedError('line search found no feasible decrease')
     }
-    beta = beta.map((value, a) => value + alpha * step[a]!)
+    beta = shifted(beta, alpha, step)
   }
   if (!atEdge && iterations >= maxIterations) throw new SplitNotConvergedError(`no convergence in ${maxIterations} Newton steps`)
-  const betaOf = (j: number) => (j === kset.reference ? 1 - beta.reduce((sum, value) => sum + value, 0) : beta[free.indexOf(j)]!)
-  for (let j = 0; j < phases; j++) amounts[j] = betaOf(j) * activeTotal
-  for (const i of active) {
-    const xRef = z(i) / t(beta, i)
-    for (let j = 0; j < phases; j++) if (amounts[j]! > 0) moles[j]![i] = betaOf(j) * kset.K[j]![i]! * xRef * activeTotal
+  let betaSum = 0
+  for (let a = 0; a < nf; a++) betaSum = betaSum + beta[a]!
+  const betaOf = new Float64Array(phases)
+  for (let j = 0; j < phases; j++) betaOf[j] = j === kset.reference ? 1 - betaSum : beta[free.indexOf(j)]!
+  for (let j = 0; j < phases; j++) amounts[j] = betaOf[j]! * activeTotal
+  for (let m = 0; m < na; m++) {
+    const i = active[m]!, xRef = z[m]! / t(beta, m)
+    for (let j = 0; j < phases; j++) if (amounts[j]! > 0) moles[j]![i] = betaOf[j]! * kset.K[j]![i]! * xRef * activeTotal
   }
   for (const [i, j] of kset.carried) if (feed[i]! > 0) { moles[j]![i] = feed[i]!; amounts[j]! += feed[i]! }
   return { amounts, moles, iterations }

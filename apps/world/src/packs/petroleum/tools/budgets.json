@@ -128,7 +128,7 @@
         "model/reference-cases.md#rc-03-hp-separator-inlet-surge",
         "systems/separation/hp-separator.md#selected-values"
       ],
-      "reason": "plan-RC-03: fidelity option and boundary source (+60) | serves RC-01, RC-03 | REL plan-rc03 applied"
+      "reason": "plan-RC-03: fidelity option and boundary source (+60) | serves RC-01, RC-03 | REL plan-rc03 applied | REL plan-rc52"
     },
     "runtime/": {
       "estimate": 534,
@@ -184,7 +184,7 @@
       ]
     },
     "gates/": {
-      "estimate": 390,
+      "estimate": 405,
       "keys": [
         "every case key"
       ],
@@ -194,7 +194,7 @@
         "model/reference-cases.md#how-every-case-runs",
         "model/reference-cases.md#gate-keys-per-case"
       ],
-      "reason": "plan-RC-03: #reference-outputs is RC-01's subsection; the block's section is #reference-outputs-6 | serves every case key | REL plan-rc03 applied | REL rc47: 390"
+      "reason": "plan-RC-03: #reference-outputs is RC-01's subsection; the block's section is #reference-outputs-6 | serves every case key | REL plan-rc03 applied | REL rc47: 390 | REL plan-rc52"
     },
     "tools/xbuild-check.ts": {
       "estimate": 280,
@@ -205,7 +205,7 @@
       "headings": []
     },
     "tools/": {
-      "estimate": 760,
+      "estimate": 880,
       "plumbing": true,
       "keys": [
         "codegen",
@@ -213,7 +213,7 @@
       ],
       "headings": [],
       "note": "260 from 200 (lead, RC-02): run-case serves RC-01 and RC-02; split per case at plan-RC-03",
-      "reason": "plan-RC-03: receipt-input codegen (D-28), RC-03 and the F1 envelope run (+60) | serves codegen, headless case | REL plan-rc03 applied | 2026-12-12-s2 codegen: S2 fences, table shaping (+200 per plan 0a) | REL plan-rc47 (2026-12-12-s2)"
+      "reason": "plan-RC-03: receipt-input codegen (D-28), RC-03 and the F1 envelope run (+60) | serves codegen, headless case | REL plan-rc03 applied | 2026-12-12-s2 codegen: S2 fences, table shaping (+200 per plan 0a) | REL plan-rc47 (2026-12-12-s2) | REL plan-rc52"
     },
     "blocks/": {
       "generated": true,
@@ -397,12 +397,12 @@
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/logic/alarms.ts": {
-      "estimate": 100,
+      "estimate": 145,
       "headings": [
         "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
         "control/master-alarm-database.md#selected-values"
       ],
-      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied"
+      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied | REL plan-rc52"
     },
     "kernel/case/sampler.ts": {
       "estimate": 80,
@@ -535,7 +535,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/network/integrator-f2.ts": {
-      "estimate": 250,
+      "estimate": 300,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -550,7 +550,7 @@
         "model/computational-design-review.md#field-coupling-and-integrator",
         "model/operating-equations.md#stiffness-and-integration-of-the-line"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc52"
     },
     "kernel/network/init-f2.ts": {
       "estimate": 200,
@@ -593,7 +593,7 @@
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2) | join-rc47: 340"
     },
     "kernel/properties/uv.ts": {
-      "estimate": 180,
+      "estimate": 210,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -605,7 +605,7 @@
         "model/operating-equations.md#oe-02-energy-balance-per-volume",
         "model/phase-properties.md#phase-properties-at-runtime"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | fix-rc47 K (NUM-01 flash on p, polish): 180; REL to confirm"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | fix-rc47 K (NUM-01 flash on p, polish): 180; REL to confirm | perf-props memo: 210"
     },
     "kernel/properties/face.ts": {
       "estimate": 80,
@@ -697,7 +697,7 @@
       "reason": "wire-rc47 (LB, 2026-12-12-s2): RC-47 case entry and S2 receipt fields (plan-RC-47 run-case row +50, split out of run-case.ts); new row for the lead to confirm"
     },
     "kernel/network/subsystem-f2.ts": {
-      "estimate": 250,
+      "estimate": 280,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -720,10 +720,10 @@
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
         "model/computational-design-review.md#field-coupling-and-integrator"
       ],
-      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47)"
+      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47) | REL plan-rc52"
     },
     "kernel/network/subsystem-f2-silvia.ts": {
-      "estimate": 260,
+      "estimate": 290,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -746,7 +746,7 @@
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
         "model/computational-design-review.md#field-coupling-and-integrator"
       ],
-      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47)"
+      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47) | REL plan-rc52"
     },
     "kernel/network/subsystem-f2-line.ts": {
       "estimate": 170,
@@ -801,6 +801,19 @@
       ],
       "headings": [],
       "reason": "fix-rc47 SE-R02"
+    },
+    "kernel/case/rc52.ts": {
+      "estimate": 140,
+      "keys": [
+        "rc52LevelDeviationError_m",
+        "rc52AlarmLimitExcursionError_count"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends",
+        "model/reference-cases.md#s2-reference-outputs",
+        "model/reference-cases.md#s2-gate-keys-per-case"
+      ],
+      "reason": "plan-RC-52, REL plan-rc52"
     }
   }
 }
