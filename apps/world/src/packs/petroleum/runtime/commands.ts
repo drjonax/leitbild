@@ -18,7 +18,6 @@ export const setLoopSetPointInputSchema = z.object({
   /** In the loop's unit, as `world.petroleum.platform-state` states it (`loops[].unit`). */
   value: z.number().finite(),
 }).strict()
-export type SetLoopSetPointInput = z.output<typeof setLoopSetPointInputSchema>
 /** `output` (fraction of the controller's range) only with `manual`; both transfers are bumpless. */
 export const setLoopModeInputSchema = z.object({ objectId, loopTag: z.string().min(1), mode: z.enum(['auto', 'manual']), output: z.number().finite().optional() }).strict()
 /** An alarm by its op01-alarms id, as `world.petroleum.platform-state` lists it (`alarms[].alarmId`). */

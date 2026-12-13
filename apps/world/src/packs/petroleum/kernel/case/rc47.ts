@@ -16,7 +16,8 @@ import { hy4GasMassFractionSwitch, type StartBranchRecord } from '../equipment/c
 import type { DirectionOnlySetting } from '../equipment/valve.ts'
 import type { F0BoundaryVolumeId } from '../inventory/f2-types.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
-import { steadySolve, type SteadinessRecord, type StartResidual } from '../network/init-f2.ts'
+import { steadySolve, type DampedNewtonSettings, type SteadinessRecord, type StartResidual } from '../network/init-f2.ts'
+import type { ConnectedField } from '../network/field.ts'
 import type { F2AdvanceReport } from '../network/integrator-f2.ts'
 import { massOf, type Segment, type SegmentBalance } from '../network/subsystem-f2.ts'
 import type { HeldHeatEntry } from '../network/train/boundary.ts'
@@ -70,13 +71,19 @@ export const elementLabels = (element: Segment | 'field', gasBranch: ReadonlySet
 export const runPointOf = (parameters: ReadonlyArray<Readonly<Record<string, number>> | undefined>, rf1 = op01Rf1S2.get('carlGustafInstance').parameters.producers_count): 'rf1' =>
   parameters.some(p => (p?.producers_count ?? rf1) !== rf1) ? unsupported('case-RC-48 to RC-50 in a Run', 'a connected field at a template range end (a Run builds RF-1 at rf1)') : 'rf1'
 
-/** The connected field at a point with plan-RC-47's numerical settings: the case's run and the Run's runtime build it alike. */
+/** plan-RC-47 Settings: the line's cells, the integrator's Newton and the start's (and steady solve's) damped Newton. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
-export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item> } = input) => {
+export const rc47Settings = () => {
   const cells = lineClosureInputs.cells, n = Object.values(cells).reduce((a, b) => a + b, 0)
   const tolerance = (tenth * Math.min(...(['rc47FieldMassClosureTolerance_fraction', 'rc47FieldEnergyClosureTolerance_K', 'rc47SegmentMassClosureTolerance_fraction', 'rc47SegmentEnergyClosureTolerance_K'] as const).map(k => op01S2Gates.get(k)))) / (n + 1) // plan-RC-47 Settings: the tenth rule over the largest segment's inventories
   const newton = { tolerance, maxIterations: 4, contractionLimit: 0.5 } // xbuild:literal numerical settings (plan-RC-47 Settings)
   const start = { ...newton, maxIterations: 50, minimumDamping_fraction: 2 ** -6, preIntegration_s: lineClosureInputs.steadyPreIntegration_s } // xbuild:literal numerical settings (plan-RC-47 Settings)
+  return { cells, newton, start }
+}
+/** The connected field at a point with plan-RC-47's numerical settings: the case's run and the Run's runtime build it alike. */
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item> } = input) => {
+  const { cells, newton, start } = rc47Settings()
   const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
   const options: ConnectedFieldOptions = {
     alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers,
@@ -108,6 +115,18 @@ export const closure = (balance: SegmentBalance): ReadonlyArray<{ readonly eleme
     const Q = balance.heats.filter(h => element === 'field' || h.segment === element).reduce((s, h) => s + h.W, 0)
     return { element, mass_fraction: Math.abs(sum(outs, f => massOf(f.flow)) - mIn) / mIn, energy_K: Math.abs(sum(outs, f => f.flow.enthalpy_W) - sum(ins, f => f.flow.enthalpy_W) - Q) / cp }
   })
+
+/** RC-47's measurement on a running field without moving it (a Run's query, LB-10): the D2-07 (i) steady solve from the
+ * field's state and the closure there, as runRc47Point takes them. The field is put back at its state, openings and views
+ * after it, and the steady state is not logged as accepted (a query is read-only). */
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+export const runningFieldClosure = (field: Pick<ConnectedField, 'system' | 'balance' | 'time_s'>, start: DampedNewtonSettings = rc47Settings().start) => {
+  const { system } = field, y = system.state(), held = system.openingGuess(undefined)
+  try {
+    const steady = steadySolve({ ...system, converged: undefined }, y, start)
+    return { steadiness: steady.record, closure: closure(field.balance(steady.start.y0, Float64Array.from(steady.start.openings, o => o.opening_fraction))) }
+  } finally { system.setState(y); system.applyOpenings(held); system.derivative(field.time_s(), y, new Float64Array(system.size)) }
+}
 
 /** RC-47 at `input.pointId`. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure

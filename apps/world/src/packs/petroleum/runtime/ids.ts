@@ -11,6 +11,7 @@ export const setLoopModeCommandId = 'world.petroleum.set-loop-mode'
 export const acknowledgeAlarmCommandId = 'world.petroleum.acknowledge-alarm'
 export const platformStateQueryId = 'world.petroleum.platform-state'
 export const streamFlowsQueryId = 'world.petroleum.stream-flows'
+export const fieldClosureQueryId = 'world.petroleum.field-closure'
 export const petroleumObservationIds = {
   declarations: 'world.petroleum.observation.declarations',
   read: 'world.petroleum.observation.read',

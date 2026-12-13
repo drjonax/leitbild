@@ -131,8 +131,12 @@
       "reason": "plan-RC-03: fidelity option and boundary source (+60) | serves RC-01, RC-03 | REL plan-rc03 applied"
     },
     "runtime/": {
-      "estimate": 520,
+      "estimate": 534,
       "keys": [
+        "rc47FieldEnergyClosureError_K",
+        "rc47FieldMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
         "skeleton"
       ],
       "shareEstimateWith": [
@@ -145,7 +149,7 @@
         "model/computational-design-review.md#restore-rc-45",
         "basis/fluid-characterisation.md#component-set-and-index-order"
       ],
-      "reason": "plan-RC-03: acknowledge and loop-mode commands, alarm phase in platform-state; was at the 1.5x cap of 480 | serves skeleton, alarm emission path | REL plan-rc03 applied"
+      "reason": "plan-RC-03: acknowledge and loop-mode commands, alarm phase in platform-state; was at the 1.5x cap of 480 | serves skeleton, alarm emission path | REL plan-rc03 applied | REL runtime-rc47: 534 (world.petroleum.field-closure for the case-RC-47 Leitbild comparison)"
     },
     "observation/": {
       "estimate": 480,

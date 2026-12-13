@@ -5,11 +5,12 @@ import { isoTimestampSchema, objectIdSchema } from '../../../core/model/index.ts
 import { rejectCapabilityTarget } from '../../../simulation/capability-rejection.ts'
 import { defineSimulationQueryCapability } from '../../../simulation/capabilities.ts'
 import { op01FluidBasis } from '../blocks/op01-fluid-basis.ts'
-import type { Field } from '../kernel/network/field.ts'
+import { runningFieldClosure } from '../kernel/case/rc47.ts'
+import type { ConnectedField, Field } from '../kernel/network/field.ts'
 import { platformProcesses } from '../scenario/model.ts'
 import { quantityOf, volumeOf } from '../kernel/network/variables.ts'
 import type { RunTimeMapping } from './clock.ts'
-import { platformStateQueryId, streamFlowsQueryId } from './ids.ts'
+import { fieldClosureQueryId, platformStateQueryId, streamFlowsQueryId } from './ids.ts'
 
 const inputSchema = z.object({ objectId: objectIdSchema }).strict()
 const finite = z.number().finite()
@@ -101,4 +102,23 @@ export const answerStreamFlows = (field: Pick<Field, 'subsystems' | 'truth'>, ti
     entry: [...flows.entry], streams: plain(flows.streams), boundaries: plain(flows.boundaries),
     imposed: flows.imposed.map(({ streamId, drawnFrom }) => ({ streamId, drawnFrom })),
   }
+}
+
+const fieldClosureSchema = z.object({ simulationTime: isoTimestampSchema, time_s: finite, steady: z.boolean(), maxScaledResidual: finite, iterations: z.number().int(),
+  elements: z.array(z.object({ element: z.string(), mass_fraction: finite, energy_K: finite }).strict()) }).strict()
+
+export const fieldClosureCapability = defineSimulationQueryCapability({
+  id: fieldClosureQueryId,
+  title: 'Read field closure',
+  description: 'The connected field\'s RC-47 closure from its state at its simulation time: the steady solve from that state (steady, largest scaled residual, iterations) and, at the steady state, each segment\'s and the field\'s mass closure |out − in|/in and energy closure (H_out − H_in − Q)/Σ_in ṁ c_p in K. A Run without connection items is refused. Read-only: the solve runs on a copy and the field is left at its state; it never advances the simulation.',
+  readScope: 'collection',
+  input: z.object({}).strict(),
+  output: fieldClosureSchema,
+})
+
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
+export const answerFieldClosure = (field: Field | ConnectedField, time: RunTimeMapping): z.output<typeof fieldClosureSchema> => {
+  if (field.fidelity !== 'F2') return rejectCapabilityTarget('This Run has no connection items, so it has no connected field to close.')
+  const { steadiness: { steady, maxScaledResidual, iterations }, closure } = runningFieldClosure(field)
+  return { simulationTime: time.toRun(field.time_s()), time_s: field.time_s(), steady, maxScaledResidual, iterations, elements: closure.map(item => ({ ...item })) }
 }
