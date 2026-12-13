@@ -827,6 +827,26 @@
         "model/build-readiness.md#keys-per-gate"
       ],
       "reason": "owner D2-39 (mismatch-rule)"
+    },
+    "kernel/properties/presence-log.ts": {
+      "estimate": 100,
+      "keys": [
+        "propertyPhasePresenceMismatch_count"
+      ],
+      "headings": [
+        "model/phase-properties.md#phase-properties-at-runtime"
+      ],
+      "reason": "owner D2-39 (loggedStates), code-rc52"
+    },
+    "tools/run-case-rc52.ts": {
+      "estimate": 90,
+      "plumbing": true,
+      "keys": [
+        "rc52LevelDeviationError_m",
+        "rc52AlarmLimitExcursionError_count"
+      ],
+      "headings": [],
+      "reason": "code-rc52"
     }
   }
 }

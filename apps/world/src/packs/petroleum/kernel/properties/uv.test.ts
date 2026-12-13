@@ -6,7 +6,7 @@ import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import type { FaceField, PropertyFace } from './face.ts'
 import { molarMassesAtPin } from './molar-mass.ts'
 import { loadPropertyTableS2, s2PropertyFace } from './table-s2/adapter.ts'
-import { collectPresenceMismatches, createPresenceLog, d8Split, solvePS, solveUV, stateAtPT } from './uv.ts'
+import { collectPresenceMismatches, createPresenceLog, createStateLog, d8Split, solvePS, solveUV, stateAtPT, type LoggedState } from './uv.ts'
 import { splitPhases } from './node-split.ts'
 import { ValidityEvent } from './validity.ts'
 
@@ -175,5 +175,18 @@ describe('split at the edge of the negative-flash domain (RC-50, the 20HA5001-ou
     const s = stateAtPT(face, feed, 1.47e6, 343, false)
     expect(s.phases.map(p => p.phase)).toEqual(['gas', 'oil'])
     feed.forEach((v, i) => expect(Math.abs(s.split.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
+  })
+})
+
+describe('createStateLog (D2-39): class changes per (volume, family), the latest evaluation, exact repeats merged', () => {
+  const at = (volumeId: string, familyId: string, T: number, aqueous: number): LoggedState => ({ volumeId, familyId, pressure_Pa: 5e6, temperature_K: T, moleFraction_mol_per_mol: [1], split: [{ phase: 'gas', beta: 1 - aqueous }, { phase: 'aqueous', beta: aqueous }] })
+  test('first state, a D-8 class change and the last evaluation are kept; an oil and a water outlet stay apart', () => {
+    const log = createStateLog()
+    log.add([at('V', 'oil', 300, 0.5), at('V', 'water', 300, 0.5)])
+    log.add([at('V', 'oil', 301, 0.4)]) // same classes: not kept (not the latest at the end)
+    log.add([at('V', 'oil', 302, 1e-9)]) // aqueous absent: a class change
+    log.add([at('V', 'oil', 303, 1e-9)])
+    log.add([at('V', 'oil', 303, 1e-9)]) // an exact repeat of the latest
+    expect(log.states().map(s => [s.familyId, s.temperature_K, s.evaluations])).toEqual([['oil', 300, 1], ['water', 300, 1], ['oil', 302, 1], ['oil', 303, 2]])
   })
 })

@@ -224,13 +224,14 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         // The iterate carries over a refresh: a fresh Jacobian is formed at the current iterate (full Newton where the
         // simplified one stalls, as at a link with a small drop, where the flow goes as √Δp), up to a labelled cap.
         const x = yPrev === undefined ? Float64Array.from(y) : Float64Array.from(y, (v, i) => 2 * v - yPrev[i]!)
-        let refreshedHere = 0
+        let refreshedHere = 0, fellBack = false
         for (;;) {
           if (c.J === undefined) refresh(t, x)
           const lu = factored(method.gamma)
           let first = 0, previous = 0
           let degraded = false, damped = false
-          f(t, x, fy)
+          // D2-33: BDF2's extrapolated predictor is a trial iterate; outside a law's domain it falls back to y (accepted).
+          try { f(t, x, fy) } catch (error) { if (yPrev === undefined || fellBack || !isDomainRefusal(error)) throw error; fellBack = true; d.dampedIterates++; x.set(y); f(t, x, fy) }
           for (let k = 0; k <= newton.maxIterations; k++) {
             let size = 0
             for (let i = 0; i < n; i++) { G[i] = x[i]! - base[i]! - method.gamma * h * fy[i]!; size = Math.max(size, Math.abs(G[i]!) / (method.gamma * h * scale[i]!)) }

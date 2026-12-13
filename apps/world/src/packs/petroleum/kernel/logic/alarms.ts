@@ -88,6 +88,15 @@ export const evaluateAlarm = (point: AlarmPoint, value: number, at_s: number): A
   return { alarmId: point.alarmId, variableId: point.variableId, unit: quantityOf(point.variableId).unit, change: active ? 'annunciated' : 'returned', at_s, active, value, limit: point.limit }
 }
 
+/** RC-52 (REL plan-rc52): a limit-only point on a vessel's level alarm key `<kind>Alarm<High|Low>_m` (level, interface or
+ * oil bay of `volumeId`), for `evaluateAlarm` on truth at each scan; no record, priority, acknowledgement or shelving. */
+// spec: control/master-alarm-database.md#selected-values
+export const levelLimitPoint = (volumeId: string, key: string, limit: number): AlarmPoint => {
+  const [, kind, side] = /^(level|interfaceLevel|oilBayLevel)Alarm(High|Low)_m$/.exec(key) ?? []
+  if (side === undefined || !Number.isFinite(limit)) throw new Error(`unsupported: ${key} (${limit}) is not a level alarm limit of ${volumeId}`)
+  return { alarmId: `${volumeId}#${key}`, tag: key, volumeId, variableId: `${kind}.${volumeId}` as VariableId, direction: side === 'High' ? 'high' : 'low', limit, priority: 'none (limit only, REL plan-rc52)', active: false, since_s: undefined }
+}
+
 const maDirections: Readonly<Record<string, 'high' | 'low'>> = { LAH: 'high', LAL: 'low', PAH: 'high' }
 const isActive = (phase: AlarmPhase): boolean => phase === 'activeUnacknowledged' || phase === 'activeAcknowledged'
 

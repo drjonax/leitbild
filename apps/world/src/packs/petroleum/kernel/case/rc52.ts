@@ -1,0 +1,153 @@
+// RC-52 cfg-1 at one rate end (NUM with IC and PRC; plan-RC-52 as narrowed by REL plan-rc52; owner D2-40 to D2-42).
+// The connected RF-1 field is started at rf1 by init-f2 with `max(rf1, end)` producer slots (RC-49: 8, P05 to P08 off
+// line, each resolved by `wellAtPoint` at rf1), 20VA002's p held with the gas draw the unknown (D2-40). At t = 0⁺ the
+// producers go on or off line (D2-42) on the solved state and a fresh integrator takes over (BDF1, a new Jacobian). The
+// run is cut into consecutive D2-07 (ii) windows up to the cap (D2-41): steady when 20VA002's relative change against
+// the window's first state stays within the limit at every accepted step and every live loop's CV stays in its band at
+// every scan. The keys are sampled at the end of the first steady window: each MP level's |CV − SP|, and the 20VA002
+// level alarms reached (limit crossings at each scan from the step on). No steady window by the cap: both absent.
+import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
+import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
+import { op01RcReferenceOutputsS2 } from '../../blocks/op01-rc-reference-outputs-s2.ts'
+import { op01ProductionProfilesCg } from '../../blocks/op01-production-profiles-cg.ts'
+import { op01Rf1S2 } from '../../blocks/op01-rf1-s2.ts'
+import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
+import { one } from '../../blocks/reader.ts'
+import { evaluateAlarm, levelLimitPoint, type AlarmTransition } from '../logic/alarms.ts'
+import { loopRow, rc47LoopTags } from '../logic/controllers.ts'
+import { leadCriterionLabel, type StartResidual, type WindowRecord } from '../network/init-f2.ts'
+import { createBdf2Integrator, type F2AdvanceReport } from '../network/integrator-f2.ts'
+import { referenceValue } from '../network/subsystem-f2-silvia.ts'
+import { loadPropertyTable } from '../properties/table-reader.ts'
+import type { LoggedStateEntry } from '../properties/uv.ts'
+import { unsupported } from '../unsupported.ts'
+import type { CaseKeyResult } from './keys.ts'
+import { connectedFieldAt, heldAtPoint, rc47PreRun_s, type Rc47PointInput } from './rc47.ts'
+
+export const rc52Ends = ['RC-48', 'RC-49'] as const
+export type Rc52End = typeof rc52Ends[number]
+/** D2-41 (OQ-52-2 (a)): the run's length after the step when no window is steady before it. */
+export const rc52Cap_s = 3600 // xbuild:literal owner D2-41: cap after the step (3 600 s)
+/** D2-07 (ii) (owner Q1, CR-36): a conserved quantity's largest relative change over a steady window. */
+export const rc52RelativeChangeLimit = 1e-6 // xbuild:literal owner D2-07 (ii): relative change limit of the window
+const mp = 'OP01.S.20VA002'
+/** The six level alarm keys of the receiving separator (W2-38: all six counted). */
+export const rc52AlarmKeys = ['oilBayLevelAlarmLow_m', 'oilBayLevelAlarmHigh_m', 'interfaceLevelAlarmLow_m', 'interfaceLevelAlarmHigh_m', 'levelAlarmLow_m', 'levelAlarmHigh_m'] as const
+/** The labels both keys carry (SE-R01): the MP levels pass through the held p, the held-drop 20LV5001 and 20LV2001 and the reference-referenced 20LV2002. */
+export const rc52Labels = ['MP p held (W2-23)', 'held-drop (W-17)', 'reference-referenced (W-17, W2-26)'] as const
+export type Rc52Key = CaseKeyResult & { readonly label?: typeof leadCriterionLabel; readonly boundaryLimited?: true; readonly labels?: ReadonlyArray<string> }
+
+/** Producer slots on line at the start (RF-1's count) and after the step (the end's, op01-template-parameters-s2). */
+// spec: model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends
+export const rc52Producers = (end: Rc52End, connections: Rc47PointInput['connections']) => {
+  const rf1 = op01Rf1S2.get('carlGustafInstance').parameters.producers_count, n = heldAtPoint(end, connections).producers
+  if (n === undefined) return unsupported('a later case', `${end} holds no producer count`)
+  const slots = Math.max(rf1, n)
+  return { slots, start: Array.from({ length: slots }, (_, k) => k < rf1), after: Array.from({ length: slots }, (_, k) => k < n) }
+}
+/** The live loops with their set points and bands: a hub-inlet loop its `controlBand_si`; an MP loop (none published,
+ * W2-36) the rule-3 band of the gated item at the end (`op01-rc-reference-outputs-s2#rc52`). */
+// spec: model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends
+// spec: model/reference-cases.md#s2-reference-outputs
+export const rc52Loops = (end: Rc52End) => rc47LoopTags.map(loopTag => {
+  const row = one([...op01LoopsHubInlet.get('loops'), ...op01LoopsSeparation.get('loops')] as ReadonlyArray<Readonly<Record<string, unknown>>>, r => r.loopTag === loopTag, `loop row ${loopTag}`)
+  const items = (op01RcReferenceOutputsS2.get('rc52') as { references: ReadonlyArray<{ role: string; quantity: string; items: ReadonlyArray<{ element?: string; fieldLifePoint?: string; tolerance?: { value_si: number } }> }> }).references
+    .filter(r => r.role === 'gated' && r.quantity === 'levelAtSetPoint').flatMap(r => r.items)
+  const band = typeof row.controlBand_si === 'number' ? row.controlBand_si : one(items, i => i.element === loopTag && i.fieldLifePoint === end, `op01-rc-reference-outputs-s2#rc52 item ${loopTag} at ${end}`).tolerance?.value_si
+  if (band === undefined) return unsupported('a CR on the block', `no band for ${loopTag} at ${end}`)
+  return { loopTag, variableId: loopRow(loopTag).variableId, setPoint: referenceValue(String(row.setPointRef)), band, gated: items.some(i => i.element === loopTag) }
+})
+
+type Inventory = { readonly volumeId: string; readonly n: ReadonlyArray<number>; readonly u: number }
+/** The field's inventories by their rows (`rowOwner`: `<part id>:<volumeId>.N[i]` and `.U`; a part id may hold colons). */
+// spec: model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends
+export const inventoriesOf = (size: number, rowOwner: (row: number) => string): ReadonlyArray<Inventory> => {
+  const by = new Map<string, { n: number[]; u: number }>()
+  for (let row = 0; row < size; row++) {
+    const m = /:([^:]+)\.(N\[\d+\]|U)$/.exec(rowOwner(row))
+    if (m === null) continue
+    const inv = by.get(m[1]!) ?? by.set(m[1]!, { n: [], u: -1 }).get(m[1]!)!
+    if (m[2] === 'U') inv.u = row; else inv.n.push(row)
+  }
+  return [...by].map(([volumeId, v]) => ({ volumeId, ...v }))
+}
+/** D2-07 (ii): an inventory's change from `first`, max(‖ΔN‖₁/ΣN, |ΔU|/(N R T)) (the plan-RC-47 UV scale, T at `first`). */
+// spec: model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends
+export const relativeChange = (inv: Inventory, first: Float64Array, now: Float64Array, temperature_K: number, R: number): number => {
+  let dn = 0, n = 0
+  for (const i of inv.n) { dn += Math.abs(now[i]! - first[i]!); n += first[i]! }
+  return Math.max(dn / n, Math.abs(now[inv.u]! - first[inv.u]!) / (n * R * temperature_K))
+}
+
+export interface Rc52Window { readonly end_s: number; readonly maxRelativeChange: number; readonly fieldMaxRelativeChange: number; readonly loops: ReadonlyArray<{ readonly loopTag: string; readonly inBand: boolean }> }
+export interface Rc52EndRun {
+  readonly end: Rc52End; readonly keys: ReadonlyArray<Rc52Key>; readonly steadiness: WindowRecord; readonly start: StartResidual; readonly windows: ReadonlyArray<Rc52Window>
+  readonly alarms: ReadonlyArray<AlarmTransition>; readonly reports: ReadonlyArray<F2AdvanceReport>; readonly simulated_s: number
+  readonly phases: ReadonlyArray<{ readonly phase: 'start' | 'run'; readonly simulated_s: number; readonly cpu_s: number }>
+  readonly log: Readonly<Record<string, unknown>>; readonly tableSha256: string
+  /** D2-39: the accepted states the gate re-flashes (the last accepted step is the run's end). */
+  readonly loggedStates: ReadonlyArray<LoggedStateEntry>
+}
+
+/** RC-52 at `end`, up to `cap_s` after the step (D2-41's cap; a shorter cap is a smoke or a test). */
+// spec: model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends
+// spec: model/reference-cases.md#s2-gate-keys-per-case
+export const runRc52End = (input: Omit<Rc47PointInput, 'pointId'>, end: Rc52End, cpu_s: () => number, cap_s = rc52Cap_s): Rc52EndRun => {
+  const flags = rc52Producers(end, input.connections), loops = rc52Loops(end)
+  const cpu0 = cpu_s()
+  const { field, options } = connectedFieldAt({ ...input, pointId: 'rf1' }, { connections: input.connections, producers: flags.slots, online: flags.start, mpPressureHeld: true })
+  const startCpu = cpu_s() - cpu0
+  const silvia = field.get(field.parts.find(p => p.steady.valveRecords !== undefined)!.id), cg = field.parts.find(p => p.steady.wells !== undefined)!.steady
+  const points = rc52AlarmKeys.map(key => levelLimitPoint(mp, key, op01SMpSeparator.get(key)))
+  const R = loadPropertyTable().layout.gasConstant_J_per_mol_K as number
+  if (!(Number.isFinite(R) && R > 0)) unsupported('a CR on the table', 'gasConstant_J_per_mol_K absent (D-21)')
+  field.restart({ kind: 'producers', online: flags.after }, createBdf2Integrator(options.integrator))
+  const inventories = inventoriesOf(field.system.size, field.system.rowOwner)
+  if (!inventories.some(i => i.volumeId === mp)) unsupported('a later case', `no ${mp} inventory in the field's rows`)
+  const temperatures = () => { const T = new Map(field.parts.flatMap(p => p.steady.phaseState()).map(v => [v.volumeId, v.temperature_K])); for (const i of inventories) if (!(T.get(i.volumeId)! > 0)) unsupported('a later case', `no temperature of ${i.volumeId} for the window scale`); return T as Map<string, number> }
+  const fresh = () => ({ first: field.system.state(), T: temperatures(), scope: 0, field: 0, inBand: loops.map(() => true) })
+  let w = fresh()
+  const alarms: AlarmTransition[] = [], windows: Rc52Window[] = [], reports: F2AdvanceReport[] = []
+  const stop = field.watch({
+    accepted: (_, y) => inventories.forEach(inv => { const c = relativeChange(inv, w.first, y, w.T.get(inv.volumeId)!, R); w.field = Math.max(w.field, c); if (inv.volumeId === mp) w.scope = Math.max(w.scope, c) }),
+    scan: t_s => {
+      loops.forEach((l, k) => { if (!(Math.abs(silvia.values.read(l.variableId) - l.setPoint) <= l.band)) w.inBand[k] = false })
+      for (const p of points) { const tr = evaluateAlarm(p, silvia.values.read(p.variableId), t_s); if (tr !== undefined) alarms.push(tr) }
+    },
+  })
+  const cpu1 = cpu_s()
+  let steady: Rc52Window | undefined
+  try {
+    for (let k = 1; k * rc47PreRun_s <= cap_s && steady === undefined; k++) {
+      reports.push(field.advance(k * rc47PreRun_s))
+      const done: Rc52Window = { end_s: k * rc47PreRun_s, maxRelativeChange: w.scope, fieldMaxRelativeChange: w.field, loops: loops.map((l, j) => ({ loopTag: l.loopTag, inBand: w.inBand[j]! })) }
+      windows.push(done)
+      if (done.maxRelativeChange <= rc52RelativeChangeLimit && done.loops.every(l => l.inBand)) steady = done
+      w = fresh()
+    }
+  } finally { stop() }
+  const runCpu = cpu_s() - cpu1, simulated_s = windows.at(-1)?.end_s ?? 0
+  const last = steady ?? windows.at(-1) ?? { maxRelativeChange: Number.NaN, loops: [] }
+  const steadiness: WindowRecord = { label: leadCriterionLabel, method: 'window', window_s: rc47PreRun_s, relativeChangeLimit: rc52RelativeChangeLimit, maxRelativeChange: last.maxRelativeChange, loops: last.loops, steady: steady !== undefined }
+  const tagged = { label: leadCriterionLabel as typeof leadCriterionLabel, boundaryLimited: true as const, labels: [...rc52Labels] }
+  const absent = (key: string): Rc52Key => ({ key, status: 'absent', reason: `steadiness not reached in ${cap_s} s (D2-41; the window trend is in the receipt)` })
+  const levels = loops.filter(l => l.gated).map(l => ({ element: l.loopTag, fieldLifePoint: end, error: Math.abs(silvia.values.read(l.variableId) - l.setPoint) }))
+  const count = alarms.filter(a => a.active).length
+  const keys: ReadonlyArray<Rc52Key> = steady === undefined ? [absent('rc52LevelDeviationError_m'), absent('rc52AlarmLimitExcursionError_count')] : [
+    { key: 'rc52LevelDeviationError_m', status: 'measured', value: Math.max(...levels.map(e => e.error)), elements: levels, ...tagged },
+    { key: 'rc52AlarmLimitExcursionError_count', status: 'measured', value: count, elements: [{ fieldLifePoint: end, error: count }], ...tagged },
+  ]
+  const records = field.parts.find(p => p.steady.valveRecords !== undefined)!.steady.valveRecords!()
+  const wells = cg.wells!(), target_Sm3_per_s = flags.after.filter(Boolean).length * op01ProductionProfilesCg.get('plateauGasRatePerWell_Sm3_per_s')
+  return {
+    end, keys, steadiness, start: field.start.residual, windows, loggedStates: field.loggedStates(), alarms, reports, simulated_s, tableSha256: options.propertyTable.sha256,
+    phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
+    log: {
+      producers: { slots: flags.slots, onLineAfter: flags.after.filter(Boolean).length, wells, total_Sm3_per_s: wells.reduce((s, x) => s + x.rate_Sm3_per_s, 0), target_Sm3_per_s },
+      pv5001: { runMin: records.opening.runMin, runMax: records.opening.runMax, now: records.opening.now },
+      mp: { pressure_Pa: silvia.values.read(`pressure.${mp}`), setPoint_Pa: referenceValue('op01-design-basis#pressureStacks[volumeId=20VA002].operatingPressure_Pa'), temperature_K: temperatures().get(mp), gas_mol_per_s: records.mpGas_mol_per_s },
+      levels: loops.map(l => ({ loopTag: l.loopTag, value: silvia.values.read(l.variableId), setPoint: l.setPoint, band: l.band })),
+      lawRecords: field.parts.flatMap(p => p.steady.lawRecords()), directionOnly: records.directionOnly, presenceMismatches: field.presenceMismatches(),
+    },
+  }
+}

@@ -158,6 +158,10 @@ export interface ConnectedFieldOptions {
   readonly flash: FlashSettings
   /** A template case's producer count (RC-48, RC-49); RF-1's otherwise. */
   readonly producers?: number | undefined
+  /** RC-52 (D2-42): the producer slots on line at the start (all when not given); the row scales take their count. */
+  readonly online?: ReadonlyArray<boolean> | undefined
+  /** RC-52 (D2-40): 20VA002's p held in the run, the MP gas draw the unknown (`MP p held (W2-23)`); D2-17's held rate otherwise. */
+  readonly mpPressureHeld?: true | undefined
 }
 
 /** NUM-03: a connection item (its references read to values, `fieldConnectionOf`) as the kernel's instance. The line's
@@ -205,10 +209,11 @@ export const fieldFromConnectedPlatforms = (platforms: ReadonlyArray<PlatformIns
   const feed = { streamId: own[0]!.feed!.streamId, fieldLifePoint: op01Rf1S2.get('silviaInstance').operatingPoint.fieldLifePoint }
   const producers = options.producers ?? op01Rf1S2.get('carlGustafInstance').parameters.producers_count
   const table = options.propertyTable, silviaFeed = silviaFeedAt(feed, options.pointId, table)
-  const context = { table, pointId: options.pointId, flash: options.flash, scales: f2Scales(table, options.pointId, producers, silviaFeed) }
+  const onLine = options.online?.filter(on => on).length ?? producers
+  const context = { table, pointId: options.pointId, flash: options.flash, scales: f2Scales(table, options.pointId, onLine, silviaFeed) }
   const ports = (p: PlatformInstance) => p.ports.map(port => ({ ...portOf(port), ...(port.feed === undefined ? {} : { at: { kind: 'node' as const, id: silviaFeed.node } }) }))
-  const carlGustaf = createCarlGustafF2({ plantId: cg.plantId, ports: ports(cg), producers }, context)
-  const hub = createSilviaF2({ plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, feed }, context)
+  const carlGustaf = createCarlGustafF2({ plantId: cg.plantId, ports: ports(cg), producers, online: options.online }, context)
+  const hub = createSilviaF2({ plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, feed, mpPressureHeld: options.mpPressureHeld }, context)
   const lineF2 = createLineF2({ itemId: item.itemId, from: { plantId: cg.plantId, portId: item.from.portIds[0]! }, to: { plantId: silvia.plantId, portId: item.to.portIds[0]! }, line, cells: options.cells,
     volumes: { from: 'OP01.CG.production-manifold', to: 'OP01.S.20VA005' }, segments: { from: 'cg-topsides', line: 'interfield-line', to: 'hub-inlet-train' } }, context)
   return createConnectedField([carlGustaf, hub], [lineF2], { integrator: createBdf2Integrator(options.integrator), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId: options.pointId, start: options.start })

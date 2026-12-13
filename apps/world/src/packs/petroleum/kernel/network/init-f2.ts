@@ -75,12 +75,16 @@ export interface F2Start {
 /** D2-07 label; keys it caps are at most `green-ref`. */
 export const leadCriterionLabel = 'lead criterion (W2-01)'
 
-/** The steadiness record a case receipt carries (D2-07): `steady-solve`, RC-47 and RC-48 to RC-50 (RC-52's `window`
- * record is parked with case-RC-52, REL). */
-export type SteadinessRecord = { readonly label: typeof leadCriterionLabel; readonly method: 'steady-solve'; readonly newtonTolerance: number; readonly maxScaledResidual: number; readonly iterations: number; readonly steady: boolean
+/** The steadiness record a case receipt carries (D2-07): `steady-solve`, RC-47 and RC-48 to RC-50; `window`, RC-52. */
+export type SteadinessRecord = SteadySolveRecord | WindowRecord
+export type SteadySolveRecord = { readonly label: typeof leadCriterionLabel; readonly method: 'steady-solve'; readonly newtonTolerance: number; readonly maxScaledResidual: number; readonly iterations: number; readonly steady: boolean
   /** RC-47: the run with scan and loops live before the solve (60 s, D2-07 (ii)'s window as a lead value); its
    * largest relative change of a conserved quantity is a logged diagnostic, not a criterion (REL). */
   readonly preRun?: { readonly duration_s: number; readonly maxRelativeChange: number } }
+/** D2-07 (ii) (RC-52, D2-41): the first steady window of `window_s` (the window's largest relative change of the scoped
+ * inventories against `relativeChangeLimit`, each live loop's CV in band at every scan), or the last window before the
+ * cap with `steady` false. */
+export type WindowRecord = { readonly label: typeof leadCriterionLabel; readonly method: 'window'; readonly window_s: number; readonly relativeChangeLimit: number; readonly maxRelativeChange: number; readonly loops: ReadonlyArray<{ readonly loopTag: string; readonly inBand: boolean }>; readonly steady: boolean }
 
 const preIntegrationSteps = 300 // xbuild:literal BDF1 steps of the short integration (numerical, recorded in the receipt)
 const worstRows = 5 // xbuild:literal rows listed in StartResidual.worst (report length), not a plant value
@@ -181,7 +185,7 @@ export const initF2 = (system: SteadySystem, pointId: string, settings: DampedNe
 
 /** D2-07 (i): the same damped Newton from y, steady when every scaled residual is at most the tolerance. */
 // spec: model/computational-design-review.md#field-coupling-and-integrator
-export const steadySolve = (system: SteadySystem, y: Float64Array, settings: DampedNewtonSettings): { readonly start: F2Start; readonly record: SteadinessRecord } => {
+export const steadySolve = (system: SteadySystem, y: Float64Array, settings: DampedNewtonSettings): { readonly start: F2Start; readonly record: SteadySolveRecord } => {
   const { converged, ...start } = dampedNewton(system, Float64Array.from(y), system.openingGuess(undefined), settings)
   if (converged) system.converged?.(start.y0, Float64Array.from(start.openings, o => o.opening_fraction))
   return { start, record: { label: leadCriterionLabel, method: 'steady-solve', newtonTolerance: settings.tolerance, maxScaledResidual: start.residual.maxScaled, iterations: start.residual.iterations, steady: converged } }

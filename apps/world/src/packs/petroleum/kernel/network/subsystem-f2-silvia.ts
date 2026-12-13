@@ -4,7 +4,8 @@
 // with the direction-only 20NRV5001 to 27VG001 at its held pressure (D2-14); the held-drop liquid valves (W-17), each
 // drop live until the start and frozen there; 20LV5002 and 20LV2002, which discharge to boundaries with no stated
 // pressure, by Q = Q_ref f(h)/f(h_ref) at the point's hot-reference outlet flow and h_ref = 0.8 (D2-24, D2-26, W2-26); 20VA002's gas to F0 at the MP set point (`MP p held (W2-23)`, D2-17: in
-// the steady solve its rate is the unknown that holds 20VA002 at the set point; in the run it is held at that rate).
+// the steady solve its rate is the unknown that holds 20VA002 at the set point; in the run it is held at that rate,
+// or, with `mpPressureHeld` (RC-52, D2-40), it is the algebraic unknown that keeps dp/dt = 0 at every evaluation).
 // Five CA loops on the scan; measurement is truth sampled at the scan. F0 is solved inside f in the steady residual
 // and held per accepted step in integration, as is the direction-only check (interfaces §1, §4; SE-04). PRC-01
 // (interfaces §2): every F2 draw (composition, h, ρ, γ) and what is read of it (the energy key's c_p, D2-24's Q_ref)
@@ -29,7 +30,9 @@ import { loopRow, rc47LoopTags, scanController, startController, valveDemands, t
 import { createMeasurement } from '../measurement/measurement.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
-import { recordPresenceMismatches, replayPresenceMismatches, stateAtPT, type FlashState, type PresenceMismatch } from '../properties/uv.ts'
+import { recordPresenceMismatches, replayPresenceMismatches, solveUV, stateAtPT, unlogged, type FlashSettings, type FlashState, type LoggedState, type PresenceMismatch } from '../properties/uv.ts'
+import type { PropertyFace } from '../properties/face.ts'
+import { unsupported } from '../unsupported.ts'
 import { trainInputsAt } from './inputs.ts'
 import type { SubnetworkPort } from './subsystem.ts'
 import { solveF0WithBoundaries, type F0Solution, type TrainEntry } from './train/boundary.ts'
@@ -60,12 +63,29 @@ const tank = (tag: string): Row => one([...op01SHubInlet.get('valves'), ...op01S
 
 /** F0 solutions kept for reuse at bit-identical entries (numerical setting, perf-props). */
 const f0Kept = 4 // xbuild:literal numerical: F0 solutions kept
+/** Forward-difference step of the held-p draw, relative to the inventory's moles (numerical setting, code-rc52). */
+const heldPressureStep = 2 ** -20 // xbuild:literal numerical: difference step of the held-p draw, not a plant value
+
+/** D2-40 (`MP p held (W2-23)`): the gas draw, mol/s, that holds a rigid volume's pressure, dp/dt = 0. With p(N, U) from
+ * the UV solve, it is ∂p/∂a ÷ ∂p/∂g: a the volume's rate without the draw (`rest`, component moles and enthalpy), g one
+ * mole of its gas phase at the phase's composition and molar enthalpy (OE-01, OE-02), each a forward difference of the
+ * UV solve from `state`. A negative draw is not a draw (the MP gas link has no reverse law; CR-43). */
+// spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
+export const heldPressureDraw = (face: PropertyFace, N: Float64Array, U: number, V: number, state: FlashState, rest: InventoryFlow, flash: FlashSettings): number => {
+  const total = N.reduce((a, b) => a + b, 0), gas = negate(drawPhase(state, 'gas', 1))
+  const slope = (d: InventoryFlow) => {
+    const e = (heldPressureStep * total) / d.component_mol_per_s.reduce((a, b) => a + Math.abs(b), 0)
+    return (unlogged(() => solveUV(face, Float64Array.from(N, (n, i) => n + e * d.component_mol_per_s[i]!), U + e * d.enthalpy_W, V, state, flash)).pressure_Pa - state.pressure_Pa) / e
+  }
+  const rate = slope(rest) / slope(gas)
+  return rate >= 0 ? rate : unsupported('case-RC-53 (CR-43, the MP gas link)', `a gas draw of ${rate} mol/s to hold ${face.volumeId} at ${state.pressure_Pa} Pa`)
+}
 
 /** Silvia's F2 platform at `pointId`; its own wells enter 20VA001 at `feed` (the S1 boundary stream at Silvia's point). */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
-export const createSilviaF2 = (config: { readonly plantId: string; readonly ports: ReadonlyArray<SubnetworkPort>; readonly inletPortId: string; readonly feed: { readonly streamId: string; readonly fieldLifePoint: string } }, context: F2Context): F2Platform => {
+export const createSilviaF2 = (config: { readonly plantId: string; readonly ports: ReadonlyArray<SubnetworkPort>; readonly inletPortId: string; readonly feed: { readonly streamId: string; readonly fieldLifePoint: string }; readonly mpPressureHeld?: true | undefined }, context: F2Context): F2Platform => {
   const { plantId, feed } = config, { table, pointId, flash, scales } = context
   const nc = components().length
   const [slug, mp] = ['OP01.S.20VA005', 'OP01.S.20VA002'] as const
@@ -155,7 +175,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   // catcher's warm-started UV solve cycles at round-off between two roots, so its gas entry alternates), that solution
   // is reused unchanged, its presence-log entries replayed: the F0 hold per accepted step at a state that has not moved,
   // and the steady residual's repeats.
-  type F0Memo = { readonly entries: ReadonlyArray<TrainEntry>; readonly solution: F0Solution; readonly mismatches: ReadonlyArray<PresenceMismatch> }
+  type F0Memo = { readonly entries: ReadonlyArray<TrainEntry>; readonly solution: F0Solution; readonly mismatches: ReadonlyArray<PresenceMismatch>; readonly states: ReadonlyArray<LoggedState> }
   let f0Memo: ReadonlyArray<F0Memo> = []
   const sameEntries = (a: ReadonlyArray<TrainEntry>, b: ReadonlyArray<TrainEntry>) => a.length === b.length && a.every((e, k) => {
     const f = b[k]!
@@ -163,9 +183,9 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   })
   const solveF0 = (o: ReturnType<typeof outflows>) => {
     const e = entries(o), hit = f0Memo.find(m => sameEntries(m.entries, e))
-    if (hit !== undefined) { replayPresenceMismatches(hit.mismatches); return hit.solution }
-    const { value: solution, mismatches } = recordPresenceMismatches(() => solveF0WithBoundaries(train, e, [mp, 'OP01.S.27VG001'], trainFace, held))
-    f0Memo = [{ entries: e, solution, mismatches }, ...f0Memo.slice(0, f0Kept - 1)]
+    if (hit !== undefined) { replayPresenceMismatches(hit.mismatches, hit.states); return hit.solution }
+    const { value: solution, mismatches, states } = recordPresenceMismatches(() => solveF0WithBoundaries(train, e, [mp, 'OP01.S.27VG001'], trainFace, held))
+    f0Memo = [{ entries: e, solution, mismatches, states }, ...f0Memo.slice(0, f0Kept - 1)]
     return solution
   }
   const values = {
@@ -180,9 +200,16 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   }
   const portDerivative = (_: number, yy: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => {
     if (yy !== y) evaluate(yy)
-    const o = (last = outflows())
+    let o = outflows()
     const solved = steadyMode || f0 === undefined ? (f0 = solveF0(o)) : f0
     const back = solved.crossings.filter(c => c.direction === 'f0-to-f2').map(c => c.flow)
+    // D2-40: in the run (after the start, never in the steady residual), the MP gas draw holds 20VA002's p.
+    if (config.mpPressureHeld === true && !steadyMode && controllers !== undefined) {
+      const rest = [o.heated.flow, o.oil2, o.water2, ...back].reduce((s, f) => ({ component_mol_per_s: s.component_mol_per_s.map((n, i) => n + f.component_mol_per_s[i]!), enthalpy_W: s.enthalpy_W + f.enthalpy_W }), { component_mol_per_s: new Float64Array(nc), enthalpy_W: 0 })
+      mpGas_mol_per_s = heldPressureDraw(face2, Float64Array.from(yy.subarray(inv2.offset, inv2.offset + nc)), yy[inv2.offset + nc]!, inv2.volume_m3, v2!.state, rest, flash)
+      o = { ...o, mpGas: drawPhase(v2!.state, 'gas', mpGas_mol_per_s) }
+    }
+    last = o
     f2InventoryDerivative(inv5, [inflows.get(config.inletPortId) ?? unsupportedPort(plantId, config.inletPortId), o.pv, o.oil5, o.aq5], dy)
     const v = phaseOf(v2!, 'oil').molarVolume_m3_per_mol
     f2InventoryDerivative(inv2, [o.heated.flow, o.mpGas, o.oil2, o.water2, ...back], dy, weir_m3_per_s / v + o.oil2.component_mol_per_s.reduce((s, n) => s + n, 0))
@@ -223,7 +250,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     }),
     blocks: [[0, travelAt[0]!, 0, layout.size], ...travelAt.map(o => [o, o + 1, o, o + 1] as const)],
     ends: { [config.inletPortId]: [[0, inv2.offset]] },
-    phaseState: () => [v5, v2].flatMap(v => (v === undefined ? [] : [{ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, lineCell: false }])),
+    phaseState: () => [v5, v2].flatMap(v => (v === undefined ? [] : [{ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, lineCell: false, temperature_K: v.state.temperature_K }])),
     balance: () => {
       const o = last!, out = f0!, heatedAt = fieldStream('20HA5001-outlet', pointId)
       return {

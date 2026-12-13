@@ -135,6 +135,19 @@ describe('NUM-02: presence mismatches are logged at accepted states only', () =>
     expect(logged.length).toBeGreaterThan(0)
     for (const n of logged) expect(Math.abs(n - target)).toBeLessThan(1e-9) // the steady n_B; FD trials sit ≥ 6e-8 away
   })
+  test('D2-39: the logged states are the accepted ones (aqueous removed by D-8), and a query adds none', () => {
+    const field = createConnectedField(...parts((_, y) => { stateAtPT(face, feed, 5e6, 300 + y, false) }), options())
+    field.advance(0.3)
+    const logged = field.loggedStates()
+    expect(logged.length).toBeGreaterThan(0)
+    for (const s of logged) {
+      expect(Math.abs(s.temperature_K - 300 - target)).toBeLessThan(1e-9)
+      expect(s.split.find(x => x.phase === 'aqueous')!.removed).toBe(true)
+      expect(s.moleFraction_mol_per_mol.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 14)
+    }
+    runningFieldClosure(field, { ...options().start, maxIterations: 50 })
+    expect(field.loggedStates()).toEqual(logged)
+  })
 })
 
 describe('a run does not depend on pace or reads (CDR: Restore at a scan instant; RC-45)', () => {
@@ -170,4 +183,34 @@ describe('a run does not depend on pace or reads (CDR: Restore at a scan instant
     const fg = (() => { const dy = new Float64Array(g.system.size); g.system.derivative(g.time_s(), g.system.state(), dy); return [...dy] })()
     expect(f()).toEqual(fg) // the warm start (felt by f) as if never read
   })
+})
+
+describe('RC-52 (D2-42): a step at t = 0⁺ onto a fresh integrator, and the run observers', () => {
+  // A's feed is q × (on-line share) after the step; the step also moves A's own state by 1 (its local slice). With B's
+  // opening held at the start's q/target, the new steady state is n_B = target/2 (hand case).
+  const stepped = () => {
+    const a = platform('A', 'cg-topsides', true), b = platform('B', 'silvia-train', false)
+    let share = 1
+    const taker: F2Platform = { ...a, portDerivative: (t, y, inflows, dy) => { a.portDerivative(t, y, inflows, dy); dy[0]! -= (1 - share) * q },
+      steady: { ...a.steady, step: (s, y) => { share = s.online.filter(Boolean).length / s.online.length; y[0]! += 1 } } }
+    return createConnectedField([taker, b], [connection()], options())
+  }
+  test('the step reaches the part\'s slice, the run settles at the hand state, observers see every step and scan', () => {
+    const field = stepped(), before = field.system.state()
+    field.restart({ kind: 'producers', online: [true, false] }, createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton: { tolerance: 1e-10, maxIterations: 4, contractionLimit: 0.5 } }))
+    expect(field.system.state()[0]).toBe(before[0]! + 1)
+    const seen = { accepted: 0, scans: [] as number[] }
+    const stop = field.watch({ accepted: () => { seen.accepted++ }, scan: t => { seen.scans.push(t) } })
+    field.advance(1)
+    expect(seen.accepted).toBe(20)
+    expect(seen.scans.map(t => Math.round(t * 10))).toEqual(Array.from({ length: 10 }, (_, k) => k + 1))
+    stop()
+    field.advance(200)
+    expect(seen.accepted).toBe(20)
+    expect(field.system.state()[1]).toBeCloseTo(target / 2, 6)
+  })
+  test.each([
+    ['onto another scan period', (f: ReturnType<typeof stepped>) => f.restart({ kind: 'producers', online: [true] }, createBdf2Integrator({ scanPeriod_s: 0.2, stepsPerScan: 2, newton: { tolerance: 1e-10, maxIterations: 4, contractionLimit: 0.5 } })), 'unsupported: a restart onto a scan period of 0.2 s (the field scans at 0.1 s)'],
+    ['with no part taking the step', () => createConnectedField(...parts(), options()).restart({ kind: 'producers', online: [true] }, options().integrator), 'unsupported: a producers step taken by 0 parts'],
+  ] as const)('refused: a restart %s', (_, run, expected) => expect(outcome(() => run(stepped()))).toBe(expected))
 })

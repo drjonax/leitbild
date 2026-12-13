@@ -52,6 +52,11 @@ export const rc47StopRulings: ReadonlyArray<{ readonly pointId: string; readonly
 /** A point a validity event stopped, its keys absent with the event's reason and the ruling's wording where one names it. */
 export const rc47Stopped = (pointId: string, event: ValidityEvent): Rc47StoppedPoint =>
   stoppedPointOf(pointId, event, rc47StopRulings.find(r => r.pointId === pointId && r.reasonId === event.reasonId && r.volumeId === event.volumeId)?.ruling)
+/** D2-39: the receipt's `loggedStates` over the points (absent when no point logged one). */
+export const loggedStatesOver = (runs: ReadonlyArray<Pick<Rc47PointRun, 'pointId' | 'loggedStates'>>) => {
+  const states = runs.flatMap(run => run.loggedStates.map(s => ({ pointId: run.pointId, volumeId: s.volumeId, familyId: s.familyId, pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, moleFraction_mol_per_mol: [...s.moleFraction_mol_per_mol], split: s.split.map(x => ({ ...x })), evaluations: s.evaluations })))
+  return states.length === 0 ? {} : { loggedStates: { label: 'logged runtime states (D2-39)' as const, components: [...op01FluidBasis.require('components', 'the component order of the logged states') as ReadonlyArray<string>], output: 'presence-check.json' as const, states } }
+}
 const ran = (run: Rc47PointRun | Rc47StoppedPoint): run is Rc47PointRun => !('stopped' in run)
 
 const maxOf = (values: ReadonlyArray<number>): number => values.reduce((a, b) => Math.max(a, b), 0)
@@ -121,6 +126,7 @@ export const rc47ReceiptFields = (all: ReadonlyArray<Rc47PointRun | Rc47StoppedP
     startIntegration: { label: 'D2-31: HY-4 branch held at t = 0 in the start integration' as const, links: runs.flatMap(run => run.startIntegration.map(l => ({ pointId: run.pointId, ...l }))) },
     impliedHeat: { label: 'D2-29: F0 held-temperature implied heat per node' as const, nodes: runs.flatMap(run => run.impliedHeat.map(q => ('W' in q ? { pointId: run.pointId, nodeId: q.nodeId, W: q.W }
       : { pointId: run.pointId, nodeId: q.nodeId, status: q.status, streamId: q.streamId, reads: q.streamId.startsWith(`${q.nodeId}-`) ? 'outlet' as const : 'inflow' as const, reasonId: q.reasonId, detail: q.detail, pressure_Pa: q.pressure_Pa, temperature_K: q.temperature_K }))) },
+    ...loggedStatesOver(runs),
     presenceMismatches: runs.flatMap(run => run.presenceMismatches.map(m => ({ pointId: run.pointId, ...m, phases: m.phases.map(x => ({ ...x })) }))),
     diagnostics: { points: runs.map((run, k) => ({ pointId: run.pointId, integrator: run.run.report.diagnostics, perf: { simulated_s: run.run.simulated_s, wall_s: wall_s[k], cpu_s: cpu_s[k], ...run.run.report }, kernel: run.diagnostics })), stopped: stopped.map(run => ({ pointId: run.pointId, wall_s: allWall_s[all.indexOf(run)], cpu_s: allCpu_s[all.indexOf(run)] })) },
   }

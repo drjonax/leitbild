@@ -14,6 +14,8 @@ import type { StateKSet } from './k-table.ts'
 import type { TablePhase } from './table-reader.ts'
 import { presenceOf } from './freezing.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
+import { logMismatch, logState, recordPresenceMismatches, replayPresenceMismatches, type LoggedState, type PresenceMismatch } from './presence-log.ts'
+export { collectPresenceMismatches, createPresenceLog, createStateLog, recordPresenceMismatches, replayPresenceMismatches, unlogged, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from './presence-log.ts'
 import { unsupported } from '../unsupported.ts'
 
 /** Newton settings of a UV or PH solve; no default (absent is absent). `tolerance` is on the scaled residuals
@@ -42,13 +44,13 @@ export interface FlashState {
   readonly iterations: number
 }
 
-interface Evaluated { readonly split: PhaseSplit; readonly phases: ReadonlyArray<PhaseAtState>; readonly V: number; readonly H: number; readonly S: number }
+interface Evaluated { readonly split: PhaseSplit; readonly trace: LoggedState['split']; readonly phases: ReadonlyArray<PhaseAtState>; readonly V: number; readonly H: number; readonly S: number }
 
 let molarMass: Float64Array | undefined
 /** The phases of N at (p, T) on the face; entropy only when `entropy` (the D-31 guard runs on the fields read). */
 const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, entropy: boolean): Evaluated => {
   const M = (molarMass ??= molarMassesAtPin())
-  const split = d8Split(face, N, p, T)
+  const { split, trace } = d8Trace(face, N, p, T)
   let V = 0, H = 0, S = 0
   const phases: PhaseAtState[] = []
   split.phases.forEach((phase, j) => {
@@ -66,64 +68,22 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
     if (entropy) S += moles * face.propertyAt(phase, 'entropy_J_per_kg_K', p, T) * Mj
     phases.push({ phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v })
   })
-  return { split, phases, V, H, S }
-}
-
-/** D2-27/D2-30: a state (volume, p, T exactly) where the split's D-8 class and the table disagree on a phase, its
- * phases listed. The gate counts accepted states (`propertyPhasePresenceMismatch_count`): an evaluation logs only inside
- * `collectPresenceMismatches`, and its owner keeps what it accepts (the field: accepted steps and converged solves, NUM-02). */
-export interface PresenceMismatch { readonly volumeId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly phases: ReadonlyArray<{ readonly phase: TablePhase; readonly split: 'present' | 'absent'; readonly table: 'present' | 'absent'; readonly beta: number }> }
-type Log = Map<string, { volumeId: string; pressure_Pa: number; temperature_K: number; phases: Array<PresenceMismatch['phases'][number]> }>
-const merge = (into: Log, m: PresenceMismatch) => {
-  const key = `${m.volumeId}|${m.pressure_Pa}|${m.temperature_K}`
-  const at = into.get(key) ?? (into.set(key, { volumeId: m.volumeId, pressure_Pa: m.pressure_Pa, temperature_K: m.temperature_K, phases: [] }), into.get(key)!)
-  for (const p of m.phases) if (!at.phases.some(x => x.phase === p.phase)) at.phases.push(p)
-}
-let collecting: Log | undefined
-const logMismatch = (face: PropertyFace, phase: TablePhase, split: 'present' | 'absent', beta: number, p: number, T: number) => {
-  if (collecting !== undefined) merge(collecting, { volumeId: face.volumeId, pressure_Pa: p, temperature_K: T, phases: [{ phase, split, table: split === 'present' ? 'absent' : 'present', beta }] })
-}
-/** `evaluate` with the mismatches of every state it evaluates collected, one entry per distinct state. */
-// spec: model/phase-properties.md#phase-properties-at-runtime
-export const collectPresenceMismatches = <T>(evaluate: () => T): { readonly value: T; readonly mismatches: ReadonlyArray<PresenceMismatch> } => {
-  const outer = collecting, log: Log = new Map()
-  collecting = log
-  try { return { value: evaluate(), mismatches: [...log.values()] } } finally { collecting = outer }
-}
-/** perf-props (D2-36): `evaluate` with the mismatches it logs returned, and logged to any enclosing collection exactly
- * as if run there (same entries, same order, also when it throws), so that a caller reusing its value for bit-identical
- * inputs can replay them (`replayPresenceMismatches`) and the log is unchanged. */
-// spec: model/phase-properties.md#phase-properties-at-runtime
-export const recordPresenceMismatches = <T>(evaluate: () => T): { readonly value: T; readonly mismatches: ReadonlyArray<PresenceMismatch> } => {
-  const outer = collecting, log: Log = new Map()
-  collecting = log
-  try { return { value: evaluate(), mismatches: [...log.values()].map(m => ({ ...m, phases: [...m.phases] })) } } finally {
-    collecting = outer
-    if (outer !== undefined) for (const m of log.values()) merge(outer, m)
-  }
-}
-/** The mismatches a reused evaluation logged, logged again into the enclosing collection (if any). */
-// spec: model/phase-properties.md#phase-properties-at-runtime
-export const replayPresenceMismatches = (mismatches: ReadonlyArray<PresenceMismatch>): void => {
-  if (collecting !== undefined) for (const m of mismatches) merge(collecting, m)
-}
-/** An owner's log of accepted states (D2-30: per distinct state; a repeat adds nothing). */
-// spec: model/phase-properties.md#phase-properties-at-runtime
-export const createPresenceLog = () => {
-  const log: Log = new Map()
-  return { add: (states: ReadonlyArray<PresenceMismatch>): void => { for (const m of states) merge(log, m) }, states: (): ReadonlyArray<PresenceMismatch> => [...log.values()] }
+  return { split, trace, phases, V, H, S }
 }
 
 /** D2-27 (page *Phase properties at runtime* item 6, D-8): the split at (p, T) with every D-8-absent phase removed and
  * the split solved again without it (component moles conserved); where the table holds that phase present at a corner
  * of the cell the state is logged as a mismatch, never raised. Where the reference phase leaves, K is re-based. */
 // spec: model/phase-properties.md#phase-properties-at-runtime
-export const d8Split = (face: PropertyFace, N: Float64Array, p: number, T: number): PhaseSplit => {
+export const d8Split = (face: PropertyFace, N: Float64Array, p: number, T: number): PhaseSplit => d8Trace(face, N, p, T).split
+/** d8Split with β per K-set phase of the first split, a removed phase at its β there (D2-39's logged split). */
+const d8Trace = (face: PropertyFace, N: Float64Array, p: number, T: number): { readonly split: PhaseSplit; readonly trace: LoggedState['split'] } => {
   let kset = face.ksetAt(p, T), split = splitPhases(N, kset)
-  const n = total(N)
+  const n = total(N), trace = new Map<TablePhase, { phase: TablePhase; beta: number; removed?: true }>(split.phases.map((phase, j) => [phase as TablePhase, { phase: phase as TablePhase, beta: split.amounts[j]! / n }]))
   for (;;) {
     const absent = split.phases.flatMap((phase, j) => (split.amounts[j]! > 0 && presenceOf(split.amounts[j]! / n) === 'absent' ? [{ phase, beta: split.amounts[j]! / n }] : []))
-    if (absent.length === 0) return split
+    if (absent.length === 0) return { split, trace: [...trace.values()] }
+    for (const a of absent) trace.set(a.phase as TablePhase, { phase: a.phase as TablePhase, beta: a.beta, removed: true })
     const corners = face.presenceAt(p, T).corners
     for (const a of absent) if (corners[a.phase].includes('present')) logMismatch(face, a.phase, 'absent', a.beta, p, T)
     kset = without(kset, absent.map(a => a.phase), N, `(${p} Pa, ${T} K) on ${face.volumeId}`)
@@ -166,7 +126,9 @@ const roundOff = 4 * Number.EPSILON // xbuild:literal numerical: round-off corre
 const floorStep = 64 * Number.EPSILON // xbuild:literal numerical: correction taken at the residual's noise floor, 64 ulps
 const maxLnPStep = 0.5 // xbuild:literal Newton step limit in ln p (numerical safeguard across cell kinks), not a plant value
 const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeguard across cell kinks), not a plant value
-const state = (e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number): FlashState => {
+const state = (face: PropertyFace, N: Float64Array, e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number): FlashState => {
+  const n = total(N)
+  logState({ volumeId: face.volumeId, familyId: face.familyId, pressure_Pa: p, temperature_K: T, moleFraction_mol_per_mol: Array.from(N, v => v / n), split: e.trace })
   const gas = e.phases.find(phase => phase.phase === 'gas')
   const volume = V_m3 ?? e.V
   return { pressure_Pa: p, temperature_K: T, split: e.split, phases: e.phases, gasVolumeFraction: gas === undefined ? 0 : (gas.moles * gas.molarVolume_m3_per_mol) / volume, iterations }
@@ -181,7 +143,7 @@ const fail = (what: string, settings: FlashSettings, detail: string): never => {
  * per value) to a solve kept for the face, its state is returned unchanged, so f at a state that has not moved (the
  * step's predictor at steady state, the scan's evaluation of the accepted state) re-uses its flashes. Per face, keyed by
  * the energy argument; cleared when it holds `memoEntries` (numerical setting). */
-type Memo = { readonly N: Float64Array; readonly a: number; readonly b: number; readonly p: number; readonly T: number; readonly tolerance: number; readonly maxIterations: number; readonly state: FlashState; readonly mismatches: ReadonlyArray<PresenceMismatch> }
+type Memo = { readonly N: Float64Array; readonly a: number; readonly b: number; readonly p: number; readonly T: number; readonly tolerance: number; readonly maxIterations: number; readonly state: FlashState; readonly mismatches: ReadonlyArray<PresenceMismatch>; readonly states: ReadonlyArray<LoggedState> }
 const memoEntries = 4096 // xbuild:literal numerical: flash memo keys per face and kind before it is cleared
 const memoGuesses = 4 // xbuild:literal numerical: solves kept per key (a guess cycling at round-off between a few (p, T))
 const memos = new WeakMap<PropertyFace, { readonly uv: Map<number, Memo[]>; readonly ps: Map<number, Memo[]> }>()
@@ -190,12 +152,12 @@ const memoised = (table: Map<number, Memo[]>, N: Float64Array, a: number, b: num
   const kept = table.get(a)
   const hit = kept?.find(m => Object.is(m.a, a) && Object.is(m.b, b) && Object.is(m.p, p) && Object.is(m.T, T) && m.tolerance === settings.tolerance && m.maxIterations === settings.maxIterations && m.N.length === N.length && m.N.every((v, i) => Object.is(v, N[i])))
   if (hit !== undefined) {
-    replayPresenceMismatches(hit.mismatches)
+    replayPresenceMismatches(hit.mismatches, hit.states)
     return hit.state
   }
-  const { value, mismatches } = recordPresenceMismatches(solve)
+  const { value, mismatches, states } = recordPresenceMismatches(solve)
   if (kept === undefined && table.size >= memoEntries) table.clear()
-  const entry = { N: Float64Array.from(N), a, b, p, T, tolerance: settings.tolerance, maxIterations: settings.maxIterations, state: value, mismatches }
+  const entry = { N: Float64Array.from(N), a, b, p, T, tolerance: settings.tolerance, maxIterations: settings.maxIterations, state: value, mismatches, states }
   table.set(a, [entry, ...(table.get(a) ?? []).slice(0, memoGuesses - 1)])
   return value
 }
@@ -221,7 +183,7 @@ const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3
   let polished = 0
   for (let k = 0; k <= settings.maxIterations; k++) {
     const size = norm(now.r)
-    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(now.e, p, T, V_m3, k)
+    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(face, N_mol, now.e, p, T, V_m3, k)
     if (k === settings.maxIterations) break
     // Inside the tolerance the solve polishes to round-off, so (p, T) does not depend on the start guess (the guess is
     // the previous evaluation's; a guess-dependent answer makes f history-dependent, NUM-01). The step is solved on the
@@ -238,7 +200,7 @@ const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3
       return { dx: dx * limit, dT: dT * limit }
     }
     let { dx, dT } = newton(1)
-    if (size <= settings.tolerance && Math.abs(dx) <= roundOff && Math.abs(dT) <= roundOff * T) { p *= Math.exp(dx); T += dT; return state(residual(p, T).e, p, T, V_m3, k + 1) } // the last correction, taken
+    if (size <= settings.tolerance && Math.abs(dx) <= roundOff && Math.abs(dT) <= roundOff * T) { p *= Math.exp(dx); T += dT; return state(face, N_mol, residual(p, T).e, p, T, V_m3, k + 1) } // the last correction, taken
     let next = residual(p * Math.exp(dx), T + dT)
     if (size <= settings.tolerance && !(norm(next.r) < size)) {
       ({ dx, dT } = newton(-1))
@@ -246,8 +208,8 @@ const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3
       // Neither full step reduces it: the residual is at its round-off (halving to √ε cost ~27 of ~30 evaluations per
       // solve; D2-32, fix-steady-rc47).
       if (!(norm(next.r) < size)) {
-        if (Math.abs(dx) <= floorStep && Math.abs(dT) <= floorStep * T) { p *= Math.exp(dx); T += dT; return state(next.e, p, T, V_m3, k + 1) }
-        return state(now.e, p, T, V_m3, k)
+        if (Math.abs(dx) <= floorStep && Math.abs(dT) <= floorStep * T) { p *= Math.exp(dx); T += dT; return state(face, N_mol, next.e, p, T, V_m3, k + 1) }
+        return state(face, N_mol, now.e, p, T, V_m3, k)
       }
     }
     // Backtrack on the residual's max norm: halve until it decreases (kinks between cells or phase sets).
@@ -276,7 +238,7 @@ const solvePSFresh = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number
   let now = residual(T), polished = 0
   for (let k = 0; k <= settings.maxIterations; k++) {
     const size = Math.abs(now.r)
-    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(now.e, pressure_Pa, T, undefined, k)
+    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(face, N_mol, now.e, pressure_Pa, T, undefined, k)
     if (k === settings.maxIterations) break
     const newton = (sign: 1 | -1) => { // the polish rule of solveUV (NUM-01)
       const hT = sign * fdStep * T
@@ -286,14 +248,14 @@ const solvePSFresh = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number
       return dT * Math.min(1, maxTStep / Math.abs(dT))
     }
     let dT = newton(1)
-    if (size <= settings.tolerance && Math.abs(dT) <= roundOff * T) { T += dT; return state(residual(T).e, pressure_Pa, T, undefined, k + 1) }
+    if (size <= settings.tolerance && Math.abs(dT) <= roundOff * T) { T += dT; return state(face, N_mol, residual(T).e, pressure_Pa, T, undefined, k + 1) }
     let next = residual(T + dT)
     if (size <= settings.tolerance && !(Math.abs(next.r) < size)) {
       dT = newton(-1)
       next = residual(T + dT)
       if (!(Math.abs(next.r) < size)) {
-        if (Math.abs(dT) <= floorStep * T) { T += dT; return state(next.e, pressure_Pa, T, undefined, k + 1) }
-        return state(now.e, pressure_Pa, T, undefined, k)
+        if (Math.abs(dT) <= floorStep * T) { T += dT; return state(face, N_mol, next.e, pressure_Pa, T, undefined, k + 1) }
+        return state(face, N_mol, now.e, pressure_Pa, T, undefined, k)
       }
     }
     let step = 1
@@ -308,5 +270,5 @@ const solvePSFresh = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number
 export const stateAtPT = (face: PropertyFace, N_mol: Float64Array, pressure_Pa: number, temperature_K: number, entropy: boolean): FlashState & { readonly H_J: number; readonly V_m3: number; readonly S_J_per_K: number } =>
   inVolume(face.volumeId, () => {
     const e = evaluate(face, N_mol, pressure_Pa, temperature_K, entropy)
-    return { ...state(e, pressure_Pa, temperature_K, undefined, 0), H_J: e.H, V_m3: e.V, S_J_per_K: e.S }
+    return { ...state(face, N_mol, e, pressure_Pa, temperature_K, undefined, 0), H_J: e.H, V_m3: e.V, S_J_per_K: e.S }
   })

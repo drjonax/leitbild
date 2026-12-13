@@ -22,7 +22,7 @@ import type { F2AdvanceReport } from '../network/integrator-f2.ts'
 import { massOf, type Segment, type SegmentBalance } from '../network/subsystem-f2.ts'
 import type { HeldHeatEntry } from '../network/train/boundary.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
-import type { PresenceMismatch } from '../properties/uv.ts'
+import type { LoggedStateEntry, PresenceMismatch } from '../properties/uv.ts'
 import type { ValidityEvent } from '../properties/validity.ts'
 import { connectionInstanceOf, fieldFromConnectedPlatforms, type ConnectedFieldOptions, type PlatformInstance } from './field.ts'
 import { unsupported } from '../unsupported.ts'
@@ -42,6 +42,8 @@ export interface Rc47PointRun {
   readonly openings: { readonly valveTag: string; readonly records: ReadonlyArray<{ readonly state: 'start' | 'run-max' | 'run-min' | 'steady'; readonly opening_fraction: number }> }
   readonly directionOnly: { readonly valveTag: string; readonly setting: DirectionOnlySetting; readonly reverseFlowBlocked: boolean; readonly switches: number }
   readonly presenceMismatches: ReadonlyArray<PresenceMismatch>
+  /** D2-39: the accepted states the gate re-flashes (the steady solve's included). */
+  readonly loggedStates: ReadonlyArray<LoggedStateEntry>
   /** D2-31: each HY-4 link's branch held through init's start integration and its gas mass fraction range there. */
   readonly startIntegration: ReadonlyArray<StartBranchRecord>
   /** D2-29 (SE-R06): the F0 train's implied heat per node at the steady state, unevaluable nodes marked. */
@@ -100,11 +102,11 @@ export const rc47Settings = () => {
 }
 /** The connected field at a point with plan-RC-47's numerical settings: the case's run and the Run's runtime build it alike. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
-export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item> } = input) => {
+export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item>; readonly online?: ReadonlyArray<boolean>; readonly mpPressureHeld?: true } = input) => {
   const { cells, newton, start } = rc47Settings()
   const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
   const options: ConnectedFieldOptions = {
-    alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers,
+    alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers, online: held.online, mpPressureHeld: held.mpPressureHeld,
     integrator: { scanPeriod_s, stepsPerScan: 2, newton }, flash: { tolerance: flashTolerance, maxIterations: uvIterations },
   }
   return { field: fieldFromConnectedPlatforms(input.platforms, held.connections.map(c => connectionInstanceOf(c)), options), options }
@@ -172,7 +174,7 @@ export const runRc47Point = (input: Rc47PointInput, cpu_s: () => number): Rc47Po
     return { key: name, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements, label: 'lead criterion (W2-01)', boundaryLimited: true, ...(labels.length > 0 ? { labels } : {}) }
   }
   return {
-    pointId, tableSha256: options.propertyTable.sha256, presenceMismatches: field.presenceMismatches(), startIntegration: field.parts.flatMap(p => p.steady.startRecords?.() ?? []), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
+    pointId, tableSha256: options.propertyTable.sha256, presenceMismatches: field.presenceMismatches(), loggedStates: field.loggedStates(), startIntegration: field.parts.flatMap(p => p.steady.startRecords?.() ?? []), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
     keys: [
       key('rc47FieldMassClosureError_fraction', i => i.mass_fraction, e => e === 'field'), key('rc47FieldEnergyClosureError_K', i => i.energy_K, e => e === 'field'),
       key('rc47SegmentMassClosureError_fraction', i => i.mass_fraction, e => e !== 'field'), key('rc47SegmentEnergyClosureError_K', i => i.energy_K, e => e !== 'field'),
