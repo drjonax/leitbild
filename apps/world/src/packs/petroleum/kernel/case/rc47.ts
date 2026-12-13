@@ -23,6 +23,7 @@ import { massOf, type Segment, type SegmentBalance } from '../network/subsystem-
 import type { HeldHeatEntry } from '../network/train/boundary.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import type { PresenceMismatch } from '../properties/uv.ts'
+import type { ValidityEvent } from '../properties/validity.ts'
 import { connectionInstanceOf, fieldFromConnectedPlatforms, type ConnectedFieldOptions, type PlatformInstance } from './field.ts'
 import { unsupported } from '../unsupported.ts'
 import type { CaseKeyResult } from './keys.ts'
@@ -47,6 +48,23 @@ export interface Rc47PointRun {
   readonly impliedHeat: ReadonlyArray<HeldHeatEntry>
   readonly phases: ReadonlyArray<Rc47Phase>
   readonly diagnostics?: unknown
+}
+
+/** The four closure keys RC-47 measures at every point. */
+export const rc47KeyNames = ['rc47FieldMassClosureError_fraction', 'rc47FieldEnergyClosureError_K', 'rc47SegmentMassClosureError_fraction', 'rc47SegmentEnergyClosureError_K'] as const
+/** A point a validity event stopped (start, run or steady solve): the case did not run there, so its four keys are
+ * absent with the event's reason (reasonId, volume, text), prefixed by an owner ruling's wording where one names it. */
+export interface Rc47StoppedPoint {
+  readonly pointId: string; readonly keys: ReadonlyArray<Rc47Key>
+  readonly stopped: { readonly reasonId: string; readonly volumeId?: string; readonly detail: string; readonly reason: string }
+}
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+export const stoppedPointOf = (pointId: string, event: ValidityEvent, ruling?: string): Rc47StoppedPoint => {
+  const reason = `${ruling === undefined ? '' : `${ruling}: `}${event.message}`
+  return {
+    pointId, keys: rc47KeyNames.map(key => ({ key, status: 'absent', reason })),
+    stopped: { reasonId: event.reasonId, ...(event.volumeId === undefined ? {} : { volumeId: event.volumeId }), detail: event.detail, reason },
+  }
 }
 
 /** D2-07 (ii)'s window, the run before the steady solve (a lead value carried in the record, D2-03, REL). */

@@ -73,6 +73,12 @@ describe('applyS2Rules', () => {
     expect(out.keys[0]!.status).toBe('green-ref')
   })
 
+  test('a key absent at a stopped point (validity event, D2-34) is judged absent with its reason, γ and steadiness aside', () => {
+    const reason = 'RC-49: E-6 layer-lost at 20VA002 (hot reference has no aqueous inflow at RC-49; W2-31; owner D2-34): validity: layer-lost at OP01.S.20VA002: no aqueous phase (E-6)'
+    const r = caseReceiptSchema.parse({ ...receipt(), keys: [{ key, status: 'absent', reason }], stoppedPoints: [{ pointId: 'RC-49', reasonId: 'layer-lost', volumeId: 'OP01.S.20VA002', detail: 'no aqueous phase (E-6)', reason: reason.slice(7) }] })
+    expect(s2(r, gamma()).keys.map(k => [k.key, k.status, k.reason])).toEqual([[key, 'absent', reason]])
+  })
+
   test('SE-R04: a receipt from uncommitted code is stale', () => {
     const r = receipt({ leitbild: { commit: 'abcdef1', dirty: true } })
     expect(judgeCase(fence, references, 'RC-47', [key], r, run).status).toBe('stale')

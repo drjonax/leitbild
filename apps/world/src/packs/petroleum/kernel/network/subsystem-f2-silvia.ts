@@ -254,7 +254,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       const h = travel('OP01.S.20PV5001')
       run.min = Math.min(run.min, h); run.max = Math.max(run.max, h)
     },
-    truth: () => ({ pressures_Pa: v5 === undefined ? {} : { [slug]: v5.state.pressure_Pa, [mp]: v2!.state.pressure_Pa }, values: [], loops: [], alarms: [] }),
+    truth: () => ({ pressures_Pa: v5 === undefined ? ({} as Readonly<Record<string, number>>) : { [slug]: v5.state.pressure_Pa, [mp]: v2!.state.pressure_Pa }, values: [], loops: [], alarms: [] }),
     ...f2Idle(plantId),
   }
 }

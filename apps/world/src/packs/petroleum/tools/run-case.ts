@@ -33,8 +33,8 @@ import type { NetworkFlows } from '../kernel/network/train/solve.ts'
 import { loadPropertyTable, type PropertyTable } from '../kernel/properties/table-reader.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
-import { runRc47Point, type Rc47PointRun } from '../kernel/case/rc47.ts'
-import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Tables, type RunRc47Point } from './run-case-rc47.ts'
+import { runRc47Point, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
+import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Stopped, rc47Tables, type RunRc47Point } from './run-case-rc47.ts'
 import { rangeEndCases, rangeEndOutcome } from './run-case-range-ends.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
@@ -178,18 +178,25 @@ export const caseRegistry: Readonly<Record<string, CaseEntry>> = {
   ...Object.fromEntries(rangeEndCases.map(caseId => [caseId, { scenario: rc47ScenarioPath, run: context => rangeEndOutcome(caseId, context) } satisfies CaseEntry])),
 }
 
-/** RC-47 over its points with `runPoint` (kernel/case/rc47.ts, or a test double), each point timed on its own. */
+/** RC-47 over its points with `runPoint` (kernel/case/rc47.ts, or a test double), each point timed on its own. A
+ * validity event at a point (start, run or steady solve) stops that point only: the case did not run there, its keys
+ * are absent with the event's reason. An unsupported (unbuilt) or any other error aborts the whole run. */
 export const rc47Outcome = async (scenario: { items: unknown[]; config: unknown }, points: ReadonlyArray<string>, runPoint: RunRc47Point): Promise<CaseOutcome> => {
   const { waivers, ...compiled } = await compileRc47(scenario)
-  const runs: Rc47PointRun[] = [], wall: number[] = [], cpu: number[] = []
+  const runs: Array<Rc47PointRun | Rc47StoppedPoint> = [], wall: number[] = [], cpu: number[] = []
   for (const pointId of points) {
     const cpu0 = cpuUsage(), wall0 = performance.now()
-    runs.push(runPoint({ ...compiled, pointId }, () => cpuSeconds({ user: 0, system: 0 })))
+    try {
+      runs.push(runPoint({ ...compiled, pointId }, () => cpuSeconds({ user: 0, system: 0 })))
+    } catch (error) {
+      if (!(error instanceof ValidityEvent)) throw error
+      runs.push(rc47Stopped(pointId, error))
+    }
     wall.push((performance.now() - wall0) / MS_PER_S)
     cpu.push(cpuSeconds(cpu0))
   }
   const { fidelity, keys, perf, diagnostics, ...fields } = rc47ReceiptFields(runs, wall, cpu)
-  return { runs: [], end_s: perf.simulated_s, keys, diagnostics, receipt: { fidelity, perf, tables: rc47Tables(runs.map(run => run.tableSha256)), fields: { waivers, ...fields } } }
+  return { runs: [], end_s: perf.simulated_s, keys, diagnostics, receipt: { fidelity, perf, tables: rc47Tables(runs.flatMap(run => ('stopped' in run ? [] : [run.tableSha256]))), fields: { waivers, ...fields } } }
 }
 
 const main = async () => {

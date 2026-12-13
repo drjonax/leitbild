@@ -192,6 +192,8 @@ export const caseReceiptSchema = z.object({
   steadiness: steadinessSchema.optional(),
   /** S2, RC-47 at several points in one receipt: each point's steadiness and start residual (D2-07). */
   points: z.array(z.object({ pointId: z.string().min(1), steadiness: steadinessSchema, start: startResidual }).strict()).optional(),
+  /** S2, RC-47: a point a validity event stopped (the case did not run there): the event and the absent keys' reason. */
+  stoppedPoints: z.array(z.object({ pointId: z.string().min(1), reasonId: z.string().min(1), volumeId: z.string().min(1).optional(), detail: z.string().min(1), reason: z.string().min(1) }).strict()).optional(),
   gammaComparisons: gammaComparisonsSchema.optional(),
   gammaStates: gammaStates.optional(),
   gasFractionSwitch: gasFractionSwitch.optional(),

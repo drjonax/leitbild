@@ -97,11 +97,12 @@ export const rangeEndOutcome = async (caseId: string, { scenario, option, commit
     return { test: t.test, kind: t.kind, passed: id !== undefined && outcomes.get(id) === true, ...(id !== undefined && id !== t.test ? { packTest: id } : {}) }
   })
   const point = rc47.points?.find(p => p.pointId === caseId)
+  const stop = rc47.stoppedPoints?.find(p => p.pointId === caseId)
   const failed = tests.filter(t => !t.passed).map(t => t.packTest ?? t.test)
   const count = (instantiation.refused ? 1 : 0) + failed.length + (point?.steadiness.steady === false ? 1 : 0)
   const key = `${caseId.replace('-', '').toLowerCase()}CheckError_count`
   const keys = point === undefined
-    ? [{ key, status: 'absent' as const, reason: `the RC-47 receipt has no point ${caseId} (the steady run at this end is RC-47's)` }]
+    ? [{ key, status: 'absent' as const, reason: `the RC-47 receipt has no point ${caseId} (the steady run at this end is RC-47's)${stop === undefined ? '' : `: ${stop.reason}`}` }]
     : [{ key, status: 'measured' as const, value: count, elements: [{ error: count }], label: 'lead criterion (W2-01)' as const }]
   const rangeEnd = {
     templateCase: caseId, parameter: at.parameter, end: at.end, value: at.value,
