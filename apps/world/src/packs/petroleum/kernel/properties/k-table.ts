@@ -5,6 +5,7 @@
 import { assertNoNullCaloric, phaseBit, type TableFamily, type TableLayout, type TablePhase } from './table-reader.ts'
 import type { KSet } from './k-set.ts'
 import { ValidityEvent } from './validity.ts'
+import { unsupported } from '../unsupported.ts'
 
 /** A K-value set whose rows are table phases (`outletIds` are phase names), with the face and cell it was read from. */
 export interface StateKSet extends KSet {
@@ -56,7 +57,7 @@ export const tableKSet = (family: TableFamily, grid: TableLayout['grid'], compon
   if (family.cells.validityEvent[i]![j]! !== 0) throw new ValidityEvent('validity-event-cell', `cell [${key}, ${family.familyId}]: ${family.cells.validityEventReason[key] ?? 'no reason recorded in the table'}`)
   const held = family.cells.held[i]![j]! | family.cells.forcedHold[i]![j]!
   const phases = tablePhases.filter(phase => (held & phaseBit[phase]) === 0)
-  if (phases.length === 0) throw new Error(`unsupported: every phase held in cell [${key}, ${family.familyId}]`)
+  if (phases.length === 0) unsupported('a later case (a cell with every phase held)', `a state in cell [${key}, ${family.familyId}], every phase held`)
   // A null caloric value at a corner makes the cell a validity event for that phase (CR-26): every phase the split carries.
   for (const phase of phases) assertNoNullCaloric(family, i, j, phase)
   const reference = phases[0]!

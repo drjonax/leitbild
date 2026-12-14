@@ -8,8 +8,8 @@
 // into one receipt in RC-52's pattern: keys over the points, perf per phase (integratorBudget from the run alone, SE-R07;
 // on RC-14 from rf1 when it ran, RC-13 blocked), the F0 boundary at 20VA002 as context (D2-40), the start residual,
 // the safety record (nodes, latches, elements, not-evaluated rows, injections, end), the logged states (D2-48), and a
-// stop per point (Rc52Stop's shape, SR-06, D2-54). A validity event at a point's start stops that point only (D2-34, as
-// RC-47/52): its keys absent with the event's reason, the other points run.
+// stop per point (Rc52Stop's shape, SR-06, D2-54). A validity event or an unsupported at a point's start stops that point
+// only (D2-34, D2-54): its keys absent with the stop's reason, the other points run.
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { cpuUsage } from 'node:process'
 import type { CaseReceipt } from '../gates/receipt.ts'
@@ -20,6 +20,7 @@ import type { CaseKeyResult } from '../kernel/case/keys.ts'
 import type { SafetyArming } from '../kernel/logic/safety-node.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
+import { UnsupportedError } from '../kernel/unsupported.ts'
 import { compileRc47, loggedStatesOver, rc47Tables } from './run-case-rc47.ts'
 import { mergedDiagnostics } from './run-case-rc52.ts'
 import { cpuSeconds, type CaseOutcome } from './run-case.ts'
@@ -28,13 +29,14 @@ export type TransientCaseId = 'RC-53' | 'RC-14'
 
 /** One point's run, either case (RC-53's single point is `rf1`). */
 export type TransientPointRun = (Rc53Run & { readonly pointId: 'rf1' }) | Rc14PointRun
-/** A point a validity event stopped at its start (D2-34): no run there, its keys absent with the event's reason. */
-export interface TransientStartStop { readonly pointId: string; readonly keys: ReadonlyArray<CaseKeyResult>; readonly startStop: ValidityEvent }
+/** A point a validity event (D2-34) or an unsupported (D2-54) stopped at its start: no run there, its keys absent with
+ * the stop's reason. */
+export interface TransientStartStop { readonly pointId: string; readonly keys: ReadonlyArray<CaseKeyResult>; readonly startStop: ValidityEvent | UnsupportedError }
 const ran = (r: TransientPointRun | TransientStartStop): r is TransientPointRun => !('startStop' in r)
 const rc53KeyNames = ['rc53ReceivingPressureExceedanceError_Pa', 'rc53SifResponseExceedanceError_s', 'rc53CheckError_count'] as const
 
-/** D2-34: the start-stopped point's record, every key of the case absent with the event's text. */
-export const startStopOf = (caseId: TransientCaseId, pointId: string, event: ValidityEvent): TransientStartStop =>
+/** D2-34, D2-54: the start-stopped point's record, every key of the case absent with the stop's text. */
+export const startStopOf = (caseId: TransientCaseId, pointId: string, event: ValidityEvent | UnsupportedError): TransientStartStop =>
   ({ pointId, startStop: event, keys: (caseId === 'RC-53' ? rc53KeyNames : rc14KeyNames).map(key => ({ key, status: 'absent' as const, reason: `stopped at the start: ${event.message}` })) })
 
 /** How the dispatcher runs a case: its admitted points (the first the default) and a point runner. */
@@ -81,7 +83,8 @@ export const transientReceiptFields = (caseId: TransientCaseId, all: ReadonlyArr
   const stoppedPoints = all.flatMap((r): NonNullable<CaseReceipt['stoppedPoints']> => {
     if (!ran(r)) {
       const e = r.startStop
-      return [{ pointId: r.pointId, reasonId: e.reasonId, ...(e.volumeId === undefined ? {} : { volumeId: e.volumeId }), detail: e.detail, reason: `stopped at the start: ${e.message}`, t_s: 0 }]
+      const cause = e instanceof UnsupportedError ? { reasonId: 'unsupported', unit: e.unit, detail: e.message } : { reasonId: e.reasonId, ...(e.volumeId === undefined ? {} : { volumeId: e.volumeId }), detail: e.detail }
+      return [{ pointId: r.pointId, ...cause, reason: `stopped at the start: ${e.message}`, t_s: 0 }]
     }
     const s = r.stopped
     if (s === undefined) return []
@@ -105,7 +108,7 @@ export const transientReceiptFields = (caseId: TransientCaseId, all: ReadonlyArr
 }
 
 /** Run the case's points on the connected RF-1 scenario (compileRc47), each timed; a stop ends its point only, a
- * validity event at a point's start included (D2-34); any other error propagates. */
+ * validity event or an unsupported at a point's start included (D2-34, D2-54); any other error propagates. */
 export const transientOutcome = async (scenario: { items: unknown[]; config: unknown }, entry: TransientCase, points: ReadonlyArray<string>): Promise<CaseOutcome> => {
   if (points.some(p => !entry.points.includes(p))) throw new Error(`unsupported: --point ${points.join(',')} for ${entry.caseId}; it admits ${entry.points.join(', ')}`)
   const { waivers, ...compiled } = await compileRc47(scenario)
@@ -113,7 +116,7 @@ export const transientOutcome = async (scenario: { items: unknown[]; config: unk
   for (const pointId of points) {
     const cpu0 = cpuUsage(), wall0 = performance.now()
     try { runs.push(entry.runPoint(compiled, pointId, () => cpuSeconds({ user: 0, system: 0 }))) } catch (error) {
-      if (!(error instanceof ValidityEvent)) throw error
+      if (!(error instanceof ValidityEvent || error instanceof UnsupportedError)) throw error
       runs.push(startStopOf(entry.caseId, pointId, error))
     }
     timing.push({ wall_s: (performance.now() - wall0) / MS_PER_S, cpu_s: cpuSeconds(cpu0) })

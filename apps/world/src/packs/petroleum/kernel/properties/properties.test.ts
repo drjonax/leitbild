@@ -9,6 +9,8 @@ import { molarFlowOf, molarMasses, molarMassesAtPin } from './molar-mass.ts'
 import { hotReferenceState, routeOutlets, splitPhases, splitToOutlets, type OutletRoute, type OutletStream } from './node-split.ts'
 import { SplitNotConvergedError, splitOnline } from './split.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
+import { UnsupportedError } from '../unsupported.ts'
+import { isDomainRefusal } from '../network/integrator-f2.ts'
 import { nullCaloricCells } from './null-caloric.ts'
 import { freezingRule } from './freezing.ts'
 import { op01PropertyMethod } from '../../blocks/op01-property-method.ts'
@@ -153,7 +155,13 @@ describe('the outlets a split node\'s phases leave by (its routes, checked again
     expect(() => splitToOutlets(Float64Array.from([0, 1, 0, 0]), node({}, [['oil'], ['aqueous']]))).toThrow('the split finds gas present in cell [1, 1, f] and no outlet takes it')
   })
   test('an ion in the feed of a cell whose aqueous phase is held is refused', () => {
-    expect(() => splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node({ held: [[0, 0], [0, 4]] }, [['gas'], ['oil', 'aqueous']]))).toThrow('component 3 has no K-value and the aqueous phase is held')
+    expect(() => splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node({ held: [[0, 0], [0, 4]] }, [['gas'], ['oil', 'aqueous']]))).toThrow('component 3 has no K-value and no aqueous phase carries it')
+  })
+  test('RC-14 at RC-50 (rc14-split-diag): an ion with no aqueous phase is an UnsupportedError, a domain refusal (D2-33, D2-54), never a plain Error', () => {
+    const refused = (() => { try { splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node({ held: [[0, 0], [0, 4]] }, [['gas'], ['oil', 'aqueous']])); return undefined } catch (error) { return error } })()
+    expect(refused).toBeInstanceOf(UnsupportedError)
+    expect(isDomainRefusal(refused)).toBe(true)
+    expect((refused as UnsupportedError).unit).toBe('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)')
   })
 })
 

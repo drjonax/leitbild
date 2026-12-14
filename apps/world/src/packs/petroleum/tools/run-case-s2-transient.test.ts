@@ -11,7 +11,7 @@ import { phasePropertiesTableS2Meta } from '../blocks/phase-properties-table-s2.
 import { caseReceiptSchema } from '../gates/receipt.ts'
 import { rc14Cap, rc14CapStop, rc14EndRule, rc14Trace, rc14PeakCapReason, rc14PeakNotConfirmed, type Rc14PointRun } from '../kernel/case/rc14.ts'
 import { rc53MpAbsentReason, transientRun } from '../kernel/case/rc53.ts'
-import { unsupported } from '../kernel/unsupported.ts'
+import { unsupported, UnsupportedError } from '../kernel/unsupported.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { startStopOf, traceSidecar, transientCase, transientReceiptFields, type TransientPointRun } from './run-case-s2-transient.ts'
 
@@ -40,6 +40,13 @@ describe('run-case-s2-transient', () => {
     expect(r.safety!.points.map(p => p.pointId)).toEqual(['rf1'])
     const rc53 = transientReceiptFields('RC-53', [startStopOf('RC-53', 'rf1', event)])
     expect(rc53.keys.map(k => [k.key, k.status])).toEqual([['rc53ReceivingPressureExceedanceError_Pa', 'absent'], ['rc53SifResponseExceedanceError_s', 'absent'], ['rc53CheckError_count', 'absent']])
+  })
+  test('D2-54: an unsupported at a point\'s start stops that point only, recorded with its unit; the other point measured', () => {
+    const stop = (() => { try { return unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', 'component 20 with no carrier') } catch (error) { return error as UnsupportedError } })()
+    const r = receipt(transientReceiptFields('RC-14', [startStopOf('RC-14', 'RC-50', stop), point('rf1')]))
+    expect(r.keys.find(k => k.key === 'rc14FinalElementError_count')).toEqual({ key: 'rc14FinalElementError_count', status: 'absent', reason: `RC-50: stopped at the start: ${stop.message}` })
+    expect(r.stoppedPoints).toEqual([{ pointId: 'RC-50', reasonId: 'unsupported', unit: stop.unit, detail: stop.message, reason: `stopped at the start: ${stop.message}`, t_s: 0 }])
+    expect(r.safety!.points.map(p => p.pointId)).toEqual(['rf1'])
   })
   test('RC-14 over two points parses: keys over points, safety with injections and end, the CR-50 stop, the budget from rf1', () => {
     const stopped = point('rf1', { end: undefined, stopped: { kind: 'unsupported', unit: 'CR-50 (Δp_reg at the departure link; solver: plan-RC-13 (link reverse flow))', message: 'Δp 0', t_s: 39 }, keys: [{ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: rc14PeakNotConfirmed }, { key: 'rc14FinalElementError_count', status: 'measured', value: 2, elements: [{ fieldLifePoint: 'rf1', error: 2 }] }] })

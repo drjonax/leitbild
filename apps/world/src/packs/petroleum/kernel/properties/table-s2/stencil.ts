@@ -7,6 +7,7 @@
 import type { PackedRows, ShapedFamilyS2, TablePhaseS2 } from '../../../blocks/reader.ts'
 import { TableValueRefused } from '../table-reader.ts'
 import { ValidityEvent } from '../validity.ts'
+import { unsupported } from '../../unsupported.ts'
 
 export const phasesS2: ReadonlyArray<TablePhaseS2> = ['gas', 'oil', 'aqueous']
 export interface GridS2 { readonly pressure_Pa: ReadonlyArray<number>; readonly temperature_K: ReadonlyArray<number> }
@@ -167,7 +168,7 @@ const cornerLnK = (cell: S2Cell, k: number, a: TablePhaseS2, ref: TablePhaseS2, 
 // spec: model/phase-properties.md#phase-presence
 export const cellLnK = (cell: S2Cell, grid: GridS2, width: number): { readonly phases: ReadonlyArray<TablePhaseS2>; readonly lnK: ReadonlyArray<Float64Array> } => {
   const phases = phasesS2.filter(phase => !cell.nodes.every(n => cell.family.presence[phase][n] === -1))
-  if (phases.length === 0) throw new Error(`unsupported: every phase held in cell [${cell.i},${cell.j}, ${cell.family.familyId}]`)
+  if (phases.length === 0) unsupported('a later case (a cell with every phase held)', `a state in cell [${cell.i},${cell.j}, ${cell.family.familyId}], every phase held`)
   const ref = phases[0]!
   const lnK = phases.map(a => {
     const row = new Float64Array(width)

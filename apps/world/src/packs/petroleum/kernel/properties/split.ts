@@ -3,6 +3,7 @@
 // every t_i > 0 and meets the Armijo condition. A negative β is an absent phase (negative flash).
 import type { KSet } from './k-set.ts'
 import { ValidityEvent } from './validity.ts'
+import { unsupported } from '../unsupported.ts'
 
 export interface Split {
   /** Phase amounts per outlet, in moles of feed; a negative amount is an absent phase. */
@@ -43,10 +44,10 @@ const without = (kset: KSet, drop: number): KSet => {
   const keep = kset.K.map((_, j) => j).filter(j => j !== drop)
   const reference = drop === kset.reference ? keep[0]! : kset.reference
   const base = kset.K[reference]!
-  if (keep.some(j => kset.K[j]!.some((value, i) => value > 0 && !(base[i]! > 0)))) throw new Error('unsupported: the new reference phase holds none of a component another phase holds')
+  if (keep.some(j => kset.K[j]!.some((value, i) => value > 0 && !(base[i]! > 0)))) unsupported('a later case (D2-27 re-base)', 'the new reference phase holding none of a component another phase holds')
   const K = keep.map(j => kset.K[j]!.map((value, i) => (base[i]! > 0 ? value / base[i]! : 0)))
   const carried = new Map([...kset.carried].filter(([, j]) => j !== drop).map(([i, j]) => [i, keep.indexOf(j)]))
-  if ([...kset.carried.values()].includes(drop)) throw new Error('unsupported: an absent phase carries a component held by no other phase')
+  if ([...kset.carried.values()].includes(drop)) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', 'an absent phase carrying a component held by no other phase')
   return { outletIds: keep.map(j => kset.outletIds[j]!), reference: keep.indexOf(reference), K, carried }
 }
 
