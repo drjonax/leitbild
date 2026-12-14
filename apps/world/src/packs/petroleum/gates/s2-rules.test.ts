@@ -205,10 +205,15 @@ describe('performanceBudget (op01-s2-gates, CDR Performance budget)', () => {
   })
 })
 
-describe('RC-53 / RC-14 rows (D2-63, D2-65)', () => {
+describe('RC-53 / RC-14 rows (D2-63, D2-65 amended, D2-66)', () => {
   const node = { nodeId: 'OP01.S.NODE.PSD-1', scanPeriod_s: 0.1, latches: [], finalElements: [], warnings: [], received: [],
     notEvaluated: [{ causeId: '20VA002-PAHH', label: 'MP p held (W2-23)', reason: 'held', boundaryLimited: true, limits: ['OP01.S.LB.USD-20VA002'] }] }
-  const safety = (fallScans: number) => ({ points: [{ pointId: 'rf1', nodes: [node], injections: [], end: { rule: 'fall-after-isolation (D2-58)', fallScans, source: 's', t_s: 40 } }] })
+  const ruledBand = { kind: 'relative' as const, value: 1e-6 }
+  const safety = (fallScans: number, band: { kind: 'relative' | 'absolute'; value: number } | null = ruledBand, confirmedBy: 'fall' | 'plateau' = 'fall') => ({ points: [{ pointId: 'rf1', nodes: [node], injections: [], end: { rule: 'max-confirmed-after-isolation (D2-58, D2-65 amended)', fallScans, ...(band === null ? {} : { band: { ...band, source: 's' } }), confirmedBy, source: 's', t_s: 40 } }] })
+  const rc14Keys = ['rc14LinePeakPressureError_Pa', 'rc14LimitExceedanceError_count', 'rc14WellIsolationTimeError_s']
+  const rc14 = (sf: ReturnType<typeof safety>) => caseReceiptSchema.parse({ ...receipt({ safety: sf }), case: 'RC-14', points: undefined, keys: rc14Keys.map(k => ({ key: k, status: 'measured', value: 0, elements: [{ error: 0 }] })) })
+  const judged = (): CaseResult => ({ caseId: 'RC-14', status: 'green', reasons: [], keys: rc14Keys.map(k => ({ key: k, status: 'green' as KeyStatus })) }) as unknown as CaseResult
+  const statusesOf = (sf: ReturnType<typeof safety>, rulings: { rc14Band?: typeof ruledBand } = { rc14Band: ruledBand }) => applyS2Rules(judged(), rc14(sf), () => undefined, { classA: 0.01 }, rulings).keys.map(k => k.status)
   test('a boundary-limited row\'s items are noted, never passed; the owner\'s n refuses nothing', () => {
     const result = s2(receipt({ safety: safety(10) }))
     expect(result.reasons.some(r => r.includes('20VA002-PAHH@rf1 (MP p held (W2-23)): OP01.S.LB.USD-20VA002') && r.includes('never counted passed'))).toBe(true)
@@ -218,11 +223,22 @@ describe('RC-53 / RC-14 rows (D2-63, D2-65)', () => {
     expect(s2(receipt({ safety: safety(3) })).keys[0]!.status).toBe('green-ref')
   })
   test('SC-04: the gate holds n itself; another n refuses the peak and the limit keys, the owner\'s 10 neither', () => {
-    const rc14Keys = ['rc14LinePeakPressureError_Pa', 'rc14LimitExceedanceError_count', 'rc14WellIsolationTimeError_s']
-    const r = (fallScans: number) => caseReceiptSchema.parse({ ...receipt({ safety: safety(fallScans) }), case: 'RC-14', points: undefined, keys: rc14Keys.map(k => ({ key: k, status: 'measured', value: 0, elements: [{ error: 0 }] })) })
-    const judged = (fallScans: number): CaseResult => ({ caseId: 'RC-14', status: 'green', reasons: [], keys: rc14Keys.map(k => ({ key: k, status: 'green' as KeyStatus })) }) as unknown as CaseResult
-    const statuses = (fallScans: number) => applyS2Rules(judged(fallScans), r(fallScans), () => undefined, { classA: 0.01 }).keys.map(k => k.status)
-    expect(statuses(3)).toEqual(['reported', 'reported', 'green'])
-    expect(statuses(10)).toEqual(['green', 'green', 'green'])
+    expect(statusesOf(safety(3))).toEqual(['reported', 'reported', 'green'])
+    expect(statusesOf(safety(10))).toEqual(['green', 'green', 'green'])
+  })
+  test('D2-65 amended: a plateau confirmation is accepted at the ruled band', () => {
+    expect(statusesOf(safety(10, ruledBand, 'plateau'))).toEqual(['green', 'green', 'green'])
+  })
+  test('Q-CASE14-2: a band not the ruled one, or absent, refuses the peak and limit keys; with no ruling every band refuses', () => {
+    expect(statusesOf(safety(10, { kind: 'absolute', value: 27235 }, 'plateau'))).toEqual(['reported', 'reported', 'green'])
+    expect(statusesOf(safety(10, { kind: 'relative', value: 1e-5 }))).toEqual(['reported', 'reported', 'green'])
+    expect(statusesOf(safety(10, null))).toEqual(['reported', 'reported', 'green'])
+    expect(statusesOf(safety(10), {})).toEqual(['reported', 'reported', 'green'])
+    expect(applyS2Rules(judged(), rc14(safety(10)), () => undefined, { classA: 0.01 }).reasons.join(' ')).not.toContain('band') // reasons on keys only
+    expect(applyS2Rules(judged(), rc14(safety(10)), () => undefined, { classA: 0.01 }).keys[0]!.reason).toContain('not ruled (Q-CASE14-2')
+  })
+  test('D2-66: the direction-only hold\'s label is boundary-limited (SR-01)', () => {
+    const k = s2(receipt({}, { labels: ['MP p held; outlet closed when the hold needs inflow (Q-RC53-HOLD)'] })).keys[0]!
+    expect(k.labels).toEqual(['boundary-limited'])
   })
 })

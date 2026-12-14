@@ -3,13 +3,19 @@
 // it is. Owner rulings: D2-07 lead criterion cap, D2-08/D2-12 boundary-limited, D2-17 not evidence, D2-13/D2-16 γ
 // against NeqSim (class A from xwrite/bands.json at the pin, every γ state compared, the check file linked to this
 // receipt by its sha256: SE-R03), D2-15 the HY-4 switch crossing; D2-14's flags and direction-only result as notes;
-// RC-53/RC-14: D2-63's boundary-limited items as notes, RC-14's end rule only at the owner's n (D2-65).
+// RC-53/RC-14: D2-63's boundary-limited items as notes, RC-14's end rule only at the owner's n and the ruled band
+// (D2-65 amended: a fall or a plateau confirms; the band is Q-CASE14-2's, refused while unruled).
 import type { CaseReceipt, GammaComparisons } from './receipt.ts'
 import type { ReferenceLookup } from './references.ts'
 import type { CaseResult, KeyStatus, KeyVerdict } from './rules.ts'
 
 /** The gate's own copy of the owner's n (D2-65), not the kernel's constant: a changed kernel n is refused here. */
 const ownerFallScans = 10 // xbuild:literal owner Q-PLAN14-6: n = 10 safety-node scans (CR-44), held by the gate apart from kernel/case/rc14.ts
+/** The gate's own copy of the ruled band (Q-CASE14-2, open): none yet, so every RC-14 end is refused on its n-keys. */
+export interface Rc14BandRuling { readonly kind: 'relative' | 'absolute'; readonly value: number }
+const ownerRc14Band: Rc14BandRuling | undefined = undefined
+/** The rulings the gate checks receipts against (tests pass their own band; the gate uses its copy). */
+export interface S2Rulings { readonly rc14Band?: Rc14BandRuling | undefined }
 /** The RC-14 keys whose value depends on where the end rule stops the run: the peak, and the limit count (peaks to the end). */
 const fallScanKeys = ['rc14LinePeakPressureError_Pa', 'rc14LimitExceedanceError_count']
 
@@ -21,7 +27,7 @@ const place = (e: { readonly element?: string | undefined; readonly fieldLifePoi
 export interface GammaCheck { readonly classA: number; readonly comparisons?: GammaComparisons | undefined; readonly problem?: string | undefined; readonly receiptSha256?: string | undefined }
 
 /** What refuses keys of an S2 receipt, each with the keys it reaches (undefined: every key of the receipt). */
-const receiptRefusals = (receipt: CaseReceipt, gamma: GammaCheck): Array<{ readonly reason: string; readonly keys?: ReadonlyArray<string> }> => {
+const receiptRefusals = (receipt: CaseReceipt, gamma: GammaCheck, rulings: S2Rulings): Array<{ readonly reason: string; readonly keys?: ReadonlyArray<string> }> => {
   const out: Array<{ reason: string; keys?: ReadonlyArray<string> }> = []
   const records = [...(receipt.steadiness === undefined ? [] : [{ pointId: '-', steadiness: receipt.steadiness }]), ...(receipt.points ?? [])]
   for (const r of records.filter(r => !r.steadiness.steady)) out.push({ reason: `not steady at ${r.pointId} by ${r.steadiness.label} (D2-07)` })
@@ -43,6 +49,14 @@ const receiptRefusals = (receipt: CaseReceipt, gamma: GammaCheck): Array<{ reado
   }
   // RC-14 (D2-65): only the owner's n confirms the line's maximum; it refuses each key that depends on n.
   for (const p of receipt.safety?.points ?? []) if (p.end !== undefined && p.end.fallScans !== ownerFallScans) out.push({ reason: `${p.pointId}: end rule over ${p.end.fallScans} scans, not the owner's ${ownerFallScans} (Q-PLAN14-6 (a), D2-65)`, keys: fallScanKeys })
+  // D2-65 amended: a fall or a plateau within the band confirms; the band must be the ruled one (Q-CASE14-2).
+  const ruled = rulings.rc14Band
+  for (const p of receipt.safety?.points ?? []) {
+    const band = p.end?.band
+    if (p.end === undefined) continue
+    if (ruled === undefined) out.push({ reason: `${p.pointId}: the end rule's band is not ruled (Q-CASE14-2, D2-65 amended)`, keys: fallScanKeys })
+    else if (band === undefined || band.kind !== ruled.kind || band.value !== ruled.value) out.push({ reason: `${p.pointId}: end rule band ${band === undefined ? 'absent' : `${band.kind} ${band.value}`}, not the ruled ${ruled.kind} ${ruled.value} (Q-CASE14-2, D2-65 amended)`, keys: fallScanKeys })
+  }
   return out
 }
 
@@ -50,16 +64,16 @@ const receiptRefusals = (receipt: CaseReceipt, gamma: GammaCheck): Array<{ reado
 /** The S2 rules on a judged case: every gated reference place must be measured even under a gate tolerance; the
  * receipt's refusals (steadiness, γ, HY-4 crossing) and D2-17's not-evidence label (`MP link hydraulics`, SR-01) make a passing key `reported`; the
  * lead criterion caps `green` at `green-ref`; `boundaryLimited` is carried as a display label. */
-export const applyS2Rules = (result: CaseResult, receipt: CaseReceipt | undefined, references: ReferenceLookup, gamma: GammaCheck): CaseResult => {
+export const applyS2Rules = (result: CaseResult, receipt: CaseReceipt | undefined, references: ReferenceLookup, gamma: GammaCheck, rulings: S2Rulings = { rc14Band: ownerRc14Band }): CaseResult => {
   if (receipt === undefined || result.status === 'stale' || result.status === 'not run') return result
   const compared = gamma.comparisons ?? receipt.gammaComparisons
-  const refusals = receiptRefusals(receipt, { ...gamma, comparisons: compared })
+  const refusals = receiptRefusals(receipt, { ...gamma, comparisons: compared }, rulings)
   const keys = result.keys.map((verdict): KeyVerdict => {
     const entry = receipt.keys.find(k => k.key === verdict.key)
     if (entry === undefined || entry.status !== 'measured') return verdict
-    // SR-01: `MP p held (W2-23)` is boundary-limited only (D2-08, D2-40); `MP link hydraulics (W2-23, D2-17)`, a key
+    // SR-01: `MP p held (W2-23)` and D2-66's direction-only hold are boundary-limited only (D2-08, D2-40, D2-66); `MP link hydraulics (W2-23, D2-17)`, a key
     // reading the link's Δp or the suction pressure through it, is also not evidence (D2-17).
-    const held = entry.labels?.includes('MP p held (W2-23)') === true, hydraulics = entry.labels?.includes('MP link hydraulics (W2-23, D2-17)') === true
+    const held = entry.labels?.includes('MP p held (W2-23)') === true || entry.labels?.includes('MP p held; outlet closed when the hold needs inflow (Q-RC53-HOLD)') === true, hydraulics = entry.labels?.includes('MP link hydraulics (W2-23, D2-17)') === true
     const labels = entry.boundaryLimited === true || held || hydraulics ? ['boundary-limited'] : []
     const measuredAt = new Set(entry.elements.map(place))
     const missing = verdict.tolerance?.source === 'gate' ? (references(verdict.key) ?? []).map(place).filter(p => !measuredAt.has(p)) : []

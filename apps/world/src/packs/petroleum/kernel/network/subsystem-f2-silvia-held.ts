@@ -1,6 +1,7 @@
 // Silvia's held values at F2 (split out of subsystem-f2-silvia.ts for the RC-53/RC-14 wiring, valves lane, xbuild
 // 2026-12-12-s2; bodies unchanged): set-point references read through their blocks, D2-40's held-p gas draw of 20VA002
-// (`MP p held (W2-23)`), the F0 nodes' held (p, T) and Silvia's own feed into the F0 train.
+// (`MP p held (W2-23)`), the F0 nodes' held (p, T) and Silvia's own feed into the F0 train. fix-rc53-hold (D2-66): the
+// signed rate and the direction-only hold's switch rule for armed runs.
 import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
@@ -39,13 +40,37 @@ const heldPressureStep = 2 ** -20 // xbuild:literal numerical: difference step o
  * UV solve from `state`. A negative draw is not a draw (the MP gas link has no reverse law; CR-43). */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 export const heldPressureDraw = (face: PropertyFace, N: Float64Array, U: number, V: number, state: FlashState, rest: InventoryFlow, flash: FlashSettings): number => {
+  const rate = heldPressureRate(face, N, U, V, state, rest, flash)
+  return rate >= 0 ? rate : unsupported('case-RC-53 (CR-43, the MP gas link)', `a gas draw of ${rate} mol/s to hold ${face.volumeId} at ${state.pressure_Pa} Pa`)
+}
+/** The signed rate `heldPressureDraw` checks (same arithmetic): below zero the hold would need an inflow. */
+// spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
+export const heldPressureRate = (face: PropertyFace, N: Float64Array, U: number, V: number, state: FlashState, rest: InventoryFlow, flash: FlashSettings): number => {
   const total = N.reduce((a, b) => a + b, 0), gas = negate(drawPhase(state, 'gas', 1))
   const slope = (d: InventoryFlow) => {
     const e = (heldPressureStep * total) / d.component_mol_per_s.reduce((a, b) => a + Math.abs(b), 0)
     return (unlogged(() => solveUV(face, Float64Array.from(N, (n, i) => n + e * d.component_mol_per_s[i]!), U + e * d.enthalpy_W, V, state, flash)).pressure_Pa - state.pressure_Pa) / e
   }
-  const rate = slope(rest) / slope(gas)
-  return rate >= 0 ? rate : unsupported('case-RC-53 (CR-43, the MP gas link)', `a gas draw of ${rate} mol/s to hold ${face.volumeId} at ${state.pressure_Pa} Pa`)
+  return slope(rest) / slope(gas)
+}
+
+/** D2-66's label on the armed runs' MP hold (Q-RC53-HOLD), boundary-limited (D2-08). */
+export const directionOnlyHoldLabel = 'MP p held; outlet closed when the hold needs inflow (Q-RC53-HOLD)'
+/** The direction-only hold's mode: `held` (D2-40, the draw the unknown, never below 0) or `floating` (draw 0, p live). */
+export type MpHoldMode = 'held' | 'floating'
+/** One switch of the hold, logged at the accepted state it was decided on. */
+export interface MpHoldSwitch { readonly t_s: number; readonly direction: 'held-to-floating' | 'floating-to-held'; readonly pressure_Pa: number; readonly rate_mol_per_s: number }
+/** D2-66's switch rule, evaluated only at an accepted state (its mode then fixed for every evaluation of the next step):
+ * held → floating when the hold's rate there is below 0 (it would need an inflow); floating → held when p is at or above
+ * the set point and the rate there is ≥ 0. `rate()` is asked only when it decides. No value beyond the set point (a
+ * block reference) and the sign of the rate: while floating, p falls from the held value and must rise back to the
+ * set point before the hold resumes, so a sign change of the rate alone does not switch back (no chatter). */
+// spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
+export const mpHoldNext = (mode: MpHoldMode, pressure_Pa: number, setPoint_Pa: number, rate: () => number): { readonly mode: MpHoldMode; readonly rate_mol_per_s?: number } => {
+  if (mode === 'held') { const r = rate(); return { mode: r < 0 ? 'floating' : 'held', rate_mol_per_s: r } }
+  if (pressure_Pa < setPoint_Pa) return { mode }
+  const r = rate()
+  return { mode: r >= 0 ? 'held' : 'floating', rate_mol_per_s: r }
 }
 
 /** An F0 node's held (p, T): its outlet state in the field hot reference at the point, else (20VA001, absent there) its

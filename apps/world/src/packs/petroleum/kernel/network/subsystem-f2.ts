@@ -71,8 +71,9 @@ export interface F2Steady {
    * records); the returned function puts it back bit for bit (`ConnectedField.preserve`: a read changes no later step). */
   readonly keep: () => () => void
   /** An accepted step's end (its last evaluation is at that state): discrete states held through a step update here
-   * (Silvia: the F0 crossings' hold and the direction-only check, interfaces §1, §4; SE-04). */
-  readonly accepted?: (() => void) | undefined
+   * (Silvia: the F0 crossings' hold and the direction-only check, interfaces §1, §4; SE-04; armed, D2-66's MP hold
+   * switch at the step's end `t_s`). */
+  readonly accepted?: ((t_s: number) => void) | undefined
   /** RC-52's step (D2-42) at the current scan instant, on the part's local y: Carl-Gustaf's producers on or off line. */
   readonly step?: ((step: ProducerStep, y: Float64Array) => void) | undefined
   /** RC-52's end log (D2-42): each producer on line, its rate and target, choke regime and manifold-to-wellhead pressure ratio. */
@@ -96,6 +97,18 @@ export interface ValveRecords {
   readonly f0HeatLog: ReadonlyArray<HeldHeatEntry>
   /** Armed runs (Q-PLAN53-5 (a)): 20LV5001's largest held-drop flow while 20XV5001 is open, against the page's capacity. */
   readonly condensateOutlet?: { readonly valveTag: string; readonly label: 'held-drop (W-17)'; readonly capacity_m3_per_s: number; readonly max_m3_per_s: number } | undefined
+  /** Armed runs (D2-66, Q-RC53-HOLD): the direction-only MP hold's mode now, its switches, the highest p while floating,
+   * and whether the 20VA002 PAHH row could be evaluated on the floating p. */
+  readonly mpHold?: MpHoldRecord | undefined
+}
+export interface MpHoldRecord {
+  readonly label: 'MP p held; outlet closed when the hold needs inflow (Q-RC53-HOLD)'
+  readonly boundaryLimited: true
+  readonly setPoint_Pa: number
+  readonly mode: 'held' | 'floating'
+  readonly switches: ReadonlyArray<{ readonly t_s: number; readonly direction: 'held-to-floating' | 'floating-to-held'; readonly pressure_Pa: number; readonly rate_mol_per_s: number }>
+  readonly floatingMax_Pa?: number | undefined
+  readonly pahh: string
 }
 /** `derivedGamma` on the one molar basis (NUM-03); `derivedGammaMassRoute` the earlier mixed basis, both reported in
  * the NeqSim comparison until CR-37 (the comparison's pass rests on `derivedGamma`). */

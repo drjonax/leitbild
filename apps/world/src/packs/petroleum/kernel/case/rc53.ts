@@ -10,7 +10,11 @@
 // standpipe-mouth guard has no page key (W2-48, D2-62): not built, the level at closure is logged against the reference.
 // Logged: MP rise to closure against the reference (flagged below half, Q-PLAN53-6 (a)), level at closure, 20LV5001
 // flow against liquidOutletCapacity_m3_per_s (Q-PLAN53-5 (a)), level-fall times against the PST, HY-4 ranges, XGL time,
-// HIPPS not tripped (Q-LOGIC), T90, the logged states (D2-51).
+// HIPPS not tripped (Q-LOGIC), T90, the logged states (D2-51). D2-66 (Q-RC53-HOLD): the armed run holds MP p
+// direction-only (subsystem-f2-silvia.ts), so it runs on past 20XV5001's closure to the run length; the check count,
+// which falls after the closure, carries the hold's label (boundary-limited), the SIF key is fixed at the closure (at
+// or before the first switch) and does not; the hold's switches are logged. A key a stop leaves unreached keeps (b)'s
+// rule: measured if fixed at or before the stop, absent otherwise.
 import { op01RcReferenceOutputsS2 } from '../../blocks/op01-rc-reference-outputs-s2.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
@@ -29,6 +33,7 @@ import { unsupported, UnsupportedError } from '../unsupported.ts'
 import type { CaseKeyResult } from './keys.ts'
 import { connectedFieldAt, rc47PreRun_s, type Rc47PointInput } from './rc47.ts'
 import type { Rc52Stop } from './rc52.ts'
+import { directionOnlyHoldLabel } from '../network/subsystem-f2-silvia-held.ts'
 
 /** The labels RC-53's measured keys carry (D2-59's wording verbatim). */
 export const rc53Labels = [
@@ -39,7 +44,7 @@ export const rc53Labels = [
   'T90 not modelled (logged)',
 ] as const
 export type Rc53Label = typeof rc53Labels[number]
-export type Rc53Key = CaseKeyResult & { readonly boundaryLimited?: true; readonly labels?: ReadonlyArray<Rc53Label | 'MP p held (W2-23)'> }
+export type Rc53Key = CaseKeyResult & { readonly boundaryLimited?: true; readonly labels?: ReadonlyArray<Rc53Label | 'MP p held (W2-23)' | typeof directionOnlyHoldLabel> }
 
 /** Q-PLAN53-1 (a): the MP key's absent reason until CR-43 lands. */
 export const rc53MpAbsentReason = 'absent: the MP gas link waits on CR-43 (owner Q-PLAN53-1 (a), D2-57); the run holds MP p (W2-23)'
@@ -156,7 +161,7 @@ export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => num
     sifWhy !== undefined ? { key: 'rc53SifResponseExceedanceError_s', status: 'absent', reason: sifWhy }
       : { key: 'rc53SifResponseExceedanceError_s', status: 'measured', value: sif, elements: [{ element: String(referenceItems('rc53', 'rc53SifResponseExceedanceError_s')[0]!.element), error: sif }], labels },
     checkWhy !== undefined ? { key: 'rc53CheckError_count', status: 'absent', reason: checkWhy }
-      : { key: 'rc53CheckError_count', status: 'measured', value: count, elements: [{ error: count }], boundaryLimited: true, labels: [...labels, 'MP p held (W2-23)'] },
+      : { key: 'rc53CheckError_count', status: 'measured', value: count, elements: [{ error: count }], boundaryLimited: true, labels: [...labels, 'MP p held (W2-23)', directionOnlyHoldLabel] },
   ]
   const logged = referenceItems('rc53', 'rc53CheckError_count').filter(i => i.role === 'logged')
   const mpReference = Number(one(logged, i => i.element === '20VA002' && String(i.basis).endsWith('.mpRiseBeforeLiquidOutletValveClosedSelected_Pa'), '#rc53 logged MP rise (selected)').reference_Pa), levelReference = Number(one(logged, i => i.element === slug, `#rc53 logged item ${slug}`).reference_m)
@@ -171,7 +176,7 @@ export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => num
       mpRise: { rise_Pa: mpMax - mp0, reference_Pa: mpReference, belowHalf: mpMax - mp0 < half, label: 'MP p held (W2-23)' },
       levelAtClosure: { level_m: levelAtClosure, reference_m: levelReference, standpipeGuard: 'not built: the standpipe mouth has no page key (W2-48, D2-62)' },
       levelFall: { toAlarmLow_s: alarmed, pstNormalToAlarm_s: seconds(lall(), 'normalToAlarm_s'), alarmToTrip_s: detected === undefined || alarmed === undefined ? undefined : detected - alarmed, pstAlarmToTrip_s: seconds(lall(), 'alarmToTrip_s') },
-      condensateOutlet: part.steady.valveRecords!().condensateOutlet, hipps: nodes.flatMap(n => n.warnings), lawRecords: field.parts.flatMap(p => p.steady.lawRecords()),
+      condensateOutlet: part.steady.valveRecords!().condensateOutlet, mpHold: part.steady.valveRecords!().mpHold, hipps: nodes.flatMap(n => n.warnings), lawRecords: field.parts.flatMap(p => p.steady.lawRecords()),
     },
   }
 }

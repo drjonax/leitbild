@@ -303,7 +303,7 @@ export const createConnectedField = (
     // per-step hook (SE-04) and the state's presence mismatches into the log (NUM-02; not in the start integration).
     accepted: (t_s, x) => {
       if (last.y === undefined || last.y.some((v, i) => v !== x[i])) derivative(t_s, x, new Float64Array(size))
-      parts.forEach(part => part.steady.accepted?.())
+      parts.forEach(part => part.steady.accepted?.(t_s))
       if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s) }
       if (!starting) for (const o of observers) o.accepted?.(t_s, x)
     },

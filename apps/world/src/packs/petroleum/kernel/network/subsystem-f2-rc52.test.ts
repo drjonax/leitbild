@@ -10,7 +10,7 @@ import { drawPhase } from '../inventory/inventory-f2.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { stateAtPT } from '../properties/uv.ts'
 import { UnsupportedError } from '../unsupported.ts'
-import { heldPressureDraw } from './subsystem-f2-silvia-held.ts'
+import { directionOnlyHoldLabel, heldPressureDraw, heldPressureRate, mpHoldNext, type MpHoldMode } from './subsystem-f2-silvia-held.ts'
 import { faceOf, molesOf, negate } from './subsystem-f2.ts'
 import { createCarlGustafF2 } from './subsystem-f2-cg.ts'
 
@@ -71,4 +71,33 @@ describe('heldPressureDraw (D2-40, MP p held (W2-23))', () => {
   test('a draw below zero is refused (no reverse law on the MP gas link)', () => {
     expect(() => heldPressureDraw(face, N, U, state.V_m3, state, gas(-1), flash)).toThrow(UnsupportedError)
   })
+  test('D2-66: the signed rate is the draw bit for bit where it is ≥ 0, and below 0 where the hold needs an inflow', () => {
+    expect(Object.is(heldPressureRate(face, N, U, state.V_m3, state, gas(2), flash), heldPressureDraw(face, N, U, state.V_m3, state, gas(2), flash))).toBe(true)
+    expect(heldPressureRate(face, N, U, state.V_m3, state, gas(-1), flash) + 1).toBeCloseTo(0, 6)
+  })
+})
+
+describe('D2-66 direction-only MP hold: the switch rule on accepted states (Q-RC53-HOLD)', () => {
+  const sp = 1.47e6
+  /** Accepted states (p, the hold's rate there), walked through the rule; each switch noted with its state's index. */
+  const walk = (states: ReadonlyArray<readonly [number, number]>) => {
+    let mode: MpHoldMode = 'held'
+    const switches: Array<[number, MpHoldMode]> = [], asked: number[] = []
+    states.forEach(([p, r], k) => { const next = mpHoldNext(mode, p, sp, () => { asked.push(k); return r }); if (next.mode !== mode) switches.push([k, next.mode]); mode = next.mode })
+    return { mode, switches, asked }
+  }
+  test('hold → float → hold: floats when the hold needs inflow, holds again only back at the set point with an outflow ≥ 0', () => {
+    const w = walk([[sp, 3], [sp, 0], [sp, -14.4], [sp - 50, -10], [sp - 80, 2], [sp - 10, 4], [sp + 1, 5], [sp + 1, 1]])
+    expect(w.switches).toEqual([[2, 'floating'], [6, 'held']])
+    expect(w.mode).toBe('held')
+  })
+  test('no chatter: a rate turning ≥ 0 below the set point does not switch; the rate is asked only where it decides', () => {
+    const w = walk([[sp, -1], [sp - 5, 1], [sp - 4, -1], [sp - 3, 1], [sp - 2, 2]])
+    expect(w.switches).toEqual([[0, 'floating']])
+    expect(w.asked).toEqual([0])
+  })
+  test('at the set point with the hold still needing inflow it stays floating', () => {
+    expect(walk([[sp, -1], [sp, -0.5], [sp + 2, -0.1]]).switches).toEqual([[0, 'floating']])
+  })
+  test('the label (D2-66)', () => expect(directionOnlyHoldLabel).toBe('MP p held; outlet closed when the hold needs inflow (Q-RC53-HOLD)'))
 })

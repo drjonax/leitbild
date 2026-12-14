@@ -6,7 +6,9 @@
 // pressure, by Q = Q_ref f(h)/f(h_ref) at the point's hot-reference outlet flow and h_ref = 0.8 (D2-24, D2-26, W2-26); 20VA002's gas to F0 at the MP set point (`MP p held (W2-23)`, D2-17: in
 // the steady solve its rate is the unknown that holds 20VA002 at the set point; in the run it is held at that rate,
 // or, with `mpPressureHeld` (RC-52, D2-40), it is the algebraic unknown that keeps dp/dt = 0 at every evaluation).
-// Five CA loops on the scan; measurement is truth sampled at the scan. F0 is solved inside f in the steady residual
+// Armed (RC-53, RC-14; D2-66, Q-RC53-HOLD): the hold is direction-only, its mode switched at accepted states only
+// (`mpHoldNext`): held, the draw is the D2-40 unknown, never below 0 (20PIC2001 closing); floating, the draw is 0 and
+// p is live. Unarmed runs (RC-47, RC-52) take D2-40's form unchanged. Five CA loops on the scan; measurement is truth sampled at the scan. F0 is solved inside f in the steady residual
 // and held per accepted step in integration, as is the direction-only check (interfaces §1, §4; SE-04). PRC-01
 // (interfaces §2): every F2 draw (composition, h, ρ, γ) and what is read of it (the energy key's c_p, D2-24's Q_ref)
 // is on the volume's face; D2-28's stream families apply to the F0 train's outlets only.
@@ -35,7 +37,7 @@ import { solveF0WithBoundaries, type F0Solution, type TrainEntry } from './train
 import { assembleTrain, gasRoute } from './train/topology.ts'
 import { components, f2Idle, streamFaceOf, molesOf, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, negate, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from './subsystem-f2.ts'
 import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
-import { heldPressureDraw, heldStateAt, referenceValue, silviaFeedAt } from './subsystem-f2-silvia-held.ts'
+import { directionOnlyHoldLabel, heldPressureDraw, heldPressureRate, heldStateAt, mpHoldNext, referenceValue, silviaFeedAt, type MpHoldMode, type MpHoldSwitch } from './subsystem-f2-silvia-held.ts'
 import type { PlatformSafety } from '../logic/safety-node.ts'
 
 /** D2-26: h_ref of 20LV5002 and 20LV2002, the duty opening of a linear valve sized at C_max = 1.25 × C at duty
@@ -111,6 +113,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   let demands = new Map<string, number>(), outputs = new Float64Array(loops.length), mpGas_mol_per_s = NaN, controllers: ControllerState[] | undefined
   let check: DirectionOnlyState = { open: true, switches: 0, reverseBlocked: false }, steadyMode = false, f0: F0Solution | undefined, last: ReturnType<typeof outflows> | undefined
   const run = { min: Infinity, max: -Infinity }
+  // D2-66 (armed only): the hold's mode, its switches, the highest p while floating, the last evaluation's rest of 20VA002.
+  let hold: { mode: MpHoldMode; switches: ReadonlyArray<MpHoldSwitch>; floatingMax_Pa?: number | undefined } = { mode: 'held', switches: [] }, lastRest: InventoryFlow | undefined
   const evaluate = (yy: Float64Array) => {
     y = yy
     v5 = f2InventoryView(inv5, yy, face5, guesses[0]!, flash, liquids => { const l = slugCatcherLevels(g5, liquids); return { level: l.level_m, interfaceLevel: l.interfaceLevel_m } })
@@ -182,7 +186,12 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     // D2-40: in the run (after the start, never in the steady residual), the MP gas draw holds 20VA002's p.
     if (config.mpPressureHeld === true && !steadyMode && controllers !== undefined) {
       const rest = [o.heated.flow, o.oil2, o.water2, ...back].reduce((s, f) => ({ component_mol_per_s: s.component_mol_per_s.map((n, i) => n + f.component_mol_per_s[i]!), enthalpy_W: s.enthalpy_W + f.enthalpy_W }), { component_mol_per_s: new Float64Array(nc), enthalpy_W: 0 })
-      mpGas_mol_per_s = heldPressureDraw(face2, Float64Array.from(yy.subarray(inv2.offset, inv2.offset + nc)), yy[inv2.offset + nc]!, inv2.volume_m3, v2!.state, rest, flash)
+      if (armed === undefined) mpGas_mol_per_s = heldPressureDraw(face2, Float64Array.from(yy.subarray(inv2.offset, inv2.offset + nc)), yy[inv2.offset + nc]!, inv2.volume_m3, v2!.state, rest, flash)
+      else {
+        // D2-66: the mode is the accepted state's; held, a rate below 0 within the step draws 0 (no reverse draw).
+        lastRest = rest
+        mpGas_mol_per_s = hold.mode === 'floating' ? 0 : Math.max(0, heldPressureRate(face2, Float64Array.from(yy.subarray(inv2.offset, inv2.offset + nc)), yy[inv2.offset + nc]!, inv2.volume_m3, v2!.state, rest, flash))
+      }
       o = { ...o, mpGas: drawPhase(v2!.state, 'gas', mpGas_mol_per_s) }
     }
     last = o
@@ -250,17 +259,18 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     },
     setSteady: on => { steadyMode = on },
     keep: () => {
-      const restoreElements = elements.keep(), saved = { v5, v2, weir_m3_per_s, y: Float64Array.from(y), guesses, demands: new Map(demands), outputs: Float64Array.from(outputs), mpGas_mol_per_s, check, steadyMode, f0, last, run: { ...run } }
-      return () => { ({ v5, v2, weir_m3_per_s, guesses, mpGas_mol_per_s, check, steadyMode, f0, last } = saved); y = Float64Array.from(saved.y); demands = new Map(saved.demands); outputs = Float64Array.from(saved.outputs); Object.assign(run, saved.run); restoreElements() }
+      const restoreElements = elements.keep(), saved = { v5, v2, weir_m3_per_s, y: Float64Array.from(y), guesses, demands: new Map(demands), outputs: Float64Array.from(outputs), mpGas_mol_per_s, check, steadyMode, f0, last, run: { ...run }, hold, lastRest }
+      return () => { ({ v5, v2, weir_m3_per_s, guesses, mpGas_mol_per_s, check, steadyMode, f0, last, hold, lastRest } = saved); y = Float64Array.from(saved.y); demands = new Map(saved.demands); outputs = Float64Array.from(saved.outputs); Object.assign(run, saved.run); restoreElements() }
     },
-    accepted: () => {
+    accepted: t_s => {
       check = directionOnlyUpdate(gasLink.check!, check, v5!.state.pressure_Pa, p27)
+      if (armed !== undefined && lastRest !== undefined) holdAt(t_s, lastRest)
       f0 = solveF0((last = outflows()))
     },
     lawRecords: () => [],
     donorSides: () => new Int8Array(0),
     gammaStates: () => [gasGamma('20PV5001 inlet', face5, v5!.state), gasGamma('MP gas link (s2s3-mp-sep, 20XV2004, 20NRV2001) inlet', face2, v2!.state)],
-    valveRecords: () => ({ opening: { valveTag: 'OP01.S.20PV5001', runMin: run.min, runMax: run.max, now: travel('OP01.S.20PV5001') }, directionOnly: { valveTag: 'OP01.S.20NRV5001', label: directionOnlyLabel, setting: directionOnlySetting, ...check }, mpGas_mol_per_s, heldDrops: Object.fromEntries(drops), f0HeatLog: f0?.heldTemperatureLog ?? [], ...(armed === undefined ? {} : { condensateOutlet: { ...condensate } }) }),
+    valveRecords: () => ({ opening: { valveTag: 'OP01.S.20PV5001', runMin: run.min, runMax: run.max, now: travel('OP01.S.20PV5001') }, directionOnly: { valveTag: 'OP01.S.20NRV5001', label: directionOnlyLabel, setting: directionOnlySetting, ...check }, mpGas_mol_per_s, heldDrops: Object.fromEntries(drops), f0HeatLog: f0?.heldTemperatureLog ?? [], ...(armed === undefined ? {} : { condensateOutlet: { ...condensate }, mpHold: { label: directionOnlyHoldLabel, boundaryLimited: true as const, setPoint_Pa: mpSetPoint, ...hold, switches: [...hold.switches], pahh: mpPahhWhileFloating } }) }),
     // interfaces §13: D2-40's form only (RC-53 and RC-14 run with MP p held; the MP gas link waits for CR-43).
     arm: (arming, truth) => {
       if (config.mpPressureHeld !== true) unsupported('CR-43 (the MP gas link)', `arming ${plantId} without MP p held (D2-40)`)
@@ -270,6 +280,16 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       armed = { truth, safety: at.safety }
     },
     safety: () => ({ nodes: armed?.safety.records() ?? [], valves: elements.valves() }),
+  }
+  /** D2-66 at an accepted state (y, v2 its evaluation): the switch rule, each switch logged; the draw for the next step
+   * set from the accepted state's rate (floating: 0). Immutable records, so `keep` restores them by reference. */
+  const holdAt = (t_s: number, rest: InventoryFlow) => {
+    const p = v2!.state.pressure_Pa
+    if (hold.mode === 'floating') hold = { ...hold, floatingMax_Pa: Math.max(hold.floatingMax_Pa ?? p, p) }
+    const next = mpHoldNext(hold.mode, p, mpSetPoint, () => heldPressureRate(face2, Float64Array.from(y.subarray(inv2.offset, inv2.offset + nc)), y[inv2.offset + nc]!, inv2.volume_m3, v2!.state, rest, flash))
+    if (next.mode === hold.mode) return
+    hold = { ...hold, mode: next.mode, switches: [...hold.switches, { t_s, direction: next.mode === 'floating' ? 'held-to-floating' : 'floating-to-held', pressure_Pa: p, rate_mol_per_s: next.rate_mol_per_s! }] }
+    mpGas_mol_per_s = next.mode === 'floating' ? 0 : next.rate_mol_per_s!
   }
   const boundary: F0Boundary = { volumeIds: [mp, 'OP01.S.27VG001'], crossings: (): ReadonlyArray<F0BoundaryCrossing> => f0?.crossings ?? [] }
   return {
@@ -297,6 +317,10 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     ...f2Idle(plantId),
   }
 }
+/** D2-66: whether the 20VA002 PAHH row reads the floating p. It does not: the row binds 20PT2002 by an S1 stack key
+ * (op01-design-basis#pressureStacks[volumeId=20VA002].tripHighPressure_Pa), which injection.ts `tripBindingOf` does not
+ * bind, and a node's rows are compiled once at arm (ce.ts `s2BindingOf`); the row stays `MP p held (W2-23)`. */
+const mpPahhWhileFloating = 'not evaluated while floating: 20PT2002 is bound by an S1 stack key that tripBindingOf does not bind, and rows compile once at arm; the row stays MP p held (W2-23), boundary-limited; floatingMax_Pa is logged for comparison'
 const range = (start: number, length: number) => Array.from({ length }, (_, i) => start + i)
 const streamOf: Readonly<Record<string, string>> = { 'OP01.S.20PV5001': '20VA005-gas', 'OP01.S.20LV5001': '20VA005-condensate', 'OP01.S.20LV5002': '20VA005-aqueous', '20LV2001': '20VA002-oil', '20LV2002': '20VA002-water' }
 const pick = (o: { pv: InventoryFlow; oil5: InventoryFlow; aq5: InventoryFlow; oil2: InventoryFlow; water2: InventoryFlow }, tag: string): InventoryFlow =>

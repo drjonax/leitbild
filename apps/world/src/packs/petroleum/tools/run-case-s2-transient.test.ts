@@ -1,27 +1,31 @@
-// Boundary test of tools/run-case-s2-transient.ts on doubles: RC-14 refuses until its cap is ruled (Q-CASE14-1), a
+// Boundary test of tools/run-case-s2-transient.ts on doubles: RC-14 refuses until its band is ruled (Q-CASE14-2; the
+// cap is ruled, D2-67), perf.simulated_s is the time reached at a stop mid-window (RC-53's first run read 120), the cap
+// recorded as a stop (D2-54), a
 // validity event at a point's start stops that point only (D2-34), the receipt fields over RC-14's points (parsed by the receipt schema: keys over points, safety
 // with injections and the end, the stop, the budget from rf1's run), and RC-53's single point.
 import { describe, expect, test } from 'bun:test'
 import { phasePropertiesTableS2Meta } from '../blocks/phase-properties-table-s2.ts'
 import { caseReceiptSchema } from '../gates/receipt.ts'
-import { rc14EndRule, rc14PeakNotConfirmed, type Rc14PointRun } from '../kernel/case/rc14.ts'
-import { rc53MpAbsentReason } from '../kernel/case/rc53.ts'
+import { rc14Cap, rc14CapStop, rc14EndRule, rc14PeakCapReason, rc14PeakNotConfirmed, type Rc14PointRun } from '../kernel/case/rc14.ts'
+import { rc53MpAbsentReason, transientRun } from '../kernel/case/rc53.ts'
+import { unsupported } from '../kernel/unsupported.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { startStopOf, transientCase, transientReceiptFields, type TransientPointRun } from './run-case-s2-transient.ts'
 
 const diagnostics = { bdf1Steps: 1, bdf2Steps: 1, newtonIterations: 4, maxNewtonIterationsPerStep: 2, worstContraction: 0.1, maxScaledResidual: 0, residualEvaluations: 9, jacobianBuilds: 1, jacobianReuses: 1, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, predictorFallbacks: 0, phaseAppearance: [], minimumGasFraction: 1 }
 const node = { nodeId: 'OP01.CG.NODE.PSD-1' as const, scanPeriod_s: 0.1, latches: [{ tag: 'OP01.CG.LB.PSD', kind: 'LB' as const, latched: true, at_s: 1, firstOut: ['cg-line-PAHH'] }], finalElements: [{ tag: 'OP01.CG.13XV0002-P01', action: 'close' as const, element: 'on-off' as const, commanded_s: 1.1, closed_s: 31.1 }], notEvaluated: [], warnings: [], received: [] }
+const band = { kind: 'relative' as const, value: 1e-6, source: 'test input (Q-CASE14-2 open)' }
 const point = (pointId: 'RC-50' | 'rf1', over: Partial<Rc14PointRun> = {}): Rc14PointRun => ({
   pointId, start: { maxScaled: 1e-10, iterations: 3, worst: [], hotReferenceCheck: [] }, reports: [{ steps: 2, restarts: 1, scans: 1, diagnostics }], simulated_s: 40, loggedStates: [], tableSha256: phasePropertiesTableS2Meta.tableSha256, log: {},
-  phases: [{ phase: 'start', simulated_s: 0, cpu_s: 1 }, { phase: 'run', simulated_s: 40, cpu_s: pointId === 'rf1' ? 80 : 20 }], safety: { nodes: [node], valves: [] }, end: { rule: rc14EndRule(), t_s: 33 },
+  phases: [{ phase: 'start', simulated_s: 0, cpu_s: 1 }, { phase: 'run', simulated_s: 40, cpu_s: pointId === 'rf1' ? 80 : 20 }], safety: { nodes: [node], valves: [] }, end: { rule: rc14EndRule(band), t_s: 33, confirmedBy: 'plateau' },
   keys: [{ key: 'rc14LinePeakPressureError_Pa', status: 'measured', value: 5, elements: [{ element: 'OP01.C.rf1-multiphase-pipeline', fieldLifePoint: pointId, error: 5 }] }, { key: 'rc14FinalElementError_count', status: 'measured', value: 1, elements: [{ fieldLifePoint: pointId, error: 1 }] }],
   ...over,
 })
 const receipt = (fields: ReturnType<typeof transientReceiptFields>) => caseReceiptSchema.parse({ case: 'RC-14', pin: 'c'.repeat(40), leitbild: { commit: 'abcdef1' }, fidelity: fields.fidelity, consumedPages: [], commands: [], keys: fields.keys, perf: fields.perf, ...fields.fields })
 
 describe('run-case-s2-transient', () => {
-  test('RC-14 refuses until the owner rules its cap (Q-CASE14-1); RC-53 runs at rf1 only', () => {
-    expect(() => transientCase('RC-14')).toThrow('owner Q-CASE14-1')
+  test('RC-14 refuses until the owner rules its band (Q-CASE14-2); RC-53 runs at rf1 only', () => {
+    expect(() => transientCase('RC-14')).toThrow('owner Q-CASE14-2')
     expect(transientCase('RC-53').points).toEqual(['rf1'])
   })
   test('D2-34: a validity event at a point\'s start: that point\'s keys absent with the reason, a stop at t = 0, the other point measured', () => {
@@ -40,7 +44,7 @@ describe('run-case-s2-transient', () => {
     expect(r.keys.find(k => k.key === 'rc14LinePeakPressureError_Pa')).toEqual({ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: `rf1: ${rc14PeakNotConfirmed}` })
     expect(r.keys.find(k => k.key === 'rc14FinalElementError_count')).toMatchObject({ value: 3, elements: [{ error: 3 }] })
     expect(r.perf.integratorBudget_cpu_s_per_s).toBe(2)
-    expect(r.safety!.points[0]).toMatchObject({ pointId: 'RC-50', end: { fallScans: 10, t_s: 33 }, injections: [{ kind: 'received-stuck', from_s: 0 }, { kind: 'command', target: 'PSD-manual-silvia-cr', from_s: 0 }] })
+    expect(r.safety!.points[0]).toMatchObject({ pointId: 'RC-50', end: { fallScans: 10, band: { kind: 'relative', value: 1e-6 }, confirmedBy: 'plateau', t_s: 33 }, injections: [{ kind: 'received-stuck', from_s: 0 }, { kind: 'command', target: 'PSD-manual-silvia-cr', from_s: 0 }] })
     expect(r.safety!.points[1]!.end).toBeUndefined()
     expect(r.stoppedPoints).toEqual([{ pointId: 'rf1', reasonId: 'unsupported', unit: 'CR-50 (Δp_reg at the departure link; solver: plan-RC-13 (link reverse flow))', detail: 'Δp 0', reason: 'stopped at t = 39 s: Δp 0', t_s: 39 }])
   })
@@ -51,5 +55,28 @@ describe('run-case-s2-transient', () => {
     expect(r.keys).toEqual([{ key: 'rc53ReceivingPressureExceedanceError_Pa', status: 'absent', reason: rc53MpAbsentReason }])
     expect(r.safety!.points[0]!.injections).toEqual([{ kind: 'signal-held', target: 'OP01.S.20LT5001', from_s: 0, label: 'fail-high at rangeHigh_si (Q-PLAN53-3)' }])
     expect(r.start?.iterations).toBe(3)
+  })
+  test('D2-67: the cap is a stop (reasonId cap), the peak absent with the owner\'s wording', () => {
+    const capped = point('rf1', { end: undefined, stopped: rc14CapStop(rc14Cap(), 3600), simulated_s: 3600, keys: [{ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: rc14PeakCapReason }] })
+    const r = receipt(transientReceiptFields('RC-14', [capped]))
+    expect(r.stoppedPoints).toEqual([{ pointId: 'rf1', reasonId: 'cap', unit: 'cap (D2-41): owner Q-CASE14-1 (a), D2-67: rc52Cap_s (D2-41)', detail: 'maximum not confirmed: cap (D2-41); cap of 3600 s after the step reached', reason: 'stopped at t = 3600 s: maximum not confirmed: cap (D2-41); cap of 3600 s after the step reached', t_s: 3600 }])
+    expect(r.keys.find(k => k.key === 'rc14LinePeakPressureError_Pa')).toEqual({ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: `rf1: ${rc14PeakCapReason}` })
+    expect(r.perf.simulated_s).toBe(3600)
+  })
+  test('perf.simulated_s is the time reached at a stop mid-window (162.2 s, not the window start 120 s)', () => {
+    let t = 0
+    const observers: Array<{ accepted?: (t: number) => void; scan?: (t: number) => void }> = []
+    const field = {
+      time_s: () => t,
+      advance: (to: number) => {
+        if (to > 162.2) { observers.forEach(o => { o.accepted?.(162.2); o.scan?.(162.2) }); return unsupported('case-RC-53 (CR-43, the MP gas link)', 'a gas draw') }
+        t = to; return { steps: 1, restarts: 0, scans: 1, diagnostics } as never
+      },
+      sampleLoggedStates: () => {}, subscribe: () => () => {}, watch: (o: never) => { observers.push(o); return () => {} },
+    } as unknown as Parameters<typeof transientRun>[0]
+    const run = transientRun(field, now => (now >= 349 ? undefined : { to_s: Math.min(349, (Math.floor(now / 60) + 1) * 60), window: true }))
+    expect([t, run.simulated_s, run.stopped?.t_s]).toEqual([120, 162.2, 162.2])
+    const rc53 = { ...point('rf1', { end: undefined, simulated_s: run.simulated_s, stopped: run.stopped, keys: [{ key: 'rc53ReceivingPressureExceedanceError_Pa', status: 'absent', reason: rc53MpAbsentReason }] }), pointId: 'rf1' } as unknown as TransientPointRun
+    expect(transientReceiptFields('RC-53', [rc53]).perf.simulated_s).toBe(162.2)
   })
 })

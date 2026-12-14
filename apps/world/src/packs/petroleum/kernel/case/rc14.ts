@@ -3,17 +3,19 @@
 // REL plan-rc53-rc13-rc14). Two points, RC-50's held parameters and rf1, each started by init-f2 (20VA002's p held,
 // D2-40). At t = 0⁺ the field is armed: OP01.S.NODE.PSD-1 and OP01.CG.NODE.PSD-1 compiled (ESD nodes as data), the
 // received input at the CG node stuck at no demand (no cross.ts, D2-61), and the press of `PSD-manual-silvia-cr`. The
-// run ends by D2-58's rule with the owner's n (Q-PLAN14-6 (a), D2-65): after the last wing or master reaches travel 0,
-// once 13PT0011 has passed its maximum and fallen over n consecutive safety-node scans. Keys: the peak at 13PT0011's
+// run ends by D2-58's rule with the owner's n (Q-PLAN14-6 (a), D2-65 amended): after the last wing or master reaches
+// travel 0, once 13PT0011 has not risen above a band over n consecutive safety-node scans (a fall or a plateau confirms
+// the maximum; the band is Q-CASE14-2's, `rc14Band`, refused until ruled), or at the cap (D2-67: D2-41's rc52Cap_s after
+// the step, a D2-54 stop, the peak absent 'maximum not confirmed: cap (D2-41)'). Keys: the peak at 13PT0011's
 // binding (the line's first cell, Q-PLAN14-2 (a)) against each point's reference, the largest |Δ| (expected red,
 // Q-PLAN14-1 (a), CR-51), measured only once the fall is confirmed; isolation from the CG LB.PSD latch to the last wing
 // or master at travel 0 (Q-PLAN14-3 (a)) minus the reference (30.1 s), as |Δ|; the final-element, level and limit counts.
 // A stop (Rc52Stop's shape, D2-54): at the departure link's zero-drop regime it names CR-50 and the peak is absent with
 // the owner's wording unless confirmed; a choke HY-4 stop before closure leaves isolation, final-element and limit keys
-// absent, and the level key too if before the CG latch (D2-64). The run's cap comes from the owner's answer to Q-CASE14-1
-// (`rc14Cap`; none yet, so RC-14 refuses to run). No `--cells-doubled` (Q-PLAN14-5 (b)). Logged: 20XV5003
+// absent, and the level key too if before the CG latch (D2-64). No `--cells-doubled` (Q-PLAN14-5 (b)). Logged: 20XV5003
 // closed → PAHH, totals, pre-trip, rise rate over PAH–PAHH against the block's, criticality, HY-4 ranges, XGL times,
-// the max over all cells, last closure to the confirmed maximum or to the stop, logged states (D2-51).
+// the max over all cells, last closure to the confirmed maximum, to the stop or to the cap, logged states (D2-51),
+// the MP hold's switches (D2-66).
 import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
@@ -27,7 +29,7 @@ import type { LoggedStateEntry } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import type { CaseKeyResult } from './keys.ts'
 import { connectedFieldAt, heldAtPoint, rc47PreRun_s, type Rc47PointInput } from './rc47.ts'
-import type { Rc52Stop } from './rc52.ts'
+import { rc52Cap_s, type Rc52Stop } from './rc52.ts'
 import { reached, referenceItems, transientRun } from './rc53.ts'
 
 export const rc14Points = ['RC-50', 'rf1'] as const
@@ -39,35 +41,61 @@ export type Rc14Key = CaseKeyResult & { readonly labels?: ReadonlyArray<'on-off 
 export const rc14FallScans = 10 // xbuild:literal owner Q-PLAN14-6: scans 13PT0011 must fall after its maximum (1 s at the 0.1 s safety-node scan); CR-44
 /** The owner's wording for a peak not confirmed before a CR-50 stop (Q-PLAN14-6 (a)). */
 export const rc14PeakNotConfirmed = 'maximum not confirmed: stopped at the departure link, CR-50'
+/** The owner's wording for a peak not confirmed before the cap (D2-65 amended, D2-67). */
+export const rc14PeakCapReason = 'maximum not confirmed: cap (D2-41)'
 
-/** A point's run cap after the step and the ruling it comes from (Q-CASE14-1, open). */
+/** A point's run cap after the step and the ruling it comes from (Q-CASE14-1). */
 export interface Rc14Cap { readonly cap_s: number; readonly source: string }
-/** The owner's answer to Q-CASE14-1: none yet, so RC-14 refuses to run (`rc14Cap`). Set it from the ruling only. */
-export const rc14CapRuling: Rc14Cap | undefined = undefined
+/** The owner's answer to Q-CASE14-1 (a), D2-67: D2-41's cap, `rc52Cap_s` (3 600 s simulated after the step). */
+export const rc14CapRuling: Rc14Cap | undefined = { cap_s: rc52Cap_s, source: 'owner Q-CASE14-1 (a), D2-67: rc52Cap_s (D2-41)' }
 /** The cap a run uses: the ruling's; no ruling, or a cap not positive, refuses (no default, no smoke cap). */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
 export const rc14Cap = (ruling: Rc14Cap | undefined = rc14CapRuling): Rc14Cap =>
   ruling === undefined ? unsupported('owner Q-CASE14-1', 'the RC-14 run cap (no ruling yet)') : ruling.cap_s > 0 ? ruling : unsupported('owner Q-CASE14-1', `an RC-14 cap of ${ruling.cap_s} s (${ruling.source})`)
 
-/** D2-58's end rule with n (`source`: the ruling); the gate accepts only `rc14FallScans`. */
-export interface Rc14EndRule { readonly kind: 'fall-after-isolation'; readonly tag: 'OP01.CG.13PT0011'; readonly fallScans: number; readonly source: string }
+/** The band "not rising" is judged within (D2-65 amended): relative (× the pressure at the window's start) or absolute,
+ * Pa, with the ruling it comes from. */
+export interface Rc14Band { readonly kind: 'relative' | 'absolute'; readonly value: number; readonly source: string }
+/** The owner's answer to Q-CASE14-2: none yet, so RC-14 refuses to run (`rc14Band`). Set it from the ruling only (the
+ * recommended reading is D2-07 (ii)'s `rc52RelativeChangeLimit`, relative). */
+export const rc14BandRuling: Rc14Band | undefined = undefined
+/** The band a run uses: the ruling's; no ruling, or a band not finite and positive, refuses (no default). */
+// spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
+export const rc14Band = (ruling: Rc14Band | undefined = rc14BandRuling): Rc14Band =>
+  ruling === undefined ? unsupported('owner Q-CASE14-2', 'the RC-14 plateau band (no ruling yet)') : Number.isFinite(ruling.value) && ruling.value > 0 ? ruling : unsupported('owner Q-CASE14-2', `an RC-14 band of ${ruling.value} (${ruling.source})`)
+/** The band in Pa at a pressure. */
+// spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
+export const bandAt = (band: Pick<Rc14Band, 'kind' | 'value'>, pressure_Pa: number): number => (band.kind === 'relative' ? band.value * Math.abs(pressure_Pa) : band.value)
+
+/** D2-58's end rule with n and the band (`source`: the ruling); the gate accepts only `rc14FallScans` and the ruled band. */
+export interface Rc14EndRule { readonly kind: 'max-confirmed-after-isolation'; readonly tag: 'OP01.CG.13PT0011'; readonly fallScans: number; readonly band: Rc14Band; readonly source: string }
+/** What confirmed the maximum: a fall at each of the n scans, or a plateau (not risen above the band). */
+export type Rc14Confirmation = 'fall' | 'plateau'
 
 /** What the end rule reads: the last wing or master travel-0 instant (undefined until every credited one is closed),
  * and 13PT0011's binding pressure at each scan from that instant on. */
 export interface Rc14EndState { readonly isolated_s?: number | undefined; readonly pressures_Pa: ReadonlyArray<number> }
 
-/** The rule with n (default the owner's, D2-65; another n only for tests); n not a positive integer refuses. */
+/** The rule with the band (`rc14Band()` in a run; a test's input in tests) and n (default the owner's, D2-65; another
+ * n only for tests); n not a positive integer refuses. */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
-export const rc14EndRule = (fallScans: number = rc14FallScans, source = 'owner Q-PLAN14-6 (a), D2-65'): Rc14EndRule =>
-  Number.isInteger(fallScans) && fallScans > 0 ? { kind: 'fall-after-isolation', tag: 'OP01.CG.13PT0011', fallScans, source } : unsupported('code-rc14', `the RC-14 end rule with n = ${fallScans} (${source})`)
+export const rc14EndRule = (band: Rc14Band, fallScans: number = rc14FallScans, source = 'owner Q-PLAN14-6 (a), D2-65 amended'): Rc14EndRule =>
+  Number.isInteger(fallScans) && fallScans > 0 ? { kind: 'max-confirmed-after-isolation', tag: 'OP01.CG.13PT0011', fallScans, band: rc14Band(band), source } : unsupported('code-rc14', `the RC-14 end rule with n = ${fallScans} (${source})`)
 
-/** The hook: true once isolated and 13PT0011 has fallen at each of the last n scans (so it has passed its maximum). */
+/** The hook (D2-65 amended): once isolated, the maximum is confirmed when none of the last n scans is above the scan
+ * before them (p₀) by more than the band at p₀, so 13PT0011 has not risen over the n scans: `fall` if it fell at each
+ * of them, else `plateau`; undefined otherwise. A creep that adds up to more than the band over n scans does not confirm. */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
-export const rc14EndReached = (rule: Rc14EndRule, state: Rc14EndState): boolean => {
+export const rc14EndReached = (rule: Rc14EndRule, state: Rc14EndState): Rc14Confirmation | undefined => {
   const p = state.pressures_Pa, n = rule.fallScans
-  if (state.isolated_s === undefined || p.length < n + 1) return false
-  for (let k = p.length - n; k < p.length; k++) if (!(p[k]! < p[k - 1]!)) return false
-  return true
+  if (state.isolated_s === undefined || p.length < n + 1) return undefined
+  const p0 = p[p.length - n - 1]!, limit = p0 + bandAt(rule.band, p0)
+  let fell = true
+  for (let k = p.length - n; k < p.length; k++) {
+    if (!(p[k]! <= limit)) return undefined
+    if (!(p[k]! < p[k - 1]!)) fell = false
+  }
+  return fell ? 'fall' : 'plateau'
 }
 
 /** The arming at t = 0⁺: both PSD nodes (ESD nodes as data), the received-input failure from 0, the PSD press at 0. */
@@ -79,19 +107,23 @@ export const rc14Arming = (): SafetyArming => ({
   commands: [{ causeId: 'PSD-manual-silvia-cr', at_s: 0 }],
 })
 
-/** A stop of a point: Rc52Stop's shape; the departure link's zero-drop refusal is recorded naming CR-50 (D2-65). */
-export type Rc14Stop = Rc52Stop
+/** A stop of a point: Rc52Stop's shape; the departure link's zero-drop refusal is recorded naming CR-50 (D2-65); the cap
+ * reached with the maximum not confirmed (D2-67, a D2-54 stop). */
+export type Rc14Stop = Rc52Stop | { readonly kind: 'cap'; readonly unit: string; readonly message: string; readonly t_s: number }
+/** D2-67: the cap's stop at `t_s` (the time reached). */
+// spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
+export const rc14CapStop = (cap: Rc14Cap, t_s: number): Rc14Stop => ({ kind: 'cap', unit: `cap (D2-41): ${cap.source}`, message: `${rc14PeakCapReason}; cap of ${cap.cap_s} s after the step reached`, t_s })
 /** D2-65: an unsupported at a link's zero or reverse drop (the departure link, the arrival one being closed) names CR-50. */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
-export const rc14StopOf = (stop: Rc52Stop): Rc14Stop =>
+export const rc14StopOf = (stop: Rc14Stop): Rc14Stop =>
   stop.kind === 'unsupported' && stop.unit === 'plan-RC-13 (link reverse flow)' ? { ...stop, unit: `CR-50 (Δp_reg at the departure link; solver: ${stop.unit})` } : stop
 
-/** The peak key at a point: measured once the fall is confirmed (a later stop changes nothing), labelled a bound
- * reference (Q-PLAN14-1 (a)); before it, absent with the owner's wording after a CR-50 stop, with the stop's message
- * after another, or naming the cap's ruling. */
+/** The peak key at a point: measured once the maximum is confirmed (by a fall or a plateau; a later stop changes
+ * nothing; the peak is the maximum, the plateau value on a plateau), labelled a bound reference (Q-PLAN14-1 (a)); before
+ * it, absent with the owner's wording after a CR-50 stop or at the cap, with the stop's message after another. */
 // spec: model/reference-cases.md#s2-gate-keys-per-case
-export const rc14PeakKey = (point: string, peak_Pa: number, confirmed: boolean, stopped: Rc14Stop | undefined, cap?: Rc14Cap): Rc14Key => {
-  if (!confirmed) return { key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: stopped?.kind === 'unsupported' && stopped.unit.startsWith('CR-50') ? rc14PeakNotConfirmed : stopped !== undefined ? `maximum not confirmed: stopped at t = ${stopped.t_s} s: ${stopped.message}` : `maximum not confirmed: cap of ${cap?.cap_s} s reached (${cap?.source})` }
+export const rc14PeakKey = (point: string, peak_Pa: number, confirmed: boolean, stopped: Rc14Stop | undefined): Rc14Key => {
+  if (!confirmed) return { key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: stopped?.kind === 'unsupported' && stopped.unit.startsWith('CR-50') ? rc14PeakNotConfirmed : stopped === undefined || stopped.kind === 'cap' ? rc14PeakCapReason : `maximum not confirmed: stopped at t = ${stopped.t_s} s: ${stopped.message}` }
   const item = one(referenceItems('rc14', 'rc14LinePeakPressureError_Pa'), i => i.role === 'gated' && i.fieldLifePoint === point, `#rc14 peak item at ${point}`)
   const error = Math.abs(peak_Pa - Number(item.reference_Pa))
   return { key: 'rc14LinePeakPressureError_Pa', status: 'measured', value: error, elements: [{ element: String(item.element), fieldLifePoint: point, error }], labels: ['bound reference (W2-39, CR-51)', 'T90 not modelled (logged)'] }
@@ -105,7 +137,7 @@ export interface Rc14PointRun {
   readonly simulated_s: number
   readonly phases: ReadonlyArray<{ readonly phase: 'start' | 'run'; readonly simulated_s: number; readonly cpu_s: number }>
   readonly safety: { readonly nodes: ReadonlyArray<SafetyNodeRecord>; readonly valves: ReadonlyArray<OnOffValveRecord> }
-  readonly end?: { readonly rule: Rc14EndRule; readonly t_s: number } | undefined
+  readonly end?: { readonly rule: Rc14EndRule; readonly t_s: number; readonly confirmedBy: Rc14Confirmation } | undefined
   readonly log: Readonly<Record<string, unknown>>
   readonly loggedStates: ReadonlyArray<LoggedStateEntry>
   readonly tableSha256: string
@@ -117,7 +149,7 @@ const stack = (volumeId: string) => one(op01DesignBasisS2.get('pressureStacksS2'
 /** RC-14 at `point`, run until `endRule`, a stop, or the ruled `cap` (Q-CASE14-1). */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
 // spec: model/reference-cases.md#s2-gate-keys-per-case
-export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, cap: Rc14Cap, endRule: Rc14EndRule = rc14EndRule()): Rc14PointRun => {
+export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, cap: Rc14Cap, endRule: Rc14EndRule = rc14EndRule(rc14Band())): Rc14PointRun => {
   const cpu0 = cpu_s(), cap_s = cap.cap_s
   const { field, options } = connectedFieldAt({ ...input, pointId: point }, { ...heldAtPoint(point, input.connections), mpPressureHeld: true })
   const startCpu = cpu_s() - cpu0, scan_s = options.integrator.scanPeriod_s
@@ -130,7 +162,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const peaks = new Map<string, number>(), at = (k: string, p: number) => peaks.set(k, Math.max(peaks.get(k) ?? p, p))
   const crossed: { pah?: number; pahh?: number } = {}
   const after: number[] = []
-  let isolated: number | undefined, confirmed: number | undefined, peak13 = { t_s: Number.NaN, p: Number.NEGATIVE_INFINITY }
+  let isolated: number | undefined, confirmed: number | undefined, confirmedBy: Rc14Confirmation | undefined, peak13 = { t_s: Number.NaN, p: Number.NEGATIVE_INFINITY }
   const read = (t_s: number): number => {
     const cells = field.connection(lineItem).cells
     if (cells[0]!.pressure_Pa > peak13.p) peak13 = { t_s, p: cells[0]!.pressure_Pa } // the key's peak and its instant (SC-05)
@@ -148,7 +180,8 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
       if (isolated === undefined && valves.length > 0 && valves.every(v => v.closed_s !== undefined)) isolated = Math.max(...valves.map(v => v.closed_s!))
       if (isolated === undefined || t_s < isolated - scan_s / 2 || confirmed !== undefined) return
       after.push(p)
-      if (rc14EndReached(endRule, { isolated_s: isolated, pressures_Pa: after })) confirmed = t_s
+      confirmedBy = rc14EndReached(endRule, { isolated_s: isolated, pressures_Pa: after })
+      if (confirmedBy !== undefined) confirmed = t_s
     },
   })
   const cpu1 = cpu_s()
@@ -160,13 +193,14 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   }
   let run: ReturnType<typeof transientRun>
   try { run = transientRun(field, next) } finally { unwatch() }
-  const { reports, simulated_s } = run, stopped = run.stopped === undefined ? undefined : rc14StopOf(run.stopped)
+  // next() ends only on a confirmation or at the cap: no confirmation and no stop is the cap (D2-67, a D2-54 stop).
+  const { reports, simulated_s } = run, stopped = run.stopped !== undefined ? rc14StopOf(run.stopped) : confirmed === undefined ? rc14CapStop(cap, simulated_s) : undefined
   field.sampleLoggedStates(simulated_s)
   const runCpu = cpu_s() - cpu1
   const nodes = [...cg.safety!().nodes, ...silvia.steady.safety!().nodes], valves = [...cg.safety!().valves, ...silvia.steady.safety!().valves]
   const errors = endStateErrors(nodes.flatMap(n => n.latches), nodes.flatMap(n => n.finalElements.map(e => ({ ...e, closed_s: reached(e.closed_s, simulated_s) }))), expectedEndState('RC-14'))
   const lastClosure = reached(isolated, simulated_s), latch = latchOf('OP01.CG.LB.PSD')
-  const cut = stopped !== undefined ? `stopped at t = ${stopped.t_s} s: ${stopped.kind === 'unsupported' ? `${stopped.unit}: ` : ''}${stopped.message}` : `cut at the cap of ${cap_s} s (${cap.source})`
+  const cut = stopped === undefined || stopped.kind === 'cap' ? `cut at the cap of ${cap_s} s (${cap.source})` : `stopped at t = ${stopped.t_s} s: ${stopped.kind === 'unsupported' ? `${stopped.unit}: ` : ''}${stopped.message}`
   const count = (key: string, items: ReadonlyArray<string>, labels: Rc14Key['labels'], measured: boolean): Rc14Key => {
     const n = errors.filter(e => items.includes(e.item)).length
     return measured ? { key, status: 'measured', value: n, elements: [{ fieldLifePoint: point, error: n }], ...(labels === undefined ? {} : { labels }) } : { key, status: 'absent', reason: `${cut} before ${key.includes('Shutdown') ? 'the CG latch' : 'the last wing or master closed'}` }
@@ -175,7 +209,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const isolationError = lastClosure === undefined || latch === undefined ? Number.NaN : Math.abs(lastClosure - latch - Number(isolation.reference_s))
   const limits = [lineId, manifold, slug].filter(v => peaks.get(v)! > Number(stack(v).designPressure_Pa))
   const keys: ReadonlyArray<Rc14Key> = [
-    rc14PeakKey(point, peaks.get('13PT0011')!, confirmed !== undefined, stopped, cap),
+    rc14PeakKey(point, peaks.get('13PT0011')!, confirmed !== undefined, stopped),
     Number.isNaN(isolationError) ? { key: 'rc14WellIsolationTimeError_s', status: 'absent', reason: `${cut} before the last wing or master closed` }
       : { key: 'rc14WellIsolationTimeError_s', status: 'measured', value: isolationError, elements: [{ element: String(isolation.element), fieldLifePoint: point, error: isolationError }], labels: ['on-off without C (Q-PLAN53-4)', 'T90 not modelled (logged)'] },
     count('rc14FinalElementError_count', ['finalElement', 'mustNotAct'], ['on-off without C (Q-PLAN53-4)', 'final element at F0 (logic only)'], lastClosure !== undefined),
@@ -187,10 +221,11 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const t90 = one(op01SignalsS2.get('signals') as ReadonlyArray<{ tagId: string; responseTime_s?: number }>, s => s.tagId === 'OP01.CG.13PT0011', 'op01-signals-s2 row OP01.CG.13PT0011').responseTime_s
   return {
     pointId: point, keys, start: field.start.residual, reports, simulated_s, safety: { nodes, valves }, loggedStates: field.loggedStates(), tableSha256: options.propertyTable.sha256,
-    ...(confirmed === undefined ? {} : { end: { rule: endRule, t_s: confirmed } }), ...(stopped === undefined ? {} : { stopped }),
+    ...(confirmed === undefined || confirmedBy === undefined ? {} : { end: { rule: endRule, t_s: confirmed, confirmedBy } }), ...(stopped === undefined ? {} : { stopped }),
     phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
     log: {
-      endRule, cap, confirmed_s: confirmed, ...(lastClosure === undefined ? {} : confirmed !== undefined ? { lastClosureToConfirmedMax_s: peak13.t_s - lastClosure } : { lastClosureToStop_s: simulated_s - lastClosure }),
+      endRule, cap, confirmed_s: confirmed, confirmedBy, mpHold: silvia.steady.valveRecords?.().mpHold,
+      ...(lastClosure === undefined ? {} : confirmed !== undefined ? { lastClosureToConfirmedMax_s: peak13.t_s - lastClosure } : stopped?.kind === 'cap' ? { lastClosureToCap_s: simulated_s - lastClosure } : { lastClosureToStop_s: simulated_s - lastClosure }),
       peaks: Object.fromEntries(peaks), limitsExceeded: limits, endStateErrors: errors, latch_s: latch, lastClosure_s: lastClosure,
       xv5003ClosedToPahh_s: xv3 === undefined || crossed.pahh === undefined ? undefined : crossed.pahh - xv3, xv5003ClosedToLastClosure_s: xv3 === undefined || lastClosure === undefined ? undefined : lastClosure - xv3,
       preTrip_s: crossed.pahh === undefined || latch === undefined ? undefined : latch - crossed.pahh, t90_s: t90, label: 'T90 not modelled (logged)',

@@ -28,8 +28,9 @@ const measured = z.object({
   boundaryLimited: z.literal(true).optional(),
   /** S2: the interim forms the key's value passed through, per key (SE-R01; labels). `MP p held (W2-23)` (D2-17, D2-40):
    * boundary-limited, a display label only. `MP link hydraulics (W2-23, D2-17)`: the key reads the link's Δp across
-   * 20XV2004/20NRV2001 or the suction pressure through it: not evidence (reported, never passed) (SR-01). */
-  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'MP link hydraulics (W2-23, D2-17)', 'reference-referenced (W-17, W2-26)',
+   * 20XV2004/20NRV2001 or the suction pressure through it: not evidence (reported, never passed) (SR-01). D2-66's
+   * `MP p held; outlet closed when the hold needs inflow (Q-RC53-HOLD)`: boundary-limited, as `MP p held (W2-23)`. */
+  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'MP p held; outlet closed when the hold needs inflow (Q-RC53-HOLD)', 'MP link hydraulics (W2-23, D2-17)', 'reference-referenced (W-17, W2-26)',
     // interfaces-rc53 (RC-53, RC-14): display labels, not status changes.
     'on-off without C (Q-PLAN53-4)', 'fail-high at rangeHigh_si (Q-PLAN53-3)', 'T90 not modelled (logged)', 'final element at F0 (logic only)', 'bound reference (W2-39, CR-51)',
     'rf1 start with inflow (Q-PLAN53-2; departs from the case text "line shut in"; conservative for the MP rise)'])).optional(),
@@ -214,7 +215,9 @@ const safetyNode = z.object({
 const safety = z.object({ points: z.array(z.object({
   pointId: z.string().min(1), nodes: z.array(safetyNode).min(1),
   injections: z.array(z.object({ kind: z.enum(['signal-held', 'received-stuck', 'command']), target: z.string().min(1), from_s: finite.nonnegative(), label: z.string().min(1).optional() }).strict()),
-  end: z.object({ rule: z.string().min(1), fallScans: z.number().int().positive().optional(), source: z.string().min(1).optional(), t_s: finite.nonnegative() }).strict().optional(),
+  /** RC-14 (D2-65 amended): the end rule, its n, its band (Q-CASE14-2) and what confirmed the maximum (a fall or a
+   * plateau within the band); a run cut at the cap (D2-67) has no end and a stop with reasonId `cap`. */
+  end: z.object({ rule: z.string().min(1), fallScans: z.number().int().positive().optional(), band: z.object({ kind: z.enum(['relative', 'absolute']), value: finite.positive(), source: z.string().min(1) }).strict().optional(), confirmedBy: z.enum(['fall', 'plateau']).optional(), source: z.string().min(1).optional(), t_s: finite.nonnegative() }).strict().optional(),
 }).strict()).min(1) }).strict()
 
 const absent = z.object({
