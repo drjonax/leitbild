@@ -11,7 +11,8 @@ import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { stateAtPT } from '../properties/uv.ts'
 import { UnsupportedError } from '../unsupported.ts'
 import { heldPressureDraw } from './subsystem-f2-silvia.ts'
-import { createCarlGustafF2, faceOf, molesOf, negate } from './subsystem-f2.ts'
+import { faceOf, molesOf, negate } from './subsystem-f2.ts'
+import { createCarlGustafF2 } from './subsystem-f2-cg.ts'
 
 const table = loadPropertyTableS2()
 const flash = { tolerance: 1e-14, maxIterations: 30 }

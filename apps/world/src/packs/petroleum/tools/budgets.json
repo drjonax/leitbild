@@ -778,6 +778,74 @@
       ],
       "reason": "join-rc47 (lead; REL to confirm at relevance-rc47)"
     },
+    "kernel/network/subsystem-f2-silvia-held.ts": {
+      "estimate": 70,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/computational-design-review.md#integrator",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
+        "model/phase-properties.md#stream-families",
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/computational-design-review.md#field-coupling-and-integrator"
+      ],
+      "reason": "split of subsystem-f2-silvia.ts before the RC-53/RC-14 wiring (valves lane, 2026-12-12-s2; plan-RC-53 'split first'): bodies moved unchanged; lead to confirm"
+    },
+    "kernel/network/subsystem-f2-cg.ts": {
+      "estimate": 160,
+      "keys": [
+        "rc47FieldMassClosureError_fraction",
+        "rc47FieldEnergyClosureError_K",
+        "rc47SegmentMassClosureError_fraction",
+        "rc47SegmentEnergyClosureError_K",
+        "rc14LinePeakPressureError_Pa",
+        "rc14WellIsolationTimeError_s",
+        "rc14LimitExceedanceError_count"
+      ],
+      "headings": [
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "systems/gas-compression/train-overview.md#topology-and-interfaces",
+        "model/computational-design-review.md#integrator",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
+        "model/phase-properties.md#stream-families",
+        "model/phase-properties.md#phase-properties-at-runtime",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "model/computational-design-review.md#field-coupling-and-integrator"
+      ],
+      "reason": "split of subsystem-f2.ts for RC-14 (valves lane, 2026-12-12-s2; plan-RC-14 FA row 'split first'): the Carl-Gustaf platform (about 120 moved) + producer source 0 at a closed master or wing, criticality log; lead to confirm"
+    },
+    "kernel/network/subsystem-f2-safety.ts": {
+      "estimate": 100,
+      "keys": [
+        "rc53SifResponseExceedanceError_s",
+        "rc53CheckError_count",
+        "rc14WellIsolationTimeError_s",
+        "rc14FinalElementError_count"
+      ],
+      "headings": [
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law"
+      ],
+      "reason": "new (valves lane, 2026-12-12-s2): the platforms' FinalElementPort over the on/off elements and HX-6, and arming (shared by Silvia and Carl-Gustaf); lead to confirm"
+    },
     "kernel/network/sparse.ts": {
       "estimate": 120,
       "keys": [

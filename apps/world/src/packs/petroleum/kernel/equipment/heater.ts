@@ -33,4 +33,7 @@ export interface HeaterTrip { readonly heaterTag: string; readonly trippedAt_s?:
 
 /** The heater at `t_s`: duty 0 from `trip.trippedAt_s` on (a scan instant, so the step is at a restart point). */
 // spec: connections/hub-inlet-and-slug-catcher.md#equipment-and-sizing-basis
-export const heaterAt = (heater: Heater, trip: HeaterTrip, t_s: number): Heater => unsupported('code-heater-trip', `${heater.heaterTag} at ${t_s} s (${trip.trippedAt_s ?? 'running'})`)
+export const heaterAt = (heater: Heater, trip: HeaterTrip, t_s: number): Heater => {
+  if (trip.heaterTag !== heater.heaterTag) unsupported('code-heater-trip', `the trip of ${trip.heaterTag} on ${heater.heaterTag}`)
+  return trip.trippedAt_s !== undefined && t_s >= trip.trippedAt_s ? { heaterTag: heater.heaterTag, duty_W: 0 } : heater
+}

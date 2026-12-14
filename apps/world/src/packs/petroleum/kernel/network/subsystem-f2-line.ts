@@ -63,7 +63,7 @@ export const createLineF2 = (config: {
   const target = arrival.pressure_Pa
   let views: F2InventoryView[] = [], guesses = geometry.cells.map(() => ({ pressure_Pa: NaN, temperature_K: NaN }))
   let startManifold: FlashState | undefined, demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size)
-  let last: { from: InventoryFlow; to: InventoryFlow; fromState: F2InventoryView['state'] | undefined; gmf: [number, number]; loss: number } = { from: emptyFlow(nc), to: emptyFlow(nc), fromState: undefined, gmf: [NaN, NaN], loss: 0 }
+  let last: { from: InventoryFlow; to: InventoryFlow; fromState: F2InventoryView['state'] | undefined; gmf: [number, number]; loss: number; closed?: boolean } = { from: emptyFlow(nc), to: emptyFlow(nc), fromState: undefined, gmf: [NaN, NaN], loss: 0 }
   const evaluate = (y: Float64Array) => {
     views = layout.inventories.map((inv, k) => f2InventoryView(inv, y, lineFace, guesses[k]!, flash))
     guesses = views.map(v => ({ pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K }))
@@ -82,12 +82,14 @@ export const createLineF2 = (config: {
     let loss = 0
     geometry.cells.forEach((cell, k) => { const q = cellHeatLoss(geometry, cell, views[k]!.state.temperature_K); loss += q; into[k]!.push({ component_mol_per_s: new Float64Array(nc), enthalpy_W: -q }) })
     const head = linkFlow(links.from, { state: ends.from.state, face: fromFace }, views[0]!.state, 1)
-    const tail = linkFlow(links.to, { state: views[N - 1]!.state, face: lineFace }, ends.to.state, y[hv]!)
+    // interfaces §12: the platform's port valve (20XV5003) closed: zero flow at any Δp, no law evaluated.
+    const closed = ends.to.portValve?.open === false
+    const tail = closed ? { flow: emptyFlow(nc), gasMassFraction: NaN } : linkFlow(links.to, { state: views[N - 1]!.state, face: lineFace }, ends.to.state, y[hv]!)
     into[0]!.push(head.flow)
     into[N - 1]!.push(negate(tail.flow))
     layout.inventories.forEach((inv, k) => f2InventoryDerivative(inv, into[k]!, dy))
     dy[hv] = chokeTravelDerivative(hvTravel, demand, y[hv]!)
-    last = { from: head.flow, to: tail.flow, fromState: ends.from.state, gmf: [head.gasMassFraction, tail.gasMassFraction], loss }
+    last = { from: head.flow, to: tail.flow, fromState: ends.from.state, gmf: [head.gasMassFraction, tail.gasMassFraction], loss, closed }
     return { from: negate(head.flow), to: tail.flow }
   }
   /** OE-15 at an end link (D2-31 holds the start integration's branch). */
@@ -181,13 +183,15 @@ export const createLineF2 = (config: {
       evaluate(y)
       // D2-15's case record counts the case only (its scans from the case's start); the start integration's range is
       // D2-31's record.
-      if (!branches.active()) { scans++; monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans); monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans) }
-      branches.record(`${links.from.valveTag}-link`, last.gmf[0]); branches.record(`${links.to.valveTag}-link`, last.gmf[1])
+      if (!branches.active()) { scans++; monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans); if (last.closed !== true) monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans) }
+      branches.record(`${links.from.valveTag}-link`, last.gmf[0]); if (last.closed !== true) branches.record(`${links.to.valveTag}-link`, last.gmf[1])
     },
     truth: () => ({
       cells: views.map(v => ({ cellId: v.volumeId, pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K, gasVolumeFraction: v.state.gasVolumeFraction })),
       faces: layout.faces.map(f => ({ faceId: f.faceId, massFlow_kg_per_s: y0[f.offset]! })),
     }),
+    // interfaces §13: 13PT0011's binding, the first cell from the `from` end (Q-PLAN14-2 (a)).
+    read: variableId => (variableId === `pressure.${config.itemId}` && views[0] !== undefined ? views[0].state.pressure_Pa : unsupported('a later case', `${variableId} on ${config.itemId} (or a read before its first evaluation)`)),
   }
 }
 /** Doublings of the manifold T bracket (±1 to ±256 K; numerical). */

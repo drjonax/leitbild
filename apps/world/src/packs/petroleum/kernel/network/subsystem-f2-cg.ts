@@ -1,0 +1,158 @@
+// Carl-Gustaf at F2 (split out of subsystem-f2.ts for RC-14, valves lane, xbuild 2026-12-12-s2): the production
+// manifold (one `manifold` inventory) fed by its producers through their chokes (algebraic wells, one travel state per
+// choke), its port `prod-out` the manifold itself. Nothing crosses its port as a pressure or a rate: the connection's
+// end link takes the manifold's live state. Armed (interfaces §11–§13, plan-RC-14): each producer's master and wing
+// (13XV0002/0003-P{nn}) are on/off elements; a producer with either at travel 0 at a scan has no source from that scan
+// on (its choke law is not evaluated; its travel keeps its demand, as an off-line producer). Logged per scan while
+// armed: each producer's criticality margin x − x_cap (W2-39 evidence); a HY-4 crossing at a choke stops the run (D2-15,
+// D2-54).
+import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
+import { op01ProductionProfilesCg } from '../../blocks/op01-production-profiles-cg.ts'
+import { chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, gammaXT } from '../equipment/choke.ts'
+import { curveAt, wellAtPoint, wellChokeFlow, wellCurve, wellPoint, type WellPoint } from '../equipment/well.ts'
+import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
+import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
+import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
+import type { PlatformSafety } from '../logic/safety-node.ts'
+import type { Measurement } from '../measurement/measurement.ts'
+import { stateAtPT, type FlashState } from '../properties/uv.ts'
+import { unsupported } from '../unsupported.ts'
+import type { ProcessValues, SubnetworkPort } from './subsystem.ts'
+import { components, f2Idle, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, openingRoot, portStateOf, travelStops, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from './subsystem-f2.ts'
+import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
+
+/** Carl-Gustaf at F2: `producers` wells `OP01.CG.P<nn>` on the manifold, each resolved at the point by `wellAtPoint`
+ * (raises where a slot does not resolve). Openings: each choke of a producer on line at the start closes its rate at
+ * `op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s`. `online` (RC-52, D2-42; all when not given): a
+ * producer off line has no source and keeps its travel (its demand held, so travel stays put); one brought on line by
+ * `step` takes P01's travel and demand at that instant. */
+// spec: templates/parameters-and-ports.md#what-crossing-a-port-means
+// spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
+export const createCarlGustafF2 = (config: { readonly plantId: string; readonly ports: ReadonlyArray<SubnetworkPort>; readonly producers: number; readonly online?: ReadonlyArray<boolean> | undefined }, context: F2Context): F2Platform => {
+  const { plantId, producers } = config, { table, pointId, flash, scales } = context
+  if (!(Number.isInteger(producers) && producers > 0)) throw new Error(`unsupported: ${producers} producers on ${plantId}`)
+  const manifold = op01CgTreesChokes.get('productionManifold') as { readonly tag: string; readonly internalVolume_m3: number }
+  const nc = components().length
+  const wells = Array.from({ length: producers }, (_, k) => wellAtPoint(`OP01.CG.P${String(k + 1).padStart(2, '0')}`, pointId))
+  const chokes = wells.map(w => chokeOf(w.chokeTag))
+  const onLine = (flags: ReadonlyArray<boolean>) => (flags.length === producers && flags[0] === true ? flags.flatMap((on, k) => (on ? [k] : [])) : unsupported('a later case', `on-line flags ${flags.join(',')} for ${producers} producers on ${plantId} (P01 stays on line: its travel is the one copied)`))
+  const steered = onLine(config.online ?? wells.map(() => true)) // the start's producers: their openings are solved at t = 0
+  let active = steered
+  const layout = f2StateLayout([{ volumeId: manifold.tag, kind: 'manifold', nc, volume_m3: manifold.internalVolume_m3 }], [], chokes.map(c => ({ valveTag: c.tag, positioner: false })))
+  const inventory = layout.inventories[0]!, travelAt = layout.valves.map(v => v.offset)
+  const curve = wellCurve(wells[0]!, faceOf(table, 'OP01.CG.tree-to-choke'), chokes[0]!, flash) // one curve: every producer carries the point's wellstream
+  if (chokes.some(c => c.pressureDropRatioFactor_fraction !== chokes[0]!.pressureDropRatioFactor_fraction)) throw new Error(`unsupported: chokes of ${plantId} with different x_T`)
+  if (wells.some(w => w.moleFraction_mol_per_mol.some((x, i) => x !== wells[0]!.moleFraction_mol_per_mol[i]))) throw new Error(`unsupported: producers of ${plantId} with different wellstreams`)
+  const target = op01ProductionProfilesCg.get('plateauGasRatePerWell_Sm3_per_s')
+  const face = faceOf(table, manifold.tag), wellFace = faceOf(table, 'OP01.CG.tree-to-choke')
+  const monitor = createLawMonitor(), branches = createStartBranches()
+  // Each producer's master and wing (op01-cg-trees-chokes#valves, {nn} by op01-cg-wells#producerTagRule); no node
+  // scans before `arm`, and until then no element moves.
+  const treeTag = (service: string) => String(op01CgTreesChokes.get('valves').find(v => v.service === service)?.tag ?? unsupported('a later case', `op01-cg-trees-chokes#valves[service=${service}]`))
+  const isolation = wells.map(w => ['master', 'wing'].map(service => `OP01.CG.${treeTag(service).replace('{nn}', w.wellId.slice(-2))}`))
+  const scanPeriod_s = controlNodeScanPeriodAtPin(), elements = createPlatformElements(isolation.flat(), undefined, scanPeriod_s)
+  let armed: { readonly truth: ProcessValues; readonly measurement: Measurement; readonly safety: PlatformSafety } | undefined
+  let margins = new Map<string, { minimum_fraction: number; lost_s?: number | undefined }>()
+  /** x − x_cap at a producer's choke (x_cap: F_γ x_T capped by the HEM critical ratio on the gas form, that ratio on HEM). */
+  const margin = (p: WellPoint, k: number): number => {
+    const at = curveAt(curve, p.rate_Sm3_per_s), x = 1 - view!.state.pressure_Pa / at.inletPressure_Pa
+    return x - (p.regime === 'iec-gas-capped' ? Math.min(gammaXT(at.gamma, chokes[k]!.pressureDropRatioFactor_fraction), at.hemCriticalRatio_fraction) : at.hemCriticalRatio_fraction)
+  }
+  const prodOut = config.ports.find(p => p.portId === 'prod-out') ?? unsupportedPort(plantId, 'prod-out')
+  const outlet = fieldStream('cg-manifold-outlet', pointId)
+  /** The manifold at (p, T) with the wellstream, and each choke at the opening that passes the target rate there. */
+  const start = (s: Pick<FlashState, 'pressure_Pa' | 'temperature_K'>, y: Float64Array) => {
+    f2InventoryStart(inventory, face, { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, feed_mol_per_mol: outlet.moleFraction_mol_per_mol }, y)
+    guess = { pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K }
+    // The opening that passes the target rate with the wellhead at the target's curve state (only its points read).
+    const excess = (w: typeof wells[number], k: number) => (h: number) => wellChokeFlow(curve, chokes[k]!, h, target, s.pressure_Pa).massFlow_kg_per_s - target * w.massPerStandardVolume_kg_per_Sm3
+    demands = Float64Array.from(wells, (w, k) => openingRoot(excess(w, k), chokes[k]!.tag))
+    travelAt.forEach((o, k) => { y[o] = demands[k]! })
+  }
+  let view: F2InventoryView | undefined, points: ReadonlyArray<WellPoint> = [], demands = new Float64Array(producers), guess = { pressure_Pa: NaN, temperature_K: NaN }, scans = 0, held = new Float64Array(layout.size)
+  const evaluate = (y: Float64Array) => {
+    view = f2InventoryView(inventory, y, face, guess, flash)
+    guess = { pressure_Pa: view.state.pressure_Pa, temperature_K: view.state.temperature_K }
+    points = active.map(k => wellPoint(wells[k]!, curve, chokes[k]!, y[travelAt[k]!]!, view!.state, gmf => branches.branchOf(chokes[k]!.tag, gmf)))
+  }
+  const portDerivative = (_: number, y: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => {
+    if (view === undefined) evaluate(y)
+    const link = inflows.get(prodOut.portId) ?? unsupportedPort(plantId, prodOut.portId)
+    f2InventoryDerivative(inventory, [...points.map(p => p.flow), link], dy)
+    chokes.forEach((c, k) => { dy[travelAt[k]!] = chokeTravelDerivative(c, demands[k]!, y[travelAt[k]!]!) })
+  }
+  const steady: F2Steady = {
+    openings: steered.map(k => ({ valveTag: wells[k]!.chokeTag, target: { kind: 'well-rate', wellId: wells[k]!.wellId, ref: 'op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s' } })),
+    openingResidual: r => steered.forEach((k, j) => { r[j] = ((points[active.indexOf(k)] ?? unsupported('a later case', `the steady solve after ${wells[k]!.wellId} went off line`)).rate_Sm3_per_s - target) / target }),
+    openingReads: steered.map(k => [...Array.from({ length: nc + 1 }, (_, i) => inventory.offset + i), travelAt[k]!]),
+    startGuess: (point, y) => start(fieldStream('cg-manifold-outlet', point), y),
+    startAtPort: (portId, state, y) => { if (portId !== prodOut.portId) unsupportedPort(plantId, portId); start(state, y) },
+    openingGuess: () => Float64Array.from(steered, k => demands[k]!),
+    applyOpenings: u => { demands = Float64Array.from(demands); steered.forEach((k, j) => { demands[k] = u[j]! }) },
+    rowOwner: row => (row < nc ? `${manifold.tag}.N[${row}]` : row === nc ? `${manifold.tag}.U` : `${chokes[travelAt.indexOf(row)]!.tag}.h`),
+    scale: () => Float64Array.from({ length: layout.size }, (_, i) => (i < nc ? scales.inflow_mol_per_s : i === nc ? scales.heatCapacity_W_per_K : 1 / chokes[travelAt.indexOf(i)]!.strokeTime_s)),
+    blocks: [[0, nc + 1, 0, layout.size], ...travelAt.map(o => [o, o + 1, o, o + 1] as const)],
+    ends: { [prodOut.portId]: [[0, nc + 1]] },
+    phaseState: () => (view === undefined ? [] : [{ volumeId: manifold.tag, phases: view.state.phases.map(p => p.phase), gasVolumeFraction: view.state.gasVolumeFraction, lineCell: false, temperature_K: view.state.temperature_K }]),
+    balance: () => ({
+      flows: points.map(p => ({ streamId: `${p.wellId}-wellhead`, from: 'outside' as const, to: 'cg-topsides' as const, flow: p.flow,
+        heatCapacity_W_per_K: heatCapacityFlow(wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false), massOf(p.flow)) })),
+      heats: [],
+    }),
+    endStops: y => travelStops(chokes.map(c => c.tag), travelAt, y),
+    started: () => {},
+    setSteady: () => {},
+    lawRecords: () => monitor.report(),
+    startIntegration: on => branches.set(on),
+    startRecords: () => branches.report(),
+    donorSides: () => new Int8Array(0),
+    keep: () => {
+      const saved = { view, points, demands: Float64Array.from(demands), guess, held: Float64Array.from(held), scans, active, margins: new Map(margins) }, restoreMonitor = monitor.keep(), restoreElements = elements.keep()
+      return () => { ({ view, points, guess, scans, active } = saved); demands = Float64Array.from(saved.demands); held = Float64Array.from(saved.held); margins = new Map(saved.margins); restoreMonitor(); restoreElements() }
+    },
+    // D2-42: on or off line at this instant; a producer brought on line takes P01's travel and demand (all producers
+    // are identical on one curve, so P01's solved rf1 travel passes the plateau rate while the chokes stay critical).
+    step: (s, y) => {
+      const next = onLine(s.online)
+      for (const k of next) if (!active.includes(k)) { y[travelAt[k]!] = y[travelAt[0]!]!; demands[k] = demands[0]! }
+      active = next
+    },
+    wells: () => points.map(p => ({ wellId: p.wellId, rate_Sm3_per_s: p.rate_Sm3_per_s, target_Sm3_per_s: target, regime: p.regime, pressureRatio_fraction: view!.state.pressure_Pa / p.wellheadPressure_Pa })),
+    arm: (arming, truth) => {
+      if (armed !== undefined) unsupported('a later case', `${plantId} armed twice`)
+      const at = armPlatform('carl-gustaf', arming, elements, [], v => v === manifold.tag || v.startsWith('OP01.C.'), scanPeriod_s)
+      armed = { truth, ...at }
+    },
+    safety: () => ({ nodes: armed?.safety.records() ?? [], valves: elements.valves() }),
+    criticality: () => [...margins].map(([wellId, m]) => ({ wellId, ...m })),
+    gammaStates: () => points.map(p => gasGamma(`${chokes[wells.findIndex(w => w.wellId === p.wellId)]!.tag} inlet`, wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false))),
+  }
+  return {
+    plantId, process: 'cg-wells-f2', ports: config.ports, size: layout.size, steady,
+    state: () => Float64Array.from(held),
+    setState: y => { held = Float64Array.from(y) },
+    evaluate: (_, y) => { evaluate(y); points.forEach((p, j) => branches.record(chokes[active[j]!]!.tag, gasMassFractionAt(p))) },
+    derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },
+    portVolume: portId => (portId === prodOut.portId && view !== undefined ? portStateOf(plantId, portId, view) : unsupportedPort(plantId, portId)),
+    portDerivative,
+    scan: t_s => {
+      scans++; points.forEach((p, j) => monitor.record(chokes[active[j]!]!.tag, gasMassFractionAt(p), scans))
+      if (armed === undefined) return
+      const crossed = monitor.report().find(r => r.flagged)
+      if (crossed !== undefined) unsupported('CR-39 and CR-42 (HY-4 switch in a case, D2-15, D2-54)', `a crossing of the HY-4 switch at ${crossed.linkId} by t = ${t_s} s`)
+      points.forEach((p, j) => { const m = margins.get(p.wellId), x = margin(p, active[j]!); margins.set(p.wellId, { minimum_fraction: Math.min(m?.minimum_fraction ?? x, x), lost_s: m?.lost_s ?? (x <= 0 ? t_s : undefined) }) })
+      // The elements at this scan, the nodes on this scan's indications; a producer whose master or wing is at
+      // travel 0 has no source from this scan on (no law evaluated; its travel keeps its demand, as off line).
+      elements.at(t_s)
+      armed.measurement.sample(t_s, armed.truth)
+      armed.safety.scan(t_s)
+      const next = active.filter(k => !isolation[k]!.some(tag => elements.closed(tag)))
+      if (next.length !== active.length) { active = next; evaluate(held) }
+    },
+    values: { read: variableId => (variableId === `pressure.${manifold.tag}` && view !== undefined ? view.state.pressure_Pa : unsupportedPort(plantId, variableId)) },
+    truth: () => ({ pressures_Pa: view === undefined ? {} : { [manifold.tag]: view.state.pressure_Pa }, values: [], loops: [], alarms: [] }),
+    ...f2Idle(plantId),
+  }
+  /** The inlet gas mass fraction at the producer's point, linear in rate between the curve's points (as its other props). */
+  function gasMassFractionAt(p: WellPoint): number { return curveAt(curve, p.rate_Sm3_per_s).gasMassFraction }
+}
