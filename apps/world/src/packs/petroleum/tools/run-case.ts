@@ -37,7 +37,7 @@ import { MS_PER_S } from '../runtime/clock.ts'
 import { runRc47Point, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
 import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Stopped, rc47Tables, type RunRc47Point } from './run-case-rc47.ts'
 import { rangeEndCases, rangeEndOutcome } from './run-case-range-ends.ts'
-import { runRc52End, type Rc52EndRun } from '../kernel/case/rc52.ts'
+import { rc52Ends, rc52EndsNotRun, runRc52End, type Rc52EndRun } from '../kernel/case/rc52.ts'
 import { rc52EndsOf, rc52ReceiptFields, type Rc52EndOutcome } from './run-case-rc52.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
@@ -206,11 +206,15 @@ export const rc47Outcome = async (scenario: { items: unknown[]; config: unknown 
   return { runs: [], end_s: perf.simulated_s, keys, diagnostics, receipt: { fidelity, perf, tables: rc47Tables(runs.flatMap(run => ('stopped' in run ? [] : [run.tableSha256]))), fields: { waivers, ...fields } } }
 }
 
-/** RC-52 over its ends with `runEnd` (kernel/case/rc52.ts, or a test double), each timed; a validity event stops its end only. */
-export const rc52Outcome = async (scenario: { items: unknown[]; config: unknown }, ends: ReadonlyArray<Parameters<typeof runRc52End>[1]>, runEnd: (input: Parameters<typeof runRc52End>[0], end: Parameters<typeof runRc52End>[1], cpu_s: () => number) => Rc52EndRun): Promise<CaseOutcome> => {
+/** RC-52 over its ends with `runEnd` (kernel/case/rc52.ts, or a test double), each timed; a validity event stops its end
+ * only. An end the owner ruled not to run (rc52EndsNotRun, D2-56) is never run, asked for or not, and is recorded with its ruling
+ * (`notRunEnds`: the ruling table; a test of two run ends passes none). */
+export const rc52Outcome = async (scenario: { items: unknown[]; config: unknown }, ends: ReadonlyArray<Parameters<typeof runRc52End>[1]>, runEnd: (input: Parameters<typeof runRc52End>[0], end: Parameters<typeof runRc52End>[1], cpu_s: () => number) => Rc52EndRun, notRunEnds: typeof rc52EndsNotRun = rc52EndsNotRun): Promise<CaseOutcome> => {
   const { waivers, ...compiled } = await compileRc47(scenario)
   const outcomes: Rc52EndOutcome[] = []
-  for (const end of ends) {
+  for (const end of rc52Ends.filter(e => ends.includes(e) || notRunEnds[e] !== undefined)) {
+    const notRun = notRunEnds[end]
+    if (notRun !== undefined) { outcomes.push({ end, run: { notRun }, wall_s: 0, cpu_s: 0 }); continue }
     const cpu0 = cpuUsage(), wall0 = performance.now()
     let run: Rc52EndRun | ValidityEvent
     try { run = runEnd(compiled, end, () => cpuSeconds({ user: 0, system: 0 })) } catch (error) { if (!(error instanceof ValidityEvent)) throw error; run = error }

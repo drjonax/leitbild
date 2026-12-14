@@ -1,10 +1,15 @@
 // RC-52's pieces at their boundary at the pin: the producer slots per end (RC-48 4 → 2, RC-49 8 slots, 4 → 8), the
 // live loops' set points and bands (hub-inlet controlBand_si; the MP loops' rule-3 band, W2-36), the inventories by
-// their rows, the D2-07 (ii) relative change (hand case), and the six 20VA002 level alarm points evaluated at a scan.
+// their rows, the D2-07 (ii) relative change (hand case), the six 20VA002 level alarm points evaluated at a scan, the
+// window loop's stop (SR-06, D2-54) on a field double, and the end not run by ruling (D2-56).
 import { describe, expect, test } from 'bun:test'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import { evaluateAlarm, levelLimitPoint } from '../logic/alarms.ts'
-import { inventoriesOf, rc52AlarmKeys, rc52Loops, rc52Producers, relativeChange } from './rc52.ts'
+import type { F2FieldEvent, RunObserver } from '../network/field.ts'
+import type { F2AdvanceReport } from '../network/integrator-f2.ts'
+import { ValidityEvent } from '../properties/validity.ts'
+import { UnsupportedError } from '../unsupported.ts'
+import { inventoriesOf, rc52AlarmKeys, rc52EndsNotRun, rc52Loops, rc52Producers, rc52WindowLoop, relativeChange, runRc52End } from './rc52.ts'
 
 describe('RC-52 ends', () => {
   test.each([
@@ -48,4 +53,64 @@ describe('the six 20VA002 level alarm points (limit only, at each scan)', () => 
     expect([evaluateAlarm(high, 1.2, 0.1), evaluateAlarm(high, 1.24, 0.2)?.change, evaluateAlarm(high, 1.3, 0.3), evaluateAlarm(high, 1.2, 0.4)?.change]).toEqual([undefined, 'annunciated', undefined, 'returned'])
   })
   test('a key that is not a level alarm is refused', () => expect(() => levelLimitPoint('OP01.S.20VA002', 'levelTripLow_m', 0.15)).toThrow('unsupported'))
+})
+
+/** A field double: advance to `to_s` accepts the listed steps of that window, then throws the window's error if any
+ * (a validity event published first at its instant, as the field does). */
+const fieldDouble = (windows: ReadonlyArray<{ readonly accepted: ReadonlyArray<number>; readonly error?: unknown; readonly event_s?: number }>) => {
+  const observers = new Set<RunObserver>(), handlers = new Set<(e: F2FieldEvent) => void>(), sampled: number[] = []
+  let k = 0, time_s = 0
+  return {
+    sampled,
+    time_s: () => time_s,
+    advance: (to_s: number) => {
+      const w = windows[k++]!
+      for (const t of w.accepted) for (const o of observers) o.accepted?.(t, new Float64Array(0))
+      if (w.error !== undefined) {
+        if (w.error instanceof ValidityEvent) for (const h of handlers) h({ kind: 'validity', t_s: w.event_s!, reasonId: w.error.reasonId, message: w.error.message })
+        throw w.error
+      }
+      time_s = to_s
+      return { steps: w.accepted.length } as unknown as F2AdvanceReport
+    },
+    sampleLoggedStates: (t_s: number) => { sampled.push(t_s) },
+    subscribe: (h: (e: F2FieldEvent) => void) => { handlers.add(h); return () => { handlers.delete(h) } },
+    watch: (o: RunObserver) => { observers.add(o); return () => { observers.delete(o) } },
+  }
+}
+const window = (start_s: number, end_s: number) => ({ start_s, end_s, maxRelativeChange: 1, fieldMaxRelativeChange: 1, fieldArgMax: 'C1', loops: [] })
+const cr39 = new UnsupportedError('CR-39 (x_T of a link series)', 'the gas form on OP01.S.20HV5001 at gas mass fraction 0.8000000042')
+const e6 = new ValidityEvent('layer-lost', 'no aqueous phase (E-6)', 'OP01.S.20VA002')
+const ran = (n: number) => Array.from({ length: n }, (_, k) => ({ accepted: [k * 60 + 30, (k + 1) * 60] }))
+
+describe('the window loop stops on a validity event or an unsupported at the floor (SR-06, D2-54)', () => {
+  test.each([
+    ['unsupported after four windows: its unit, t the last accepted step', [...ran(4), { accepted: [258.45], error: cr39 }], { kind: 'unsupported', unit: cr39.unit, message: cr39.message, t_s: 258.45 }, 4],
+    ['validity in the second window: t the event\'s instant', [...ran(1), { accepted: [70], error: e6, event_s: 75.3 }], { kind: 'validity', event: e6, message: e6.message, t_s: 75.3 }, 1],
+    ['unsupported in the first window: t the restart instant', [{ accepted: [], error: cr39 }], { kind: 'unsupported', unit: cr39.unit, message: cr39.message, t_s: 0 }, 0],
+  ] as const)('%s', (_, script, stopped, kept) => {
+    const field = fieldDouble(script)
+    const loop = rc52WindowLoop(field, 3600, window)
+    expect(loop.stopped).toEqual(stopped as never)
+    expect(loop.windows.map(w => w.end_s)).toEqual(Array.from({ length: kept }, (_, k) => (k + 1) * 60))
+    expect([loop.reports.length, field.sampled, loop.steady]).toEqual([kept, Array.from({ length: kept }, (_, k) => (k + 1) * 60), undefined])
+  })
+  test('any other error propagates', () => {
+    expect(() => rc52WindowLoop(fieldDouble([...ran(2), { accepted: [130], error: new Error('boom') }]), 3600, window)).toThrow('boom')
+  })
+  test('no stop: windows up to the cap', () => {
+    const loop = rc52WindowLoop(fieldDouble(ran(3)), 180, window)
+    expect([loop.windows.length, loop.stopped]).toEqual([3, undefined])
+  })
+})
+
+describe('an end not run by ruling (D2-56)', () => {
+  test('RC-49 is ruled not to run, naming CR-46 and Q-BOOT49; RC-48 runs', () => {
+    expect(rc52EndsNotRun['RC-48']).toBeUndefined()
+    expect(rc52EndsNotRun['RC-49']!.ruling).toBe('D2-56')
+    for (const name of ['CR-46', 'Q-BOOT49']) expect(rc52EndsNotRun['RC-49']!.reason).toContain(name)
+  })
+  test('runRc52End refuses it before building anything', () => {
+    expect(() => runRc52End({} as never, 'RC-49', () => 0)).toThrow('D2-56')
+  })
 })

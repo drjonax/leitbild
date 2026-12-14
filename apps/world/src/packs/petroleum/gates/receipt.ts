@@ -238,8 +238,11 @@ export const caseReceiptSchema = z.object({
   /** S2, RC-47 at several points in one receipt: each point's steadiness and start residual (D2-07). */
   points: z.array(z.object({ pointId: z.string().min(1), steadiness: steadinessSchema, start: startResidual }).strict()).optional(),
   /** S2, RC-47: a point a validity event stopped (the case did not run there): the event and the absent keys' reason. */
-  /** RC-52 (SR-06): `t_s`, the event's instant after the step; the end's records up to its last completed window stay. */
-  stoppedPoints: z.array(z.object({ pointId: z.string().min(1), reasonId: z.string().min(1), volumeId: z.string().min(1).optional(), detail: z.string().min(1), reason: z.string().min(1), t_s: finite.nonnegative().optional() }).strict()).optional(),
+  /** RC-52 (SR-06): `t_s`, the event's instant after the step; the end's records up to its last completed window stay.
+   * D2-54: an unsupported at the line-search floor is a stop with reasonId `unsupported`, its `unit`, `t_s` the last accepted step. */
+  stoppedPoints: z.array(z.object({ pointId: z.string().min(1), reasonId: z.string().min(1), volumeId: z.string().min(1).optional(), unit: z.string().min(1).optional(), detail: z.string().min(1), reason: z.string().min(1), t_s: finite.nonnegative().optional() }).strict()).optional(),
+  /** RC-52 (D2-56): an end the owner ruled not to run, listed with its ruling; its keys are absent with `reason`. */
+  notRunPoints: z.array(z.object({ pointId: z.string().min(1), ruling: z.string().regex(/^D2-\d+$/), reason: z.string().min(1) }).strict()).optional(),
   gammaComparisons: gammaComparisonsSchema.optional(),
   gammaStates: gammaStates.optional(),
   gasFractionSwitch: gasFractionSwitch.optional(),
