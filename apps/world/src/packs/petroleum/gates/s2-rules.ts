@@ -4,16 +4,16 @@
 // against NeqSim (class A from xwrite/bands.json at the pin, every γ state compared, the check file linked to this
 // receipt by its sha256: SE-R03), D2-15 the HY-4 switch crossing; D2-14's flags and direction-only result as notes;
 // RC-53/RC-14: D2-63's boundary-limited items as notes, RC-14's end rule only at the owner's n and the ruled band
-// (D2-65 amended: a fall or a plateau confirms; the band is Q-CASE14-2's, refused while unruled).
+// (D2-65 amended: a fall or a plateau confirms; the band is Q-CASE14-2's, D2-68: 1e-6 relative).
 import type { CaseReceipt, GammaComparisons } from './receipt.ts'
 import type { ReferenceLookup } from './references.ts'
 import type { CaseResult, KeyStatus, KeyVerdict } from './rules.ts'
 
 /** The gate's own copy of the owner's n (D2-65), not the kernel's constant: a changed kernel n is refused here. */
 const ownerFallScans = 10 // xbuild:literal owner Q-PLAN14-6: n = 10 safety-node scans (CR-44), held by the gate apart from kernel/case/rc14.ts
-/** The gate's own copy of the ruled band (Q-CASE14-2, open): none yet, so every RC-14 end is refused on its n-keys. */
+/** The gate's own copy of the ruled band (Q-CASE14-2 (a), D2-68), not the kernel's: a changed kernel band is refused here. */
 export interface Rc14BandRuling { readonly kind: 'relative' | 'absolute'; readonly value: number }
-const ownerRc14Band: Rc14BandRuling | undefined = undefined
+const ownerRc14Band: Rc14BandRuling | undefined = { kind: 'relative', value: 1e-6 } // xbuild:literal owner D2-68: D2-07 (ii)'s relative-change limit, 1e-6 × p, held by the gate apart from kernel/case/rc14.ts
 /** The rulings the gate checks receipts against (tests pass their own band; the gate uses its copy). */
 export interface S2Rulings { readonly rc14Band?: Rc14BandRuling | undefined }
 /** The RC-14 keys whose value depends on where the end rule stops the run: the peak, and the limit count (peaks to the end). */

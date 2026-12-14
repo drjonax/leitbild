@@ -1,16 +1,19 @@
-// Boundary test of tools/run-case-s2-transient.ts on doubles: RC-14 refuses until its band is ruled (Q-CASE14-2; the
-// cap is ruled, D2-67), perf.simulated_s is the time reached at a stop mid-window (RC-53's first run read 120), the cap
+// Boundary test of tools/run-case-s2-transient.ts on doubles: RC-14 built with the ruled band (D2-68) and cap (D2-67),
+// the cap with 13PT0011's trace in the receipt and the --trace-out sidecar (D2-68), perf.simulated_s is the time reached at a stop mid-window (RC-53's first run read 120), the cap
 // recorded as a stop (D2-54), a
 // validity event at a point's start stops that point only (D2-34), the receipt fields over RC-14's points (parsed by the receipt schema: keys over points, safety
 // with injections and the end, the stop, the budget from rf1's run), and RC-53's single point.
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { phasePropertiesTableS2Meta } from '../blocks/phase-properties-table-s2.ts'
 import { caseReceiptSchema } from '../gates/receipt.ts'
-import { rc14Cap, rc14CapStop, rc14EndRule, rc14PeakCapReason, rc14PeakNotConfirmed, type Rc14PointRun } from '../kernel/case/rc14.ts'
+import { rc14Cap, rc14CapStop, rc14EndRule, rc14Trace, rc14PeakCapReason, rc14PeakNotConfirmed, type Rc14PointRun } from '../kernel/case/rc14.ts'
 import { rc53MpAbsentReason, transientRun } from '../kernel/case/rc53.ts'
 import { unsupported } from '../kernel/unsupported.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
-import { startStopOf, transientCase, transientReceiptFields, type TransientPointRun } from './run-case-s2-transient.ts'
+import { startStopOf, traceSidecar, transientCase, transientReceiptFields, type TransientPointRun } from './run-case-s2-transient.ts'
 
 const diagnostics = { bdf1Steps: 1, bdf2Steps: 1, newtonIterations: 4, maxNewtonIterationsPerStep: 2, worstContraction: 0.1, maxScaledResidual: 0, residualEvaluations: 9, jacobianBuilds: 1, jacobianReuses: 1, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, predictorFallbacks: 0, phaseAppearance: [], minimumGasFraction: 1 }
 const node = { nodeId: 'OP01.CG.NODE.PSD-1' as const, scanPeriod_s: 0.1, latches: [{ tag: 'OP01.CG.LB.PSD', kind: 'LB' as const, latched: true, at_s: 1, firstOut: ['cg-line-PAHH'] }], finalElements: [{ tag: 'OP01.CG.13XV0002-P01', action: 'close' as const, element: 'on-off' as const, commanded_s: 1.1, closed_s: 31.1 }], notEvaluated: [], warnings: [], received: [] }
@@ -24,8 +27,8 @@ const point = (pointId: 'RC-50' | 'rf1', over: Partial<Rc14PointRun> = {}): Rc14
 const receipt = (fields: ReturnType<typeof transientReceiptFields>) => caseReceiptSchema.parse({ case: 'RC-14', pin: 'c'.repeat(40), leitbild: { commit: 'abcdef1' }, fidelity: fields.fidelity, consumedPages: [], commands: [], keys: fields.keys, perf: fields.perf, ...fields.fields })
 
 describe('run-case-s2-transient', () => {
-  test('RC-14 refuses until the owner rules its band (Q-CASE14-2); RC-53 runs at rf1 only', () => {
-    expect(() => transientCase('RC-14')).toThrow('owner Q-CASE14-2')
+  test('RC-14 builds with the ruled band (D2-68) over its points; RC-53 runs at rf1 only', () => {
+    expect(transientCase('RC-14').points).toEqual(['RC-50', 'rf1'])
     expect(transientCase('RC-53').points).toEqual(['rf1'])
   })
   test('D2-34: a validity event at a point\'s start: that point\'s keys absent with the reason, a stop at t = 0, the other point measured', () => {
@@ -62,6 +65,23 @@ describe('run-case-s2-transient', () => {
     expect(r.stoppedPoints).toEqual([{ pointId: 'rf1', reasonId: 'cap', unit: 'cap (D2-41): owner Q-CASE14-1 (a), D2-67: rc52Cap_s (D2-41)', detail: 'maximum not confirmed: cap (D2-41); cap of 3600 s after the step reached', reason: 'stopped at t = 3600 s: maximum not confirmed: cap (D2-41); cap of 3600 s after the step reached', t_s: 3600 }])
     expect(r.keys.find(k => k.key === 'rc14LinePeakPressureError_Pa')).toEqual({ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: `rf1: ${rc14PeakCapReason}` })
     expect(r.perf.simulated_s).toBe(3600)
+  })
+  test('D2-68: at the cap, the receipt carries 13PT0011\'s trace after the last closure besides the absent reason', () => {
+    const trace = rc14Trace(35.1, [[35.1, 6.72e6], [35.2, 6.7201e6], [35.3, 6.7202e6]])
+    const capped = point('rf1', { end: undefined, stopped: rc14CapStop(rc14Cap(), 3600), simulated_s: 3600, trace, keys: [{ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: rc14PeakCapReason }] })
+    const fields = transientReceiptFields('RC-14', [capped, point('RC-50')])
+    const r = caseReceiptSchema.passthrough().parse({ case: 'RC-14', pin: 'c'.repeat(40), leitbild: { commit: 'abcdef1' }, fidelity: fields.fidelity, consumedPages: [], commands: [], keys: fields.keys, perf: fields.perf, ...fields.fields }) as Record<string, unknown>
+    const points = (r.rc14 as { points: Array<{ pointId: string; trace?: unknown }> }).points
+    expect(points[0]).toMatchObject({ pointId: 'rf1', trace: { tag: 'OP01.CG.13PT0011', from_s: 35.1, scans: 3, sampling: 'every safety-node scan', samples: [[35.1, 6.72e6], [35.2, 6.7201e6], [35.3, 6.7202e6]] } })
+    expect(points[1]!.trace).toBeUndefined()
+    expect(fields.keys.find(k => k.key === 'rc14LinePeakPressureError_Pa')).toMatchObject({ status: 'absent', reason: `rf1: ${rc14PeakCapReason}` })
+  })
+  test('D2-68 --trace-out: a header at creation, each point\'s samples appended as streamed', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'rc14-trace-')), 'trace.csv'), sink = traceSidecar(path)
+    expect(readFileSync(path, 'utf8')).toBe('pointId,t_s,p_Pa\n')
+    sink('RC-50')([[35.1, 6.72e6], [35.2, 6.7201e6]])
+    sink('RC-50')([[60, 6.7e6]])
+    expect(readFileSync(path, 'utf8')).toBe('pointId,t_s,p_Pa\nRC-50,35.1,6720000\nRC-50,35.2,6720100\nRC-50,60,6700000\n')
   })
   test('perf.simulated_s is the time reached at a stop mid-window (162.2 s, not the window start 120 s)', () => {
     let t = 0

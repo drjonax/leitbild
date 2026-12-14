@@ -234,8 +234,14 @@ describe('RC-53 / RC-14 rows (D2-63, D2-65 amended, D2-66)', () => {
     expect(statusesOf(safety(10, { kind: 'relative', value: 1e-5 }))).toEqual(['reported', 'reported', 'green'])
     expect(statusesOf(safety(10, null))).toEqual(['reported', 'reported', 'green'])
     expect(statusesOf(safety(10), {})).toEqual(['reported', 'reported', 'green'])
-    expect(applyS2Rules(judged(), rc14(safety(10)), () => undefined, { classA: 0.01 }).reasons.join(' ')).not.toContain('band') // reasons on keys only
-    expect(applyS2Rules(judged(), rc14(safety(10)), () => undefined, { classA: 0.01 }).keys[0]!.reason).toContain('not ruled (Q-CASE14-2')
+    expect(applyS2Rules(judged(), rc14(safety(10)), () => undefined, { classA: 0.01 }, {}).reasons.join(' ')).not.toContain('band') // reasons on keys only
+    expect(applyS2Rules(judged(), rc14(safety(10)), () => undefined, { classA: 0.01 }, {}).keys[0]!.reason).toContain('not ruled (Q-CASE14-2')
+  })
+  test('D2-68: the gate\'s own copy is relative 1e-6; it accepts the ruled band and refuses another, on its own', () => {
+    const gate = (sf: ReturnType<typeof safety>) => applyS2Rules(judged(), rc14(sf), () => undefined, { classA: 0.01 }).keys.map(k => k.status)
+    expect(gate(safety(10, { kind: 'relative', value: 1e-6 }, 'plateau'))).toEqual(['green', 'green', 'green'])
+    expect(gate(safety(10, { kind: 'relative', value: 1e-5 }))).toEqual(['reported', 'reported', 'green'])
+    expect(gate(safety(10, { kind: 'absolute', value: 1e-6 }))).toEqual(['reported', 'reported', 'green'])
   })
   test('D2-66: the direction-only hold\'s label is boundary-limited (SR-01)', () => {
     const k = s2(receipt({}, { labels: ['MP p held; outlet closed when the hold needs inflow (Q-RC53-HOLD)'] })).keys[0]!

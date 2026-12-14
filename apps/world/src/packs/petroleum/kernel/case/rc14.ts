@@ -5,8 +5,9 @@
 // received input at the CG node stuck at no demand (no cross.ts, D2-61), and the press of `PSD-manual-silvia-cr`. The
 // run ends by D2-58's rule with the owner's n (Q-PLAN14-6 (a), D2-65 amended): after the last wing or master reaches
 // travel 0, once 13PT0011 has not risen above a band over n consecutive safety-node scans (a fall or a plateau confirms
-// the maximum; the band is Q-CASE14-2's, `rc14Band`, refused until ruled), or at the cap (D2-67: D2-41's rc52Cap_s after
-// the step, a D2-54 stop, the peak absent 'maximum not confirmed: cap (D2-41)'). Keys: the peak at 13PT0011's
+// the maximum; the band is Q-CASE14-2's, D2-68: `rc52RelativeChangeLimit` × p), or at the cap (D2-67: D2-41's rc52Cap_s
+// after the step, a D2-54 stop, the peak absent 'maximum not confirmed: cap (D2-41)'). Not confirmed, the run carries
+// 13PT0011's trace after the last closure (D2-68), and streams it per 60 s window to a sink (the runner's --trace-out). Keys: the peak at 13PT0011's
 // binding (the line's first cell, Q-PLAN14-2 (a)) against each point's reference, the largest |Δ| (expected red,
 // Q-PLAN14-1 (a), CR-51), measured only once the fall is confirmed; isolation from the CG LB.PSD latch to the last wing
 // or master at travel 0 (Q-PLAN14-3 (a)) minus the reference (30.1 s), as |Δ|; the final-element, level and limit counts.
@@ -29,7 +30,7 @@ import type { LoggedStateEntry } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import type { CaseKeyResult } from './keys.ts'
 import { connectedFieldAt, heldAtPoint, rc47PreRun_s, type Rc47PointInput } from './rc47.ts'
-import { rc52Cap_s, type Rc52Stop } from './rc52.ts'
+import { rc52Cap_s, rc52RelativeChangeLimit, type Rc52Stop } from './rc52.ts'
 import { reached, referenceItems, transientRun } from './rc53.ts'
 
 export const rc14Points = ['RC-50', 'rf1'] as const
@@ -56,9 +57,8 @@ export const rc14Cap = (ruling: Rc14Cap | undefined = rc14CapRuling): Rc14Cap =>
 /** The band "not rising" is judged within (D2-65 amended): relative (× the pressure at the window's start) or absolute,
  * Pa, with the ruling it comes from. */
 export interface Rc14Band { readonly kind: 'relative' | 'absolute'; readonly value: number; readonly source: string }
-/** The owner's answer to Q-CASE14-2: none yet, so RC-14 refuses to run (`rc14Band`). Set it from the ruling only (the
- * recommended reading is D2-07 (ii)'s `rc52RelativeChangeLimit`, relative). */
-export const rc14BandRuling: Rc14Band | undefined = undefined
+/** The owner's answer to Q-CASE14-2 (a), D2-68: D2-07 (ii)'s relative-change limit, `rc52RelativeChangeLimit`, × p. */
+export const rc14BandRuling: Rc14Band | undefined = { kind: 'relative', value: rc52RelativeChangeLimit, source: 'owner Q-CASE14-2 (a), D2-68: rc52RelativeChangeLimit (D2-07 (ii))' }
 /** The band a run uses: the ruling's; no ruling, or a band not finite and positive, refuses (no default). */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
 export const rc14Band = (ruling: Rc14Band | undefined = rc14BandRuling): Rc14Band =>
@@ -97,6 +97,34 @@ export const rc14EndReached = (rule: Rc14EndRule, state: Rc14EndState): Rc14Conf
   }
   return fell ? 'fall' : 'plateau'
 }
+
+/** D2-68: the most samples a receipt's trace holds before it is decimated (the owner's "a few thousand points"). */
+export const rc14TraceMaxPoints = 4000 // xbuild:literal owner D2-68: "a few thousand points"
+/** One sample of 13PT0011's binding pressure at a safety-node scan: [t_s, p_Pa]. */
+export type Rc14Sample = readonly [t_s: number, p_Pa: number]
+/** D2-68: 13PT0011's trace after the last closure, carried when the maximum is not confirmed. */
+export interface Rc14Trace {
+  readonly tag: 'OP01.CG.13PT0011'; readonly from_s: number; readonly scans: number
+  readonly sampling: 'every safety-node scan' | 'min and max of each bucket of scans'; readonly scansPerBucket?: number
+  readonly samples: ReadonlyArray<Rc14Sample>; readonly source: string
+}
+/** The trace of `samples` (each scan from the last closure `from_s`): every scan up to `maxPoints`, else each bucket of
+ * ⌈scans / ⌊maxPoints / 2⌋⌉ consecutive scans keeps its minimum and its maximum scan, in time order (≤ maxPoints). */
+// spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
+export const rc14Trace = (from_s: number, samples: ReadonlyArray<Rc14Sample>, maxPoints: number = rc14TraceMaxPoints): Rc14Trace => {
+  const base = { tag: 'OP01.CG.13PT0011' as const, from_s, scans: samples.length, source: 'owner D2-68 (Q-CASE14-2): the trace after the last closure when the maximum is not confirmed' }
+  if (samples.length <= maxPoints) return { ...base, sampling: 'every safety-node scan', samples }
+  const bucket = Math.ceil(samples.length / Math.floor(maxPoints / 2)), kept: Rc14Sample[] = []
+  for (let i = 0; i < samples.length; i += bucket) {
+    let lo = i, hi = i
+    for (let k = i; k < Math.min(i + bucket, samples.length); k++) { if (samples[k]![1] < samples[lo]![1]) lo = k; if (samples[k]![1] > samples[hi]![1]) hi = k }
+    for (const k of lo === hi ? [lo] : [Math.min(lo, hi), Math.max(lo, hi)]) kept.push(samples[k]!)
+  }
+  return { ...base, sampling: 'min and max of each bucket of scans', scansPerBucket: bucket, samples: kept }
+}
+/** Where a run streams its trace samples as it goes, once per 60 s window and at the end (D2-68: a killed run has no
+ * receipt). */
+export type Rc14TraceSink = (samples: ReadonlyArray<Rc14Sample>) => void
 
 /** The arming at t = 0⁺: both PSD nodes (ESD nodes as data), the received-input failure from 0, the PSD press at 0. */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
@@ -142,14 +170,16 @@ export interface Rc14PointRun {
   readonly loggedStates: ReadonlyArray<LoggedStateEntry>
   readonly tableSha256: string
   readonly stopped?: Rc14Stop | undefined
+  /** D2-68: present when the maximum is not confirmed and the last wing or master closed. */
+  readonly trace?: Rc14Trace | undefined
 }
 
 const stack = (volumeId: string) => one(op01DesignBasisS2.get('pressureStacksS2') as unknown as ReadonlyArray<Readonly<Record<string, number | string>>>, s => s.volumeId === volumeId, `op01-design-basis-s2#pressureStacksS2[volumeId=${volumeId}]`)
 
-/** RC-14 at `point`, run until `endRule`, a stop, or the ruled `cap` (Q-CASE14-1). */
+/** RC-14 at `point`, run until `endRule`, a stop, or the ruled `cap` (Q-CASE14-1); `sink` gets the trace as it grows. */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
 // spec: model/reference-cases.md#s2-gate-keys-per-case
-export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, cap: Rc14Cap, endRule: Rc14EndRule = rc14EndRule(rc14Band())): Rc14PointRun => {
+export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, cap: Rc14Cap, endRule: Rc14EndRule = rc14EndRule(rc14Band()), sink?: Rc14TraceSink): Rc14PointRun => {
   const cpu0 = cpu_s(), cap_s = cap.cap_s
   const { field, options } = connectedFieldAt({ ...input, pointId: point }, { ...heldAtPoint(point, input.connections), mpPressureHeld: true })
   const startCpu = cpu_s() - cpu0, scan_s = options.integrator.scanPeriod_s
@@ -161,7 +191,9 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const latchOf = (tag: string) => cg.safety!().nodes.concat(silvia.steady.safety!().nodes).flatMap(n => n.latches).find(l => l.tag === tag && l.latched)?.at_s
   const peaks = new Map<string, number>(), at = (k: string, p: number) => peaks.set(k, Math.max(peaks.get(k) ?? p, p))
   const crossed: { pah?: number; pahh?: number } = {}
-  const after: number[] = []
+  const after: number[] = [], samples: Rc14Sample[] = []
+  let flushed = 0, flushedWindow = 0
+  const flush = () => { if (sink !== undefined && samples.length > flushed) { sink(samples.slice(flushed)); flushed = samples.length } }
   let isolated: number | undefined, confirmed: number | undefined, confirmedBy: Rc14Confirmation | undefined, peak13 = { t_s: Number.NaN, p: Number.NEGATIVE_INFINITY }
   const read = (t_s: number): number => {
     const cells = field.connection(lineItem).cells
@@ -179,7 +211,8 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
       const valves = trees()
       if (isolated === undefined && valves.length > 0 && valves.every(v => v.closed_s !== undefined)) isolated = Math.max(...valves.map(v => v.closed_s!))
       if (isolated === undefined || t_s < isolated - scan_s / 2 || confirmed !== undefined) return
-      after.push(p)
+      after.push(p); samples.push([t_s, p])
+      if (Math.floor(t_s / rc47PreRun_s) > flushedWindow) { flushedWindow = Math.floor(t_s / rc47PreRun_s); flush() }
       confirmedBy = rc14EndReached(endRule, { isolated_s: isolated, pressures_Pa: after })
       if (confirmedBy !== undefined) confirmed = t_s
     },
@@ -192,7 +225,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
     return { to_s, window: to_s === window }
   }
   let run: ReturnType<typeof transientRun>
-  try { run = transientRun(field, next) } finally { unwatch() }
+  try { run = transientRun(field, next) } finally { unwatch(); flush() }
   // next() ends only on a confirmation or at the cap: no confirmation and no stop is the cap (D2-67, a D2-54 stop).
   const { reports, simulated_s } = run, stopped = run.stopped !== undefined ? rc14StopOf(run.stopped) : confirmed === undefined ? rc14CapStop(cap, simulated_s) : undefined
   field.sampleLoggedStates(simulated_s)
@@ -222,6 +255,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   return {
     pointId: point, keys, start: field.start.residual, reports, simulated_s, safety: { nodes, valves }, loggedStates: field.loggedStates(), tableSha256: options.propertyTable.sha256,
     ...(confirmed === undefined || confirmedBy === undefined ? {} : { end: { rule: endRule, t_s: confirmed, confirmedBy } }), ...(stopped === undefined ? {} : { stopped }),
+    ...(confirmed === undefined && isolated !== undefined ? { trace: rc14Trace(isolated, samples) } : {}),
     phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
     log: {
       endRule, cap, confirmed_s: confirmed, confirmedBy, mpHold: silvia.steady.valveRecords?.().mpHold,

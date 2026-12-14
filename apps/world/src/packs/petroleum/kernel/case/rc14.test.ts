@@ -1,14 +1,15 @@
 // Boundary tests of kernel/case/rc14.ts: the end rule with the owner's n and a band as a test input (Q-PLAN14-6 (a),
-// D2-65 amended; the band itself is Q-CASE14-2's, refused until ruled), the end test (a fall confirms, a plateau within
+// D2-65 amended; the band Q-CASE14-2's, D2-68: rc52RelativeChangeLimit), the end test (a fall confirms, a plateau within
 // the band confirms, a creep above it does not), the cap (D2-67) and its stop, the CR-50 stop naming and the peak key's
-// branches (confirmed; cap; CR-50 stop before and after confirmation), the arming, and the keys over the points.
+// branches (confirmed; cap; CR-50 stop before and after confirmation), the arming, the keys over the points, and the trace
+// after the last closure (D2-68: every scan, or min and max per bucket past the limit).
 import { describe, expect, test } from 'bun:test'
 import type { Rc52Stop } from './rc52.ts'
 import { rc52Cap_s, rc52RelativeChangeLimit } from './rc52.ts'
-import { bandAt, rc14Arming, rc14Band, rc14BandRuling, rc14Cap, rc14CapRuling, rc14CapStop, rc14EndReached, rc14EndRule, rc14FallScans, rc14KeysOver, rc14PeakCapReason, rc14PeakKey, rc14PeakNotConfirmed, rc14StopOf, type Rc14Key } from './rc14.ts'
+import { bandAt, rc14Trace, rc14TraceMaxPoints, rc14Arming, rc14Band, rc14BandRuling, rc14Cap, rc14CapRuling, rc14CapStop, rc14EndReached, rc14EndRule, rc14FallScans, rc14KeysOver, rc14PeakCapReason, rc14PeakKey, rc14PeakNotConfirmed, rc14StopOf, type Rc14Key } from './rc14.ts'
 
-/** A test input (Q-CASE14-2 is open): the recommended reading, D2-07 (ii)'s relative-change limit. */
-const band = { kind: 'relative' as const, value: rc52RelativeChangeLimit, source: 'test input: Q-CASE14-2 (a) as recommended' }
+/** The ruled band (D2-68): D2-07 (ii)'s relative-change limit. */
+const band = rc14Band()
 const rule = rc14EndRule(band)
 const falling = (n: number) => [6.70e6, 6.72e6, ...Array.from({ length: n }, (_, k) => 6.72e6 - (k + 1) * 10)]
 const cr50: Rc52Stop = { kind: 'unsupported', unit: 'plan-RC-13 (link reverse flow)', message: 'OP01.CG.13XV0010 at Δp 0', t_s: 1300 }
@@ -20,10 +21,10 @@ describe('the RC-14 end rule (D2-58, Q-PLAN14-6 (a))', () => {
     expect(() => rc14EndRule(band, 0)).toThrow('unsupported')
     expect(() => rc14EndRule(band, 2.5)).toThrow('unsupported')
   })
-  test('the band hook: no ruling yet refuses (Q-CASE14-2); a band not finite and positive refuses', () => {
-    expect(rc14BandRuling).toBeUndefined()
-    expect(() => rc14Band()).toThrow('owner Q-CASE14-2')
-    expect(() => rc14EndRule(rc14Band())).toThrow('owner Q-CASE14-2')
+  test('the band hook is the ruled constant (D2-68: rc52RelativeChangeLimit, relative); a band not finite and positive refuses', () => {
+    expect(rc14BandRuling).toEqual({ kind: 'relative', value: rc52RelativeChangeLimit, source: 'owner Q-CASE14-2 (a), D2-68: rc52RelativeChangeLimit (D2-07 (ii))' })
+    expect(rc14Band()).toBe(rc14BandRuling!)
+    expect(rc14Band().value).toBe(rc52RelativeChangeLimit)
     expect(() => rc14Band({ ...band, value: 0 })).toThrow('unsupported')
     expect(() => rc14Band({ ...band, value: Number.NaN })).toThrow('unsupported')
     expect([bandAt(band, 5e6), bandAt({ kind: 'absolute', value: 27235 }, 5e6)]).toEqual([5, 27235])
@@ -80,6 +81,26 @@ describe('the cap hook (Q-CASE14-1 (a), D2-67)', () => {
     expect(rc14Cap()).toEqual({ cap_s: 3600, source: 'owner Q-CASE14-1 (a), D2-67: rc52Cap_s (D2-41)' })
     expect(rc14Cap({ cap_s: 3600, source: 'D2-41' })).toEqual({ cap_s: 3600, source: 'D2-41' })
     expect(() => rc14Cap({ cap_s: 0, source: 'x' })).toThrow('unsupported')
+  })
+})
+
+describe('the trace after the last closure (D2-68)', () => {
+  const samples = (n: number) => Array.from({ length: n }, (_, k) => [35 + k * 0.1, 6.7e6 + ((k * 37) % 101)] as const)
+  test('up to the limit: every scan, from the last closure', () => {
+    const t = rc14Trace(35, samples(50))
+    expect(t).toMatchObject({ tag: 'OP01.CG.13PT0011', from_s: 35, scans: 50, sampling: 'every safety-node scan' })
+    expect(t.samples).toEqual(samples(50))
+    expect(rc14TraceMaxPoints).toBe(4000)
+  })
+  test('past the limit: each bucket keeps its min and max scan, in time order; the global extremes survive', () => {
+    const all = samples(35965), t = rc14Trace(35, all)
+    expect(t).toMatchObject({ scans: 35965, sampling: 'min and max of each bucket of scans', scansPerBucket: 18 })
+    expect(t.samples.length).toBeLessThanOrEqual(rc14TraceMaxPoints)
+    const ps = all.map(s => s[1]), kept = t.samples.map(s => s[1])
+    expect([Math.min(...kept), Math.max(...kept)]).toEqual([Math.min(...ps), Math.max(...ps)])
+    expect(t.samples.every((s, k) => k === 0 || s[0] > t.samples[k - 1]![0])).toBe(true)
+    const first = all.slice(0, 18).map(s => s[1])
+    expect(t.samples.slice(0, 2).map(s => s[1]).sort((a, b) => a - b)).toEqual([Math.min(...first), Math.max(...first)])
   })
 })
 

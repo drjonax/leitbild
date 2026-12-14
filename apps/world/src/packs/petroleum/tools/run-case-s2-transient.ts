@@ -2,16 +2,19 @@
 // plan-rc53-rc13-rc14: one dispatcher for the two cases of the same shape, start, arming at t = 0⁺, run to an end rule).
 // `--case RC-53` runs kernel/case/rc53.ts at rf1; `--case RC-14 --point RC-50[,rf1]` runs kernel/case/rc14.ts per point
 // (REL: RC-50 first) with the owner's end rule (D2-58, Q-PLAN14-6 (a), D2-65 amended: n = rc14FallScans, the band of
-// Q-CASE14-2: `rc14Band` refuses until ruled) and the cap (D2-67: `rc14Cap`, D2-41's 3 600 s). No smoke or n override (REL case-rc53-rc14). Each point's records go
+// Q-CASE14-2, D2-68: `rc52RelativeChangeLimit` × p) and the cap (D2-67: `rc14Cap`, D2-41's 3 600 s). No smoke or n override
+// (REL case-rc53-rc14). `--trace-out <path>` (D2-68): 13PT0011's samples after the last closure are appended to a CSV
+// (pointId,t_s,p_Pa; every scan) at each 60 s window, so a run the CPU guard kills leaves its trace. Each point's records go
 // into one receipt in RC-52's pattern: keys over the points, perf per phase (integratorBudget from the run alone, SE-R07;
 // on RC-14 from rf1 when it ran, RC-13 blocked), the F0 boundary at 20VA002 as context (D2-40), the start residual,
 // the safety record (nodes, latches, elements, not-evaluated rows, injections, end), the logged states (D2-48), and a
 // stop per point (Rc52Stop's shape, SR-06, D2-54). A validity event at a point's start stops that point only (D2-34, as
 // RC-47/52): its keys absent with the event's reason, the other points run.
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { cpuUsage } from 'node:process'
 import type { CaseReceipt } from '../gates/receipt.ts'
 import type { Rc47PointInput } from '../kernel/case/rc47.ts'
-import { rc14Arming, rc14Band, rc14Cap, rc14EndRule, rc14KeyNames, rc14KeysOver, rc14Points, runRc14Point, type Rc14Point, type Rc14PointRun } from '../kernel/case/rc14.ts'
+import { rc14Arming, rc14Band, rc14Cap, rc14EndRule, rc14KeyNames, rc14KeysOver, rc14Points, runRc14Point, type Rc14Point, type Rc14PointRun, type Rc14TraceSink } from '../kernel/case/rc14.ts'
 import { rc53Arming, runRc53, type Rc53Run } from '../kernel/case/rc53.ts'
 import type { CaseKeyResult } from '../kernel/case/keys.ts'
 import type { SafetyArming } from '../kernel/logic/safety-node.ts'
@@ -41,12 +44,19 @@ export interface TransientCase {
   readonly runPoint: (input: Omit<Rc47PointInput, 'pointId'>, pointId: string, cpu_s: () => number) => TransientPointRun
 }
 
-/** The case's entry: RC-53 at rf1; RC-14 with the ruled cap (D2-67) and the owner's end rule with the ruled band
- * (refuses until Q-CASE14-2 is answered). */
-export const transientCase = (caseId: TransientCaseId): TransientCase => {
+/** D2-68: the `--trace-out` sidecar: the file is created with its header now, and each point's samples appended as its
+ * run streams them. */
+export const traceSidecar = (path: string): ((pointId: string) => Rc14TraceSink) => {
+  writeFileSync(path, 'pointId,t_s,p_Pa\n')
+  return pointId => samples => appendFileSync(path, samples.map(([t, p]) => `${pointId},${t},${p}\n`).join(''))
+}
+
+/** The case's entry: RC-53 at rf1; RC-14 with the ruled cap (D2-67), the owner's end rule with the ruled band (D2-68)
+ * and, given `traceOut`, the trace sidecar. */
+export const transientCase = (caseId: TransientCaseId, options: { readonly traceOut?: string | undefined } = {}): TransientCase => {
   if (caseId === 'RC-53') return { caseId, points: ['rf1'], runPoint: (input, _, cpu_s) => ({ ...runRc53(input, cpu_s), pointId: 'rf1' as const }) }
-  const cap = rc14Cap(), rule = rc14EndRule(rc14Band())
-  return { caseId, points: rc14Points, runPoint: (input, pointId, cpu_s) => runRc14Point(input, pointId as Rc14Point, cpu_s, cap, rule) }
+  const cap = rc14Cap(), rule = rc14EndRule(rc14Band()), sidecar = options.traceOut === undefined ? undefined : traceSidecar(options.traceOut)
+  return { caseId, points: rc14Points, runPoint: (input, pointId, cpu_s) => runRc14Point(input, pointId as Rc14Point, cpu_s, cap, rule, sidecar?.(pointId)) }
 }
 
 const injections = (arming: SafetyArming) => [
@@ -88,7 +98,7 @@ export const transientReceiptFields = (caseId: TransientCaseId, all: ReadonlyArr
       safety: { points: runs.map(r => ({ pointId: r.pointId, nodes: r.safety.nodes, injections: injections(arming), ...('end' in r && r.end !== undefined ? { end: { rule: `${r.end.rule.kind} (D2-58, D2-65 amended)`, fallScans: r.end.rule.fallScans, band: { ...r.end.rule.band }, confirmedBy: r.end.confirmedBy, source: r.end.rule.source, t_s: r.end.t_s } } : {}) })) },
       ...(stoppedPoints.length > 0 ? { stoppedPoints } : {}),
       ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48 and D2-51: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary and at the run end (sampledAt_s)' } } } : {}),
-      [caseId === 'RC-53' ? 'rc53' : 'rc14']: { points: runs.map(r => ({ pointId: r.pointId, simulated_s: r.simulated_s, start: r.start, valves: r.safety.valves, log: r.log })) },
+      [caseId === 'RC-53' ? 'rc53' : 'rc14']: { points: runs.map(r => ({ pointId: r.pointId, simulated_s: r.simulated_s, start: r.start, valves: r.safety.valves, log: r.log, ...('trace' in r && r.trace !== undefined ? { trace: r.trace } : {}) })) },
     },
     diagnostics: { points: all.map((r, k) => ({ pointId: r.pointId, ...(ran(r) ? { integrator: mergedDiagnostics(r.reports) } : {}), ...timing[k] })) },
   }
