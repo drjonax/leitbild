@@ -5,7 +5,8 @@ import { describe, expect, test } from 'bun:test'
 import { caseReceiptSchema } from '../../gates/receipt.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
-import { rc53Arming, rc53Labels, rc53RunLength_s, rc53SifExceedance, reached, referenceItems, transientRun } from './rc53.ts'
+import { endStateErrors, expectedEndState } from '../logic/levels.ts'
+import { rc53Arming, rc53CheckUndetermined, rc53Labels, rc53RunLength_s, rc53SifExceedance, reached, referenceItems, transientRun } from './rc53.ts'
 
 describe('rc53', () => {
   test('run length: 122 + 117 + 110 s of #processSafetyTimes[initiator=LALL]', () => expect(rc53RunLength_s()).toBe(349))
@@ -24,6 +25,30 @@ describe('rc53', () => {
     const key = { key: 'rc53SifResponseExceedanceError_s', status: 'measured', value: 0, elements: [{ element: 'OP01.S.20XV5001', error: 0 }], labels: [...rc53Labels, 'MP p held (W2-23)'], boundaryLimited: true }
     expect(caseReceiptSchema.shape.keys.parse([key])).toHaveLength(1)
   })
+})
+
+// fix-rc53-f0, owner D2-66 fallback (b): after a stop the check count is measured only if every item is fixed before it.
+describe('rc53CheckUndetermined (D2-66 (b))', () => {
+  const expected = expectedEndState('RC-53')
+  const latch = (tag: string, at_s: number, firstOut: string[] = []) => ({ tag, kind: 'SB' as const, latched: true, at_s, firstOut })
+  const xv = { tag: 'OP01.S.20XV5001', action: 'close', element: 'on-off', commanded_s: 159.2, closed_s: 162.2 }
+  const heater = { tag: 'OP01.S.20HA5001', action: 'trip', element: 'heater', commanded_s: 162.3 }
+  const lall = latch('OP01.S.SB.20VA005-LALL', 159.1, ['20VA005-LALL'])
+  test('the second run: the heater trip falls after the stop at 162.25 s, so the key is not determined', () => {
+    const errors = endStateErrors([lall, latch('OP01.S.SB.DT-20HA5001', 162.2)] as never, [xv] as never, expected)
+    expect(errors.map(e => e.tag)).toEqual(['OP01.S.20HA5001'])
+    const open = rc53CheckUndetermined(errors, expected, 159.1)
+    expect(open[0]).toStartWith('finalElement OP01.S.20HA5001')
+    // the must-not items are open until the run's end: a stop never fixes them unless violated
+    expect(open.slice(1)).toEqual(['lbMustNotLatch OP01.S.LB.PSD (not violated yet)', 'lbMustNotLatch OP01.S.LB.USD-20VA002 (not violated yet)', 'mustNotAct OP01.S.20XV5002 (not violated yet)', 'mustNotAct OP01.S.20XV5003 (not violated yet)'])
+  })
+  test('every item fixed before the stop (each must met, each must-not violated): nothing open', () => {
+    const errors = endStateErrors([lall, latch('OP01.S.SB.DT-20HA5001', 162.2), { tag: 'OP01.S.LB.PSD', kind: 'LB', latched: true, at_s: 100, firstOut: [] }, { tag: 'OP01.S.LB.USD-20VA002', kind: 'LB', latched: true, at_s: 100, firstOut: [] }] as never,
+      [xv, heater, { tag: 'OP01.S.20XV5002', action: 'close', element: 'on-off', commanded_s: 100 }, { tag: 'OP01.S.20XV5003', action: 'close', element: 'on-off', commanded_s: 100 }] as never, expected)
+    expect(errors.every(e => e.item === 'lbMustNotLatch' || e.item === 'mustNotAct')).toBe(true)
+    expect(rc53CheckUndetermined(errors, expected, 159.1)).toEqual([])
+  })
+  test('LALL not detected at the stop is open', () => expect(rc53CheckUndetermined([], { ...expected, lbMustNotLatch: [], mustNotAct: [] }, undefined)).toEqual(['LALL detection (not reached)']))
 })
 
 describe('transientRun (D2-51, D2-54)', () => {

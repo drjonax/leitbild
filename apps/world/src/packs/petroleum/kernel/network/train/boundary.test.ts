@@ -9,7 +9,12 @@ import { loadPropertyTableS2, s2PropertyFace } from '../../properties/table-s2/a
 import { stateAtPT } from '../../properties/uv.ts'
 import { ValidityEvent } from '../../properties/validity.ts'
 import { lumpedHeldHeat, solveF0WithBoundaries, type TrainEntry } from './boundary.ts'
-import type { SplitNode, Train } from './topology.ts'
+import { extendedSweeps, extrapolateDominantMode } from './extrapolate.ts'
+import { assembleTrain, gasRoute, type SplitNode, type Train } from './topology.ts'
+import { loadPropertyTable } from '../../properties/table-reader.ts'
+import { trainInputsAt } from '../inputs.ts'
+import { faceOf, fieldStream, molesOf, streamFaceOf } from '../subsystem-f2.ts'
+import { heldStateAt, silviaFeedAt } from '../subsystem-f2-silvia-held.ts'
 
 const components = op01FluidBasis.get('components') as ReadonlyArray<string>
 const table = loadPropertyTableS2()
@@ -81,5 +86,50 @@ describe('D2-29: an internal F0 stream that cannot be evaluated', () => {
   test('a boundary stream that cannot be evaluated still raises', () => {
     const bad = (volumeId: string, streamId?: string) => (streamId !== '27VG001-gas' ? face(volumeId) : { ...face(volumeId), ksetAt: () => { throw new ValidityEvent('validity-event-cell', 'cell [0,0, test]') } })
     expect(() => solveF0WithBoundaries(train, entries, ['OP01.S.20VA002', 'OP01.S.27VG001'], bad, () => held)).toThrow('validity-event-cell')
+  })
+})
+
+// fix-rc53-f0: the dominant-mode extrapolation past the sweep bound. On a scalar contraction x ← r·x + c one
+// extrapolation lands on the fixed point c/(1 − r); a step that would empty a component flow is shortened to it.
+describe('extrapolateDominantMode', () => {
+  test('a geometric sweep: one extrapolation reaches the fixed point', () => {
+    const r = 0.984, c = 3, before = new Map([['s', Float64Array.of(10)]]), streams = new Map([['s', Float64Array.of(r * 10 + c)]])
+    expect(extrapolateDominantMode(streams, before, r)).toBeCloseTo(r / (1 - r), 9)
+    expect(streams.get('s')![0]).toBeCloseTo(c / (1 - r), 9)
+  })
+  test('a step that would take a flow below 0 is shortened to empty it, never past', () => {
+    const before = new Map([['s', Float64Array.of(2, 1)]]), streams = new Map([['s', Float64Array.of(1, 1.5)]])
+    expect(extrapolateDominantMode(streams, before, 0.9)).toBe(1)
+    expect(Array.from(streams.get('s')!)).toEqual([0, 2])
+  })
+  test('the extension is the bound once more', () => expect(extendedSweeps(704)).toBe(1408))
+})
+
+// fix-rc53-f0: Silvia's F0 train at rf1 with the MP gas entry at 0 (D2-66 floating) and 20VA002's oil at a tenth of the
+// hot reference (20LV2001 throttling): the LP/MP condensate loop contracts at about 0.99 per sweep, beyond the bound of
+// 4 per node and component (704); the second RC-53 run stopped there at 162.25 s. Within the extension it settles,
+// and every mole of the entries leaves by the train's boundaries or crosses back.
+describe('Silvia F0 with the MP gas closed (RC-53 floating)', () => {
+  const pointId = 'rf1', feed = { streamId: 'wells-inlet', fieldLifePoint: 'late' }
+  const s1 = trainInputsAt(feed.streamId, feed.fieldLifePoint, loadPropertyTable()), recycles = new Set(s1.recycleValveTags)
+  const s2 = (op01FieldHotReference.get('fieldStreams' as never) as ReadonlyArray<{ streamId: string; pointId: string; massFlow_kg_per_s: number; moleFraction_mol_per_mol: number[] }>).filter(s => s.pointId === pointId)
+  const silvia = assembleTrain({ ...s1, streams: s1.streams.map(s => { const at = recycles.has(s.tag) ? s2.find(x => x.streamId === s.streamId) : undefined; return at === undefined ? s : { ...s, massFlow_kg_per_s: at.massFlow_kg_per_s, moleFraction_mol_per_mol: at.moleFraction_mol_per_mol } }) })
+  const held = (node: string) => heldStateAt(node, pointId, feed.fieldLifePoint)
+  const faces = (volumeId: string, streamId?: string) => (streamId === undefined ? faceOf(table, volumeId) : streamFaceOf(table, volumeId, streamId))
+  const silviaFeed = silviaFeedAt(feed, pointId, table)
+  const at = (id: string, to: string, k: number, volumeId = 'OP01.S.20VA002'): TrainEntry => {
+    const s = fieldStream(id, pointId), n = molesOf(s.massFlow_kg_per_s * k, s.moleFraction_mol_per_mol)
+    return { streamId: id, to, component_mol_per_s: n, enthalpy_W: k === 0 ? 0 : stateAtPT(faceOf(table, volumeId), n, s.pressure_Pa, s.temperature_K, false).H_J }
+  }
+  const entriesAt = (gas: number, oil: number): TrainEntry[] => [{ streamId: feed.streamId, to: silvia.entry.to, component_mol_per_s: silviaFeed.moles, enthalpy_W: silviaFeed.state.H_J },
+    { ...at('20VA005-gas', '27VG001', 1, 'OP01.S.20VA005'), streamId: '20PV5001-gas' }, at('20VA002-gas', gasRoute(s1, 'mp-gas').id, gas), at('20VA002-oil', '20VA003', oil), at('20VA002-water', 'mp-water', 1)]
+  const boundaries = ['OP01.S.20VA002', 'OP01.S.27VG001'] as const
+  test.each([[0, 0.1], [0, 1], [1, 1]])('MP gas × %d, oil × %d: settles and balances', (gas, oil) => {
+    const e = entriesAt(gas, oil), solution = solveF0WithBoundaries(silvia, e, boundaries, faces, held)
+    const sum = (flows: ReadonlyArray<{ component_mol_per_s: Float64Array }>, i: number) => flows.reduce((s, f) => s + f.component_mol_per_s[i]!, 0)
+    const out = [...solution.boundaryOutflows.map(o => o.flow), ...solution.crossings.filter(c => c.direction === 'f0-to-f2').map(c => c.flow)]
+    // to the sweep's noise floor, √ε of the entries' total (its stall exit)
+    const total = e.reduce((s, f) => s + f.component_mol_per_s.reduce((a, b) => a + b, 0), 0)
+    components.forEach((_, i) => expect(Math.abs(sum(out, i) - sum(e, i)) / total).toBeLessThan(Math.sqrt(Number.EPSILON)))
   })
 })

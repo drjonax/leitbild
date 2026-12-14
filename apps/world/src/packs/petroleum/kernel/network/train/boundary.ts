@@ -14,6 +14,7 @@ import { splitToOutlets } from '../../properties/node-split.ts'
 import { stateAtPT } from '../../properties/uv.ts'
 import { ValidityEvent } from '../../properties/validity.ts'
 import { edgeFlow } from './edges.ts'
+import { sweepExtension } from './extrapolate.ts'
 import type { Train } from './topology.ts'
 
 /** One entry into the F0 train: component flows, mol/s, and their enthalpy flow, W, into node `to`. */
@@ -80,9 +81,10 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
   }
   const maxSweeps = 4 * train.nodes.length * nc // xbuild:literal bound on substitution sweeps (4 per node and component), as solve.ts
   let sweeps = 0
+  const extension = sweepExtension(maxSweeps, streams) // fix-rc53-f0: past the bound, extrapolated (train/extrapolate.ts)
   for (let change = Infinity, last = Infinity; ; sweeps++) {
-    if (sweeps >= maxSweeps) throw new ValidityEvent('network-not-converged', `the F0 network with boundaries did not reach a fixed point in ${maxSweeps} sweeps`)
-    change = 0
+    if (sweeps >= extension.bound) throw new ValidityEvent('network-not-converged', `the F0 network with boundaries did not reach a fixed point in ${maxSweeps} sweeps nor in ${maxSweeps} more with dominant-mode extrapolation`)
+    change = 0, extension.start(sweeps)
     for (const { node, kset } of nodes) {
       const split = splitToOutlets(feedOf(node.id), { volumeId: node.id, kset, outletPhases: node.outletPhases })
       node.outlets.forEach((outlet, j) => { split.moles[j]!.forEach((v, i) => { change = Math.max(change, Math.abs(v - streams.get(outlet.streamId)![i]!)) }); streams.set(outlet.streamId, Float64Array.from(split.moles[j]!)) })
@@ -91,7 +93,8 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
     last = change
     // To round-off (numerics): converged where the change is at a few ulps of the scale, or where it no longer shrinks
     // once below √ε of it (the sweep's own noise floor).
-    if (change <= 64 * Number.EPSILON * scale || (rate >= 1 && change <= Math.sqrt(Number.EPSILON) * scale)) break // xbuild:literal numerical: 64 ulps
+    if (change <= 64 * Number.EPSILON * scale || (rate >= 1 && extension.mayStall() && change <= Math.sqrt(Number.EPSILON) * scale)) break // xbuild:literal numerical: 64 ulps
+    if (extension.after(rate)) last = Infinity
   }
   // Enthalpy of each node's outlets at its held state. D2-29: an internal stream that cannot be evaluated is kept as its
   // event; a boundary stream or a crossing that reads it raises it (as before), the implied-heat log marks its node.

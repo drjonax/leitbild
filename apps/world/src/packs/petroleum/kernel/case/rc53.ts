@@ -14,13 +14,14 @@
 // direction-only (subsystem-f2-silvia.ts), so it runs on past 20XV5001's closure to the run length; the check count,
 // which falls after the closure, carries the hold's label (boundary-limited), the SIF key is fixed at the closure (at
 // or before the first switch) and does not; the hold's switches are logged. A key a stop leaves unreached keeps (b)'s
-// rule: measured if fixed at or before the stop, absent otherwise.
+// rule: measured if fixed at or before the stop, absent otherwise. The check count after a stop is measured only when
+// every one of its items is fixed before it (`rc53CheckUndetermined`; fix-rc53-f0), else absent with the stop reason.
 import { op01RcReferenceOutputsS2 } from '../../blocks/op01-rc-reference-outputs-s2.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
 import { one } from '../../blocks/reader.ts'
 import { conditionMet } from '../logic/ce.ts'
-import { endStateErrors, expectedEndState } from '../logic/levels.ts'
+import { endStateErrors, expectedEndState, type EndStateError, type ExpectedEndState } from '../logic/levels.ts'
 import { boundaryLimitedItems, type SafetyArming, type SafetyNodeRecord } from '../logic/safety-node.ts'
 import type { OnOffValveRecord } from '../equipment/on-off-valve.ts'
 import { failHigh } from '../measurement/injection.ts'
@@ -83,6 +84,19 @@ export const rc53Arming = (): SafetyArming => ({ nodes: ['OP01.S.NODE.PSD-1', 'O
 // spec: model/reference-cases.md#s2-gate-keys-per-case
 export const rc53SifExceedance = (detected_s: number | undefined, closed_s: number | undefined, runLength_s: number, processSafetyTime_s: number): number =>
   detected_s === undefined ? unsupported('code-rc53', 'the SIF response with LALL never reached (a check failure)') : Math.max(0, (closed_s ?? runLength_s) - detected_s - processSafetyTime_s)
+
+/** Owner D2-66 fallback (b) for rc53CheckError_count after a stop (fix-rc53-f0): the items not yet fixed at the stop.
+ * A must item (final element, SB or LB latch, first-out) is fixed once met; a must-not item (LB must not latch, must not
+ * act) only once violated, since the rest of the run could still violate it; the LALL detection once detected. The key
+ * is measured only where this is empty, otherwise absent with the stop reason. */
+// spec: model/reference-cases.md#s2-gate-keys-per-case
+export const rc53CheckUndetermined = (errors: ReadonlyArray<EndStateError>, expected: ExpectedEndState, detected_s: number | undefined): ReadonlyArray<string> => {
+  const mustNot = new Set<EndStateError['item']>(['lbMustNotLatch', 'mustNotAct'])
+  const unmet = errors.filter(e => !mustNot.has(e.item)).map(e => `${e.item} ${e.tag} (${e.detail})`)
+  const open = ([...expected.lbMustNotLatch.map(tag => ['lbMustNotLatch', tag]), ...expected.mustNotAct.map(tag => ['mustNotAct', tag])] as const)
+    .filter(([item, tag]) => !errors.some(e => e.item === item && e.tag === tag)).map(([item, tag]) => `${item} ${tag} (not violated yet)`)
+  return [...(detected_s === undefined ? ['LALL detection (not reached)'] : []), ...new Set(unmet), ...open]
+}
 
 /** The gated and logged reference items of `key` in op01-rc-reference-outputs-s2 `#<stem>` (the gate's places). */
 // spec: model/reference-cases.md#s2-reference-outputs
@@ -153,7 +167,8 @@ export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => num
   const labels = [...rc53Labels]
   const cut = stopped === undefined ? undefined : `stopped at t = ${stopped.t_s} s: ${stopped.kind === 'unsupported' ? `${stopped.unit}: ` : ''}${stopped.message}`
   const sifWhy = cut !== undefined && closed === undefined ? cut : detected === undefined ? 'LALL never reached in the run (counted in rc53CheckError_count)' : undefined
-  const checkWhy = stopped?.kind === 'unsupported' ? cut : undefined
+  const undetermined = stopped === undefined ? [] : rc53CheckUndetermined(errors, expected, detected)
+  const checkWhy = stopped?.kind === 'unsupported' ? cut : undetermined.length > 0 ? `${cut} (owner D2-66 (b): not determined at the stop: ${undetermined.join('; ')})` : undefined
   const count = errors.length + (stopped?.kind === 'validity' ? 1 : 0) + (detected === undefined && stopped === undefined ? 1 : 0)
   const sif = sifWhy === undefined ? rc53SifExceedance(detected, closed, runLength_s, pst) : Number.NaN
   const keys: ReadonlyArray<Rc53Key> = [
