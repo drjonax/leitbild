@@ -1,9 +1,11 @@
 // Shutdown levels per platform (IC; interface by SE, xbuild 2026-12-12-s2, unit `interfaces-rc53`; REL plan-rc53-rc13-rc14
-// keeps levels.ts at 120). The level hierarchy from op01-shutdown-levels (Silvia, with op01-shutdown-levels-silvia's
-// level actions) and op01-shutdown-levels-cg: a level raised latches its LB and activates each included level's LB in
-// the same scan when both LBs sit in the same node; an inclusion across nodes (ESD on PSD) is a status read from the
-// previous scan. A lower level never raises a higher one. No reset in any S2 case: a reset is refused. Also the
-// end-state comparison the case modules and gates/s2-rules.ts share (counts of latches, first-outs and elements).
+// keeps levels.ts at 120). The level hierarchy from op01-shutdown-levels (Silvia; the level actions are the C&E
+// shutdown-level rows, ce.ts) and op01-shutdown-levels-cg: a level raised latches its LB and activates each included
+// level's LB in the same scan when both LBs sit in the same node; an inclusion across nodes (ESD on PSD) is refused by
+// the node (no S2 case raises it). A lower level never raises a higher one. No reset in any S2 case. Also the expected
+// end states and the end-state comparison the case modules and gates/s2-rules.ts share.
+import { op01RcReferenceOutputs } from '../../blocks/op01-rc-reference-outputs.ts'
+import { op01RcReferenceOutputsS2 } from '../../blocks/op01-rc-reference-outputs-s2.ts'
 import { unsupported } from '../unsupported.ts'
 
 export type LevelId = 'USD' | 'PSD' | 'ESD' | 'APS'
@@ -29,10 +31,10 @@ export const levelHierarchy = (template: PlatformTemplate, rows: ReadonlyArray<L
   const byId = new Map(rows.map(row => [row.levelId, row]))
   const levelByLb = new Map<string, LevelId>()
   for (const row of rows) {
-    for (const included of row.includes) if (!byId.has(included)) unsupported('code-levels', `${row.levelId} includes ${included}, which the ${template} template lacks`)
+    for (const included of row.includes) if (!byId.has(included)) unsupported('code-logic', `levels.ts: ${row.levelId} includes ${included}, which the ${template} template lacks`)
     for (const { template: on, lbTag } of row.lbTags) if (on === template) levelByLb.set(lbTag, row.levelId)
   }
-  const levelOf = (lbTag: string): LevelId => levelByLb.get(lbTag) ?? unsupported('code-levels', `the level of ${lbTag} on the ${template} template`)
+  const levelOf = (lbTag: string): LevelId => levelByLb.get(lbTag) ?? unsupported('code-logic', `levels.ts: the level of ${lbTag} on the ${template} template`)
   /** The included levels, transitively (a level only ever includes lower ones, so this never reaches upwards). */
   const below = (levelId: LevelId, seen = new Set<LevelId>()): Set<LevelId> => {
     for (const included of byId.get(levelId)!.includes) if (!seen.has(included)) below(included, seen.add(included))
@@ -80,22 +82,48 @@ export interface ExpectedEndState {
   readonly lbMustLatch: ReadonlyArray<string>
   readonly lbMustNotLatch: ReadonlyArray<string>
   readonly mustNotAct: ReadonlyArray<string>
-  /** Per latch tag: the expected first-out cause (a list: any one of them, as RC-14's CG either/or). */
-  readonly firstOutCauseIds: Readonly<Record<string, { readonly causeId: string | ReadonlyArray<string> }>>
+  /** Per latch tag: the expected first-out cause (a list: any one of them, as RC-14's CG either/or), and the LB whose
+   * inclusion must have latched it (RC-14's USDs by PSD). */
+  readonly firstOutCauseIds: Readonly<Record<string, { readonly causeId: string | ReadonlyArray<string>; readonly activatedByLbTag?: string | undefined }>>
+}
+
+type ReferenceItem = Partial<Omit<ExpectedEndState, 'mustNotAct'>> & { readonly mustNotAct?: ReadonlyArray<string | { readonly tag: string }> }
+const gatedItems = (references: unknown, quantities: ReadonlyArray<string>): ReadonlyArray<ReferenceItem> =>
+  (references as ReadonlyArray<{ readonly role: string; readonly quantity: string; readonly items: ReadonlyArray<ReferenceItem> }>).filter(r => r.role === 'gated' && quantities.includes(r.quantity)).flatMap(r => r.items)
+
+/** A case's expected end state from its gated reference items: RC-53 `#rc53` blowbyChecks; RC-14 `#rc14`
+ * finalElementEndStates and shutdownLevels with `op01-rc-reference-outputs#rc05` finalElementEndStates (the Silvia S1
+ * PSD elements, its finalElements and mustNotAct). Items count per tag (an LB tag, not a level). The keys split the
+ * items: rc14FinalElement = finalElement + mustNotAct; rc14ShutdownLevel = lbMustLatch + lbMustNotLatch + sbMustLatch +
+ * firstOut; rc53Check = every item plus the validity events. */
+// spec: safety/shutdown-hierarchy.md#which-causes-raise-which-level
+export const expectedEndState = (caseId: 'RC-53' | 'RC-14'): ExpectedEndState => {
+  const items = caseId === 'RC-53' ? gatedItems(op01RcReferenceOutputsS2.get('rc53').references, ['blowbyChecks'])
+    : [...gatedItems(op01RcReferenceOutputsS2.get('rc14').references, ['finalElementEndStates', 'shutdownLevels']), ...gatedItems(op01RcReferenceOutputs.get('rc05').references, ['finalElementEndStates'])]
+  const all = <K extends 'finalElements' | 'sbMustLatch' | 'lbMustLatch' | 'lbMustNotLatch' | 'mustNotAct'>(key: K) => items.flatMap(item => (item[key] ?? []) as ReadonlyArray<NonNullable<ReferenceItem[K]>[number]>)
+  return {
+    finalElements: all('finalElements').map(({ tag, endAction }) => ({ tag, endAction })),
+    sbMustLatch: all('sbMustLatch'),
+    lbMustLatch: all('lbMustLatch'),
+    lbMustNotLatch: all('lbMustNotLatch'),
+    mustNotAct: all('mustNotAct').map(item => typeof item === 'string' ? item : item.tag),
+    firstOutCauseIds: Object.assign({}, ...items.map(item => item.firstOutCauseIds ?? {})),
+  }
 }
 
 /** One unmet expectation; a check key counts them (plus validity events, counted by the case). */
 export interface EndStateError { readonly item: 'finalElement' | 'sbMustLatch' | 'lbMustLatch' | 'lbMustNotLatch' | 'mustNotAct' | 'firstOut'; readonly tag: string; readonly detail: string }
 
-/** Each expectation not met by the records. A first-out is met when every recorded first-out cause is among the
- * expected ones and there is at least one. */
+/** Each expectation not met by the records. A final element counts once per tag and end action (the references list
+ * the heater once per C&E effect, SL-05). A first-out is met when every recorded first-out cause is among the expected
+ * ones, there is at least one, and the latch was activated by the expected LB where one is named. */
 // spec: safety/shutdown-hierarchy.md#latching-first-out-and-reset
 // spec: safety/shutdown-hierarchy.md#which-causes-raise-which-level
 export const endStateErrors = (latches: ReadonlyArray<LatchRecord>, elements: ReadonlyArray<FinalElementRecord>, expected: ExpectedEndState): ReadonlyArray<EndStateError> => {
   const errors: EndStateError[] = []
   const latched = (tag: string) => latches.find(latch => latch.tag === tag && latch.latched)
   const acted = (tag: string) => elements.find(element => element.tag === tag && element.commanded_s !== undefined)
-  for (const { tag, endAction } of expected.finalElements) {
+  for (const { tag, endAction } of new Map(expected.finalElements.map(item => [`${item.tag} ${item.endAction}`, item])).values()) {
     const element = elements.find(item => item.tag === tag && item.action === endAction)
     const reached = element !== undefined && (element.element === 'on-off' ? element.closed_s !== undefined : element.commanded_s !== undefined)
     if (!reached) errors.push({ item: 'finalElement', tag, detail: element === undefined ? `no ${endAction} recorded` : `${endAction} commanded, not reached` })
@@ -104,10 +132,12 @@ export const endStateErrors = (latches: ReadonlyArray<LatchRecord>, elements: Re
   for (const tag of expected.lbMustLatch) if (latched(tag)?.kind !== 'LB') errors.push({ item: 'lbMustLatch', tag, detail: 'not latched' })
   for (const tag of expected.lbMustNotLatch) if (latched(tag) !== undefined) errors.push({ item: 'lbMustNotLatch', tag, detail: `latched at ${latched(tag)!.at_s} s` })
   for (const tag of expected.mustNotAct) if (acted(tag) !== undefined) errors.push({ item: 'mustNotAct', tag, detail: `${acted(tag)!.action} at ${acted(tag)!.commanded_s} s` })
-  for (const [tag, { causeId }] of Object.entries(expected.firstOutCauseIds)) {
+  for (const [tag, { causeId, activatedByLbTag }] of Object.entries(expected.firstOutCauseIds)) {
     const allowed: ReadonlyArray<string> = typeof causeId === 'string' ? [causeId] : causeId
-    const firstOut = latched(tag)?.firstOut ?? []
-    if (firstOut.length === 0 || !firstOut.every(cause => allowed.includes(cause))) errors.push({ item: 'firstOut', tag, detail: `recorded [${firstOut.join(', ')}], expected one of [${allowed.join(', ')}]` })
+    const { firstOut = [], activatedBy } = latched(tag) ?? {}
+    if (firstOut.length === 0 || !firstOut.every(cause => allowed.includes(cause)) || (activatedByLbTag !== undefined && activatedBy !== activatedByLbTag)) {
+      errors.push({ item: 'firstOut', tag, detail: `recorded [${firstOut.join(', ')}] by ${activatedBy ?? 'its own cause'}, expected one of [${allowed.join(', ')}]${activatedByLbTag === undefined ? '' : ` by ${activatedByLbTag}`}` })
+    }
   }
   return errors
 }

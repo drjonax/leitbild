@@ -29,7 +29,9 @@ export const pinnedFences = [
   // repin-1 (D2-20): the line's sea temperature, op01-site-seabed#seabedTemperatureOperating_K (OE-16).
   'op01-site-seabed',
   // interfaces-rc53 §11 (plan-RC-53, plan-RC-14): the S1 rows, the level tables, CG's nodes and failures, the S2 signals.
-  'op01-ce', 'op01-shutdown-levels', 'op01-shutdown-levels-silvia', 'op01-icss-cg', 'op01-signals-s2',
+  // op01-shutdown-levels-silvia is parked (REL logic-rc53): no module or gate rule reads it; the level actions are the
+  // C&E shutdown-level rows.
+  'op01-ce', 'op01-shutdown-levels', 'op01-icss-cg', 'op01-signals-s2',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */

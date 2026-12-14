@@ -200,14 +200,16 @@ const startResidual = z.object({
   hotReferenceCheck: z.array(z.object({ element: z.string().min(1), relativeError: finite }).strict()),
 }).strict()
 
-/** interfaces-rc53: the safety record of RC-53 and RC-14 per point (kernel/logic/safety-node.ts `SafetyNodeRecord`,
- * levels.ts records, on-off-valve.ts records); the gate's s2-rules re-check end states from it. */
+/** interfaces-rc53: the safety record of RC-53 and RC-14 per point (kernel/logic/safety-node.ts `SafetyNodeRecord` as
+ * it is, levels.ts records); the on-off valve records are log only (their instants are in `finalElements`). The gate's
+ * s2-rules re-check end states from it. */
 const latch = z.object({ tag: z.string().min(1), kind: z.enum(['LB', 'SB']), latched: z.boolean(), at_s: finite.optional(), firstOut: z.array(z.string().min(1)), activatedBy: z.string().min(1).optional() }).strict()
 const finalElement = z.object({ tag: z.string().min(1), action: z.enum(['close', 'trip', 'stop', 'abort-sequence', 'none']), commanded_s: finite.optional(), element: z.enum(['on-off', 'heater', 'logic-only']), closed_s: finite.optional(), xgl_s: finite.optional(), label: z.literal('final element at F0 (logic only)').optional() }).strict()
 const safetyNode = z.object({
   nodeId: z.string().min(1), scanPeriod_s: finite.positive(), latches: z.array(latch), finalElements: z.array(finalElement),
-  notEvaluated: z.array(z.object({ causeId: z.string().min(1), label: z.string().min(1), reason: z.string().min(1) }).strict()),
-  warnings: z.array(z.object({ causeId: z.string().min(1), label: z.literal('Q-LOGIC (D2-06)'), tripped: z.boolean(), at_s: finite.optional() }).strict()),
+  notEvaluated: z.array(z.object({ causeId: z.string().min(1), label: z.string().min(1), reason: z.string().min(1), boundaryLimited: z.literal(true).optional(), limits: z.array(z.string().min(1)).optional() }).strict()),
+  warnings: z.array(z.object({ causeId: z.string().min(1), label: z.literal('Q-LOGIC (D2-06)'), evaluated: z.literal('MooN on one indication (no channel faults)'), tripped: z.boolean(), at_s: finite.optional() }).strict()),
+  received: z.array(z.object({ failureId: z.string().min(1), nodeId: z.string().min(1), lbTag: z.string().min(1), from_s: finite.nonnegative(), label: z.string().min(1) }).strict()),
 }).strict()
 const safety = z.object({ points: z.array(z.object({
   pointId: z.string().min(1), nodes: z.array(safetyNode).min(1),

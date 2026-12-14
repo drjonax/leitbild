@@ -377,7 +377,7 @@
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied | join: 120 → 150 (lead; the F1 scan, surge source, acknowledgement and refusals in one join)"
     },
     "kernel/measurement/": {
-      "estimate": 100,
+      "estimate": 125,
       "headings": [
         "systems/separation/hp-separator.md#instrumentation-and-visibility",
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
@@ -385,7 +385,7 @@
         "connections/hub-inlet-and-slug-catcher.md#measurement-control-and-failure",
         "connections/multiphase-pipeline.md#measurement-control-and-failure"
       ],
-      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2) | interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100, no split (fail-high injection, trip bindings, 13PT0011 at the first cell)"
+      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2) | interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100, no split (fail-high injection, trip bindings, 13PT0011 at the first cell) | REL logic-rc53: 125 (three functions and two regexes on the 65-line base; SignalFailure one field per line)"
     },
     "kernel/logic/controllers.ts": {
       "estimate": 170,
@@ -877,7 +877,7 @@
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 240 (CG node as a second instance; levels.ts split off; cross.ts parked, D2-61)"
     },
     "kernel/logic/ce.ts": {
-      "estimate": 140,
+      "estimate": 155,
       "keys": [
         "rc53SifResponseExceedanceError_s",
         "rc53CheckError_count",
@@ -891,7 +891,7 @@
         "safety/cause-and-effect.md#the-matrix",
         "safety/cause-and-effect.md#how-the-matrix-is-built"
       ],
-      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 140 (op01-ce has op01-ce-s2's row shape: S1 and CG rows are data)"
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 140 (op01-ce has op01-ce-s2's row shape: S1 and CG rows are data) | REL logic-rc53: 155 (limitValue reads two fences; CeRow and NotEvaluatedLabel one field per line)"
     },
     "kernel/logic/levels.ts": {
       "estimate": 120,
