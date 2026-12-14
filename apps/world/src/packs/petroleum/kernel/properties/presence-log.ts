@@ -76,23 +76,44 @@ export const nearPresenceBoundary = (beta: number): boolean => {
   const { absentBeta_mol_per_mol: a, presentBeta_mol_per_mol: p } = freezingRule
   return (beta >= a && beta <= nearBoundaryFactor * a) || (beta >= p / nearBoundaryFactor && beta <= nearBoundaryFactor * p)
 }
-export interface LoggedStateEntry extends LoggedState { readonly evaluations: number; readonly sampledAt_s?: number }
+/** Why a state is in the log (Q-LOGSCOPE (a), D2-51 Q-NEARCOST (a)); the receipt counts states per reason. */
+export type LoggedReason = 'class-change' | 'window-sample' | 'steady-end' | 'near-boundary (D2-48)' | 'near-boundary sample (Q-NEARCOST)'
+export interface LoggedStateEntry extends LoggedState { readonly evaluations: number; readonly sampledAt_s?: number; readonly logged: ReadonlyArray<LoggedReason> }
+/** D2-51: a near-boundary state's nearness, min over phases and both D-8 thresholds of |ln(β/threshold)| (a tie-break). */
+const distanceOf = (s: LoggedState) => Math.min(...s.split.flatMap(x => [freezingRule.absentBeta_mol_per_mol, freezingRule.presentBeta_mol_per_mol].map(t => Math.abs(Math.log(x.beta / t)))))
 /** D2-39: an owner's log of the states of its accepted evaluations (NUM-02): each state whose D-8 classes differ from
- * the last logged state of its (volume, family, k), k its order among that face's solves in the evaluation (the line's
- * cells share one face: k tells them apart), and every state of the latest evaluation (the steady end of a run); an
- * exact repeat (volume, family, p, T, composition) merges into its entry (`evaluations`). `sample(t_s)` keeps every
- * state of the latest evaluation (D2-48: each face at a 60 s window boundary). A state with a β near a D-8 threshold
- * (`nearPresenceBoundary`) is always kept (D2-48). A non-finite value is a
- * defect and raises (SR-00: an empty stream logs nothing). */
+ * the last logged state of its volume (volume, family, k), k its order among that face's solves in the evaluation (the
+ * line's cells share one face: k tells them apart), and every state of the latest evaluation (the steady end of a run);
+ * an exact repeat (volume, family, p, T, composition) merges into its entry (`evaluations`). `sample(t_s)` keeps every
+ * state of the latest evaluation (D2-48: each face at a 60 s window boundary) and closes the window: the case's samples
+ * delimit the windows, so the log reads no window length of its own. A state with a β near a D-8 threshold
+ * (`nearPresenceBoundary`, D2-48) from a timed evaluation (`add(states, t_s)`, an accepted step) is kept per volume per
+ * window only as the window's first such state and the closest one so far (D2-51, Q-NEARCOST (a)): a closer state
+ * replaces the previous closest, which leaves the log unless it is held for another reason. A steady solve's states
+ * (`add(states)`, no time; RC-47 rf1: 154) keep every near-boundary state (D2-48). `logged` names each entry's reasons.
+ * A non-finite value is a defect and raises (SR-00: an empty stream logs nothing). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 export const createStateLog = () => {
-  type Entry = LoggedState & { evaluations: number; sampledAt_s?: number }
+  type Entry = LoggedState & { evaluations: number; sampledAt_s?: number; reasons: Set<LoggedReason>; holds: number }
   const entries = new Map<string, Entry>(), classes = new Map<string, string>()
+  const windows = new Map<string, { first?: string; closest?: string; distance: number }>()
   let latest = new Map<string, Entry>()
   const keyOf = (s: LoggedState) => `${s.volumeId}|${s.familyId}|${s.pressure_Pa}|${s.temperature_K}|${s.moleFraction_mol_per_mol.join(',')}`
   const classOf = (s: LoggedState) => s.split.map(x => `${x.phase}:${presenceOf(x.beta)}`).join(',')
+  const entryOf = (k: string, s: LoggedState) => entries.get(k) ?? entries.set(k, { ...s, evaluations: latest.get(k)?.evaluations ?? 0, reasons: new Set(), holds: 0 }).get(k)!
+  const release = (k: string) => { const e = entries.get(k)!; if (--e.holds === 0 && e.reasons.size === 0) entries.delete(k) }
+  /** D2-51: the state into its volume's window as the first or a closer one; undefined when the window holds it out. */
+  const nearSample = (owner: string, k: string, s: LoggedState): Entry | undefined => {
+    const w = windows.get(owner) ?? windows.set(owner, { distance: Number.POSITIVE_INFINITY }).get(owner)!, d = distanceOf(s)
+    if (w.first !== undefined && !(d < w.distance)) return undefined
+    const e = entryOf(k, s)
+    if (w.first === undefined) { w.first = k; e.holds++ }
+    if (w.closest !== undefined) release(w.closest)
+    w.closest = k; w.distance = d; e.holds++
+    return e
+  }
   return {
-    add: (states: ReadonlyArray<LoggedState>): void => {
+    add: (states: ReadonlyArray<LoggedState>, t_s?: number): void => {
       const next = new Map<string, Entry>(), order = new Map<string, number>()
       for (const s of states) {
         if (![s.pressure_Pa, s.temperature_K, ...s.moleFraction_mol_per_mol, ...s.split.map(x => x.beta)].every(Number.isFinite)) throw new Error(`defect: a logged state of ${s.volumeId}/${s.familyId} holds a non-finite value (SR-00)`)
@@ -100,14 +121,23 @@ export const createStateLog = () => {
         order.set(face, ordinal + 1)
         const k = keyOf(s), owner = `${face}|${ordinal}`, c = classOf(s)
         if (next.has(k)) continue // one evaluation counts once per state
-        const kept = entries.get(k) ?? (classes.get(owner) !== c || s.split.some(x => nearPresenceBoundary(x.beta)) ? (classes.set(owner, c), entries.set(k, { ...s, evaluations: latest.get(k)?.evaluations ?? 0 }).get(k)!) : undefined)
-        if (kept !== undefined) kept.evaluations++
-        next.set(k, kept ?? { ...s, evaluations: (latest.get(k)?.evaluations ?? 0) + 1 })
+        const existing = entries.get(k), near = s.split.some(x => nearPresenceBoundary(x.beta)), steadyNear = near && t_s === undefined
+        const change = existing === undefined && classes.get(owner) !== c
+        const held = change || steadyNear ? entryOf(k, s) : existing, kept = (near && !steadyNear ? nearSample(owner, k, s) : undefined) ?? held
+        if (change) kept!.reasons.add('class-change')
+        else if (steadyNear) kept!.reasons.add('near-boundary (D2-48)')
+        if (kept !== undefined) { if (existing === undefined) classes.set(owner, c); kept.evaluations++ }
+        next.set(k, kept ?? { ...s, evaluations: (latest.get(k)?.evaluations ?? 0) + 1, reasons: new Set(), holds: 0 })
       }
       latest = next
     },
-    sample: (t_s: number): void => { for (const [k, s] of latest) { const e = entries.get(k) ?? entries.set(k, s).get(k)!; e.sampledAt_s ??= t_s } },
-    states: (): ReadonlyArray<LoggedStateEntry> => [...entries.values(), ...[...latest].flatMap(([k, s]) => (entries.has(k) ? [] : [s]))].map(s => ({ ...s })),
+    sample: (t_s: number): void => {
+      for (const [k, s] of latest) { const e = entries.get(k) ?? entries.set(k, s).get(k)!; e.sampledAt_s ??= t_s; e.reasons.add('window-sample') }
+      windows.clear()
+    },
+    states: (): ReadonlyArray<LoggedStateEntry> => [...entries.values(), ...[...latest].flatMap(([k, s]) => (entries.has(k) ? [] : [s]))].map(({ reasons, holds, ...s }) => {
+      const logged: LoggedReason[] = [...reasons, ...(holds > 0 ? ['near-boundary sample (Q-NEARCOST)' as const] : []), ...(latest.has(keyOf(s)) ? ['steady-end' as const] : [])]
+      return { ...s, logged }
+    }),
   }
 }
-

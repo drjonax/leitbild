@@ -92,8 +92,8 @@ export const rc52ReceiptFields = (ends: ReadonlyArray<Rc52EndOutcome>) => {
       ] } }),
       points: runs.map(o => ({ pointId: o.end, steadiness: o.run.steadiness, start: o.run.start })),
       ...(stopped.length > 0 ? { stoppedPoints: stopped } : {}),
-      ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary (sampledAt_s), and every state with a phase β within a factor 10 of a D-8 threshold' } } } : {}),
-      rc52: { ends: runs.map(o => ({ end: o.end, windows: o.run.windows, alarms: o.run.alarms, log: o.run.log, loggedStates_count: o.run.loggedStates.length })) },
+      ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48 and D2-51: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary (sampledAt_s), and of the states with a phase β within a factor 10 of a D-8 threshold, per volume per window the first and the one closest to a threshold (near-boundary sample (Q-NEARCOST); a steady solve keeps every such state); counts per reason in rc52.ends[].loggedStates_byReason' } } } : {}),
+      rc52: { ends: runs.map(o => ({ end: o.end, windows: o.run.windows, alarms: o.run.alarms, log: o.run.log, loggedStates_count: o.run.loggedStates.length, loggedStates_byReason: Object.fromEntries([...new Set(o.run.loggedStates.flatMap(s => s.logged))].map(r => [r, o.run.loggedStates.filter(s => s.logged.includes(r)).length])) })) },
     },
     diagnostics: { ends: ends.map(o => ({ end: o.end, integrator: ranOf(o) ? mergedDiagnostics(o.run.reports) : undefined, wall_s: o.wall_s, cpu_s: o.cpu_s })) },
   }

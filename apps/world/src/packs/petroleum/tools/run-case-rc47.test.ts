@@ -26,7 +26,7 @@ const double = (inputs: Rc47PointInput[]) => (input: Rc47PointInput): Rc47PointR
     tableSha256: phasePropertiesTableS2Meta.tableSha256,
     boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'],
     startIntegration: [{ linkId: 'OP01.S.20HV5001-link', branch: 'hy4-hem-subcritical', minimum: 0.73, maximum: 0.80003, crossedSwitch: true }],
-    loggedStates: [{ volumeId: 'OP01.S.20VA001', familyId: 'rf1-produced-water', pressure_Pa: 4e6, temperature_K: 353, moleFraction_mol_per_mol: new Array(22).fill(1 / 22), split: [{ phase: 'aqueous', beta: 0.99 }, { phase: 'gas', beta: 1e-9, removed: true }], evaluations: 3 }],
+    loggedStates: [{ volumeId: 'OP01.S.20VA001', familyId: 'rf1-produced-water', pressure_Pa: 4e6, temperature_K: 353, moleFraction_mol_per_mol: new Array(22).fill(1 / 22), split: [{ phase: 'aqueous', beta: 0.99 }, { phase: 'gas', beta: 1e-9, removed: true }], evaluations: 3, logged: ['class-change', 'steady-end'] }],
     presenceMismatches: [{ volumeId: 'OP01.S.23VG001', pressure_Pa: 2e5, temperature_K: 333, phases: [{ phase: 'aqueous', split: 'absent', table: 'present', beta: 2e-12 }] }],
     phases: [{ phase: 'start', simulated_s: 1, cpu_s: 50 }, { phase: 'run', simulated_s: 60, cpu_s: 24 }, { phase: 'steadySolve', simulated_s: 0, cpu_s: 30 }],
     impliedHeat: [{ nodeId: '20VA001', W: -1.6e4 }, { nodeId: '20VA003', status: 'validity event, not evaluated', streamId: '23VG003-liquid', reasonId: 'validity-event-cell', detail: 'cell [7,11]', pressure_Pa: 1.47e6, temperature_K: 308.7 }],

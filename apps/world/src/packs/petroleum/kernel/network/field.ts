@@ -296,7 +296,7 @@ export const createConnectedField = (
     accepted: (t_s, x) => {
       if (last.y === undefined || last.y.some((v, i) => v !== x[i])) derivative(t_s, x, new Float64Array(size))
       parts.forEach(part => part.steady.accepted?.())
-      if (!starting) { presence.add(last.mismatches); stateLog.add(last.states) }
+      if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s) }
       if (!starting) for (const o of observers) o.accepted?.(t_s, x)
     },
     // The log's evaluation is itself a read: every part's state and warm start are put back after it, so logging changes
