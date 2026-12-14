@@ -25,7 +25,28 @@ export interface LevelHierarchy {
 // spec: safety/shutdown-hierarchy.md#levels
 // spec: safety/shutdown-hierarchy.md#carl-gustaf-levels
 // spec: safety/shutdown-hierarchy.md#silvia-level-actions-s2
-export const levelHierarchy = (template: PlatformTemplate, rows: ReadonlyArray<LevelRow>): LevelHierarchy => unsupported('code-levels', `the ${template} level hierarchy (${rows.length} levels)`)
+export const levelHierarchy = (template: PlatformTemplate, rows: ReadonlyArray<LevelRow>): LevelHierarchy => {
+  const byId = new Map(rows.map(row => [row.levelId, row]))
+  const levelByLb = new Map<string, LevelId>()
+  for (const row of rows) {
+    for (const included of row.includes) if (!byId.has(included)) unsupported('code-levels', `${row.levelId} includes ${included}, which the ${template} template lacks`)
+    for (const { template: on, lbTag } of row.lbTags) if (on === template) levelByLb.set(lbTag, row.levelId)
+  }
+  const levelOf = (lbTag: string): LevelId => levelByLb.get(lbTag) ?? unsupported('code-levels', `the level of ${lbTag} on the ${template} template`)
+  /** The included levels, transitively (a level only ever includes lower ones, so this never reaches upwards). */
+  const below = (levelId: LevelId, seen = new Set<LevelId>()): Set<LevelId> => {
+    for (const included of byId.get(levelId)!.includes) if (!seen.has(included)) below(included, seen.add(included))
+    return seen
+  }
+  return {
+    template,
+    levelOf,
+    activates: lbTag => {
+      const included = below(levelOf(lbTag))
+      return [...levelByLb].filter(([, levelId]) => included.has(levelId)).map(([tag]) => tag)
+    },
+  }
+}
 
 /** A latch bit's state at the end of a run: LB or SB, keyed by its scdTag. `firstOut`: the causes true at the latching
  * scan, in matrix order (recorded as one field; counted only where a case's end-state list names it, REL).
@@ -70,5 +91,23 @@ export interface EndStateError { readonly item: 'finalElement' | 'sbMustLatch' |
  * expected ones and there is at least one. */
 // spec: safety/shutdown-hierarchy.md#latching-first-out-and-reset
 // spec: safety/shutdown-hierarchy.md#which-causes-raise-which-level
-export const endStateErrors = (latches: ReadonlyArray<LatchRecord>, elements: ReadonlyArray<FinalElementRecord>, expected: ExpectedEndState): ReadonlyArray<EndStateError> =>
-  unsupported('code-levels', `the end-state comparison (${latches.length} latches, ${elements.length} elements, ${expected.finalElements.length} expected)`)
+export const endStateErrors = (latches: ReadonlyArray<LatchRecord>, elements: ReadonlyArray<FinalElementRecord>, expected: ExpectedEndState): ReadonlyArray<EndStateError> => {
+  const errors: EndStateError[] = []
+  const latched = (tag: string) => latches.find(latch => latch.tag === tag && latch.latched)
+  const acted = (tag: string) => elements.find(element => element.tag === tag && element.commanded_s !== undefined)
+  for (const { tag, endAction } of expected.finalElements) {
+    const element = elements.find(item => item.tag === tag && item.action === endAction)
+    const reached = element !== undefined && (element.element === 'on-off' ? element.closed_s !== undefined : element.commanded_s !== undefined)
+    if (!reached) errors.push({ item: 'finalElement', tag, detail: element === undefined ? `no ${endAction} recorded` : `${endAction} commanded, not reached` })
+  }
+  for (const tag of expected.sbMustLatch) if (latched(tag)?.kind !== 'SB') errors.push({ item: 'sbMustLatch', tag, detail: 'not latched' })
+  for (const tag of expected.lbMustLatch) if (latched(tag)?.kind !== 'LB') errors.push({ item: 'lbMustLatch', tag, detail: 'not latched' })
+  for (const tag of expected.lbMustNotLatch) if (latched(tag) !== undefined) errors.push({ item: 'lbMustNotLatch', tag, detail: `latched at ${latched(tag)!.at_s} s` })
+  for (const tag of expected.mustNotAct) if (acted(tag) !== undefined) errors.push({ item: 'mustNotAct', tag, detail: `${acted(tag)!.action} at ${acted(tag)!.commanded_s} s` })
+  for (const [tag, { causeId }] of Object.entries(expected.firstOutCauseIds)) {
+    const allowed: ReadonlyArray<string> = typeof causeId === 'string' ? [causeId] : causeId
+    const firstOut = latched(tag)?.firstOut ?? []
+    if (firstOut.length === 0 || !firstOut.every(cause => allowed.includes(cause))) errors.push({ item: 'firstOut', tag, detail: `recorded [${firstOut.join(', ')}], expected one of [${allowed.join(', ')}]` })
+  }
+  return errors
+}
