@@ -5,7 +5,7 @@ import type { AlarmTransition } from '../logic/alarms.ts'
 import type { SafetyArming } from '../logic/safety-node.ts'
 import { ValidityEvent, type ValidityReasonId } from '../properties/validity.ts'
 import type { AdvanceReport, Integrator, IntegratorState, KernelSystem } from './integrator.ts'
-import type { PlatformSubsystem, SubsystemCheckpoint, SubsystemTruth } from './subsystem.ts'
+import type { PlatformSubsystem, ProcessValues, SubsystemCheckpoint, SubsystemTruth } from './subsystem.ts'
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
 import { collectPresenceMismatches, createPresenceLog, createStateLog, type FlashState, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from '../properties/uv.ts'
 import { unsupported, UnsupportedError } from '../unsupported.ts'
@@ -360,7 +360,7 @@ export const createConnectedField = (
   parts.forEach(part => part.steady.started(start.openings, start.controllerOutputs))
   const { properties } = options
   let integrator = options.integrator
-  let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }
+  let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedOnce = false
   const handlers = new Set<(event: F2FieldEvent) => void>()
   const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
   const scan = system.scan
@@ -402,7 +402,24 @@ export const createConnectedField = (
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),
     subscribe: handler => { handlers.add(handler); return () => { handlers.delete(handler) } },
     watch: observer => { observers.add(observer); return () => { observers.delete(observer) } },
-    arm: arming => unsupported('code-field-arm', `arming ${arming.nodes.join(', ')}`),
+    // §13: the whole arming to each part at t = 0⁺ (each takes its share, `armingOn`), with a truth composed live from
+    // the part's own values and, for a variable naming a connection item, that connection's `read` (SP-07: read at every
+    // scan's sample, so a line pressure step shows at the next scan). No y changes, so the integrator runs on.
+    arm: arming => {
+      if (stopped !== undefined) throw stopped
+      if (time_s !== 0) refuse(`arming at ${time_s} s, after the first advance (interfaces §13: arm at t = 0⁺)`)
+      if (armedOnce) refuse('a field armed twice')
+      armedOnce = true
+      const takers = platforms.filter(p => p.steady.arm !== undefined)
+      if (takers.length === 0) refuse(`arming ${arming.nodes.join(', ')}: no part of this field takes an arming`)
+      for (const p of takers) {
+        const truth: ProcessValues = { read: variableId => {
+          const c = connections.find(item => item.read !== undefined && variableId.endsWith(`.${item.itemId}`))
+          return c === undefined ? p.values.read(variableId) : c.read!(variableId)
+        } }
+        p.steady.arm!(arming, truth)
+      }
+    },
     restart: (step, next) => {
       if (stopped !== undefined) throw stopped
       if (next.scanPeriod_s !== integrator.scanPeriod_s) refuse(`a restart onto a scan period of ${next.scanPeriod_s} s (the field scans at ${integrator.scanPeriod_s} s)`)

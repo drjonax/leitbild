@@ -978,7 +978,7 @@
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel) | REL valves-rc53: 110 (the CG {nn} resolution; energise, fail-open and the opening ramp parked)"
     },
     "kernel/case/rc53.ts": {
-      "estimate": 150,
+      "estimate": 175,
       "keys": [
         "rc53SifResponseExceedanceError_s",
         "rc53CheckError_count",
@@ -990,10 +990,10 @@
         "model/reference-cases.md#s2-gate-keys-per-case",
         "connections/hub-inlet-and-slug-catcher.md#protection"
       ],
-      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150"
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150 | code-rc53 (NUM): 175 (the shared transient loop, reference-item reader and closure guard live here for rc14 too)"
     },
     "kernel/case/rc14.ts": {
-      "estimate": 150,
+      "estimate": 200,
       "keys": [
         "rc14LinePeakPressureError_Pa",
         "rc14WellIsolationTimeError_s",
@@ -1007,7 +1007,7 @@
         "model/reference-cases.md#s2-gate-keys-per-case",
         "connections/multiphase-pipeline.md#protection"
       ],
-      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150"
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150 | code-rc14 (NUM): 200 (owner Q-PLAN14-6 (a), D2-65: end rule with n, CR-50 stop mapping, peak-key branches, closure-to-maximum log)"
     },
     "tools/run-case-s2-transient.ts": {
       "estimate": 130,

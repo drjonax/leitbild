@@ -203,3 +203,17 @@ describe('performanceBudget (op01-s2-gates, CDR Performance budget)', () => {
     expect(performanceBudget(() => undefined, withRun([30]))[0]).toMatchObject({ status: 'red', reason: expect.stringContaining('not a number') })
   })
 })
+
+describe('RC-53 / RC-14 rows (D2-63, D2-65)', () => {
+  const node = { nodeId: 'OP01.S.NODE.PSD-1', scanPeriod_s: 0.1, latches: [], finalElements: [], warnings: [], received: [],
+    notEvaluated: [{ causeId: '20VA002-PAHH', label: 'MP p held (W2-23)', reason: 'held', boundaryLimited: true, limits: ['OP01.S.LB.USD-20VA002'] }] }
+  const safety = (fallScans: number) => ({ points: [{ pointId: 'rf1', nodes: [node], injections: [], end: { rule: 'fall-after-isolation (D2-58)', fallScans, source: 's', t_s: 40 } }] })
+  test('a boundary-limited row\'s items are noted, never passed; the owner\'s n refuses nothing', () => {
+    const result = s2(receipt({ safety: safety(10) }))
+    expect(result.reasons.some(r => r.includes('20VA002-PAHH@rf1 (MP p held (W2-23)): OP01.S.LB.USD-20VA002') && r.includes('never counted passed'))).toBe(true)
+    expect(result.keys[0]!.status).toBe('green-ref')
+  })
+  test('another n refuses only the RC-14 peak key (not this RC-47 key)', () => {
+    expect(s2(receipt({ safety: safety(3) })).keys[0]!.status).toBe('green-ref')
+  })
+})

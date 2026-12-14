@@ -9,10 +9,11 @@
 // through tools/run-case-rc47.ts; its receipt goes to petroKB calc/rc47-s2-run/receipt.json. RC-48 to RC-50 write
 // rcNNCheckError_count from the range end's instantiation, the pack's refusal tests at that end and the RC-47 run at
 // the point (`--rc47 <receipt>`; tools/run-case-range-ends.ts). RC-52 (S2, F2) runs its rate ends joined in one receipt, `--end RC-48[,RC-49]`,
-// through tools/run-case-rc52.ts (cap: kernel/case/rc52.ts rc52Cap_s, owner D2-41).
+// through tools/run-case-rc52.ts (cap: kernel/case/rc52.ts rc52Cap_s, owner D2-41). RC-53 and RC-14 (`--point RC-50[,rf1]`)
+// run through tools/run-case-s2-transient.ts (`--smoke-s <s>` cuts a run short; RC-14 `--fall-scans` for tests only).
 // SE-R04: a receipt is refused from a tree with uncommitted pack code; `--scratch` writes it marked `leitbild.dirty`,
 // which the gate holds stale.
-// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--scratch]
+// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--smoke-s <s>] [--fall-scans <n> --fall-scans-ruling <id>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--scratch]
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -39,6 +40,8 @@ import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Stopp
 import { rangeEndCases, rangeEndOutcome } from './run-case-range-ends.ts'
 import { rc52Ends, rc52EndsNotRun, runRc52End, type Rc52EndRun } from '../kernel/case/rc52.ts'
 import { rc52EndsOf, rc52ReceiptFields, type Rc52EndOutcome } from './run-case-rc52.ts'
+import { rc14Points } from '../kernel/case/rc14.ts'
+import { transientCase, transientOutcome } from './run-case-s2-transient.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
 import { petroleumConfigSchema, platformPackDataSchema } from '../scenario/model.ts'
 
@@ -182,6 +185,9 @@ export const caseRegistry: Readonly<Record<string, CaseEntry>> = {
     scenario: rc47ScenarioPath,
     run: async ({ scenario, option }) => rc52Outcome(scenario, rc52EndsOf(option('end')), runRc52End),
   },
+  // interfaces-rc53 §16: the S2 transient cases through tools/run-case-s2-transient.ts.
+  'RC-53': { scenario: rc47ScenarioPath, run: async ({ scenario, option }) => transientOutcome(scenario, transientCase('RC-53', option), ['rf1']) },
+  'RC-14': { points: rc14Points, scenario: rc47ScenarioPath, run: async ({ scenario, points, option }) => transientOutcome(scenario, transientCase('RC-14', option), points) },
   ...Object.fromEntries(rangeEndCases.map(caseId => [caseId, { scenario: rc47ScenarioPath, run: context => rangeEndOutcome(caseId, context) } satisfies CaseEntry])),
 }
 

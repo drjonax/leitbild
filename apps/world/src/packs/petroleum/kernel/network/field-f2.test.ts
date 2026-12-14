@@ -16,6 +16,12 @@ import { createBdf2Integrator } from './integrator-f2.ts'
 import { evaluateAlarm, levelLimitPoint } from '../logic/alarms.ts'
 import type { F2Connection } from './subsystem-f2-line.ts'
 import type { F2Platform, F2Steady, Segment } from './subsystem-f2.ts'
+import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
+import { rc14Arming } from '../case/rc14.ts'
+import { rc53Arming } from '../case/rc53.ts'
+import type { SafetyArming } from '../logic/safety-node.ts'
+import type { ProcessValues } from './subsystem.ts'
+import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
 
 const [q, c, target] = [2, 0.5, 4]
 const flow = (n: number): InventoryFlow => ({ component_mol_per_s: Float64Array.of(n), enthalpy_W: 10 * n })
@@ -235,4 +241,64 @@ describe('RC-52 (D2-42): a step at t = 0⁺ onto a fresh integrator, and the run
     ['onto another scan period', (f: ReturnType<typeof stepped>) => f.restart({ kind: 'producers', online: [true] }, createBdf2Integrator({ scanPeriod_s: 0.2, stepsPerScan: 2, newton: { tolerance: 1e-10, maxIterations: 4, contractionLimit: 0.5 } })), 'unsupported: a restart onto a scan period of 0.2 s (the field scans at 0.1 s)'],
     ['with no part taking the step', () => createConnectedField(...parts(), options()).restart({ kind: 'producers', online: [true] }, options().integrator), 'unsupported: a producers step taken by 0 parts'],
   ] as const)('refused: a restart %s', (_, run, expected) => expect(outcome(() => run(stepped()))).toBe(expected))
+})
+
+// code-field-arm (interfaces §13; seams SL-03, SL-04, SP-07): the whole arming goes to every part that takes one, with a
+// truth composed from the part's own values and the line's `read` for `pressure.<itemId>`. The Carl-Gustaf double arms
+// as the real part does (armPlatform on its masters and wings; per scan: elements at t, sample the composed truth at t,
+// the nodes at t); the Silvia double records what it was given.
+describe('code-field-arm: ConnectedField.arm', () => {
+  const lineId = 'OP01.C.rf1-multiphase-pipeline', manifold = 'pressure.OP01.CG.production-manifold'
+  const trip = (op01DesignBasisS2.get('pressureStacksS2') as unknown as ReadonlyArray<Record<string, number | string>>).find(s => s.volumeId === lineId)!
+  const tags = ['01', '02', '03', '04'].flatMap(nn => [`OP01.CG.13XV0002-P${nn}`, `OP01.CG.13XV0003-P${nn}`])
+  const armed = () => {
+    const linePressure = { now: trip.operatingPressure_Pa as number }
+    const given: Array<{ arming: SafetyArming; truth: ProcessValues }> = []
+    const elements = createPlatformElements(tags, undefined, 0.1)
+    let at: ReturnType<typeof armPlatform> | undefined, truth: ProcessValues | undefined
+    const cg = platform('A', 'cg-topsides', true), silvia = platform('B', 'silvia-train', false)
+    Object.assign(cg, {
+      values: { read: (v: string) => (v === manifold ? (trip.operatingPressure_Pa as number) : unsupported('test', v)) },
+      scan: (t: number) => { if (at === undefined) return; elements.at(t); at.measurement.sample(t, truth!); at.safety.scan(t) },
+      steady: { ...cg.steady, arm: (a: SafetyArming, values: ProcessValues) => { given.push({ arming: a, truth: values }); truth = values; at = armPlatform('carl-gustaf', a, elements, [], { computes: v => v === manifold || v.startsWith('pressure.OP01.C.'), mpPressureHeld: false }, 0.1) }, safety: () => ({ nodes: at?.safety.records() ?? [], valves: elements.valves() }) },
+    })
+    Object.assign(silvia, { steady: { ...silvia.steady, arm: (a: SafetyArming, values: ProcessValues) => { given.push({ arming: a, truth: values }) } } })
+    const line = connection()
+    Object.assign(line, { itemId: lineId, read: (v: string) => (v === `pressure.${lineId}` ? linePressure.now : unsupported('test', v)) })
+    const field = createConnectedField([cg, silvia], [line], options())
+    return { field, cg, given, linePressure, measurement: () => at!.measurement, elements }
+  }
+  test('SL-03: before arm no node scans and no record exists; arm after an advance, or twice, refuses', () => {
+    const a = armed()
+    a.field.advance(0.5)
+    expect(a.cg.steady.safety!().nodes).toEqual([])
+    expect(outcome(() => a.field.arm(rc14Arming()))).toStartWith('unsupported: arming at 0.5 s')
+    const b = armed()
+    b.field.arm(rc53Arming())
+    expect(outcome(() => b.field.arm(rc53Arming()))).toStartWith('unsupported: a field armed twice')
+  })
+  test('the whole arming (rc14Arming, rc53Arming) reaches every part that takes one; the composed truth reads the part\'s values and the line', () => {
+    for (const arming of [rc14Arming(), rc53Arming()]) {
+      const a = armed()
+      a.field.arm(arming)
+      expect(a.given.map(g => g.arming)).toEqual([arming, arming])
+      expect(a.given[0]!.truth.read(manifold)).toBe(trip.operatingPressure_Pa as number)
+      a.linePressure.now = 1.5
+      expect(a.given[1]!.truth.read(`pressure.${lineId}`)).toBe(1.5)
+    }
+  })
+  test('SP-07, SL-04: 13PT0011 is the line read at every scan (a step at 0.55 s shows at 0.6 s); per scan, sample → nodes → observers; cg-line-PAHH latches at 0.6 s, wings and masters close at 30.7 s', () => {
+    const a = armed(), seen: Array<{ t: number; sampled: number; value: number; latched: boolean }> = []
+    a.field.arm(rc14Arming())
+    a.field.watch({ scan: t => { const i = a.measurement().read('OP01.CG.13PT0011'); seen.push({ t, sampled: i.sampled_s, value: i.value, latched: a.cg.steady.safety!().nodes.some(n => n.latches.some(l => l.tag === 'OP01.CG.LB.PSD' && l.latched)) }) } })
+    a.field.advance(0.5)
+    a.linePressure.now = trip.tripHighPressure_Pa as number
+    a.field.advance(31)
+    expect(seen.every(s => s.sampled === s.t)).toBe(true)
+    expect(seen.filter(s => s.t <= 0.5).every(s => s.value === trip.operatingPressure_Pa && !s.latched)).toBe(true)
+    expect(seen.find(s => s.latched)?.t).toBe(6 * 0.1)
+    const cgPsd = a.cg.steady.safety!().nodes.find(n => n.nodeId === 'OP01.CG.NODE.PSD-1')!
+    expect(cgPsd.latches.find(l => l.tag === 'OP01.CG.LB.PSD')).toMatchObject({ at_s: 6 * 0.1 })
+    expect(new Set(a.elements.valves().map(v => v.closed_s))).toEqual(new Set([7 * 0.1 + 30]))
+  })
 })

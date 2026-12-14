@@ -191,7 +191,7 @@ export const createLineF2 = (config: {
       faces: layout.faces.map(f => ({ faceId: f.faceId, massFlow_kg_per_s: y0[f.offset]! })),
     }),
     // interfaces §13: 13PT0011's binding, the first cell from the `from` end (Q-PLAN14-2 (a)).
-    read: variableId => (variableId === `pressure.${config.itemId}` && views[0] !== undefined ? views[0].state.pressure_Pa : unsupported('a later case', `${variableId} on ${config.itemId} (or a read before its first evaluation)`)),
+    read: variableId => (variableId === `pressure.${line.itemId}` && views[0] !== undefined ? views[0].state.pressure_Pa : unsupported('a later case', `${variableId} on ${config.itemId} (or a read before its first evaluation)`)),
   }
 }
 /** Doublings of the manifold T bracket (±1 to ±256 K; numerical). */

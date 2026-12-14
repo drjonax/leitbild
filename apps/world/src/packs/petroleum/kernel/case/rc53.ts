@@ -2,20 +2,32 @@
 // `interfaces-rc53`; plan-RC-53 with owner Q-PLAN53-1..8 (a), D2-57, D2-59; REL plan-rc53-rc13-rc14). The connected RF-1
 // field is started at rf1 by init-f2 with 20VA002's p held (D2-40), inflow live (D2-59). At t = 0⁺ the field is armed:
 // OP01.S.NODE.PSD-1 compiled, 20LT5001 failed high (Q-PLAN53-3 (a)). The run lasts `rc53RunLength_s` (Q-PLAN53-7 (a)).
-// Keys: the SIF response exceedance (first scan with truth total level ≤ levelTripLow_m, to 20XV5001's travel 0, minus
-// the LALL process safety time, floored at 0; no closure in the run counts as the run length), the check count
-// (validity events plus each unmet end-state item, levels.ts `endStateErrors`), and the MP key absent naming CR-43
-// (Q-PLAN53-1 (a)). Guards: total level at the standpipe mouth raises `unsupported` naming RC-53b (S5); a HY-4 crossing
-// stops the run (D2-15, D2-54). Logged: MP rise to closure, level at closure, 20LV5001 flow against
-// liquidOutletCapacity_m3_per_s, HY-4 ranges, XGL time, HIPPS not tripped (Q-LOGIC), the logged states (D2-51).
-import { unsupported } from '../unsupported.ts'
-import type { SafetyArming, SafetyNodeRecord } from '../logic/safety-node.ts'
+// Keys: the SIF response exceedance (first scan with truth total level ≤ levelTripLow_m by ce.ts `conditionMet`, SL-08,
+// to 20XV5001's travel 0, minus the LALL process safety time, floored at 0; no closure in the run counts as the run
+// length), the check count (validity events plus each unmet end-state item, levels.ts `endStateErrors`; the 20VA002 PAHH
+// item is reported `MP p held (W2-23)`, boundary-limited, never counted passed, D2-63), and the MP key absent naming
+// CR-43 (Q-PLAN53-1 (a)). A HY-4 crossing or a validity event stops the run (D2-15, D2-54) with Rc52Stop's shape. The
+// standpipe-mouth guard has no page key (W2-48, D2-62): not built, the level at closure is logged against the reference.
+// Logged: MP rise to closure against the reference (flagged below half, Q-PLAN53-6 (a)), level at closure, 20LV5001
+// flow against liquidOutletCapacity_m3_per_s (Q-PLAN53-5 (a)), level-fall times against the PST, HY-4 ranges, XGL time,
+// HIPPS not tripped (Q-LOGIC), T90, the logged states (D2-51).
+import { op01RcReferenceOutputsS2 } from '../../blocks/op01-rc-reference-outputs-s2.ts'
+import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
+import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
+import { one } from '../../blocks/reader.ts'
+import { conditionMet } from '../logic/ce.ts'
+import { endStateErrors, expectedEndState } from '../logic/levels.ts'
+import { boundaryLimitedItems, type SafetyArming, type SafetyNodeRecord } from '../logic/safety-node.ts'
 import type { OnOffValveRecord } from '../equipment/on-off-valve.ts'
+import { failHigh } from '../measurement/injection.ts'
+import type { ConnectedField } from '../network/field.ts'
 import type { F2AdvanceReport } from '../network/integrator-f2.ts'
 import type { StartResidual } from '../network/init-f2.ts'
 import type { LoggedStateEntry } from '../properties/uv.ts'
+import { ValidityEvent } from '../properties/validity.ts'
+import { unsupported, UnsupportedError } from '../unsupported.ts'
 import type { CaseKeyResult } from './keys.ts'
-import type { Rc47PointInput } from './rc47.ts'
+import { connectedFieldAt, rc47PreRun_s, type Rc47PointInput } from './rc47.ts'
 import type { Rc52Stop } from './rc52.ts'
 
 /** The labels RC-53's measured keys carry (D2-59's wording verbatim). */
@@ -48,24 +60,117 @@ export interface Rc53Run {
   readonly stopped?: Rc53Stop | undefined
 }
 
+const lall = () => one(op01SHubInlet.get('processSafetyTimes') as ReadonlyArray<Readonly<Record<string, unknown>>>, r => r.initiator === 'LALL', 'op01-s-hub-inlet#processSafetyTimes[initiator=LALL]')
+const seconds = (row: Readonly<Record<string, unknown>>, key: string): number => (typeof row[key] === 'number' ? row[key] : unsupported('a CR on op01-s-hub-inlet', `#processSafetyTimes[initiator=LALL].${key} absent`))
+
 /** Q-PLAN53-7 (a): normalToAlarm_s + alarmToTrip_s + processSafetyTime_s of
  * op01-s-hub-inlet#processSafetyTimes[initiator=LALL] (349 s at the pin), block keys only. */
 // spec: model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer
-export const rc53RunLength_s = (): number => unsupported('code-rc53', 'the RC-53 run length')
+export const rc53RunLength_s = (): number => { const row = lall(); return seconds(row, 'normalToAlarm_s') + seconds(row, 'alarmToTrip_s') + seconds(row, 'processSafetyTime_s') }
 
 /** The arming at t = 0⁺: OP01.S.NODE.PSD-1 (and ESD-1 as data); `failHigh('OP01.S.20LT5001', 0)`; no command. */
 // spec: model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer
 // spec: connections/hub-inlet-and-slug-catcher.md#protection
-export const rc53Arming = (): SafetyArming => unsupported('code-rc53', 'the RC-53 arming')
+export const rc53Arming = (): SafetyArming => ({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1'], failures: [failHigh('OP01.S.20LT5001', 0)], received: [], commands: [] })
 
 /** The SIF key's value: (closure − detection) − processSafetyTime_s, floored at 0; `closed_s` undefined (no closure in
  * the run) counts as `runLength_s`; `detected_s` undefined (LALL never reached) is refused as a check failure. */
 // spec: model/reference-cases.md#s2-gate-keys-per-case
 export const rc53SifExceedance = (detected_s: number | undefined, closed_s: number | undefined, runLength_s: number, processSafetyTime_s: number): number =>
-  unsupported('code-rc53', `the SIF exceedance (${detected_s}, ${closed_s}, ${runLength_s}, ${processSafetyTime_s})`)
+  detected_s === undefined ? unsupported('code-rc53', 'the SIF response with LALL never reached (a check failure)') : Math.max(0, (closed_s ?? runLength_s) - detected_s - processSafetyTime_s)
 
-/** RC-53 at rf1 (the case's only point). */
+/** The gated and logged reference items of `key` in op01-rc-reference-outputs-s2 `#<stem>` (the gate's places). */
+// spec: model/reference-cases.md#s2-reference-outputs
+export const referenceItems = (stem: 'rc53' | 'rc14', key: string): ReadonlyArray<Readonly<Record<string, unknown>>> =>
+  (op01RcReferenceOutputsS2.get(stem) as { references: ReadonlyArray<{ measuredKey: string; role: string; items: ReadonlyArray<Readonly<Record<string, unknown>>> }> }).references
+    .filter(r => r.role !== 'context' && r.measuredKey.endsWith(`#${key}`)).flatMap(r => r.items.map(i => ({ ...i, role: r.role })))
+
+/** A closed-form closure instant, kept only if the run reached it (a valve still stroking at the run's end is not closed). */
+// spec: model/reference-cases.md#s2-gate-keys-per-case
+export const reached = (closed_s: number | undefined, simulated_s: number): number | undefined => (closed_s !== undefined && closed_s <= simulated_s ? closed_s : undefined)
+
+/** Advance to each target `next` gives (undefined: done), sampling the logged states at window ends (D2-51); a validity
+ * event or an unsupported escaping `advance` ends the run with Rc52Stop's shape (D2-54), any other error propagates. */
+// spec: model/reference-cases.md#s2-gate-keys-per-case
+export const transientRun = (field: Pick<ConnectedField, 'advance' | 'sampleLoggedStates' | 'subscribe' | 'watch' | 'time_s'>, next: (t_s: number) => { readonly to_s: number; readonly window: boolean } | undefined) => {
+  const reports: F2AdvanceReport[] = []
+  let stopped: Rc52Stop | undefined, eventAt_s = Number.NaN, accepted_s = field.time_s()
+  const unsubscribe = field.subscribe(e => { if (e.kind === 'validity') eventAt_s = e.t_s }), unwatch = field.watch({ accepted: t_s => { accepted_s = t_s } })
+  try {
+    for (let target = next(field.time_s()); target !== undefined; target = next(field.time_s())) {
+      try { reports.push(field.advance(target.to_s)) } catch (error) {
+        if (error instanceof ValidityEvent) stopped = { kind: 'validity', event: error, message: error.message, t_s: eventAt_s }
+        else if (error instanceof UnsupportedError) stopped = { kind: 'unsupported', unit: error.unit, message: error.message, t_s: accepted_s }
+        else throw error
+        break
+      }
+      if (target.window) field.sampleLoggedStates(target.to_s)
+    }
+  } finally { unwatch(); unsubscribe() }
+  return { reports, stopped }
+}
+
+/** RC-53 at rf1 (the case's only point); `runLength_s` shorter than `rc53RunLength_s()` is a smoke: keys absent. */
 // spec: model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer
 // spec: model/reference-cases.md#s2-reference-outputs
 // spec: model/reference-cases.md#s2-gate-keys-per-case
-export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => number): Rc53Run => unsupported('code-rc53', `the RC-53 run (${input.platforms.length} platforms, ${typeof cpu_s})`)
+export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => number, runLength_s = rc53RunLength_s()): Rc53Run => {
+  const cpu0 = cpu_s()
+  const { field, options } = connectedFieldAt({ ...input, pointId: 'rf1' }, { connections: input.connections, mpPressureHeld: true })
+  const startCpu = cpu_s() - cpu0, scan_s = options.integrator.scanPeriod_s
+  const part = field.parts.find(p => p.steady.valveRecords !== undefined)!, silvia = field.get(part.id)
+  const [slug, mp, xv] = ['OP01.S.20VA005', 'OP01.S.20VA002', 'OP01.S.20XV5001'] as const
+  const trip = op01SHubInlet.get('levelTripLow_m'), alarmLow = op01SHubInlet.get('levelAlarmLow_m'), pst = seconds(lall(), 'processSafetyTime_s')
+  field.arm(rc53Arming())
+  const closedAt = () => part.steady.safety!().valves.find(v => v.tag === xv)?.closed_s
+  const mp0 = silvia.values.read(`pressure.${mp}`)
+  let detected: number | undefined, alarmed: number | undefined, levelAtClosure: number | undefined, mpMax = mp0
+  const mpUntilClosure = (t_s: number) => { const c = closedAt(); if (c === undefined || t_s <= c) mpMax = Math.max(mpMax, silvia.values.read(`pressure.${mp}`)) }
+  const unwatch = field.watch({
+    accepted: mpUntilClosure,
+    scan: t_s => {
+      const level = silvia.values.read(`level.${slug}`), c = closedAt()
+      if (alarmed === undefined && conditionMet('LALL', level, alarmLow)) alarmed = t_s
+      if (detected === undefined && conditionMet('LALL', level, trip)) detected = t_s
+      if (c !== undefined && levelAtClosure === undefined && Math.abs(t_s - c) < scan_s / 2) levelAtClosure = level
+      mpUntilClosure(t_s)
+    },
+  })
+  const cpu1 = cpu_s()
+  let run: ReturnType<typeof transientRun>
+  try { run = transientRun(field, t => (t >= runLength_s ? undefined : { to_s: Math.min(runLength_s, (Math.floor(t / rc47PreRun_s) + 1) * rc47PreRun_s), window: true })) } finally { unwatch() }
+  const { reports, stopped } = run
+  const runCpu = cpu_s() - cpu1, simulated_s = field.time_s(), safety = part.steady.safety!(), closed = reached(closedAt(), simulated_s)
+  const expected = expectedEndState('RC-53'), nodes = safety.nodes.filter(n => n.nodeId.startsWith('OP01.S.'))
+  const errors = endStateErrors(nodes.flatMap(n => n.latches), nodes.flatMap(n => n.finalElements.map(e => ({ ...e, closed_s: reached(e.closed_s, simulated_s) }))), expected)
+  const labels = [...rc53Labels]
+  const smoke = runLength_s < rc53RunLength_s() ? `smoke run of ${runLength_s} s, not the case's run length (Q-PLAN53-7 (a))` : undefined
+  const cut = stopped === undefined ? undefined : `stopped at t = ${stopped.t_s} s: ${stopped.kind === 'unsupported' ? `${stopped.unit}: ` : ''}${stopped.message}`
+  const sifWhy = smoke ?? (cut !== undefined && closed === undefined ? cut : detected === undefined ? 'LALL never reached in the run (counted in rc53CheckError_count)' : undefined)
+  const checkWhy = smoke ?? (stopped?.kind === 'unsupported' ? cut : undefined)
+  const count = errors.length + (stopped?.kind === 'validity' ? 1 : 0) + (detected === undefined && stopped === undefined ? 1 : 0)
+  const sif = sifWhy === undefined ? rc53SifExceedance(detected, closed, runLength_s, pst) : Number.NaN
+  const keys: ReadonlyArray<Rc53Key> = [
+    { key: 'rc53ReceivingPressureExceedanceError_Pa', status: 'absent', reason: rc53MpAbsentReason },
+    sifWhy !== undefined ? { key: 'rc53SifResponseExceedanceError_s', status: 'absent', reason: sifWhy }
+      : { key: 'rc53SifResponseExceedanceError_s', status: 'measured', value: sif, elements: [{ element: String(referenceItems('rc53', 'rc53SifResponseExceedanceError_s')[0]!.element), error: sif }], labels },
+    checkWhy !== undefined ? { key: 'rc53CheckError_count', status: 'absent', reason: checkWhy }
+      : { key: 'rc53CheckError_count', status: 'measured', value: count, elements: [{ error: count }], boundaryLimited: true, labels: [...labels, 'MP p held (W2-23)'] },
+  ]
+  const logged = referenceItems('rc53', 'rc53CheckError_count').filter(i => i.role === 'logged')
+  const mpReference = Number(logged.find(i => i.element === '20VA002')?.reference_Pa), levelReference = Number(logged.find(i => i.element === slug)?.reference_m)
+  const half = mpReference / 2 // xbuild:literal owner Q-PLAN53-6 (a): "flag a rise below half of it" (quoted)
+  const t90 = one(op01SignalsS2.get('signals') as ReadonlyArray<{ tagId: string; responseTime_s?: number }>, s => s.tagId === 'OP01.S.20LT5004', 'op01-signals-s2 row OP01.S.20LT5004').responseTime_s
+  return {
+    keys, start: field.start.residual, reports, simulated_s, safety, loggedStates: field.loggedStates(), tableSha256: options.propertyTable.sha256, ...(stopped === undefined ? {} : { stopped }),
+    phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
+    log: {
+      runLength_s, sif: { detected_s: detected, closed_s: closed, xgl_s: safety.valves.find(v => v.tag === xv)?.xgl_s, processSafetyTime_s: pst, t90_s: t90, label: 'T90 not modelled (logged)' },
+      endStateErrors: errors, boundaryLimitedItems: boundaryLimitedItems(nodes, expected).map(i => ({ ...i, counted: false })),
+      mpRise: { rise_Pa: mpMax - mp0, reference_Pa: mpReference, belowHalf: mpMax - mp0 < half, label: 'MP p held (W2-23)' },
+      levelAtClosure: { level_m: levelAtClosure, reference_m: levelReference, standpipeGuard: 'not built: the standpipe mouth has no page key (W2-48, D2-62)' },
+      levelFall: { toAlarmLow_s: alarmed, pstNormalToAlarm_s: seconds(lall(), 'normalToAlarm_s'), alarmToTrip_s: detected === undefined || alarmed === undefined ? undefined : detected - alarmed, pstAlarmToTrip_s: seconds(lall(), 'alarmToTrip_s') },
+      condensateOutlet: part.steady.valveRecords!().condensateOutlet, hipps: nodes.flatMap(n => n.warnings), lawRecords: field.parts.flatMap(p => p.steady.lawRecords()),
+    },
+  }
+}

@@ -2,7 +2,9 @@
 // status (D2-08); a refusal turns a passing key into `reported` (not passed) with its reason and leaves a failing one as
 // it is. Owner rulings: D2-07 lead criterion cap, D2-08/D2-12 boundary-limited, D2-17 not evidence, D2-13/D2-16 γ
 // against NeqSim (class A from xwrite/bands.json at the pin, every γ state compared, the check file linked to this
-// receipt by its sha256: SE-R03), D2-15 the HY-4 switch crossing; D2-14's flags and direction-only result as notes.
+// receipt by its sha256: SE-R03), D2-15 the HY-4 switch crossing; D2-14's flags and direction-only result as notes;
+// RC-53/RC-14: D2-63's boundary-limited items as notes, RC-14's end rule only at the owner's n (D2-65).
+import { rc14FallScans } from '../kernel/case/rc14.ts'
 import type { RegisterRow } from '../scenario/field-rules/register.ts'
 import type { CaseReceipt, GammaComparisons } from './receipt.ts'
 import type { ReferenceLookup } from './references.ts'
@@ -36,6 +38,8 @@ const receiptRefusals = (receipt: CaseReceipt, gamma: GammaCheck): Array<{ reado
     if (link.crossings.length === 0) continue
     out.push({ reason: `${link.linkId}@${link.pointId} crosses the HY-4 switch ${receipt.gasFractionSwitch!.threshold} ${link.crossings.length} times (steps ${link.crossings.map(c => c.step).join(', ')}): flagged, not accepted (D2-15)` })
   }
+  // RC-14 (D2-65): only the owner's n confirms the line's maximum.
+  for (const p of receipt.safety?.points ?? []) if (p.end !== undefined && p.end.fallScans !== rc14FallScans) out.push({ reason: `${p.pointId}: end rule over ${p.end.fallScans} scans, not the owner's ${rc14FallScans} (Q-PLAN14-6 (a), D2-65)`, keys: ['rc14LinePeakPressureError_Pa'] })
   return out
 }
 
@@ -74,6 +78,8 @@ export const applyS2Rules = (result: CaseResult, receipt: CaseReceipt | undefine
   const notes = [...worst].map(([pointId, w]) => `derived γ, worst relative error against NeqSim at ${pointId}: ${w.relativeError} (${w.site}; tolerance ${gamma.classA})`)
   // D2-14 (SE-R05): openings above the owner's figure flagged, and the direction-only element's result per point.
   for (const o of receipt.openings ?? []) for (const r of o.records.filter(x => x.flagged)) notes.push(`${o.valveTag} flagged above ${o.flagAbove.fraction} (${o.flagAbove.source}) at ${r.pointId}/${r.state}: ${r.opening_fraction}`)
+  // D2-63: a boundary-limited row's items are reported with its label, never counted passed (RC-53, RC-14).
+  for (const p of receipt.safety?.points ?? []) for (const n of p.nodes) for (const e of n.notEvaluated.filter(x => x.boundaryLimited === true)) notes.push(`${e.causeId}@${p.pointId} (${e.label}): ${(e.limits ?? []).join(', ')} not evaluated, boundary-limited; reported, never counted passed (D2-63)`)
   for (const p of receipt.directionOnly?.points ?? []) notes.push(`${receipt.directionOnly!.valveTag} (${receipt.directionOnly!.label}) at ${p.pointId}: reverse flow blocked ${p.reverseFlowBlocked}, ${p.switches} switches (D2-14)`)
   return { ...result, reasons: [...result.reasons, ...notes], keys }
 }
