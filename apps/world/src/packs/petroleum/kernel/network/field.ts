@@ -2,6 +2,7 @@
 // under one integrator, with one field time. In S1 no port is crossed (Silvia's own-entry port is fed by the boundary
 // stream), so the edge list is empty; S2 adds the interfield line as edges and inventories, not a new mechanism.
 import type { AlarmTransition } from '../logic/alarms.ts'
+import type { SafetyArming } from '../logic/safety-node.ts'
 import { ValidityEvent, type ValidityReasonId } from '../properties/validity.ts'
 import type { AdvanceReport, Integrator, IntegratorState, KernelSystem } from './integrator.ts'
 import type { PlatformSubsystem, SubsystemCheckpoint, SubsystemTruth } from './subsystem.ts'
@@ -146,7 +147,9 @@ export const createField = (
 // edge as a pressure or a rate: a flow at either edge comes from the pressures on both sides of the link.
 
 /** A platform's state behind a connected port at the current evaluation: never a set point. */
-export interface PortVolumeState { readonly plantId: string; readonly portId: string; readonly volumeId: string; readonly state: FlashState }
+/** `portValve` (interfaces-rc53): the platform's on/off valve at the port (20XV5003 at Silvia's inlet), owned by the
+ * platform; the connection's end link reads only `open` (closed: zero flow at any Δp, no law evaluated). */
+export interface PortVolumeState { readonly plantId: string; readonly portId: string; readonly volumeId: string; readonly state: FlashState; readonly portValve?: { readonly valveTag: string; readonly open: boolean } | undefined }
 
 /** An F2 platform subsystem: a `PlatformSubsystem` whose ports expose live volumes and take link flows. */
 export interface ConnectedPlatform extends PlatformSubsystem {
@@ -171,6 +174,8 @@ export interface ConnectionSubsystem {
   readonly evaluate: (t_s: number, y: Float64Array) => void
   /** Cell pressures, temperatures, gas fractions and face flows at the last evaluation; E-12 counts are the integrator's. */
   readonly truth: () => { readonly cells: ReadonlyArray<{ readonly cellId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly gasVolumeFraction: number }>; readonly faces: ReadonlyArray<{ readonly faceId: string; readonly massFlow_kg_per_s: number }> }
+  /** interfaces-rc53: `pressure.<itemId>` at the line's first cell from its `from` end (13PT0011's binding, Q-PLAN14-2 (a)). */
+  readonly read?: ((variableId: string) => number) | undefined
 }
 
 /** An F2 field's events: `FieldEvent`, plus a stop on a not-built refusal met mid-run (SE-01: published with its unit,
@@ -211,6 +216,9 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
    * instant after the logic (truth at the scan). Not called in init's start integration or a steady solve. An observer
    * only reads (views, `phaseState`, its own state); anything that evaluates the field goes inside `preserve` (SR-11). */
   readonly watch: (observer: RunObserver) => () => void
+  /** interfaces-rc53: arm the safety nodes at the current scan instant (t = 0⁺, before the first advance; refused after
+   * it): each part takes the nodes, failures and commands on its template, with truth from itself and the connections. */
+  readonly arm: (arming: SafetyArming) => void
 }
 export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined }
 
@@ -394,6 +402,7 @@ export const createConnectedField = (
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),
     subscribe: handler => { handlers.add(handler); return () => { handlers.delete(handler) } },
     watch: observer => { observers.add(observer); return () => { observers.delete(observer) } },
+    arm: arming => unsupported('code-field-arm', `arming ${arming.nodes.join(', ')}`),
     restart: (step, next) => {
       if (stopped !== undefined) throw stopped
       if (next.scanPeriod_s !== integrator.scanPeriod_s) refuse(`a restart onto a scan period of ${next.scanPeriod_s} s (the field scans at ${integrator.scanPeriod_s} s)`)

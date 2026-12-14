@@ -20,7 +20,9 @@ import { stateAtPT, type FlashSettings, type FlashState } from '../properties/uv
 import type { ConnectedPlatform, PortVolumeState } from './field.ts'
 import type { OpeningTarget } from './init-f2.ts'
 import type { HeldHeatEntry } from './train/boundary.ts'
-import type { SubnetworkPort } from './subsystem.ts'
+import type { ProcessValues, SubnetworkPort } from './subsystem.ts'
+import type { SafetyArming, SafetyNodeRecord } from '../logic/safety-node.ts'
+import type { OnOffValveRecord } from '../equipment/on-off-valve.ts'
 import { unsupported } from '../unsupported.ts'
 
 /** The four RC-47 segments (`model/hot-reference.md` *Segments*); `outside` is beyond the field. */
@@ -81,6 +83,10 @@ export interface F2Steady {
   readonly step?: ((step: ProducerStep, y: Float64Array) => void) | undefined
   /** RC-52's end log (D2-42): each producer on line, its rate and target, choke regime and manifold-to-wellhead pressure ratio. */
   readonly wells?: (() => ReadonlyArray<{ readonly wellId: string; readonly rate_Sm3_per_s: number; readonly target_Sm3_per_s: number; readonly regime: string; readonly pressureRatio_fraction: number }>) | undefined
+  /** interfaces-rc53: arm this part's safety nodes (`createPlatformSafety`) with `truth` (its own values and the
+   * connections' `read`); its scan then runs them after the measurement sample. Records: nodes and on/off valves. */
+  readonly arm?: ((arming: SafetyArming, truth: ProcessValues) => void) | undefined
+  readonly safety?: (() => { readonly nodes: ReadonlyArray<SafetyNodeRecord>; readonly valves: ReadonlyArray<OnOffValveRecord> }) | undefined
 }
 /** RC-52 (D2-42, OQ-52-3 (a)): the producer slots on line from the step on, an instantaneous change at t = 0⁺. */
 export interface ProducerStep { readonly kind: 'producers'; readonly online: ReadonlyArray<boolean> }

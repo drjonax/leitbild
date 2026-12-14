@@ -29,7 +29,10 @@ const measured = z.object({
   /** S2: the interim forms the key's value passed through, per key (SE-R01; labels). `MP p held (W2-23)` (D2-17, D2-40):
    * boundary-limited, a display label only. `MP link hydraulics (W2-23, D2-17)`: the key reads the link's Δp across
    * 20XV2004/20NRV2001 or the suction pressure through it: not evidence (reported, never passed) (SR-01). */
-  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'MP link hydraulics (W2-23, D2-17)', 'reference-referenced (W-17, W2-26)'])).optional(),
+  labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'MP link hydraulics (W2-23, D2-17)', 'reference-referenced (W-17, W2-26)',
+    // interfaces-rc53 (RC-53, RC-14): display labels, not status changes.
+    'on-off without C (Q-PLAN53-4)', 'fail-high at rangeHigh_si (Q-PLAN53-3)', 'T90 not modelled (logged)', 'final element at F0 (logic only)',
+    'rf1 start with inflow (Q-PLAN53-2; departs from the case text "line shut in"; conservative for the MP rise)'])).optional(),
 }).strict()
 
 /** S2, D2-07: how steadiness was judged (kernel/network/init-f2.ts `SteadinessRecord`). */
@@ -197,6 +200,21 @@ const startResidual = z.object({
   hotReferenceCheck: z.array(z.object({ element: z.string().min(1), relativeError: finite }).strict()),
 }).strict()
 
+/** interfaces-rc53: the safety record of RC-53 and RC-14 per point (kernel/logic/safety-node.ts `SafetyNodeRecord`,
+ * levels.ts records, on-off-valve.ts records); the gate's s2-rules re-check end states from it. */
+const latch = z.object({ tag: z.string().min(1), kind: z.enum(['LB', 'SB']), latched: z.boolean(), at_s: finite.optional(), firstOut: z.array(z.string().min(1)), activatedBy: z.string().min(1).optional() }).strict()
+const finalElement = z.object({ tag: z.string().min(1), action: z.enum(['close', 'trip', 'stop', 'abort-sequence', 'none']), commanded_s: finite.optional(), element: z.enum(['on-off', 'heater', 'logic-only']), closed_s: finite.optional(), xgl_s: finite.optional(), label: z.literal('final element at F0 (logic only)').optional() }).strict()
+const safetyNode = z.object({
+  nodeId: z.string().min(1), scanPeriod_s: finite.positive(), latches: z.array(latch), finalElements: z.array(finalElement),
+  notEvaluated: z.array(z.object({ causeId: z.string().min(1), label: z.string().min(1), reason: z.string().min(1) }).strict()),
+  warnings: z.array(z.object({ causeId: z.string().min(1), label: z.literal('Q-LOGIC (D2-06)'), tripped: z.boolean(), at_s: finite.optional() }).strict()),
+}).strict()
+const safety = z.object({ points: z.array(z.object({
+  pointId: z.string().min(1), nodes: z.array(safetyNode).min(1),
+  injections: z.array(z.object({ kind: z.enum(['signal-held', 'received-stuck', 'command']), target: z.string().min(1), from_s: finite.nonnegative(), label: z.string().min(1).optional() }).strict()),
+  end: z.object({ rule: z.string().min(1), fallScans: z.number().int().positive().optional(), source: z.string().min(1).optional(), t_s: finite.nonnegative() }).strict().optional(),
+}).strict()).min(1) }).strict()
+
 const absent = z.object({
   key: z.string().min(1),
   status: z.literal('absent'),
@@ -253,6 +271,7 @@ export const caseReceiptSchema = z.object({
   startIntegration: startIntegration.optional(),
   impliedHeat: impliedHeat.optional(),
   rangeEnd: rangeEnd.optional(),
+  safety: safety.optional(),
   /** S2, init-f2: the start residual f(y0), never scaled away (`StartResidual`). */
   start: startResidual.optional(),
 })

@@ -377,12 +377,15 @@
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s, rc03AlarmLimitExcursionError_count, rc02EnvelopeError_count | REL plan-rc03 applied | join: 120 → 150 (lead; the F1 scan, surge source, acknowledgement and refusals in one join)"
     },
     "kernel/measurement/": {
-      "estimate": 80,
+      "estimate": 100,
       "headings": [
         "systems/separation/hp-separator.md#instrumentation-and-visibility",
-        "model/operating-equations.md#logic-scans-and-the-discrete-control-law"
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "interfaces/signal-register.md#measurements-and-states-s2",
+        "connections/hub-inlet-and-slug-catcher.md#measurement-control-and-failure",
+        "connections/multiphase-pipeline.md#measurement-control-and-failure"
       ],
-      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2)"
+      "reason": "plan-RC-03 | serves rc03AlarmLimitExcursionError_count, alarm emission path | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2) | interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100, no split (fail-high injection, trip bindings, 13PT0011 at the first cell)"
     },
     "kernel/logic/controllers.ts": {
       "estimate": 170,
@@ -530,9 +533,10 @@
         "rc53CheckError_count"
       ],
       "headings": [
-        "connections/hub-inlet-and-slug-catcher.md#equations-and-validity"
+        "connections/hub-inlet-and-slug-catcher.md#equations-and-validity",
+        "connections/hub-inlet-and-slug-catcher.md#equipment-and-sizing-basis"
       ],
-      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
+      "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2) | interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: trip input within 40"
     },
     "kernel/network/integrator-f2.ts": {
       "estimate": 310,
@@ -851,6 +855,126 @@
       ],
       "headings": [],
       "reason": "code-rc52"
+    },
+    "kernel/logic/safety-node.ts": {
+      "estimate": 240,
+      "keys": [
+        "rc53SifResponseExceedanceError_s",
+        "rc53CheckError_count",
+        "rc14WellIsolationTimeError_s",
+        "rc14FinalElementError_count",
+        "rc14ShutdownLevelError_count"
+      ],
+      "headings": [
+        "safety/cause-and-effect.md#the-s2-matrix",
+        "safety/shutdown-hierarchy.md#latching-first-out-and-reset",
+        "safety/sif-register.md#inlet-train-sifs-s2",
+        "safety/sif-register.md#response-time-against-process-safety-time",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "safety/cross-platform-shutdown.md#hub-to-wellhead-production-continuity",
+        "safety/cross-platform-shutdown.md#link-loss-signal-failure-and-reset"
+      ],
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 240 (CG node as a second instance; levels.ts split off; cross.ts parked, D2-61)"
+    },
+    "kernel/logic/ce.ts": {
+      "estimate": 140,
+      "keys": [
+        "rc53SifResponseExceedanceError_s",
+        "rc53CheckError_count",
+        "rc14WellIsolationTimeError_s",
+        "rc14FinalElementError_count",
+        "rc14ShutdownLevelError_count"
+      ],
+      "headings": [
+        "safety/cause-and-effect.md#the-s2-matrix",
+        "safety/cause-and-effect.md#how-the-s2-rows-are-built",
+        "safety/cause-and-effect.md#the-matrix",
+        "safety/cause-and-effect.md#how-the-matrix-is-built"
+      ],
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 140 (op01-ce has op01-ce-s2's row shape: S1 and CG rows are data)"
+    },
+    "kernel/logic/levels.ts": {
+      "estimate": 120,
+      "keys": [
+        "rc14ShutdownLevelError_count",
+        "rc14FinalElementError_count",
+        "rc53CheckError_count"
+      ],
+      "headings": [
+        "safety/shutdown-hierarchy.md#levels",
+        "safety/shutdown-hierarchy.md#carl-gustaf-levels",
+        "safety/shutdown-hierarchy.md#silvia-level-actions-s2",
+        "safety/shutdown-hierarchy.md#latching-first-out-and-reset",
+        "safety/shutdown-hierarchy.md#which-causes-raise-which-level"
+      ],
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 120 (level hierarchy and the shared end-state comparison)"
+    },
+    "kernel/equipment/on-off-valve.ts": {
+      "estimate": 100,
+      "keys": [
+        "rc53SifResponseExceedanceError_s",
+        "rc53CheckError_count",
+        "rc14WellIsolationTimeError_s",
+        "rc14FinalElementError_count",
+        "rc14LinePeakPressureError_Pa"
+      ],
+      "headings": [
+        "model/valves-and-actuators.md#onoff-valves",
+        "model/valves-and-actuators.md#fail-position",
+        "model/valves-and-actuators.md#switches",
+        "connections/hub-inlet-and-slug-catcher.md#protection",
+        "systems/wells/trees-and-chokes.md#protection",
+        "model/operating-equations.md#events-at-choke-and-valve-closure"
+      ],
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel)"
+    },
+    "kernel/case/rc53.ts": {
+      "estimate": 150,
+      "keys": [
+        "rc53SifResponseExceedanceError_s",
+        "rc53CheckError_count",
+        "rc53ReceivingPressureExceedanceError_Pa"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer",
+        "model/reference-cases.md#s2-reference-outputs",
+        "model/reference-cases.md#s2-gate-keys-per-case",
+        "connections/hub-inlet-and-slug-catcher.md#protection"
+      ],
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150"
+    },
+    "kernel/case/rc14.ts": {
+      "estimate": 150,
+      "keys": [
+        "rc14LinePeakPressureError_Pa",
+        "rc14WellIsolationTimeError_s",
+        "rc14FinalElementError_count",
+        "rc14ShutdownLevelError_count",
+        "rc14LimitExceedanceError_count"
+      ],
+      "headings": [
+        "model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed",
+        "model/reference-cases.md#s2-reference-outputs",
+        "model/reference-cases.md#s2-gate-keys-per-case",
+        "connections/multiphase-pipeline.md#protection"
+      ],
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150"
+    },
+    "tools/run-case-s2-transient.ts": {
+      "estimate": 130,
+      "plumbing": true,
+      "keys": [
+        "rc53SifResponseExceedanceError_s",
+        "rc53CheckError_count",
+        "rc14LinePeakPressureError_Pa",
+        "rc14WellIsolationTimeError_s",
+        "rc14FinalElementError_count",
+        "rc14ShutdownLevelError_count",
+        "rc14LimitExceedanceError_count",
+        "integratorBudget_cpu_s_per_s"
+      ],
+      "headings": [],
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: one dispatcher for RC-53 and RC-14 (130, replaces 2 x 100)"
     }
   }
 }
