@@ -5,7 +5,8 @@
 // not a state of y. The element adds no resistance while travel > 0; at travel 0 it is closed: zero flow at any Δp, no
 // flow law evaluated. Commands leave a safety node at a scan and every stroke is a whole number of scan periods (the
 // guard), so travel 0 falls on a scan instant, where the integrator already restarts (BDF1, history discarded): no
-// E-2 location (re-parked to the first stop off the grid). De-energise moves to the fail action. XGL from travel; XGH cut.
+// E-2 location (re-parked to the first stop off the grid). De-energise closes; energise, fail-open and the opening ramp
+// are parked (REL valves-rc53: no case resets, every row is fail-closed). XGL from travel; XGH cut.
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { unsupported } from '../unsupported.ts'
@@ -62,20 +63,23 @@ export const assertWholeStroke = (valve: OnOffValve, scanPeriod_s: number): void
   }
 }
 
-/** De-energise (a safety-node demand) moves to the fail action; energise to open. A fail action that is not a
- * travel end (`fail-in-place`) cannot take a close demand: refused. */
+/** De-energise (a safety-node demand) moves a fail-closed valve to closed. Parked (REL valves-rc53): `energise` (no
+ * case resets), a fail-open element (every on/off row is fail-closed) and with them the opening ramp. A fail action
+ * that is not a travel end (`fail-in-place`) cannot take a close demand: refused. */
 // spec: model/valves-and-actuators.md#fail-position
 export const onOffCommand = (valve: OnOffValve, state: OnOffState, demand: 'de-energise' | 'energise', at_s: number): OnOffState => {
-  if (demand === 'de-energise' && valve.failAction === 'fail-in-place') unsupported('code-on-off-valve', `a close demand on ${valve.tag}, which fails in place`)
-  const command = demand === 'energise' || valve.failAction === 'fail-open' ? 'open' : 'closed'
-  return { travelAtCommand: onOffTravel(valve, state, at_s), command, at_s }
+  if (demand === 'energise') unsupported('a later case (reset)', `energising ${valve.tag} (parked, REL valves-rc53)`)
+  if (valve.failAction === 'fail-in-place') unsupported('code-on-off-valve', `a close demand on ${valve.tag}, which fails in place`)
+  if (valve.failAction === 'fail-open') unsupported('a later case (a fail-open element)', `de-energising ${valve.tag} (parked, REL valves-rc53)`)
+  return { travelAtCommand: onOffTravel(valve, state, at_s), command: 'closed', at_s }
 }
 
-/** Travel at `t_s`, in [0, 1], by the stroke rate from `travelAtCommand`. */
+/** Travel at `t_s`: held while open (opening ramp parked); after a close, the stroke rate from `travelAtCommand`, and 0
+ * from the closed-form end of stroke within the grid slack, so a closure on t_k = k · scanPeriod_s reads closed there (SP-08). */
 // spec: model/valves-and-actuators.md#onoff-valves
 export const onOffTravel = (valve: OnOffValve, state: OnOffState, t_s: number): number => {
   if (!(t_s >= state.at_s)) unsupported('code-on-off-valve', `the travel of ${valve.tag} at ${t_s} s, before its command at ${state.at_s} s`)
-  if (state.command === 'open') return Math.min(1, state.travelAtCommand + (t_s - state.at_s) / valve.strokeTimeOpen_s)
+  if (state.command === 'open') return state.travelAtCommand
   const end = endOfStroke(valve, state, 0)
   return t_s >= end - gridSlack * Math.max(1, end) ? 0 : state.travelAtCommand - (t_s - state.at_s) / valve.strokeTimeClose_s
 }

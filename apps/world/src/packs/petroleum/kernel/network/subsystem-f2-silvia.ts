@@ -37,7 +37,6 @@ import { components, f2Idle, streamFaceOf, molesOf, faceOf, fieldStream, gasGamm
 import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
 import { heldPressureDraw, heldStateAt, referenceValue, silviaFeedAt } from './subsystem-f2-silvia-held.ts'
 import type { PlatformSafety } from '../logic/safety-node.ts'
-export { heldPressureDraw, heldStateAt, referenceValue, silviaFeedAt } from './subsystem-f2-silvia-held.ts'
 
 /** D2-26: h_ref of 20LV5002 and 20LV2002, the duty opening of a linear valve sized at C_max = 1.25 × C at duty
  * (connections/hub-inlet-and-slug-catcher.md, Equipment and sizing basis; systems/separation/mp-lp-separators.md,
@@ -266,7 +265,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     arm: (arming, truth) => {
       if (config.mpPressureHeld !== true) unsupported('CR-43 (the MP gas link)', `arming ${plantId} without MP p held (D2-40)`)
       if (armed !== undefined) unsupported('a later case', `${plantId} armed twice`)
-      const at = armPlatform('silvia', arming, elements, loopBindings, v => v === slug || v === mp, scanPeriod_s)
+      const at = armPlatform('silvia', arming, elements, loopBindings, { computes: v => [slug, mp].some(id => v.endsWith(`.${id}`)), mpPressureHeld: true }, scanPeriod_s)
       measurement = at.measurement
       armed = { truth, safety: at.safety }
     },

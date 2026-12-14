@@ -120,7 +120,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     wells: () => points.map(p => ({ wellId: p.wellId, rate_Sm3_per_s: p.rate_Sm3_per_s, target_Sm3_per_s: target, regime: p.regime, pressureRatio_fraction: view!.state.pressure_Pa / p.wellheadPressure_Pa })),
     arm: (arming, truth) => {
       if (armed !== undefined) unsupported('a later case', `${plantId} armed twice`)
-      const at = armPlatform('carl-gustaf', arming, elements, [], v => v === manifold.tag || v.startsWith('OP01.C.'), scanPeriod_s)
+      const at = armPlatform('carl-gustaf', arming, elements, [], { computes: v => v === `pressure.${manifold.tag}` || v.startsWith('pressure.OP01.C.'), mpPressureHeld: false }, scanPeriod_s)
       armed = { truth, ...at }
     },
     safety: () => ({ nodes: armed?.safety.records() ?? [], valves: elements.valves() }),

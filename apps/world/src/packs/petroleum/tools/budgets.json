@@ -701,7 +701,7 @@
       "reason": "wire-rc47 (LB, 2026-12-12-s2): RC-47 case entry and S2 receipt fields (plan-RC-47 run-case row +50, split out of run-case.ts); new row for the lead to confirm"
     },
     "kernel/network/subsystem-f2.ts": {
-      "estimate": 300,
+      "estimate": 210,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -724,7 +724,7 @@
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
         "model/computational-design-review.md#field-coupling-and-integrator"
       ],
-      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47) | REL plan-rc52"
+      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47) | REL plan-rc52 | REL valves-rc53: 210 (Carl-Gustaf split out; the next growth shows)"
     },
     "kernel/network/subsystem-f2-silvia.ts": {
       "estimate": 330,
@@ -753,7 +753,7 @@
       "reason": "join-rc47 (lead; REL to confirm at relevance-rc47) | REL plan-rc52"
     },
     "kernel/network/subsystem-f2-line.ts": {
-      "estimate": 170,
+      "estimate": 200,
       "keys": [
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
@@ -776,7 +776,7 @@
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
         "model/computational-design-review.md#field-coupling-and-integrator"
       ],
-      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47)"
+      "reason": "join-rc47 (lead; REL to confirm at relevance-rc47) | REL valves-rc53: 200 (the RC-47 join overrun before this lane, + the closed tail and the 13PT0011 read for RC-14)"
     },
     "kernel/network/subsystem-f2-silvia-held.ts": {
       "estimate": 70,
@@ -789,20 +789,10 @@
       "headings": [
         "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
         "model/hot-reference.md#valve-openings-and-controller-outputs",
-        "systems/separation/train-overview.md#topology-and-interfaces",
-        "systems/gas-compression/train-overview.md#topology-and-interfaces",
-        "model/computational-design-review.md#integrator",
-        "templates/parameters-and-ports.md#what-crossing-a-port-means",
-        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
-        "basis/fluid-characterisation.md#component-set-and-index-order",
         "model/hot-reference.md#hot-reference-point-and-field-life-points",
-        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
-        "model/phase-properties.md#stream-families",
-        "model/phase-properties.md#phase-properties-at-runtime",
-        "templates/parameters-and-ports.md#what-crossing-a-port-means",
-        "model/computational-design-review.md#field-coupling-and-integrator"
+        "templates/parameters-and-ports.md#what-crossing-a-port-means"
       ],
-      "reason": "split of subsystem-f2-silvia.ts before the RC-53/RC-14 wiring (valves lane, 2026-12-12-s2; plan-RC-53 'split first'): bodies moved unchanged; lead to confirm"
+      "reason": "split of subsystem-f2-silvia.ts before the RC-53/RC-14 wiring (valves lane, 2026-12-12-s2; plan-RC-53 'split first'): bodies moved unchanged; lead to confirm | REL valves-rc53: 70 confirmed, headings trimmed to the moved bodies"
     },
     "kernel/network/subsystem-f2-cg.ts": {
       "estimate": 160,
@@ -817,21 +807,11 @@
       ],
       "headings": [
         "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
-        "model/hot-reference.md#valve-openings-and-controller-outputs",
-        "systems/separation/train-overview.md#topology-and-interfaces",
-        "systems/gas-compression/train-overview.md#topology-and-interfaces",
-        "model/computational-design-review.md#integrator",
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
-        "basis/fluid-characterisation.md#component-set-and-index-order",
-        "model/hot-reference.md#hot-reference-point-and-field-life-points",
-        "model/hot-reference.md#continuous-recycle-at-early-and-late-life",
-        "model/phase-properties.md#stream-families",
-        "model/phase-properties.md#phase-properties-at-runtime",
-        "templates/parameters-and-ports.md#what-crossing-a-port-means",
-        "model/computational-design-review.md#field-coupling-and-integrator"
+        "systems/wells/trees-and-chokes.md#protection"
       ],
-      "reason": "split of subsystem-f2.ts for RC-14 (valves lane, 2026-12-12-s2; plan-RC-14 FA row 'split first'): the Carl-Gustaf platform (about 120 moved) + producer source 0 at a closed master or wing, criticality log; lead to confirm"
+      "reason": "split of subsystem-f2.ts for RC-14 (valves lane, 2026-12-12-s2; plan-RC-14 FA row 'split first'): the Carl-Gustaf platform (about 120 moved) + producer source 0 at a closed master or wing, criticality log; lead to confirm | REL valves-rc53: 160 confirmed, headings trimmed to the part's"
     },
     "kernel/network/subsystem-f2-safety.ts": {
       "estimate": 100,
@@ -839,12 +819,13 @@
         "rc53SifResponseExceedanceError_s",
         "rc53CheckError_count",
         "rc14WellIsolationTimeError_s",
-        "rc14FinalElementError_count"
+        "rc14FinalElementError_count",
+        "rc14ShutdownLevelError_count"
       ],
       "headings": [
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law"
       ],
-      "reason": "new (valves lane, 2026-12-12-s2): the platforms' FinalElementPort over the on/off elements and HX-6, and arming (shared by Silvia and Carl-Gustaf); lead to confirm"
+      "reason": "new (valves lane, 2026-12-12-s2): the platforms' FinalElementPort over the on/off elements and HX-6, and arming (shared by Silvia and Carl-Gustaf); lead to confirm | REL valves-rc53: 100 confirmed; rc14ShutdownLevelError_count (the CG PAHH binding raises OP01.CG.LB.PSD)"
     },
     "kernel/network/sparse.ts": {
       "estimate": 120,
@@ -978,7 +959,7 @@
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 120 (level hierarchy and the shared end-state comparison)"
     },
     "kernel/equipment/on-off-valve.ts": {
-      "estimate": 100,
+      "estimate": 110,
       "keys": [
         "rc53SifResponseExceedanceError_s",
         "rc53CheckError_count",
@@ -994,7 +975,7 @@
         "systems/wells/trees-and-chokes.md#protection",
         "model/operating-equations.md#events-at-choke-and-valve-closure"
       ],
-      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel)"
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel) | REL valves-rc53: 110 (the CG {nn} resolution; energise, fail-open and the opening ramp parked)"
     },
     "kernel/case/rc53.ts": {
       "estimate": 150,

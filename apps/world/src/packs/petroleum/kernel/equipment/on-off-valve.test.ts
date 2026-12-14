@@ -22,10 +22,11 @@ describe('on/off element', () => {
     ['guard: whole strokes at 0.1 s', () => assertWholeStroke(xv, 0.1), undefined],
     ['guard: 3.0 s is not whole in 0.7 s scans', () => outcome(() => assertWholeStroke(xv, 0.7)), 'unsupported'],
     ['de-energise: fail-closed from full open', () => closing, { travelAtCommand: 1, command: 'closed', at_s: 0.2 }],
-    ['de-energise: fail-open opens', () => onOffCommand(failOpen, closing, 'de-energise', 1.7).command, 'open'],
+    ['de-energise: fail-open is parked (refused)', () => outcome(() => onOffCommand(failOpen, running, 'de-energise', 1.7)), 'unsupported'],
+    ['energise is parked (refused)', () => outcome(() => onOffCommand(xv, closing, 'energise', 1.7)), 'unsupported'],
     ['de-energise: fail-in-place refuses a close', () => outcome(() => onOffCommand(inPlace, running, 'de-energise', 0.2)), 'unsupported'],
     ['travel: ramp at 1/3 per s', () => onOffTravel(xv, closing, 1.7), 0.5],
-    ['travel: re-energised mid-stroke opens at 1/10 per s', () => onOffTravel(xv, onOffCommand(xv, closing, 'energise', 1.7), 4.2), 0.75],
+    ['travel: held at 1 while open', () => onOffTravel(xv, running, 4.2), 1],
     ['travel: before the command refuses', () => outcome(() => onOffTravel(xv, closing, 0.1)), 'unsupported'],
     ['closed: one scan before the end of stroke, no', () => onOffClosed(xv, closing, 31 * 0.1), false],
     ['closed: at the end of stroke, travel exactly 0', () => [onOffClosed(xv, closing, 32 * 0.1), onOffTravel(xv, closing, 32 * 0.1)], [true, 0]],
@@ -38,7 +39,7 @@ describe('on/off element', () => {
   ]
   test.each(cases)('%s', (_, run, expected) => typeof expected === 'number' ? expect(run() as number).toBeCloseTo(expected, 12) : expect(run()).toEqual(expected))
 
-  test('closure lands on the scan grid for every command scan', () => {
+  test('SP-08: closure lands on the scan grid t_k = k · scan for every command scan (13XV0003, commanded at 5.1 s, closed at 35.1 s)', () => {
     for (let k = 0; k <= 20000; k++) {
       const s = onOffCommand(wing, running, 'de-energise', k * 0.1)
       if (onOffClosed(wing, s, (k + 299) * 0.1) || !onOffClosed(wing, s, (k + 300) * 0.1)) throw new Error(`grid miss at command scan ${k}`)
