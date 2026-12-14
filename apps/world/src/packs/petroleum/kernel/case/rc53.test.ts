@@ -29,13 +29,14 @@ describe('rc53', () => {
 describe('transientRun (D2-51, D2-54)', () => {
   const double = (fail?: { at: number; error: () => Error }) => {
     let t = 0
-    const samples: number[] = [], handlers: Array<(e: { kind: string; t_s: number }) => void> = [], observers: Array<{ accepted?: (t: number) => void }> = []
+    const samples: number[] = [], handlers: Array<(e: { kind: string; t_s: number }) => void> = [], observers: Array<{ accepted?: (t: number) => void; scan?: (t: number) => void }> = []
     return {
       samples,
       field: ({
         time_s: () => t,
         advance: (to: number) => {
-          if (fail !== undefined && to > fail.at) { observers.forEach(o => o.accepted?.(fail.at)); handlers.forEach(h => h({ kind: 'validity', t_s: fail.at + 0.05 })); throw fail.error() }
+          // a stop mid-window: the last scan completed at fail.at, the field's time left at the window's start
+          if (fail !== undefined && to > fail.at) { observers.forEach(o => { o.accepted?.(fail.at); o.scan?.(fail.at) }); handlers.forEach(h => h({ kind: 'validity', t_s: fail.at + 0.05 })); throw fail.error() }
           t = to; observers.forEach(o => o.accepted?.(to)); return { steps: 1, restarts: 0, scans: 1, diagnostics: {} } as never
         },
         sampleLoggedStates: (s: number) => { samples.push(s) },
@@ -47,7 +48,7 @@ describe('transientRun (D2-51, D2-54)', () => {
   const windows = (t: number) => (t >= 130 ? undefined : { to_s: Math.min(130, (Math.floor(t / 60) + 1) * 60), window: true })
   test('runs each target and samples its window', () => {
     const d = double()
-    expect(transientRun(d.field, windows)).toMatchObject({ stopped: undefined })
+    expect(transientRun(d.field, windows)).toMatchObject({ stopped: undefined, simulated_s: 130 })
     expect(d.samples).toEqual([60, 120, 130])
   })
   test('a validity event stops it at the event instant; an unsupported at the last accepted step, with its unit', () => {
@@ -56,5 +57,9 @@ describe('transientRun (D2-51, D2-54)', () => {
     expect(v.samples).toEqual([60])
     const u = double({ at: 70, error: () => { try { return unsupported('plan-RC-13 (link reverse flow)', 'Δp 0') } catch (e) { return e as Error } } })
     expect(transientRun(u.field, windows).stopped).toMatchObject({ kind: 'unsupported', unit: 'plan-RC-13 (link reverse flow)', t_s: 70 })
+  })
+  test('simulated_s is the time reached: the last completed scan of a stop mid-window, not the window\'s start', () => {
+    const u = double({ at: 102.2, error: () => { try { return unsupported('case-RC-53 (CR-43, the MP gas link)', 'a gas draw') } catch (e) { return e as Error } } })
+    expect(transientRun(u.field, windows).simulated_s).toBe(102.2)
   })
 })

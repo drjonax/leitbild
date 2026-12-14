@@ -3,7 +3,7 @@
 // confirmation), the arming, and the keys over the points (peak and isolation the largest, counts summed).
 import { describe, expect, test } from 'bun:test'
 import type { Rc52Stop } from './rc52.ts'
-import { rc14Arming, rc14EndReached, rc14EndRule, rc14FallScans, rc14KeysOver, rc14PeakKey, rc14PeakNotConfirmed, rc14StopOf, type Rc14Key } from './rc14.ts'
+import { rc14Arming, rc14Cap, rc14CapRuling, rc14EndReached, rc14EndRule, rc14FallScans, rc14KeysOver, rc14PeakKey, rc14PeakNotConfirmed, rc14StopOf, type Rc14Key } from './rc14.ts'
 
 const rule = rc14EndRule()
 const falling = (n: number) => [6.70e6, 6.72e6, ...Array.from({ length: n }, (_, k) => 6.72e6 - (k + 1) * 10)]
@@ -32,7 +32,10 @@ describe('the peak key and the CR-50 stop (D2-54, D2-65)', () => {
     expect(rc14StopOf(hy4)).toBe(hy4)
   })
   test('confirmed fall: measured |peak − reference| at the point', () => {
-    expect(rc14PeakKey('rf1', 6.75e6, true, undefined)).toMatchObject({ status: 'measured', value: 19000, elements: [{ element: 'OP01.C.rf1-multiphase-pipeline', fieldLifePoint: 'rf1', error: 19000 }] })
+    expect(rc14PeakKey('rf1', 6.75e6, true, undefined)).toMatchObject({ status: 'measured', value: 19000, elements: [{ element: 'OP01.C.rf1-multiphase-pipeline', fieldLifePoint: 'rf1', error: 19000 }], labels: ['bound reference (W2-39, CR-51)', 'T90 not modelled (logged)'] })
+  })
+  test('the cap ends the run unconfirmed: absent naming the cap\'s ruling', () => {
+    expect(rc14PeakKey('rf1', 6.75e6, false, undefined, { cap_s: 3600, source: 'ruling X' })).toEqual({ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: 'maximum not confirmed: cap of 3600 s reached (ruling X)' })
   })
   test('CR-50 stop before confirmation: absent with the owner\'s wording', () => {
     expect(rc14PeakKey('RC-50', 7.1e6, false, rc14StopOf(cr50))).toEqual({ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: rc14PeakNotConfirmed })
@@ -40,6 +43,15 @@ describe('the peak key and the CR-50 stop (D2-54, D2-65)', () => {
   })
   test('CR-50 stop after confirmation: still measured', () => {
     expect(rc14PeakKey('RC-50', 7.0e6, true, rc14StopOf(cr50))).toMatchObject({ status: 'measured', value: 11000 })
+  })
+})
+
+describe('the cap hook (Q-CASE14-1, open)', () => {
+  test('no ruling yet refuses; a ruled cap is used as given; a cap not positive refuses', () => {
+    expect(rc14CapRuling).toBeUndefined()
+    expect(() => rc14Cap()).toThrow('unsupported: the RC-14 run cap (no ruling yet) is built in owner Q-CASE14-1')
+    expect(rc14Cap({ cap_s: 3600, source: 'D2-41' })).toEqual({ cap_s: 3600, source: 'D2-41' })
+    expect(() => rc14Cap({ cap_s: 0, source: 'x' })).toThrow('unsupported')
   })
 })
 

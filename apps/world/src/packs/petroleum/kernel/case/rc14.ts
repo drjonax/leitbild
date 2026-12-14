@@ -10,8 +10,9 @@
 // or master at travel 0 (Q-PLAN14-3 (a)) minus the reference (30.1 s), as |Δ|; the final-element, level and limit counts.
 // A stop (Rc52Stop's shape, D2-54): at the departure link's zero-drop regime it names CR-50 and the peak is absent with
 // the owner's wording unless confirmed; a choke HY-4 stop before closure leaves isolation, final-element and limit keys
-// absent, and the level key too if before the CG latch (D2-64). No `--cells-doubled` (Q-PLAN14-5 (b)). Logged: 20XV5003
-// closed → latch, totals, pre-trip, rise rate over PAH–PAHH against the block's, criticality, HY-4 ranges, XGL times,
+// absent, and the level key too if before the CG latch (D2-64). The run's cap comes from the owner's answer to Q-CASE14-1
+// (`rc14Cap`; none yet, so RC-14 refuses to run). No `--cells-doubled` (Q-PLAN14-5 (b)). Logged: 20XV5003
+// closed → PAHH, totals, pre-trip, rise rate over PAH–PAHH against the block's, criticality, HY-4 ranges, XGL times,
 // the max over all cells, last closure to the confirmed maximum or to the stop, logged states (D2-51).
 import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
@@ -32,12 +33,21 @@ import { reached, referenceItems, transientRun } from './rc53.ts'
 export const rc14Points = ['RC-50', 'rf1'] as const
 export type Rc14Point = typeof rc14Points[number]
 export const rc14KeyNames = ['rc14LinePeakPressureError_Pa', 'rc14WellIsolationTimeError_s', 'rc14FinalElementError_count', 'rc14ShutdownLevelError_count', 'rc14LimitExceedanceError_count'] as const
-export type Rc14Key = CaseKeyResult & { readonly labels?: ReadonlyArray<'on-off without C (Q-PLAN53-4)' | 'final element at F0 (logic only)' | 'T90 not modelled (logged)'> }
+export type Rc14Key = CaseKeyResult & { readonly labels?: ReadonlyArray<'on-off without C (Q-PLAN53-4)' | 'final element at F0 (logic only)' | 'T90 not modelled (logged)' | 'bound reference (W2-39, CR-51)'> }
 
 /** Q-PLAN14-6 (a), D2-65: n of the end rule. */
 export const rc14FallScans = 10 // xbuild:literal owner Q-PLAN14-6: scans 13PT0011 must fall after its maximum (1 s at the 0.1 s safety-node scan); CR-44
 /** The owner's wording for a peak not confirmed before a CR-50 stop (Q-PLAN14-6 (a)). */
 export const rc14PeakNotConfirmed = 'maximum not confirmed: stopped at the departure link, CR-50'
+
+/** A point's run cap after the step and the ruling it comes from (Q-CASE14-1, open). */
+export interface Rc14Cap { readonly cap_s: number; readonly source: string }
+/** The owner's answer to Q-CASE14-1: none yet, so RC-14 refuses to run (`rc14Cap`). Set it from the ruling only. */
+export const rc14CapRuling: Rc14Cap | undefined = undefined
+/** The cap a run uses: the ruling's; no ruling, or a cap not positive, refuses (no default, no smoke cap). */
+// spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
+export const rc14Cap = (ruling: Rc14Cap | undefined = rc14CapRuling): Rc14Cap =>
+  ruling === undefined ? unsupported('owner Q-CASE14-1', 'the RC-14 run cap (no ruling yet)') : ruling.cap_s > 0 ? ruling : unsupported('owner Q-CASE14-1', `an RC-14 cap of ${ruling.cap_s} s (${ruling.source})`)
 
 /** D2-58's end rule with n (`source`: the ruling); the gate accepts only `rc14FallScans`. */
 export interface Rc14EndRule { readonly kind: 'fall-after-isolation'; readonly tag: 'OP01.CG.13PT0011'; readonly fallScans: number; readonly source: string }
@@ -76,14 +86,15 @@ export type Rc14Stop = Rc52Stop
 export const rc14StopOf = (stop: Rc52Stop): Rc14Stop =>
   stop.kind === 'unsupported' && stop.unit === 'plan-RC-13 (link reverse flow)' ? { ...stop, unit: `CR-50 (Δp_reg at the departure link; solver: ${stop.unit})` } : stop
 
-/** The peak key at a point: measured once the fall is confirmed (a later stop changes nothing); before it, absent with
- * the owner's wording after a CR-50 stop, with the stop's message after another, or as cut short. */
+/** The peak key at a point: measured once the fall is confirmed (a later stop changes nothing), labelled a bound
+ * reference (Q-PLAN14-1 (a)); before it, absent with the owner's wording after a CR-50 stop, with the stop's message
+ * after another, or naming the cap's ruling. */
 // spec: model/reference-cases.md#s2-gate-keys-per-case
-export const rc14PeakKey = (point: string, peak_Pa: number, confirmed: boolean, stopped: Rc14Stop | undefined): Rc14Key => {
-  if (!confirmed) return { key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: stopped?.kind === 'unsupported' && stopped.unit.startsWith('CR-50') ? rc14PeakNotConfirmed : stopped !== undefined ? `maximum not confirmed: stopped at t = ${stopped.t_s} s: ${stopped.message}` : 'maximum not confirmed: the run was cut short (a smoke)' }
+export const rc14PeakKey = (point: string, peak_Pa: number, confirmed: boolean, stopped: Rc14Stop | undefined, cap?: Rc14Cap): Rc14Key => {
+  if (!confirmed) return { key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: stopped?.kind === 'unsupported' && stopped.unit.startsWith('CR-50') ? rc14PeakNotConfirmed : stopped !== undefined ? `maximum not confirmed: stopped at t = ${stopped.t_s} s: ${stopped.message}` : `maximum not confirmed: cap of ${cap?.cap_s} s reached (${cap?.source})` }
   const item = one(referenceItems('rc14', 'rc14LinePeakPressureError_Pa'), i => i.role === 'gated' && i.fieldLifePoint === point, `#rc14 peak item at ${point}`)
   const error = Math.abs(peak_Pa - Number(item.reference_Pa))
-  return { key: 'rc14LinePeakPressureError_Pa', status: 'measured', value: error, elements: [{ element: String(item.element), fieldLifePoint: point, error }], labels: ['T90 not modelled (logged)'] }
+  return { key: 'rc14LinePeakPressureError_Pa', status: 'measured', value: error, elements: [{ element: String(item.element), fieldLifePoint: point, error }], labels: ['bound reference (W2-39, CR-51)', 'T90 not modelled (logged)'] }
 }
 
 export interface Rc14PointRun {
@@ -103,11 +114,11 @@ export interface Rc14PointRun {
 
 const stack = (volumeId: string) => one(op01DesignBasisS2.get('pressureStacksS2') as unknown as ReadonlyArray<Readonly<Record<string, number | string>>>, s => s.volumeId === volumeId, `op01-design-basis-s2#pressureStacksS2[volumeId=${volumeId}]`)
 
-/** RC-14 at `point`, run until `endRule` (or a stop, or `cap_s`: a smoke). */
+/** RC-14 at `point`, run until `endRule`, a stop, or the ruled `cap` (Q-CASE14-1). */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
 // spec: model/reference-cases.md#s2-gate-keys-per-case
-export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, endRule: Rc14EndRule = rc14EndRule(), cap_s = Number.POSITIVE_INFINITY): Rc14PointRun => {
-  const cpu0 = cpu_s()
+export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, cap: Rc14Cap, endRule: Rc14EndRule = rc14EndRule()): Rc14PointRun => {
+  const cpu0 = cpu_s(), cap_s = cap.cap_s
   const { field, options } = connectedFieldAt({ ...input, pointId: point }, { ...heldAtPoint(point, input.connections), mpPressureHeld: true })
   const startCpu = cpu_s() - cpu0, scan_s = options.integrator.scanPeriod_s
   const cg = field.parts.find(p => p.steady.wells !== undefined)!.steady, silvia = field.parts.find(p => p.steady.valveRecords !== undefined)!
@@ -119,24 +130,24 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const peaks = new Map<string, number>(), at = (k: string, p: number) => peaks.set(k, Math.max(peaks.get(k) ?? p, p))
   const crossed: { pah?: number; pahh?: number } = {}
   const after: number[] = []
-  let isolated: number | undefined, confirmed: number | undefined, maxAfter = { t_s: Number.NaN, p: Number.NEGATIVE_INFINITY }
-  const read = (): number => {
+  let isolated: number | undefined, confirmed: number | undefined, peak13 = { t_s: Number.NaN, p: Number.NEGATIVE_INFINITY }
+  const read = (t_s: number): number => {
     const cells = field.connection(lineItem).cells
+    if (cells[0]!.pressure_Pa > peak13.p) peak13 = { t_s, p: cells[0]!.pressure_Pa } // the key's peak and its instant (SC-05)
     at('13PT0011', cells[0]!.pressure_Pa); at(lineId, Math.max(...cells.map(c => c.pressure_Pa)))
     at(manifold, field.get(field.parts.find(p => p.steady === cg)!.id).values.read(`pressure.${manifold}`)); at(slug, field.get(silvia.id).values.read(`pressure.${slug}`))
     return cells[0]!.pressure_Pa
   }
   const unwatch = field.watch({
-    accepted: () => { read() },
+    accepted: t_s => { read(t_s) },
     scan: t_s => {
-      const p = read()
+      const p = read(t_s)
       if (crossed.pah === undefined && p >= pah) crossed.pah = t_s
       if (crossed.pahh === undefined && p >= pahh) crossed.pahh = t_s
       const valves = trees()
       if (isolated === undefined && valves.length > 0 && valves.every(v => v.closed_s !== undefined)) isolated = Math.max(...valves.map(v => v.closed_s!))
       if (isolated === undefined || t_s < isolated - scan_s / 2 || confirmed !== undefined) return
       after.push(p)
-      if (p > maxAfter.p) maxAfter = { t_s, p }
       if (rc14EndReached(endRule, { isolated_s: isolated, pressures_Pa: after })) confirmed = t_s
     },
   })
@@ -149,13 +160,13 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   }
   let run: ReturnType<typeof transientRun>
   try { run = transientRun(field, next) } finally { unwatch() }
-  const { reports } = run, stopped = run.stopped === undefined ? undefined : rc14StopOf(run.stopped)
-  field.sampleLoggedStates(field.time_s())
-  const runCpu = cpu_s() - cpu1, simulated_s = field.time_s()
+  const { reports, simulated_s } = run, stopped = run.stopped === undefined ? undefined : rc14StopOf(run.stopped)
+  field.sampleLoggedStates(simulated_s)
+  const runCpu = cpu_s() - cpu1
   const nodes = [...cg.safety!().nodes, ...silvia.steady.safety!().nodes], valves = [...cg.safety!().valves, ...silvia.steady.safety!().valves]
   const errors = endStateErrors(nodes.flatMap(n => n.latches), nodes.flatMap(n => n.finalElements.map(e => ({ ...e, closed_s: reached(e.closed_s, simulated_s) }))), expectedEndState('RC-14'))
   const lastClosure = reached(isolated, simulated_s), latch = latchOf('OP01.CG.LB.PSD')
-  const cut = stopped !== undefined ? `stopped at t = ${stopped.t_s} s: ${stopped.kind === 'unsupported' ? `${stopped.unit}: ` : ''}${stopped.message}` : `cut at ${simulated_s} s (a smoke)`
+  const cut = stopped !== undefined ? `stopped at t = ${stopped.t_s} s: ${stopped.kind === 'unsupported' ? `${stopped.unit}: ` : ''}${stopped.message}` : `cut at the cap of ${cap_s} s (${cap.source})`
   const count = (key: string, items: ReadonlyArray<string>, labels: Rc14Key['labels'], measured: boolean): Rc14Key => {
     const n = errors.filter(e => items.includes(e.item)).length
     return measured ? { key, status: 'measured', value: n, elements: [{ fieldLifePoint: point, error: n }], ...(labels === undefined ? {} : { labels }) } : { key, status: 'absent', reason: `${cut} before ${key.includes('Shutdown') ? 'the CG latch' : 'the last wing or master closed'}` }
@@ -164,7 +175,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const isolationError = lastClosure === undefined || latch === undefined ? Number.NaN : Math.abs(lastClosure - latch - Number(isolation.reference_s))
   const limits = [lineId, manifold, slug].filter(v => peaks.get(v)! > Number(stack(v).designPressure_Pa))
   const keys: ReadonlyArray<Rc14Key> = [
-    rc14PeakKey(point, peaks.get('13PT0011')!, confirmed !== undefined, stopped),
+    rc14PeakKey(point, peaks.get('13PT0011')!, confirmed !== undefined, stopped, cap),
     Number.isNaN(isolationError) ? { key: 'rc14WellIsolationTimeError_s', status: 'absent', reason: `${cut} before the last wing or master closed` }
       : { key: 'rc14WellIsolationTimeError_s', status: 'measured', value: isolationError, elements: [{ element: String(isolation.element), fieldLifePoint: point, error: isolationError }], labels: ['on-off without C (Q-PLAN53-4)', 'T90 not modelled (logged)'] },
     count('rc14FinalElementError_count', ['finalElement', 'mustNotAct'], ['on-off without C (Q-PLAN53-4)', 'final element at F0 (logic only)'], lastClosure !== undefined),
@@ -179,9 +190,9 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
     ...(confirmed === undefined ? {} : { end: { rule: endRule, t_s: confirmed } }), ...(stopped === undefined ? {} : { stopped }),
     phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
     log: {
-      endRule, confirmed_s: confirmed, ...(lastClosure === undefined ? {} : confirmed !== undefined ? { lastClosureToConfirmedMax_s: maxAfter.t_s - lastClosure } : { lastClosureToStop_s: simulated_s - lastClosure }),
+      endRule, cap, confirmed_s: confirmed, ...(lastClosure === undefined ? {} : confirmed !== undefined ? { lastClosureToConfirmedMax_s: peak13.t_s - lastClosure } : { lastClosureToStop_s: simulated_s - lastClosure }),
       peaks: Object.fromEntries(peaks), limitsExceeded: limits, endStateErrors: errors, latch_s: latch, lastClosure_s: lastClosure,
-      xv5003ClosedToLatch_s: xv3 === undefined || latch === undefined ? undefined : latch - xv3, xv5003ClosedToLastClosure_s: xv3 === undefined || lastClosure === undefined ? undefined : lastClosure - xv3,
+      xv5003ClosedToPahh_s: xv3 === undefined || crossed.pahh === undefined ? undefined : crossed.pahh - xv3, xv5003ClosedToLastClosure_s: xv3 === undefined || lastClosure === undefined ? undefined : lastClosure - xv3,
       preTrip_s: crossed.pahh === undefined || latch === undefined ? undefined : latch - crossed.pahh, t90_s: t90, label: 'T90 not modelled (logged)',
       riseRate_Pa_per_s: crossed.pah === undefined || crossed.pahh === undefined ? undefined : (pahh - pah) / (crossed.pahh - crossed.pah), blockRiseRate_Pa_per_s: (pahh - pah) / Number(block.alarmToTrip_s),
       xgl_s: valves.map(v => ({ tag: v.tag, xgl_s: v.xgl_s })), criticality: cg.criticality?.(), lawRecords: field.parts.flatMap(p => p.steady.lawRecords()),

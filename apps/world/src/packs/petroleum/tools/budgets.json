@@ -673,11 +673,22 @@
       ],
       "reason": "plan-RC-47"
     },
-    "gates/s2-rules.ts": {
-      "estimate": 110,
+    "gates/s2-counts.ts": {
+      "estimate": 85,
       "keys": [
         "templateRangeEndCasesNotPassed_count",
-        "assemblyRefusalUntested_count",
+        "assemblyRefusalUntested_count"
+      ],
+      "headings": [
+        "model/build-readiness.md#keys-per-gate"
+      ],
+      "reason": "REL case-rc53-rc14 (2026-12-12-s2): the slice counts split from gates/s2-rules.ts (countVerdict, performanceBudget, templateRangeEndCasesNotPassed, junitOutcomes, assemblyRefusalUntested), unchanged"
+    },
+    "gates/s2-rules.ts": {
+      "estimate": 100,
+      "keys": [
+        "rc14LinePeakPressureError_Pa",
+        "rc14LimitExceedanceError_count",
         "rc47FieldMassClosureError_fraction",
         "rc47FieldEnergyClosureError_K",
         "rc47SegmentMassClosureError_fraction",
@@ -686,7 +697,7 @@
       "headings": [
         "model/build-readiness.md#keys-per-gate"
       ],
-      "reason": "wire-rc47 (LB, 2026-12-12-s2): S2 receipt labels and refusals (D2-07, D2-08, D2-13, D2-15, D2-16, D2-17) and the two slice counts; new row for the lead to confirm"
+      "reason": "wire-rc47 (LB, 2026-12-12-s2): S2 receipt labels and refusals (D2-07, D2-08, D2-13, D2-15, D2-16, D2-17) | REL case-rc53-rc14: re-stated at 100 after the slice counts moved to gates/s2-counts.ts (room for safetyRecheck); D2-63 notes, D2-65 n refusal on the peak and limit keys (SC-04)"
     },
     "tools/run-case-rc47.ts": {
       "estimate": 140,
@@ -993,7 +1004,7 @@
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150 | code-rc53 (NUM): 175 (the shared transient loop, reference-item reader and closure guard live here for rc14 too)"
     },
     "kernel/case/rc14.ts": {
-      "estimate": 200,
+      "estimate": 215,
       "keys": [
         "rc14LinePeakPressureError_Pa",
         "rc14WellIsolationTimeError_s",
@@ -1007,7 +1018,7 @@
         "model/reference-cases.md#s2-gate-keys-per-case",
         "connections/multiphase-pipeline.md#protection"
       ],
-      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150 | code-rc14 (NUM): 200 (owner Q-PLAN14-6 (a), D2-65: end rule with n, CR-50 stop mapping, peak-key branches, closure-to-maximum log)"
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150 | code-rc14 (NUM): 200 (owner Q-PLAN14-6 (a), D2-65: end rule with n, CR-50 stop mapping, peak-key branches, closure-to-maximum log) | fix-case: 215 (smoke cap cut; the Q-CASE14-1 cap hook refusing until ruled)"
     },
     "tools/run-case-s2-transient.ts": {
       "estimate": 130,

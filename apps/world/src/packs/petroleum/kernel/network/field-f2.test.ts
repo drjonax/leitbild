@@ -264,7 +264,8 @@ describe('code-field-arm: ConnectedField.arm', () => {
     })
     Object.assign(silvia, { steady: { ...silvia.steady, arm: (a: SafetyArming, values: ProcessValues) => { given.push({ arming: a, truth: values }) } } })
     const line = connection()
-    Object.assign(line, { itemId: lineId, read: (v: string) => (v === `pressure.${lineId}` ? linePressure.now : unsupported('test', v)) })
+    // SC-09: the scenario's item id, as in the real pair; the line's read is keyed on its pressure volume (the field routes by `.<itemId>`)
+    Object.assign(line, { itemId: 'rf1-multiphase-pipeline', read: (v: string) => (v === `pressure.${lineId}` ? linePressure.now : unsupported('test', v)) })
     const field = createConnectedField([cg, silvia], [line], options())
     return { field, cg, given, linePressure, measurement: () => at!.measurement, elements }
   }

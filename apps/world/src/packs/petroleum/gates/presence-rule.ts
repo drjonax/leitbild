@@ -4,7 +4,7 @@
 // states counts (D2-43, SR-09: RC-47 and RC-52 alike). The runtime corner log (D2-27/D2-30) is a note only.
 import type { CaseReceipt, PresenceCheck } from './receipt.ts'
 import type { KeyVerdict } from './rules.ts'
-import { countVerdict } from './s2-rules.ts'
+import { countVerdict } from './s2-counts.ts'
 
 /** The presence check the gate applies (D2-39): presence-check.json beside the receipt, why it is missing, and the
  * receipt's own sha256 the check file must name. */

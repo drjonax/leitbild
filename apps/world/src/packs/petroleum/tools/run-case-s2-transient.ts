@@ -1,19 +1,21 @@
 // The S2 transient cases in the headless runner (LB; interface by SE, xbuild 2026-12-12-s2, unit `interfaces-rc53`; REL
 // plan-rc53-rc13-rc14: one dispatcher for the two cases of the same shape, start, arming at t = 0⁺, run to an end rule).
 // `--case RC-53` runs kernel/case/rc53.ts at rf1; `--case RC-14 --point RC-50[,rf1]` runs kernel/case/rc14.ts per point
-// (REL: RC-50 first) with the owner's end rule (D2-58, Q-PLAN14-6 (a), D2-65: n = rc14FallScans); `--fall-scans <n>
-// --fall-scans-ruling <id>` override n for tests only (the receipt records the n used; the gate accepts only the
-// owner's). `--smoke-s <s>` cuts a run short (keys absent; a smoke, never a gating receipt). Each point's records go
+// (REL: RC-50 first) with the owner's end rule (D2-58, Q-PLAN14-6 (a), D2-65: n = rc14FallScans) and the cap of the
+// owner's answer to Q-CASE14-1 (`rc14Cap`: refuses until ruled). No smoke or n override (REL case-rc53-rc14). Each point's records go
 // into one receipt in RC-52's pattern: keys over the points, perf per phase (integratorBudget from the run alone, SE-R07;
 // on RC-14 from rf1 when it ran, RC-13 blocked), the F0 boundary at 20VA002 as context (D2-40), the start residual,
 // the safety record (nodes, latches, elements, not-evaluated rows, injections, end), the logged states (D2-48), and a
-// stop per point (Rc52Stop's shape, SR-06, D2-54). A validity event at a point's start propagates (no run there).
+// stop per point (Rc52Stop's shape, SR-06, D2-54). A validity event at a point's start stops that point only (D2-34, as
+// RC-47/52): its keys absent with the event's reason, the other points run.
 import { cpuUsage } from 'node:process'
 import type { CaseReceipt } from '../gates/receipt.ts'
 import type { Rc47PointInput } from '../kernel/case/rc47.ts'
-import { rc14Arming, rc14EndRule, rc14KeysOver, rc14Points, runRc14Point, type Rc14EndRule, type Rc14Point, type Rc14PointRun } from '../kernel/case/rc14.ts'
-import { rc53Arming, rc53RunLength_s, runRc53, type Rc53Run } from '../kernel/case/rc53.ts'
+import { rc14Arming, rc14Cap, rc14KeyNames, rc14KeysOver, rc14Points, runRc14Point, type Rc14Point, type Rc14PointRun } from '../kernel/case/rc14.ts'
+import { rc53Arming, runRc53, type Rc53Run } from '../kernel/case/rc53.ts'
+import type { CaseKeyResult } from '../kernel/case/keys.ts'
 import type { SafetyArming } from '../kernel/logic/safety-node.ts'
+import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { compileRc47, loggedStatesOver, rc47Tables } from './run-case-rc47.ts'
 import { mergedDiagnostics } from './run-case-rc52.ts'
@@ -23,6 +25,14 @@ export type TransientCaseId = 'RC-53' | 'RC-14'
 
 /** One point's run, either case (RC-53's single point is `rf1`). */
 export type TransientPointRun = (Rc53Run & { readonly pointId: 'rf1' }) | Rc14PointRun
+/** A point a validity event stopped at its start (D2-34): no run there, its keys absent with the event's reason. */
+export interface TransientStartStop { readonly pointId: string; readonly keys: ReadonlyArray<CaseKeyResult>; readonly startStop: ValidityEvent }
+const ran = (r: TransientPointRun | TransientStartStop): r is TransientPointRun => !('startStop' in r)
+const rc53KeyNames = ['rc53ReceivingPressureExceedanceError_Pa', 'rc53SifResponseExceedanceError_s', 'rc53CheckError_count'] as const
+
+/** D2-34: the start-stopped point's record, every key of the case absent with the event's text. */
+export const startStopOf = (caseId: TransientCaseId, pointId: string, event: ValidityEvent): TransientStartStop =>
+  ({ pointId, startStop: event, keys: (caseId === 'RC-53' ? rc53KeyNames : rc14KeyNames).map(key => ({ key, status: 'absent' as const, reason: `stopped at the start: ${event.message}` })) })
 
 /** How the dispatcher runs a case: its admitted points (the first the default) and a point runner. */
 export interface TransientCase {
@@ -31,26 +41,11 @@ export interface TransientCase {
   readonly runPoint: (input: Omit<Rc47PointInput, 'pointId'>, pointId: string, cpu_s: () => number) => TransientPointRun
 }
 
-const smokeOf = (option: (name: string) => string | undefined): number | undefined => {
-  const s = option('smoke-s')
-  if (s === undefined) return undefined
-  if (!(Number(s) > 0)) throw new Error(`unsupported: --smoke-s ${s}`)
-  return Number(s)
-}
-
-/** The case's entry; RC-14 takes its end rule from `endRuleOf`, both take `--smoke-s`. */
-export const transientCase = (caseId: TransientCaseId, option: (name: string) => string | undefined): TransientCase => {
-  const smoke = smokeOf(option)
-  if (caseId === 'RC-53') return { caseId, points: ['rf1'], runPoint: (input, _, cpu_s) => ({ ...runRc53(input, cpu_s, smoke ?? rc53RunLength_s()), pointId: 'rf1' as const }) }
-  const rule = endRuleOf(option)
-  return { caseId, points: rc14Points, runPoint: (input, pointId, cpu_s) => runRc14Point(input, pointId as Rc14Point, cpu_s, rule, smoke) }
-}
-
-/** RC-14's end rule: the owner's n (D2-65) unless `--fall-scans <n> --fall-scans-ruling <id>` (both, tests only). */
-export const endRuleOf = (option: (name: string) => string | undefined): Rc14EndRule => {
-  const [n, ruling] = [option('fall-scans'), option('fall-scans-ruling')]
-  if ((n === undefined) !== (ruling === undefined)) throw new Error('unsupported: --fall-scans and --fall-scans-ruling go together (owner Q-PLAN14-6)')
-  return n === undefined ? rc14EndRule() : rc14EndRule(Number(n), ruling!)
+/** The case's entry: RC-53 at rf1; RC-14 with the owner's end rule and the ruled cap (refuses until Q-CASE14-1 is answered). */
+export const transientCase = (caseId: TransientCaseId): TransientCase => {
+  if (caseId === 'RC-53') return { caseId, points: ['rf1'], runPoint: (input, _, cpu_s) => ({ ...runRc53(input, cpu_s), pointId: 'rf1' as const }) }
+  const cap = rc14Cap()
+  return { caseId, points: rc14Points, runPoint: (input, pointId, cpu_s) => runRc14Point(input, pointId as Rc14Point, cpu_s, cap) }
 }
 
 const injections = (arming: SafetyArming) => [
@@ -61,8 +56,8 @@ const injections = (arming: SafetyArming) => [
 
 /** The receipt's S2 fields over the points (fidelity F2, perf with phases, boundary, start, safety, loggedStates,
  * stoppedPoints) and the keys (RC-53: its own; RC-14: `rc14KeysOver`). */
-export const transientReceiptFields = (caseId: TransientCaseId, runs: ReadonlyArray<TransientPointRun>, timing: ReadonlyArray<{ readonly wall_s: number; readonly cpu_s: number }> = runs.map(() => ({ wall_s: 0, cpu_s: 0 }))) => {
-  const reports = runs.flatMap(r => r.reports), integrator = mergedDiagnostics(reports), total = (f: (r: typeof reports[number]) => number) => reports.reduce((s, r) => s + f(r), 0)
+export const transientReceiptFields = (caseId: TransientCaseId, all: ReadonlyArray<TransientPointRun | TransientStartStop>, timing: ReadonlyArray<{ readonly wall_s: number; readonly cpu_s: number }> = all.map(() => ({ wall_s: 0, cpu_s: 0 }))) => {
+  const runs = all.filter(ran), reports = runs.flatMap(r => r.reports), integrator = mergedDiagnostics(reports), total = (f: (r: typeof reports[number]) => number) => reports.reduce((s, r) => s + f(r), 0)
   const runPhase = (r: TransientPointRun) => r.phases.find(p => p.phase === 'run')!
   const budgeted = caseId === 'RC-14' && runs.some(r => r.pointId === 'rf1') ? runs.filter(r => r.pointId === 'rf1') : runs
   const budgetSim = budgeted.reduce((s, r) => s + runPhase(r).simulated_s, 0)
@@ -72,36 +67,44 @@ export const transientReceiptFields = (caseId: TransientCaseId, runs: ReadonlyAr
     phases: runs.flatMap(r => r.phases.map(p => ({ pointId: r.pointId, ...p }))), ...(budgetSim > 0 ? { integratorBudget_cpu_s_per_s: budgeted.reduce((s, r) => s + runPhase(r).cpu_s, 0) / budgetSim } : {}),
   }
   const arming = caseId === 'RC-53' ? rc53Arming() : rc14Arming()
-  const stoppedPoints = runs.flatMap(r => {
+  const stoppedPoints = all.flatMap((r): NonNullable<CaseReceipt['stoppedPoints']> => {
+    if (!ran(r)) {
+      const e = r.startStop
+      return [{ pointId: r.pointId, reasonId: e.reasonId, ...(e.volumeId === undefined ? {} : { volumeId: e.volumeId }), detail: e.detail, reason: `stopped at the start: ${e.message}`, t_s: 0 }]
+    }
     const s = r.stopped
     if (s === undefined) return []
     const cause = s.kind === 'validity' ? { reasonId: s.event.reasonId, ...(s.event.volumeId === undefined ? {} : { volumeId: s.event.volumeId }), detail: s.event.detail } : { reasonId: 'unsupported', unit: s.unit, detail: s.message }
     return [{ pointId: r.pointId, ...cause, reason: `stopped at t = ${s.t_s} s: ${s.message}`, ...(Number.isFinite(s.t_s) ? { t_s: s.t_s } : {}) }]
   })
   const logged = loggedStatesOver(runs.map(r => ({ pointId: r.pointId, loggedStates: r.loggedStates })))
-  const keys = (caseId === 'RC-53' ? runs[0]!.keys : rc14KeysOver(runs as ReadonlyArray<Rc14PointRun>)) as CaseReceipt['keys']
+  const keys = (caseId === 'RC-53' ? all[0]!.keys : rc14KeysOver(all as ReadonlyArray<Pick<Rc14PointRun, 'pointId' | 'keys'>>)) as CaseReceipt['keys']
   return {
     fidelity: 'F2', keys, perf, tables: rc47Tables(runs.map(r => r.tableSha256)),
     fields: {
       boundary: { fidelity: 'F0' as const, nodes: [{ volumeId: 'OP01.S.20VA002' as const, reason: 'flow across the F0 boundary at 20VA002' as const }] },
-      ...(runs.length === 1 ? { start: runs[0]!.start } : {}),
+      ...(all.length === 1 && runs.length === 1 ? { start: runs[0]!.start } : {}),
       safety: { points: runs.map(r => ({ pointId: r.pointId, nodes: r.safety.nodes, injections: injections(arming), ...('end' in r && r.end !== undefined ? { end: { rule: `${r.end.rule.kind} (D2-58)`, fallScans: r.end.rule.fallScans, source: r.end.rule.source, t_s: r.end.t_s } } : {}) })) },
       ...(stoppedPoints.length > 0 ? { stoppedPoints } : {}),
       ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48 and D2-51: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary and at the run end (sampledAt_s)' } } } : {}),
       [caseId === 'RC-53' ? 'rc53' : 'rc14']: { points: runs.map(r => ({ pointId: r.pointId, simulated_s: r.simulated_s, start: r.start, valves: r.safety.valves, log: r.log })) },
     },
-    diagnostics: { points: runs.map((r, k) => ({ pointId: r.pointId, integrator: mergedDiagnostics(r.reports), ...timing[k] })) },
+    diagnostics: { points: all.map((r, k) => ({ pointId: r.pointId, ...(ran(r) ? { integrator: mergedDiagnostics(r.reports) } : {}), ...timing[k] })) },
   }
 }
 
-/** Run the case's points on the connected RF-1 scenario (compileRc47), each timed; a stop ends its point only. */
+/** Run the case's points on the connected RF-1 scenario (compileRc47), each timed; a stop ends its point only, a
+ * validity event at a point's start included (D2-34); any other error propagates. */
 export const transientOutcome = async (scenario: { items: unknown[]; config: unknown }, entry: TransientCase, points: ReadonlyArray<string>): Promise<CaseOutcome> => {
   if (points.some(p => !entry.points.includes(p))) throw new Error(`unsupported: --point ${points.join(',')} for ${entry.caseId}; it admits ${entry.points.join(', ')}`)
   const { waivers, ...compiled } = await compileRc47(scenario)
-  const runs: TransientPointRun[] = [], timing: Array<{ wall_s: number; cpu_s: number }> = []
+  const runs: Array<TransientPointRun | TransientStartStop> = [], timing: Array<{ wall_s: number; cpu_s: number }> = []
   for (const pointId of points) {
     const cpu0 = cpuUsage(), wall0 = performance.now()
-    runs.push(entry.runPoint(compiled, pointId, () => cpuSeconds({ user: 0, system: 0 })))
+    try { runs.push(entry.runPoint(compiled, pointId, () => cpuSeconds({ user: 0, system: 0 }))) } catch (error) {
+      if (!(error instanceof ValidityEvent)) throw error
+      runs.push(startStopOf(entry.caseId, pointId, error))
+    }
     timing.push({ wall_s: (performance.now() - wall0) / MS_PER_S, cpu_s: cpuSeconds(cpu0) })
   }
   const { fidelity, keys, perf, tables, fields, diagnostics } = transientReceiptFields(entry.caseId, runs, timing)

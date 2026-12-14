@@ -19,7 +19,7 @@ import { op01RcReferenceOutputsS2 } from '../blocks/op01-rc-reference-outputs-s2
 import { op01TemplateParametersS2 } from '../blocks/op01-template-parameters-s2.ts'
 import { one } from '../blocks/reader.ts'
 import { caseReceiptSchema, type CaseReceipt } from '../gates/receipt.ts'
-import { junitOutcomes } from '../gates/s2-rules.ts'
+import { junitOutcomes } from '../gates/s2-counts.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { petroleumScenarioSupport, validatePlatforms } from '../scenario/index.ts'
 import { petroleumConfigSchema } from '../scenario/model.ts'

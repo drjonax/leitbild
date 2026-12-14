@@ -90,12 +90,13 @@ export const referenceItems = (stem: 'rc53' | 'rc14', key: string): ReadonlyArra
 export const reached = (closed_s: number | undefined, simulated_s: number): number | undefined => (closed_s !== undefined && closed_s <= simulated_s ? closed_s : undefined)
 
 /** Advance to each target `next` gives (undefined: done), sampling the logged states at window ends (D2-51); a validity
- * event or an unsupported escaping `advance` ends the run with Rc52Stop's shape (D2-54), any other error propagates. */
+ * event or an unsupported escaping `advance` ends the run with Rc52Stop's shape (D2-54), any other error propagates.
+ * `simulated_s` is the time reached: the field's time, or the last completed scan when a stop came mid-window. */
 // spec: model/reference-cases.md#s2-gate-keys-per-case
 export const transientRun = (field: Pick<ConnectedField, 'advance' | 'sampleLoggedStates' | 'subscribe' | 'watch' | 'time_s'>, next: (t_s: number) => { readonly to_s: number; readonly window: boolean } | undefined) => {
   const reports: F2AdvanceReport[] = []
-  let stopped: Rc52Stop | undefined, eventAt_s = Number.NaN, accepted_s = field.time_s()
-  const unsubscribe = field.subscribe(e => { if (e.kind === 'validity') eventAt_s = e.t_s }), unwatch = field.watch({ accepted: t_s => { accepted_s = t_s } })
+  let stopped: Rc52Stop | undefined, eventAt_s = Number.NaN, accepted_s = field.time_s(), scanned_s = field.time_s()
+  const unsubscribe = field.subscribe(e => { if (e.kind === 'validity') eventAt_s = e.t_s }), unwatch = field.watch({ accepted: t_s => { accepted_s = t_s }, scan: t_s => { scanned_s = t_s } })
   try {
     for (let target = next(field.time_s()); target !== undefined; target = next(field.time_s())) {
       try { reports.push(field.advance(target.to_s)) } catch (error) {
@@ -107,15 +108,15 @@ export const transientRun = (field: Pick<ConnectedField, 'advance' | 'sampleLogg
       if (target.window) field.sampleLoggedStates(target.to_s)
     }
   } finally { unwatch(); unsubscribe() }
-  return { reports, stopped }
+  return { reports, stopped, simulated_s: Math.max(field.time_s(), scanned_s) }
 }
 
-/** RC-53 at rf1 (the case's only point); `runLength_s` shorter than `rc53RunLength_s()` is a smoke: keys absent. */
+/** RC-53 at rf1 (the case's only point), run for `rc53RunLength_s()`; a stop keeps every record up to it (D2-54). */
 // spec: model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer
 // spec: model/reference-cases.md#s2-reference-outputs
 // spec: model/reference-cases.md#s2-gate-keys-per-case
-export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => number, runLength_s = rc53RunLength_s()): Rc53Run => {
-  const cpu0 = cpu_s()
+export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => number): Rc53Run => {
+  const cpu0 = cpu_s(), runLength_s = rc53RunLength_s()
   const { field, options } = connectedFieldAt({ ...input, pointId: 'rf1' }, { connections: input.connections, mpPressureHeld: true })
   const startCpu = cpu_s() - cpu0, scan_s = options.integrator.scanPeriod_s
   const part = field.parts.find(p => p.steady.valveRecords !== undefined)!, silvia = field.get(part.id)
@@ -139,15 +140,15 @@ export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => num
   const cpu1 = cpu_s()
   let run: ReturnType<typeof transientRun>
   try { run = transientRun(field, t => (t >= runLength_s ? undefined : { to_s: Math.min(runLength_s, (Math.floor(t / rc47PreRun_s) + 1) * rc47PreRun_s), window: true })) } finally { unwatch() }
-  const { reports, stopped } = run
-  const runCpu = cpu_s() - cpu1, simulated_s = field.time_s(), safety = part.steady.safety!(), closed = reached(closedAt(), simulated_s)
+  const { reports, stopped, simulated_s } = run
+  if (stopped !== undefined) field.sampleLoggedStates(simulated_s) // the run end (D2-51) is the stop
+  const runCpu = cpu_s() - cpu1, safety = part.steady.safety!(), closed = reached(closedAt(), simulated_s)
   const expected = expectedEndState('RC-53'), nodes = safety.nodes.filter(n => n.nodeId.startsWith('OP01.S.'))
   const errors = endStateErrors(nodes.flatMap(n => n.latches), nodes.flatMap(n => n.finalElements.map(e => ({ ...e, closed_s: reached(e.closed_s, simulated_s) }))), expected)
   const labels = [...rc53Labels]
-  const smoke = runLength_s < rc53RunLength_s() ? `smoke run of ${runLength_s} s, not the case's run length (Q-PLAN53-7 (a))` : undefined
   const cut = stopped === undefined ? undefined : `stopped at t = ${stopped.t_s} s: ${stopped.kind === 'unsupported' ? `${stopped.unit}: ` : ''}${stopped.message}`
-  const sifWhy = smoke ?? (cut !== undefined && closed === undefined ? cut : detected === undefined ? 'LALL never reached in the run (counted in rc53CheckError_count)' : undefined)
-  const checkWhy = smoke ?? (stopped?.kind === 'unsupported' ? cut : undefined)
+  const sifWhy = cut !== undefined && closed === undefined ? cut : detected === undefined ? 'LALL never reached in the run (counted in rc53CheckError_count)' : undefined
+  const checkWhy = stopped?.kind === 'unsupported' ? cut : undefined
   const count = errors.length + (stopped?.kind === 'validity' ? 1 : 0) + (detected === undefined && stopped === undefined ? 1 : 0)
   const sif = sifWhy === undefined ? rc53SifExceedance(detected, closed, runLength_s, pst) : Number.NaN
   const keys: ReadonlyArray<Rc53Key> = [
@@ -158,14 +159,14 @@ export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => num
       : { key: 'rc53CheckError_count', status: 'measured', value: count, elements: [{ error: count }], boundaryLimited: true, labels: [...labels, 'MP p held (W2-23)'] },
   ]
   const logged = referenceItems('rc53', 'rc53CheckError_count').filter(i => i.role === 'logged')
-  const mpReference = Number(logged.find(i => i.element === '20VA002')?.reference_Pa), levelReference = Number(logged.find(i => i.element === slug)?.reference_m)
+  const mpReference = Number(one(logged, i => i.element === '20VA002' && String(i.basis).endsWith('.mpRiseBeforeLiquidOutletValveClosedSelected_Pa'), '#rc53 logged MP rise (selected)').reference_Pa), levelReference = Number(one(logged, i => i.element === slug, `#rc53 logged item ${slug}`).reference_m)
   const half = mpReference / 2 // xbuild:literal owner Q-PLAN53-6 (a): "flag a rise below half of it" (quoted)
   const t90 = one(op01SignalsS2.get('signals') as ReadonlyArray<{ tagId: string; responseTime_s?: number }>, s => s.tagId === 'OP01.S.20LT5004', 'op01-signals-s2 row OP01.S.20LT5004').responseTime_s
   return {
     keys, start: field.start.residual, reports, simulated_s, safety, loggedStates: field.loggedStates(), tableSha256: options.propertyTable.sha256, ...(stopped === undefined ? {} : { stopped }),
     phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
     log: {
-      runLength_s, sif: { detected_s: detected, closed_s: closed, xgl_s: safety.valves.find(v => v.tag === xv)?.xgl_s, processSafetyTime_s: pst, t90_s: t90, label: 'T90 not modelled (logged)' },
+      runLength_s, sif: { detected_s: detected, closed_s: closed, closedRecorded_s: closedAt(), xgl_s: safety.valves.find(v => v.tag === xv)?.xgl_s, processSafetyTime_s: pst, t90_s: t90, label: 'T90 not modelled (logged)' },
       endStateErrors: errors, boundaryLimitedItems: boundaryLimitedItems(nodes, expected).map(i => ({ ...i, counted: false })),
       mpRise: { rise_Pa: mpMax - mp0, reference_Pa: mpReference, belowHalf: mpMax - mp0 < half, label: 'MP p held (W2-23)' },
       levelAtClosure: { level_m: levelAtClosure, reference_m: levelReference, standpipeGuard: 'not built: the standpipe mouth has no page key (W2-48, D2-62)' },

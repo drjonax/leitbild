@@ -7,7 +7,8 @@ import { caseReceiptSchema, presenceCheckSchema, type CaseReceipt, type GammaCom
 import type { ReferenceLookup } from './references.ts'
 import { judgeCase, type CaseResult, type Fence, type KeyStatus } from './rules.ts'
 import { propertyPhasePresenceMismatch } from './presence-rule.ts'
-import { applyS2Rules, assemblyRefusalUntested, junitOutcomes, performanceBudget, templateRangeEndCasesNotPassed } from './s2-rules.ts'
+import { assemblyRefusalUntested, junitOutcomes, performanceBudget, templateRangeEndCasesNotPassed } from './s2-counts.ts'
+import { applyS2Rules } from './s2-rules.ts'
 
 const key = 'rc47FieldMassClosureError_fraction'
 const values: Record<string, unknown> = { rc47FieldMassClosureTolerance_fraction: 1e-6, rc48CheckTolerance_count: 0 }
@@ -213,7 +214,15 @@ describe('RC-53 / RC-14 rows (D2-63, D2-65)', () => {
     expect(result.reasons.some(r => r.includes('20VA002-PAHH@rf1 (MP p held (W2-23)): OP01.S.LB.USD-20VA002') && r.includes('never counted passed'))).toBe(true)
     expect(result.keys[0]!.status).toBe('green-ref')
   })
-  test('another n refuses only the RC-14 peak key (not this RC-47 key)', () => {
+  test('another n refuses only the RC-14 keys that depend on n (not this RC-47 key)', () => {
     expect(s2(receipt({ safety: safety(3) })).keys[0]!.status).toBe('green-ref')
+  })
+  test('SC-04: the gate holds n itself; another n refuses the peak and the limit keys, the owner\'s 10 neither', () => {
+    const rc14Keys = ['rc14LinePeakPressureError_Pa', 'rc14LimitExceedanceError_count', 'rc14WellIsolationTimeError_s']
+    const r = (fallScans: number) => caseReceiptSchema.parse({ ...receipt({ safety: safety(fallScans) }), case: 'RC-14', points: undefined, keys: rc14Keys.map(k => ({ key: k, status: 'measured', value: 0, elements: [{ error: 0 }] })) })
+    const judged = (fallScans: number): CaseResult => ({ caseId: 'RC-14', status: 'green', reasons: [], keys: rc14Keys.map(k => ({ key: k, status: 'green' as KeyStatus })) }) as unknown as CaseResult
+    const statuses = (fallScans: number) => applyS2Rules(judged(fallScans), r(fallScans), () => undefined, { classA: 0.01 }).keys.map(k => k.status)
+    expect(statuses(3)).toEqual(['reported', 'reported', 'green'])
+    expect(statuses(10)).toEqual(['green', 'green', 'green'])
   })
 })

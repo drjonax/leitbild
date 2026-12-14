@@ -31,7 +31,7 @@ const measured = z.object({
    * 20XV2004/20NRV2001 or the suction pressure through it: not evidence (reported, never passed) (SR-01). */
   labels: z.array(z.enum(['derived γ (W2-05)', 'held-drop (W-17)', 'direction-only (W2-16)', 'zero-gas bound (CDR Field closure item 4)', 'MP p held (W2-23)', 'MP link hydraulics (W2-23, D2-17)', 'reference-referenced (W-17, W2-26)',
     // interfaces-rc53 (RC-53, RC-14): display labels, not status changes.
-    'on-off without C (Q-PLAN53-4)', 'fail-high at rangeHigh_si (Q-PLAN53-3)', 'T90 not modelled (logged)', 'final element at F0 (logic only)',
+    'on-off without C (Q-PLAN53-4)', 'fail-high at rangeHigh_si (Q-PLAN53-3)', 'T90 not modelled (logged)', 'final element at F0 (logic only)', 'bound reference (W2-39, CR-51)',
     'rf1 start with inflow (Q-PLAN53-2; departs from the case text "line shut in"; conservative for the MP rise)'])).optional(),
 }).strict()
 
