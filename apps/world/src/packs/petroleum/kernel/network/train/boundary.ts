@@ -59,7 +59,7 @@ const qualified = (id: string): string => (id.startsWith('OP01.') ? id : `OP01.S
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 // spec: systems/separation/train-overview.md#topology-and-interfaces
 // spec: systems/gas-compression/train-overview.md#topology-and-interfaces
-export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<TrainEntry>, boundaries: ReadonlyArray<F0BoundaryVolumeId>, faces: TrainFaceProvider, held: HeldState): F0Solution => {
+export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<TrainEntry>, boundaries: ReadonlyArray<F0BoundaryVolumeId>, faces: TrainFaceProvider, held: HeldState, extend: typeof sweepExtension = sweepExtension): F0Solution => {
   const nc = train.components.length
   const kept = boundaries.filter(b => entries.some(e => qualified(e.to) === b))
   const removed = boundaries.filter(b => !kept.includes(b) && train.nodes.some(node => qualified(node.id) === b))
@@ -81,7 +81,7 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
   }
   const maxSweeps = 4 * train.nodes.length * nc // xbuild:literal bound on substitution sweeps (4 per node and component), as solve.ts
   let sweeps = 0
-  const extension = sweepExtension(maxSweeps, streams) // fix-rc53-f0: past the bound, extrapolated (train/extrapolate.ts)
+  const extension = extend(maxSweeps, streams) // fix-rc53-f0: past the bound, extrapolated (train/extrapolate.ts; `extend` a test seam)
   for (let change = Infinity, last = Infinity; ; sweeps++) {
     if (sweeps >= extension.bound) throw new ValidityEvent('network-not-converged', `the F0 network with boundaries did not reach a fixed point in ${maxSweeps} sweeps nor in ${maxSweeps} more with dominant-mode extrapolation`)
     change = 0, extension.start(sweeps)

@@ -9,7 +9,8 @@ import { loadPropertyTableS2, s2PropertyFace } from '../../properties/table-s2/a
 import { stateAtPT } from '../../properties/uv.ts'
 import { ValidityEvent } from '../../properties/validity.ts'
 import { lumpedHeldHeat, solveF0WithBoundaries, type TrainEntry } from './boundary.ts'
-import { extendedSweeps, extrapolateDominantMode } from './extrapolate.ts'
+import stopFixture from './rc53-stop-entries.test.json'
+import { extendedSweeps, extrapolateDominantMode, sweepExtension as extendSweeps } from './extrapolate.ts'
 import { assembleTrain, gasRoute, type SplitNode, type Train } from './topology.ts'
 import { loadPropertyTable } from '../../properties/table-reader.ts'
 import { trainInputsAt } from '../inputs.ts'
@@ -124,6 +125,25 @@ describe('Silvia F0 with the MP gas closed (RC-53 floating)', () => {
   const entriesAt = (gas: number, oil: number): TrainEntry[] => [{ streamId: feed.streamId, to: silvia.entry.to, component_mol_per_s: silviaFeed.moles, enthalpy_W: silviaFeed.state.H_J },
     { ...at('20VA005-gas', '27VG001', 1, 'OP01.S.20VA005'), streamId: '20PV5001-gas' }, at('20VA002-gas', gasRoute(s1, 'mp-gas').id, gas), at('20VA002-oil', '20VA003', oil), at('20VA002-water', 'mp-water', 1)]
   const boundaries = ['OP01.S.20VA002', 'OP01.S.27VG001'] as const
+  // Review C1 (seams/f0-extrapolate.md): the extrapolated solve and plain sweeps without a bound reach the same fixed point.
+  // Entries at the second run's stop (162.25 s), as dumped there (rc53-stop-entries.test.json): 20VA002 gas 0, oil 427.0,
+  // water 0.09, 20PV5001 132.5, wells 5189 mol/s (hot-reference compositions settle in 131 sweeps, not a fixture of it). The bound on |Δ| is the solve's own: both
+  // stop at most at the stall floor √ε·scale, which leaves at most floor·r/(1 − r) at the contraction r the plain
+  // sweeps measure, so the two differ by at most twice that.
+  test('C1: at the RC-53 stop entries the extrapolated fixed point is the plain one', () => {
+    const stop: TrainEntry[] = stopFixture.entries.map(e => ({ ...e, component_mol_per_s: Float64Array.from(e.component_mol_per_s) }))
+    const sweeps = { extended: 0, plain: 0 }, rates: number[] = []
+    const counted = (maxSweeps: number, streams: Map<string, Float64Array>) => { const x = extendSweeps(maxSweeps, streams); return { ...x, start: (n: number) => { sweeps.extended = n; x.start(n) } } }
+    const plain: typeof extendSweeps = () => ({ bound: Infinity, start: n => { sweeps.plain = n }, mayStall: () => true, after: r => { rates.push(r); return false } })
+    const [a, b] = [solveF0WithBoundaries(silvia, stop, boundaries, faces, held, counted), solveF0WithBoundaries(silvia, stop, boundaries, faces, held, plain)]
+    const flows = (s: typeof a) => [...s.boundaryOutflows.map(o => o.flow), ...s.crossings.map(c => c.flow)].flatMap(f => Array.from(f.component_mol_per_s))
+    const delta = Math.max(...flows(a).map((v, i) => Math.abs(v - flows(b)[i]!)))
+    const scale = stop.reduce((s, e) => s + e.component_mol_per_s.reduce((x, y) => x + y, 0), 0), r = rates[sweeps.extended]! // the plain contraction where the extended solve stopped
+    const bound = 2 * Math.sqrt(Number.EPSILON) * scale * r / (1 - r)
+    expect(sweeps.extended).toBeGreaterThanOrEqual(704)
+    expect(sweeps.plain).toBeGreaterThan(sweeps.extended)
+    expect(delta).toBeLessThanOrEqual(bound)
+  })
   test.each([[0, 0.1], [0, 1], [1, 1]])('MP gas × %d, oil × %d: settles and balances', (gas, oil) => {
     const e = entriesAt(gas, oil), solution = solveF0WithBoundaries(silvia, e, boundaries, faces, held)
     const sum = (flows: ReadonlyArray<{ component_mol_per_s: Float64Array }>, i: number) => flows.reduce((s, f) => s + f.component_mol_per_s[i]!, 0)
