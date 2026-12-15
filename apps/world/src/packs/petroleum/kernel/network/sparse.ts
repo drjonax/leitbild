@@ -2,23 +2,28 @@
 // The declared Jacobian pattern (plus the diagonal) is ordered by reverse Cuthill–McKee, which narrows the band of the
 // field (a block-tridiagonal line between two small platform blocks), and the permuted matrix is factored as a band
 // with partial pivoting (the row exchanges widen the upper band by the lower one, as LAPACK gbtrf). Exact to
-// round-off against the dense LU; no entry outside the pattern is stored, so the pattern must be complete.
+// round-off against the dense LU; no entry outside the pattern is stored, so the pattern must be complete. A row whose
+// only pattern entry is its diagonal (a valve travel: dh/dt reads h alone) is eliminated first, exactly: its unknown is
+// b_j / A_jj and its column's other entries move to the right side, so no row exchange mixes it with the coupled rows,
+// whose round-off would otherwise swamp a travel near its stop (fix-travel-endstop).
 import { ValidityEvent } from '../properties/validity.ts'
 import type { JacobianPattern } from './integrator-f2.ts'
 
 /** A symmetric permutation and the band it gives: `order[k]` is the original index at position k, `at` its inverse. */
-export interface BandOrder { readonly size: number; readonly order: Int32Array; readonly at: Int32Array; readonly lower: number; readonly upper: number }
+export interface BandOrder { readonly size: number; readonly order: Int32Array; readonly at: Int32Array; readonly lower: number; readonly upper: number
+  /** 1 where the row's only pattern entry is its diagonal (eliminated first, exactly). */
+  readonly diagonalOnly: Uint8Array }
 
 /** Reverse Cuthill–McKee on the pattern of A + Aᵀ (diagonal included); each component starts at a pseudo-peripheral
  * node (repeated breadth-first search from a least-degree node). */
 // spec: model/computational-design-review.md#field-coupling-and-integrator
 export const bandOrder = (pattern: JacobianPattern): BandOrder => {
   const n = pattern.size
-  const adjacent = Array.from({ length: n }, () => new Set<number>())
+  const adjacent = Array.from({ length: n }, () => new Set<number>()), diagonalOnly = new Uint8Array(n).fill(1)
   for (let j = 0; j < n; j++) for (let k = pattern.columnStart[j]!; k < pattern.columnStart[j + 1]!; k++) {
     const i = pattern.rows[k]!
     if (i >= n) throw new Error(`unsupported: pattern row ${i} outside a square system of ${n}`)
-    if (i !== j) { adjacent[i]!.add(j); adjacent[j]!.add(i) }
+    if (i !== j) { adjacent[i]!.add(j); adjacent[j]!.add(i); diagonalOnly[i] = 0 }
   }
   const neighbours = adjacent.map(s => [...s].sort((a, b) => adjacent[a]!.size - adjacent[b]!.size || a - b))
   const placed = new Uint8Array(n), order: number[] = []
@@ -50,22 +55,26 @@ export const bandOrder = (pattern: JacobianPattern): BandOrder => {
     if (d > lower) lower = d
     if (-d > upper) upper = -d
   }
-  return { size: n, order: Int32Array.from(order), at, lower, upper }
+  return { size: n, order: Int32Array.from(order), at, lower, upper, diagonalOnly }
 }
 
 /** A band matrix in the permuted order, row-major, `width` = 2·lower + upper + 1 entries per row (room for the fill of
- * the row exchanges); `pivot` is set by `factorBanded`. */
-export interface BandMatrix { readonly band: BandOrder; readonly width: number; readonly values: Float64Array; readonly pivot: Int32Array }
+ * the row exchanges); `pivot` is set by `factorBanded`. `aside`: the entries (i, j, v), i ≠ j, in the column of a
+ * diagonal-only row j, kept out of the band and applied to the right side. */
+export interface BandMatrix { readonly band: BandOrder; readonly width: number; readonly values: Float64Array; readonly pivot: Int32Array; readonly aside: Array<readonly [number, number, number]> }
 
 // spec: model/computational-design-review.md#field-coupling-and-integrator
 export const createBandMatrix = (band: BandOrder): BandMatrix => {
   const width = 2 * band.lower + band.upper + 1
-  return { band, width, values: new Float64Array(band.size * width), pivot: new Int32Array(band.size) }
+  return { band, width, values: new Float64Array(band.size * width), pivot: new Int32Array(band.size), aside: [] }
 }
 
-/** Adds v at (row i, column j) in the original order; an entry outside the band is refused. */
+/** Adds v at (row i, column j) in the original order; an entry outside the band, or off the diagonal of a
+ * diagonal-only row, is refused. */
 // spec: model/computational-design-review.md#field-coupling-and-integrator
 export const addEntry = (m: BandMatrix, i: number, j: number, v: number): void => {
+  if (i !== j && m.band.diagonalOnly[i]) throw new Error(`unsupported: entry (${i}, ${j}) in row ${i}, declared diagonal-only`)
+  if (i !== j && m.band.diagonalOnly[j]) { m.aside.push([i, j, v]); return }
   const r = m.band.at[i]!, c = m.band.at[j]!, offset = c - r + m.band.lower
   if (c - r > m.band.upper || r - c > m.band.lower) throw new Error(`unsupported: entry (${i}, ${j}) outside the declared band`)
   m.values[r * m.width + offset]! += v
@@ -98,6 +107,8 @@ export const factorBanded = (m: BandMatrix): void => {
 // spec: model/computational-design-review.md#field-coupling-and-integrator
 export const solveBanded = (m: BandMatrix, b: Float64Array): void => {
   const { values: a, width: w, pivot } = m, { size: n, order, lower: kl } = m.band, reach = kl + m.band.upper
+  // The diagonal-only rows first: x_j = b_j / A_jj (row j untouched by the factorisation), its column to the right side.
+  for (const [i, j, v] of m.aside) b[i]! -= v * (b[j]! / a[m.band.at[j]! * w + kl]!)
   const x = Float64Array.from(order, v => b[v]!)
   for (let k = 0; k < n; k++) {
     const p = pivot[k]!
