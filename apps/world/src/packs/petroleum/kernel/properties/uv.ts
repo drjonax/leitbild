@@ -6,11 +6,11 @@
 // `uv-not-converged`. The tolerances have no cited source (CDR, Unresolved decisions 4): the caller passes them.
 // Per phase at (p, T): the split's composition gives the runtime molar mass M (ions included); gas v = Z R T / p,
 // oil v from the face's molar volume, aqueous v = M / ρ (the runtime route, `#phase-properties-at-runtime`); molar
-// h = h(J/kg) · M, molar s likewise.
+// h = h(J/kg) · M, molar s likewise. D2-70: every phase holding moles counts in V, U and S, a D-8-absent one included;
+// D-8 decides only which phases are reported and drawn (FlashState.split and .phases hold the reported ones).
 import type { PropertyFace } from './face.ts'
 import { molarMassesAtPin } from './molar-mass.ts'
 import { splitPhases, type PhaseSplit } from './node-split.ts'
-import type { StateKSet } from './k-table.ts'
 import type { TablePhase } from './table-reader.ts'
 import { presenceOf } from './freezing.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
@@ -36,6 +36,8 @@ export interface PhaseAtState {
 export interface FlashState {
   readonly pressure_Pa: number
   readonly temperature_K: number
+  /** The reported split (D2-70): a D-8-absent phase is left out, and its moles, which count in V and U, stay in the
+   * inventory, drawn by no outlet. */
   readonly split: PhaseSplit
   /** Phases present in the split, in split order. */
   readonly phases: ReadonlyArray<PhaseAtState>
@@ -47,10 +49,12 @@ export interface FlashState {
 interface Evaluated { readonly split: PhaseSplit; readonly trace: LoggedState['split']; readonly phases: ReadonlyArray<PhaseAtState>; readonly V: number; readonly H: number; readonly S: number }
 
 let molarMass: Float64Array | undefined
-/** The phases of N at (p, T) on the face; entropy only when `entropy` (the D-31 guard runs on the fields read). */
+/** The phases of N at (p, T) on the face; entropy only when `entropy` (the D-31 guard runs on the fields read). D2-70:
+ * V, H and S sum every phase of the split that holds moles, a D-8-absent one included (its own moles and composition,
+ * read on the same route as any phase); the returned split and phases are the reported ones (D-8 absent dropped). */
 const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, entropy: boolean): Evaluated => {
   const M = (molarMass ??= molarMassesAtPin())
-  const { split, trace } = d8Trace(face, N, p, T)
+  const { split, absent, trace } = d8Trace(face, N, p, T)
   let V = 0, H = 0, S = 0
   const phases: PhaseAtState[] = []
   split.phases.forEach((phase, j) => {
@@ -66,47 +70,30 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
     } catch (e) { throw presence(e, face, phase, split.amounts[j]! / total(N), p, T) }
     V += moles * v; H += moles * h
     if (entropy) S += moles * face.propertyAt(phase, 'entropy_J_per_kg_K', p, T) * Mj
-    phases.push({ phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v })
+    if (!absent[j]) phases.push({ phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v })
   })
-  return { split, trace, phases, V, H, S }
+  const kept = split.phases.flatMap((_, j) => (absent[j] ? [] : [j]))
+  return { split: { phases: kept.map(j => split.phases[j]!), amounts: Float64Array.from(kept, j => split.amounts[j]!), moles: kept.map(j => split.moles[j]!), iterations: split.iterations }, trace, phases, V, H, S }
 }
 
-/** D2-27 (page *Phase properties at runtime* item 6, D-8): the split at (p, T) with every D-8-absent phase removed and
- * the split solved again without it (component moles conserved); where the table holds that phase present at a corner
- * of the cell the state is logged as a mismatch, never raised. Where the reference phase leaves, K is re-based. */
+/** D2-70 (amends D2-27; page *Phase properties at runtime* item 6, D-8): the split at (p, T) with each phase's D-8 class.
+ * A D-8-absent phase keeps its moles (ions it alone carries stay in it); D-8 decides only presence: it is not reported,
+ * no outlet draws it, and where the table holds it present at a corner of the cell the state is logged as a mismatch,
+ * never raised. No phase leaves the split, so K is never re-based. */
 // spec: model/phase-properties.md#phase-properties-at-runtime
-export const d8Split = (face: PropertyFace, N: Float64Array, p: number, T: number): PhaseSplit => d8Trace(face, N, p, T).split
-/** d8Split with β per K-set phase of the first split, a removed phase at its β there (D2-39's logged split). */
-const d8Trace = (face: PropertyFace, N: Float64Array, p: number, T: number): { readonly split: PhaseSplit; readonly trace: LoggedState['split'] } => {
-  let kset = face.ksetAt(p, T), split = splitPhases(N, kset)
-  const n = total(N), trace = new Map<TablePhase, { phase: TablePhase; beta: number; removed?: true }>(split.phases.map((phase, j) => [phase as TablePhase, { phase: phase as TablePhase, beta: split.amounts[j]! / n }]))
-  for (;;) {
-    const absent = split.phases.flatMap((phase, j) => (split.amounts[j]! > 0 && presenceOf(split.amounts[j]! / n) === 'absent' ? [{ phase, beta: split.amounts[j]! / n }] : []))
-    if (absent.length === 0) return { split, trace: [...trace.values()] }
-    for (const a of absent) trace.set(a.phase as TablePhase, { phase: a.phase as TablePhase, beta: a.beta, removed: true })
-    const corners = face.presenceAt(p, T).corners
-    for (const a of absent) if (corners[a.phase].includes('present')) logMismatch(face, a.phase, 'absent', a.beta, p, T)
-    kset = without(kset, absent.map(a => a.phase), N, `(${p} Pa, ${T} K) on ${face.volumeId}`)
-    split = splitPhases(N, kset)
-  }
-}
-
-/** The K-set without `absent` phases. Where the reference leaves, K is re-based on the first kept phase
- * (K'_j,i = K_j,i / K_ref',i); a component the new reference holds none of is carried by the one kept phase that
- * holds it (two or none raise, not picked); a component the feed lacks is skipped. */
-const without = (from: StateKSet, absent: ReadonlyArray<string>, N: Float64Array, where: string): StateKSet => {
-  const keep = from.phases.flatMap((phase, i) => (absent.includes(phase) ? [] : [i]))
-  const ref = keep.includes(from.reference) ? from.reference : keep[0]!
-  const Kref = from.K[ref]!
-  const K = keep.map(i => from.K[i]!.map((k, c) => (Kref[c]! > 0 ? k / Kref[c]! : 0)))
-  const carried = new Map([...from.carried].flatMap(([c, j]) => (keep.includes(j) ? [[c, keep.indexOf(j)] as const] : [])))
-  if (ref !== from.reference) Kref.forEach((k, c) => {
-    if (k > 0 || !(N[c]! > 0) || carried.has(c) || from.ions.includes(c)) return
-    const holders = keep.filter(i => from.K[i]![c]! > 0)
-    if (holders.length !== 1) unsupported('a later case (D2-27 re-base)', `component ${c} held by ${holders.length} kept phases once ${from.phases[from.reference]} leaves the split at ${where}`)
-    carried.set(c, keep.indexOf(holders[0]!))
+export const d8Split = (face: PropertyFace, N: Float64Array, p: number, T: number): { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean> } => d8Trace(face, N, p, T)
+/** d8Split with β per K-set phase (a D-8-absent phase flagged `removed`: D2-39's logged split). */
+const d8Trace = (face: PropertyFace, N: Float64Array, p: number, T: number): { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean>; readonly trace: LoggedState['split'] } => {
+  const split = splitPhases(N, face.ksetAt(p, T)), n = total(N)
+  const absent = split.phases.map((_, j) => split.amounts[j]! > 0 && presenceOf(split.amounts[j]! / n) === 'absent')
+  const corners = absent.includes(true) ? face.presenceAt(p, T).corners : undefined
+  const trace = split.phases.map((phase, j) => {
+    const beta = split.amounts[j]! / n
+    if (!absent[j]) return { phase, beta }
+    if (corners![phase].includes('present')) logMismatch(face, phase, 'absent', beta, p, T)
+    return { phase, beta, removed: true as const }
   })
-  return { ...from, phases: keep.map(i => from.phases[i]!), outletIds: keep.map(i => from.outletIds[i]!), K, reference: keep.indexOf(ref), carried }
+  return { split, absent, trace }
 }
 
 /** A present- or boundary-class phase that no table corner carries for properties: the validity event
