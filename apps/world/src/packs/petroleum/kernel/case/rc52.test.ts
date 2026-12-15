@@ -3,6 +3,7 @@
 // their rows, the D2-07 (ii) relative change (hand case), the six 20VA002 level alarm points evaluated at a scan, the
 // window loop's stop (SR-06, D2-54) on a field double, and the end not run by ruling (D2-56).
 import { describe, expect, test } from 'bun:test'
+import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import { evaluateAlarm, levelLimitPoint } from '../logic/alarms.ts'
 import type { F2FieldEvent, RunObserver } from '../network/field.ts'
@@ -20,7 +21,9 @@ describe('RC-52 ends', () => {
   })
   test('loops: hub-inlet bands from controlBand_si; the MP loops have none (D2-47: the relative change alone judges them)', () => {
     const loops = rc52Loops()
-    expect(loops.map(l => [l.loopTag, l.band?.value, l.gated])).toEqual([['OP01.S.20PIC5001', 62000, false], ['OP01.S.20LIC5001', 0.0046, false], ['OP01.S.20LIC5002', 0.0037, false], ['20LIC2001', undefined, true], ['20LIC2002', undefined, true]])
+    // repin-3: the hub-inlet bands are read from blocks/, never typed (20LIC5002 moved 0.0037 → 0.0016 m at 4594eb4d).
+    const band = (tag: string) => (op01LoopsHubInlet.get('loops') as ReadonlyArray<{ loopTag: string; controlBand_si?: number }>).find(l => l.loopTag === tag)!.controlBand_si
+    expect(loops.map(l => [l.loopTag, l.band?.value, l.gated])).toEqual([['OP01.S.20PIC5001', band('OP01.S.20PIC5001'), false], ['OP01.S.20LIC5001', band('OP01.S.20LIC5001'), false], ['OP01.S.20LIC5002', band('OP01.S.20LIC5002'), false], ['20LIC2001', undefined, true], ['20LIC2002', undefined, true]])
     expect(loops[0]!.band!.source).toBe('op01-loops-hub-inlet#loops[loopTag=OP01.S.20PIC5001].controlBand_si')
     expect(loops.filter(l => l.gated).map(l => [l.variableId, l.setPoint])).toEqual([['oilBayLevel.OP01.S.20VA002', 0.94], ['interfaceLevel.OP01.S.20VA002', -0.2]])
   })
