@@ -149,7 +149,7 @@ export const rc14StopOf = (stop: Rc14Stop): Rc14Stop =>
 /** The peak key at a point: measured once the maximum is confirmed (by a fall or a plateau; a later stop changes
  * nothing; the peak is the maximum, the plateau value on a plateau), labelled a bound reference (Q-PLAN14-1 (a)); before
  * it, absent with the owner's wording after a CR-50 stop or at the cap, with the stop's message after another. */
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const rc14PeakKey = (point: string, peak_Pa: number, confirmed: boolean, stopped: Rc14Stop | undefined): Rc14Key => {
   if (!confirmed) return { key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: stopped?.kind === 'unsupported' && stopped.unit.startsWith('CR-50') ? rc14PeakNotConfirmed : stopped === undefined || stopped.kind === 'cap' ? rc14PeakCapReason : `maximum not confirmed: stopped at t = ${stopped.t_s} s: ${stopped.message}` }
   const item = one(referenceItems('rc14', 'rc14LinePeakPressureError_Pa'), i => i.role === 'gated' && i.fieldLifePoint === point, `#rc14 peak item at ${point}`)
@@ -178,7 +178,7 @@ const stack = (volumeId: string) => one(op01DesignBasisS2.get('pressureStacksS2'
 
 /** RC-14 at `point`, run until `endRule`, a stop, or the ruled `cap` (Q-CASE14-1); `sink` gets the trace as it grows. */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, cap: Rc14Cap, endRule: Rc14EndRule = rc14EndRule(rc14Band()), sink?: Rc14TraceSink): Rc14PointRun => {
   const cpu0 = cpu_s(), cap_s = cap.cap_s
   const { field, options } = connectedFieldAt({ ...input, pointId: point }, { ...heldAtPoint(point, input.connections), mpPressureHeld: true })
@@ -272,7 +272,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
 /** The keys over the points run: the peak and isolation keys the largest |Δ| over points, the counts summed (one
  * case-wide element); a key absent at a point is absent, with each point's reason. */
 // spec: model/reference-cases.md#s2-reference-outputs
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const rc14KeysOver = (runs: ReadonlyArray<Pick<Rc14PointRun, 'pointId' | 'keys'>>): ReadonlyArray<Rc14Key> => rc14KeyNames.map(key => {
   const perPoint = runs.map(r => ({ pointId: r.pointId, k: r.keys.find(k => k.key === key) }))
   const absent = perPoint.filter(p => p.k?.status !== 'measured')

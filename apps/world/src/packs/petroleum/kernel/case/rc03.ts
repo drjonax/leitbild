@@ -94,7 +94,7 @@ export const rc03Sampled = (inputs: Rc03CaseInputs, volumeId: string): ReadonlyA
 }
 
 /** rc03PeakLevelError_m, rc03SettlingTimeError_s (per loop element), rc03AlarmLimitExcursionError_count (truth crossings). */
-// spec: model/reference-cases.md#reference-outputs-2
+// spec: model/reference-cases.md#rc-03-reference-outputs
 export const rc03Keys = (summaries: ReadonlyArray<VariableSummary>): ReadonlyArray<CaseKeyResult> => {
   const loops = hpLoops()
   const of = (loopTag: string) => one(summaries, s => 'variableId' in s && s.variableId === one(loops, loop => loop.loopTag === loopTag, `HP loop ${loopTag}`).variableId, `summary of ${loopTag}`)

@@ -41,7 +41,7 @@ const volumeMap: ReadonlyArray<readonly [string, string]> = [
 
 let loaded: PropertyTableS2 | undefined
 /** The checked S2 table (sha256 against `receipt:phase-properties-table-s2`), loaded once per caller (SE-27). */
-// spec: model/phase-properties.md#s2-on-the-s12-basis
+// spec: model/phase-properties.md#carl-gustaf-and-rf-1-table
 export const loadPropertyTableS2 = (): PropertyTableS2 => {
   if (loaded !== undefined) return loaded
   const families = loadPhasePropertiesTableS2()
@@ -74,7 +74,7 @@ const rolePhrases: Readonly<Record<string, ReadonlyArray<string>>> = { liquid: [
 
 /** D2-28: the family an outlet stream `<tag>-<role>` is read on, where a family's `volumes` text names both the tag and
  * the role's leg; undefined (the node's family) where none does; two families naming it raise (none is picked). */
-// spec: model/phase-properties.md#s2-stream-families
+// spec: model/phase-properties.md#carl-gustaf-line-hub-inlet-and-rf-1-families
 export const streamFamilyOf = (streamId: string): string | undefined => {
   const declared: ReadonlyArray<DeclaredFamily> = op01PropertyMethodS2.get('streamFamilies' as never)
   const m = /^([0-9A-Z]+)-([a-z]+)$/.exec(streamId)
@@ -88,7 +88,7 @@ export const streamFamilyOf = (streamId: string): string | undefined => {
 /** The face of `volumeId` on the S2 table, over `components` (op01-fluid-basis#components order); with `streamFamily`
  * (D2-28) on that family instead of the volume's. */
 // spec: model/phase-properties.md#phase-properties-at-runtime
-// spec: model/phase-properties.md#s2-stream-families
+// spec: model/phase-properties.md#carl-gustaf-line-hub-inlet-and-rf-1-families
 export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray<string>, volumeId: string, streamFamily?: string): PropertyFace => {
   const familyId = streamFamily ?? table.volumeFamilies.find(entry => entry.volumeId === volumeId)?.familyId
   if (familyId === undefined) throw new Error(`unsupported: ${volumeId} has no family on the S2 table (op01-property-method-s2#streamFamilies)`)

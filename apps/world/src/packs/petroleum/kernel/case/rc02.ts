@@ -104,7 +104,7 @@ export type EnvelopeOutcome = EnvelopeRun | { readonly fieldLifePoint: string; r
  * the inventory's levels and the booster flow (the hot reference's volume flow scaled by the network's molar flow on the
  * outlet that feeds the coalescer) where its recycle valve is shut at the point; with the recycle open it is imposed with
  * it (Q7), as every other element, held at its hot-reference value (Q7(a)). Also the receipt's per-point diagnostics. */
-// spec: model/reference-cases.md#reference-outputs-1
+// spec: model/reference-cases.md#rc-02-reference-outputs
 export const rc02EnvelopeElements = (run: EnvelopeRun): ReadonlyArray<CaseKeyElement> => envelopeVariables().map(v => {
   const point = run.fieldLifePoint
   const at = (error: number, imposed?: true): CaseKeyElement => ({ element: v.tag, fieldLifePoint: point, error, ...(imposed ? { imposed } : {}) })
@@ -118,7 +118,7 @@ export const rc02EnvelopeElements = (run: EnvelopeRun): ReadonlyArray<CaseKeyEle
 
 /** rc02EnvelopeError_count over the points (the count of elements outside); a point refused or halted leaves the key
  * absent with its reason, never a partial count. */
-// spec: model/reference-cases.md#reference-outputs-1
+// spec: model/reference-cases.md#rc-02-reference-outputs
 export const rc02EnvelopeKey = (outcomes: ReadonlyArray<EnvelopeOutcome>): CaseKeyResult => {
   const key = 'rc02EnvelopeError_count'
   if (outcomes.map(run => run.fieldLifePoint).join() !== rc02Points().join()) throw new Error(`unsupported: the envelope runs at ${rc02Points().join(', ')}`)

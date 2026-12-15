@@ -97,7 +97,7 @@ export const controlLocationOf = (template: Template, inputs: ScenarioInputs): P
 }
 
 /** Template ports with `usedInS1` as the block holds it; Silvia adds the own-entry inlet of owner decision 1 (W-05). */
-// spec: templates/parameters-and-ports.md#ports-in-s1
+// spec: templates/parameters-and-ports.md#ports-in-s2
 export const portsOf = (template: Template, inputs: ScenarioInputs): Port[] => {
   const ports: Port[] = inputs.templatePorts[template].map(({ portId, kind, usedInS1 }) => ({ portId, kind, usedInS1 }))
   if (template !== 'silvia') return ports
@@ -105,7 +105,7 @@ export const portsOf = (template: Template, inputs: ScenarioInputs): Port[] => {
 }
 
 /** S2: op01-rf1-s2's point, parameters and tag prefix over the S1 element, and the item's own parameters over both. */
-// spec: field/reference-configurations.md#rf-1-instances-at-the-rf-1-point-s2
+// spec: field/reference-configurations.md#rf-1
 export const s2Element = (item: PlatformItem, element: Rf1Instance, template: Template, inputs: ScenarioInputs): Rf1Instance & { readonly parameters: Readonly<Record<string, number>>; readonly tagPrefix?: PlatformPackData['tagPrefix'] } => {
   const s2 = inputs.s2.rf1.instances.find(instance => instance.plantId === element.plantId)
   const point = s2?.operatingPoint ?? element.operatingPoint
