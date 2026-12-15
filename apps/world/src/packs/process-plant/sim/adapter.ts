@@ -55,7 +55,9 @@ import {
 } from './object-projection.ts'
 import { proposalSignalEvents } from './proposal-signals.ts'
 import { createProcessPlantRuntimeInstances } from './runtime-instance-factory.ts'
-import { connectProcessPlants } from './native-plants.ts'
+import { connectProcessPlants, refuseCheckpointsOfAnotherModel } from './native-plants.ts'
+import { compileProcessPlants } from '../plant-compiler.ts'
+import { runsOnNativeEngine } from '../engine/port.ts'
 import type { NativeEngineFailure } from '../engine/native-engine.ts'
 import {
   processPlantRuntimeStateSchema,
@@ -191,6 +193,12 @@ export const createLocalProcessPlantPackRuntimeAdapter = (): PackRuntimeAdapter 
   packId: processPlantPackId,
   clock: 'simulation',
   capabilities: processPlantCapabilities,
+  refuseRestore: ({ objects, runtimeState }) => {
+    if (runtimeState === null || runtimeState === undefined) return
+    const state = processPlantRuntimeStateSchema.parse(runtimeState) as ProcessPlantRuntimeState
+    // Only TS Plants carry a model digest; an LD-01 Plant's artifact is checked when its engine restores.
+    refuseCheckpointsOfAnotherModel(compileProcessPlants(processPlantDefinitionsFor(objects).filter(definition => !runsOnNativeEngine(definition.model.ref))), state)
+  },
   connect: async (config: PackRuntimeConnectionConfig): Promise<PackRuntimeConnection> => {
     const handlers = new Set<PackRuntimeEventHandler>()
     const rawRuntimeState = await config.runtimeStateStore?.load()

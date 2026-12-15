@@ -676,6 +676,14 @@ export const createSimulationRunRegistry = (config: {
       throw new Error(`Simulation Run snapshot Scenario mismatch for ${id}: expected ${createConfig.manifest.scenario.id}, got ${restoredSnapshot.scenario.scenarioId}`)
     }
     if (restoredSnapshot) validateRetainedObjects(scenarioRuntime, restoredSnapshot.objects)
+    // A restore any active Pack refuses is refused here, before any Pack connects or the historian opens: no file of
+    // the Run is written (a connected Pack saves its state when it closes).
+    if (restoredSnapshot) {
+      for (const adapter of config.runtimeAdapters.filter(candidate => scenarioRuntime.runtimes.some(runtime => runtime.runtimeId === candidate.id))) {
+        if (adapter.refuseRestore === undefined) continue
+        adapter.refuseRestore({ objects: restoredSnapshot.objects.filter(object => object.packId === adapter.packId), runtimeState: (await runtimeStateStores[adapter.id]?.load()) ?? null })
+      }
+    }
     const eventLogBytes = await eventLog.sizeBytes()
     if (eventLogBytes <= maxRestoredEventHistoryBytes) {
       restoredEvents = await eventLog.readAll()

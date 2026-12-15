@@ -1,0 +1,24 @@
+label = "Wall panel"
+roles = ["equipment"]
+[origin]
+made = "agent"
+class = "document"
+evidence = "Data sheet of the panel."
+[properties]
+power_load = { value = "450 W", class = "assumed", evidence = "The sum of the devices behind it." }
+[frames.D_in]
+pos = [0, -0.1, 0.2]
+[frames.D_net]
+pos = [0, 0.1, 0.2]
+[ports.D_in]
+kind = "power.c14"
+dir = "in"
+frame = "D_in"
+values = { load = "power_load" }
+[ports.D_net]
+kind = "data.rj45"
+dir = "both"
+count = 4
+frame = "D_net"
+[ports.D_net.carried.cabling]
+wiring = "cord"

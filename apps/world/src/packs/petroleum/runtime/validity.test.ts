@@ -1,6 +1,6 @@
 // Boundary tests of the petroleum runtime adapter's AR-11 V6 path (LB-19, LB-20), its start journal of owner waivers
-// (LB-21), its refusal of a version 1 checkpoint (SE-27), the kernel-stated alarm change after an F0 restore (LB-22)
-// and the runtime's own refusal ids (LB-25). The connection is driven directly, as the runtime hub
+// (LB-21), its refusal of a version 1 checkpoint (SE-27), the kernel-stated alarm change after an F0 restore (LB-22),
+// the runtime's own refusal ids (LB-25) and the connected S2 scenario at connect (LB-01). The connection is driven directly, as the runtime hub
 // drives it; the field builder is the real kernel, wrapped by a test double where a validity event must be raised.
 import { describe, expect, test } from 'bun:test'
 import type { CommandEnvelope, InteractionSignal, IsoTimestamp, OperationalObject, SimulationRunId } from '../../../core/model/index.ts'
@@ -8,7 +8,13 @@ import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.
 import type { PackRuntimeConnection, PackRuntimeEmission } from '../../../simulation/protocol.ts'
 import { op01Icss } from '../blocks/op01-icss.ts'
 import { fieldFromPlatforms } from '../kernel/case/field.ts'
+import type { connectedFieldAt } from '../kernel/case/rc47.ts'
 import rf1Case from '../kernel/case/rf1-case.json'
+import rf1S2Case from '../kernel/case/rf1-s2-case.json'
+import { UnsupportedError } from '../kernel/unsupported.ts'
+import { createWorldApplicationAssembly } from '../../../app-assembly.ts'
+import { compileScenarioDefinition } from '../../../core/scenarios/compiler.ts'
+import { createDirectRoutingAdapter } from '../../../routing/direct-adapter.ts'
 import { loadPropertyTable } from '../kernel/properties/table-reader.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { petroleumScenarioSupport } from '../scenario/index.ts'
@@ -176,5 +182,34 @@ describe('the runtime\'s own refusal ids through sendCommand (LB-25)', () => {
     try {
       expect(await connection.sendCommand(commandOf('command:failed', setLoopSetPointCommandId, { objectId: silvia, loopTag: '20PIC1001', value: 1 }), {} as never)).toMatchObject({ ok: false, code: 'kernel-advance-failed' })
     } finally { await connection.close() }
+  })
+})
+
+describe('the connected RF-1 (stage S2) at connect (LB-01)', () => {
+  const compile = async (items: typeof rf1S2Case.items) => {
+    const routing = createDirectRoutingAdapter()
+    const { packs } = createWorldApplicationAssembly({ routing })
+    return compileScenarioDefinition({
+      id: 'petroleum-rf1-s2', title: 'OP-01 RF-1 S2', world: { startsAt, environment: {} }, view: { map: { center: rf1S2Case.items[0]!.location!, zoom: 9 } },
+      packs: [{ id: 'petroleum', config: rf1S2Case.config, items: items.map(({ pack: _pack, ...item }) => item) }],
+    }, packs, { routing })
+  }
+  // Test double: records what the adapter builds the connected field from and stops there (the real start runs minutes).
+  const built: Array<Parameters<typeof connectedFieldAt>[0]> = []
+  const recording: typeof connectedFieldAt = input => { built.push(input); throw new Error('double: built') }
+  const connectTo = async (compiled: Awaited<ReturnType<typeof compile>>) => createPetroleumPackRuntimeAdapter({ buildConnectedField: recording }).connect({
+    simulationRunId: 'run-petroleum-rf1-s2' as SimulationRunId,
+    scenario: { scenarioId: compiled.id, runtimeIds: ['petroleum.local'], world: compiled.world, initialObjects: compiled.initialObjects, connections: [], runtimeConfig: compiled.packConfigs.petroleum },
+  }).then(() => undefined, (refused: unknown) => refused as Error)
+  test('compiled through World, its connection objects are told apart from its platforms and build the connected field at rf1 (case-RC-47 Leitbild run)', async () => {
+    expect((await connectTo(await compile(rf1S2Case.items)))?.message).toBe('double: built')
+    expect(built.map(input => [input.pointId, input.platforms.map(p => p.plantId).sort(), input.connections.map(c => c.connectionKind).sort(), input.alarmIds])).toEqual([
+      ['rf1', ['plant:rf1-carl-gustaf', 'plant:rf1-silvia'], ['chemical-umbilical', 'multiphase-pipeline', 'power-and-fibre-cable', 'water-injection-line'], []]])
+  })
+  test('a connected field at a template range end is refused by name (a Run builds RF-1 at rf1)', async () => {
+    const items = rf1S2Case.items.map(item => (item.id === 'plant:rf1-carl-gustaf' ? { ...item, parameters: { producers_count: 2 } } : item))
+    const error = await connectTo(await compile(items as typeof rf1S2Case.items))
+    expect(error).toBeInstanceOf(UnsupportedError)
+    expect((error as UnsupportedError).unit).toBe('case-RC-48 to RC-50 in a Run')
   })
 })

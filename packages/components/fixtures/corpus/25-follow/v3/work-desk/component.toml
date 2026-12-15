@@ -1,0 +1,18 @@
+label = "Work desk"
+was = ["desk"]
+[origin]
+made = "agent"
+class = "document"
+evidence = "Data sheet of the desk, second edition: the height is the top height, and it goes less high."
+[properties]
+top-height = { value = "0.72 m", allowed = [0.65, 1.1], was = ["height"] }
+tilt = { value = "0 rad", allowed = [-0.2, 0.2] }
+[frames.worktop]
+pos = [0, 0, 0.72]
+joint = { type = "prismatic", axis = [0, 0, 1], use = "adjustment", position = "top-height" }
+was = ["top"]
+[ports.power-in]
+kind = "power.c14"
+dir = "in"
+frame = "worktop"
+was = ["mains"]

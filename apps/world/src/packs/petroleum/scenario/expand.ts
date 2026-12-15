@@ -4,7 +4,9 @@ import { createHash } from 'node:crypto'
 import { geoPointFromLonLat, type OperationalObject, type PackId } from '../../../core/model/index.ts'
 import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.ts'
 import { one } from '../blocks/reader.ts'
-import { checkField } from './assembly-rules.ts'
+import { checkField, type FieldPlatform } from './assembly-rules.ts'
+import { connectionPackDataSchema, connectionWarnings, fieldConnectionOf, type ConnectionItem } from './connections.ts'
+import { instancePortsOf } from './field-rules/topology.ts'
 import type { Rf1Instance, ScenarioInputs } from './inputs.ts'
 import { petroleumPackId, platformPackDataSchema, type PetroleumConfig, type PlatformItem, type PlatformPackData } from './model.ts'
 import { applyWaivers, refusalError, type Refusal } from './refusals.ts'
@@ -102,16 +104,48 @@ export const portsOf = (template: Template, inputs: ScenarioInputs): Port[] => {
   return [...ports, { portId: ownEntry.portId, kind: ownEntry.kind, usedInS1: true, feed: { streamId: ownEntry.streamId, fieldLifePoint: inputs.s1FieldLifePoint, rate: 'hot-reference' } }]
 }
 
-/** The platform's pack data: unwaived item-expansion refusals throw; waived ones and the field check are recorded. */
+/** S2: op01-rf1-s2's point, parameters and tag prefix over the S1 element, and the item's own parameters over both. */
+// spec: field/reference-configurations.md#rf-1-instances-at-the-rf-1-point-s2
+export const s2Element = (item: PlatformItem, element: Rf1Instance, template: Template, inputs: ScenarioInputs): Rf1Instance & { readonly parameters: Readonly<Record<string, number>>; readonly tagPrefix?: PlatformPackData['tagPrefix'] } => {
+  const s2 = inputs.s2.rf1.instances.find(instance => instance.plantId === element.plantId)
+  const point = s2?.operatingPoint ?? element.operatingPoint
+  return {
+    ...element, ...(point === undefined ? {} : { operatingPoint: point }),
+    parameters: { ...element.parameters, ...s2?.parameters, ...item.parameters },
+    tagPrefix: s2?.tagPrefix === undefined ? inputs.s2.templatePrefix(template) : { value: s2.tagPrefix, source: `op01-rf1-s2 instance ${element.plantId} tagPrefix` },
+  }
+}
+
+/** AR-03 in S2: each counted parameter an integer inside its range, bounds included; FL-S1's carrier has an own producer. */
+// spec: field/assembly-rules.md#ar-03-instance-parameters-and-operating-point
+// spec: field/assembly-rules.md#s2-limits-per-rule
+export const countedRangeRefusals = (element: ReturnType<typeof s2Element>, template: Template, inputs: ScenarioInputs): Refusal[] => {
+  const at = (name: string, reason: string) => refusal('parameter_out_of_range', 'AR-03', element.plantId, ['parameters', name], `${element.plantId} ${reason}`)
+  const own = element.parameters.ownProducers_count
+  return [
+    ...inputs.s2.countRanges.filter(({ template: t, name, range: [lo, hi] }) => {
+      const value = element.parameters[name]
+      return t === template && value !== undefined && !(Number.isInteger(value) && lo <= value && value <= hi)
+    }).map(({ name, range }) => at(name, `${name} ${element.parameters[name]} is outside [${range.join(', ')}]`)),
+    ...(template === 'silvia' && element.fluidId === inputs.s2.boundaryStreamFluidId && own !== undefined && own < 1 ? [at('ownProducers_count', `carries ${element.fluidId} with no own producer`)] : []),
+  ]
+}
+
+/** The platform's pack data: unwaived item-expansion refusals throw; waived ones and (S1) the field check are recorded. */
 // spec: field/assembly-rules.md#how-a-placed-field-is-checked-in-leitbild
 export const platformPackData = (item: PlatformItem, inputs: ScenarioInputs, config: PetroleumConfig): PlatformPackData => {
-  const element = rf1Element(item, inputs)
-  const template = platformPackDataSchema.shape.template.parse(element.template)
-  const expansion = applyWaivers([...operatingPointRefusals(element, template, inputs), ...validityRefusals(element, inputs)], config)
+  const s1Element = rf1Element(item, inputs)
+  const template = platformPackDataSchema.shape.template.parse(s1Element.template)
+  const s2 = config.stage === 'S2' ? s2Element(item, s1Element, template, inputs) : undefined
+  const element = s2 ?? s1Element
+  const receiptOf = s2 === undefined ? inputs : { ...inputs, propertyTableReceipt: inputs.s2.receipt }
+  const expansion = applyWaivers([
+    ...operatingPointRefusals(element, template, inputs), ...(s2 === undefined ? [] : countedRangeRefusals(s2, template, inputs)), ...validityRefusals(element, receiptOf),
+  ], config)
   if (expansion.refused.length > 0) throw refusalError(expansion.refused)
-  if (element.fluidId === undefined) throw refusalError(validityRefusals(element, inputs).filter(found => found.code === 'fluid_missing'))
+  if (element.fluidId === undefined) throw refusalError(validityRefusals(element, receiptOf).filter(found => found.code === 'fluid_missing'))
   const point = element.operatingPoint
-  if (point !== undefined && point.initialState !== 'producing') {
+  if (s2 === undefined && point !== undefined && point.initialState !== 'producing') {
     // D-11 (LB-14): a run code, not waivable; the post-trip start is built in unit 5.
     throw refusalError([refusal('initial_state_unsupported', undefined, item.id, ['operatingPoint', 'initialState'],
       `initial state ${point.initialState} is not built in xbuild 2026-12-09-s1; only producing is admitted`)])
@@ -120,19 +154,31 @@ export const platformPackData = (item: PlatformItem, inputs: ScenarioInputs, con
     definition: item,
     template,
     fluidId: element.fluidId,
-    ...(point === undefined ? {} : { operatingPoint: { fieldLifePoint: point.fieldLifePoint, initialState: 'producing' as const } }),
-    ports: portsOf(template, inputs),
+    ...(point === undefined ? {} : { operatingPoint: { fieldLifePoint: point.fieldLifePoint, initialState: point.initialState } }),
+    ports: s2 === undefined ? portsOf(template, inputs) : instancePortsOf(portsOf(template, inputs), s2.parameters),
     controlLocation: controlLocationOf(template, inputs),
     process: processOf[template],
+    ...(s2 === undefined ? {} : { parameters: s2.parameters, ...(s2.overpressureProtection === undefined ? {} : { overpressureProtection: s2.overpressureProtection }), ...(s2.tagPrefix === undefined ? {} : { tagPrefix: s2.tagPrefix }) }),
   }
-  // Without connection items every whole-field result of a platform depends on that platform alone
-  // (assembly-rules.ts header), so the field check of this one platform is its share of the whole field's.
-  // Unwaived whole-field refusals are not thrown here: validateInitialObjects collects them for the field.
-  const field = checkField([base])
-  return platformPackDataSchema.parse({
-    ...base,
-    fieldCheck: { waived: [...expansion.waived, ...applyWaivers(field.refusals, config).waived] },
-  })
+  // S1: without connection items every whole-field result of a platform depends on that platform alone (assembly-rules.ts
+  // header), so its field check is its share of the whole field's. S2: the whole field is checked in validatePlatforms.
+  const field = s2 === undefined ? applyWaivers(checkField([base]).refusals, config).waived : []
+  return platformPackDataSchema.parse({ ...base, fieldCheck: { waived: [...expansion.waived, ...field] } })
+}
+
+/** A connection item (S2) as an object: each `<fence>#<key>` reference kept with the value read through it (an unread
+ * one fails the schema), and the item's warnings on its two placed platforms (expanded first: index.ts referencedObjects). */
+// spec: field/connection-items.md#item-form
+export const createConnectionObject = (item: ConnectionItem, context: PackScenarioExpansionContext, inputs: ScenarioInputs, config: PetroleumConfig, platforms: ReadonlyArray<FieldPlatform>): OperationalObject => {
+  if (config.stage === 'S1') throw refusalError([refusal('connection_not_in_stage', undefined, item.id, ['type'], `stage S1 has no connection items; ${item.id} needs stage S2`)])
+  const parameters = Object.fromEntries(Object.entries(item.parameters).map(([name, value]) => [name, typeof value === 'string' ? { ref: value, value: inputs.s2.resolve(value) } : value]))
+  const connection = connectionPackDataSchema.shape.connection.parse({ itemId: item.id, connectionKind: item.connectionKind, from: item.from, to: item.to, parameters })
+  return {
+    id: item.id as OperationalObject['id'], kind: 'facility', packId: petroleumPackId as PackId, label: `${item.connectionKind} ${item.id}`, lifecycle: 'active', revision: 0,
+    spatial: { frame: { kind: 'wgs84' } }, operational: { status: 'active', priority: 'normal', mode: 'simulated' }, alerts: [],
+    provenance: { source: 'simulator', externalId: item.id }, timestamps: { createdAt: context.at, updatedAt: context.at },
+    packData: connectionPackDataSchema.parse({ connection, fieldCheck: { warnings: connectionWarnings(fieldConnectionOf({ connection }), platforms, inputs.s2) } }),
+  }
 }
 
 // spec: field/reference-configurations.md#rf-1

@@ -5,7 +5,7 @@
 export type ValidityReasonId =
   | 'outside-table'
   | 'validity-event-cell'
-  | 'freezing-rule-not-built'
+  | 'aqueous-freezing'
   | 'corner-without-k'
   | 'split-not-converged'
   | 'network-not-converged'
@@ -18,6 +18,18 @@ export type ValidityReasonId =
   | 'water-over-weir'
   | 'layer-lost'
   | 'gas-space-lost'
+  // F2 (S2 interfaces, xbuild 2026-12-12-s2): a failed table node (CR 26/32) makes its cells events for every phase;
+  // a UV or PH solve that does not converge; E-13 line cell liquid-full; the implicit step's Newton fails after a
+  // Jacobian refresh; the damped-Newton start (init-f2) or the D2-07 steady solve does not converge.
+  | 'failed-node'
+  | 'uv-not-converged'
+  | 'line-cell-liquid-full'
+  | 'integrator-not-converged'
+  | 'start-not-converged'
+  // D2-13: a derived gas γ outside c_v > 0, c_p > c_v, γ ≤ the generator's bound (never clamped).
+  | 'gamma-out-of-bound'
+  // D2-27: a present- or boundary-class split phase that no weighted table corner carries for its properties.
+  | 'presence-mismatch'
 
 export class ValidityEvent extends Error {
   readonly reasonId: ValidityReasonId
@@ -49,3 +61,4 @@ export const inVolume = <T>(volumeId: string, evaluate: () => T): T => {
     throw error
   }
 }
+

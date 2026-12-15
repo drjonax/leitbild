@@ -1,3 +1,4 @@
+import { setpoint } from './reference-setpoints.ts'
 import type { ProcessPlantIcSafetyFunction, ProcessPlantIcSafetyFunctionCondition, ProcessPlantIcStatusTreeNode } from '../runtime/index.ts'
 import { signalReference, type SignalRef } from './reference-ic-helpers.ts'
 import type { ProcessPlantReferenceLoop } from './reference-loop.ts'
@@ -263,9 +264,9 @@ const narrowRangeOnSpanPercent = 10
 /** 27.8 kg/s (440 gpm): ERG F-0.3, the total feed flow that removes decay heat. */
 export const minimumFeedFlowKgPerS = 27.8
 /** 8.27 MPa (1,185 psig): this model's lowest main steam safety valve set pressure. */
-const safetyValveSetMPa = 8.27
+const safetyValveSetMPa = setpoint('main-steam-safety-valves-opening')
 /** 82 %: this model's steam generator high-high level, feedwater isolation (reference-ic-steam-generator.ts). */
-const highHighLevelPercent = 82
+const highHighLevelPercent = setpoint('steam-generator-high-high-level')
 /** 8.1 MPa: this model's steam generator high-pressure alarm, above where the relief valves hold pressure (reference-ic-steam-generator.ts). */
 const normalReliefLimitMPa = 8.1
 
@@ -354,7 +355,7 @@ const integrity = (loops: ReadonlyArray<ProcessPlantReferenceLoop>): ProcessPlan
 /** 0.42 MPa: this model's containment design pressure. */
 const containmentDesignMPa = 0.42
 /** 0.186 MPa: this model's Hi-3 containment pressure, containment spray (reference-ic-containment.ts). */
-const containmentSprayMPa = 0.186
+const containmentSprayMPa = setpoint('containment-pressure-hi-3')
 /** 0.5 mSv/h: this model's containment high-radiation alarm (reference-ic-containment.ts). */
 const containmentRadiationHighMSvPerH = 0.5
 
@@ -389,7 +390,7 @@ const containment = (): ProcessPlantIcSafetyFunction => ({
 /** 92 %: ERG F-0.6, the pressurizer level of a nearly solid pressurizer. */
 const pressurizerHighPercent = 92
 /** 17 %: ERG F-0.6, the pressurizer level below which heaters are cut off (reference-ic-pressurizer.ts). */
-const pressurizerLowPercent = 17
+const pressurizerLowPercent = setpoint('pressurizer-low-level-cutoff')
 /** 10 kg/s: this model's maximum charging the pressurizer level control demands (maxChargingFlowKgPerS). */
 const maximumChargingKgPerS = 10
 

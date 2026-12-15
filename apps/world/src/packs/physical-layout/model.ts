@@ -22,7 +22,7 @@ const layoutShape = {
   sourceDigest: digest,
   bindingDigest: digest,
   bindings: z.array(physicalCorrespondenceSchema).max(10_000),
-  owner: z.object({ objectId: id, packId: id, modelRef: id, modelDigest: digest }).strict(),
+  owner: z.object({ objectId: id, packId: id, modelRef: id, targetsDigest: digest }).strict(),
   placement: z.object({ anchor: z.tuple([z.number().finite().min(-180).max(180), z.number().finite().min(-85).max(85)]), bearing: z.number().finite().min(-360).max(360) }).strict(),
   bounds: physicalSceneBoundsSchema,
   coverage: z.object({ representedSubjectIds: z.array(id).max(10_000), unplacedSubjectIds: z.array(id).max(10_000), totalSubjects: z.number().int().nonnegative() }).strict(),
@@ -64,7 +64,7 @@ export const physicalLayoutDataSchema = physicalLayoutDataShape.superRefine((dat
     issue(`Unsupported physical Design Revision: ${data.design.id}/${data.design.revision}`)
   }
   if (data.owner.packId !== data.requirements.ownerPackId) issue('The retained owner Pack differs from the Design requirement')
-  if (data.coverageEvidence.modelRequirement.modelRef !== data.owner.modelRef || data.coverageEvidence.modelRequirement.modelDigest !== data.owner.modelDigest) issue('Coverage evidence names a different owner model')
+  if (data.coverageEvidence.modelRequirement.modelRef !== data.owner.modelRef || data.coverageEvidence.modelRequirement.targetsDigest !== data.owner.targetsDigest) issue('Coverage evidence names a different owner model')
   for (const message of physicalCoverageIssues({ evidence: data.coverageEvidence, physicalIds: [...data.source.elements.map(element => element.id), ...additionalPhysicalIds], ownerSubjectIds: [...data.coverage.representedSubjectIds, ...data.coverage.unplacedSubjectIds], bindings: data.bindings })) issue(message)
   const required = data.requirements.relatedMembers
   if (data.relatedMembers.length !== required.length || new Set(data.relatedMembers.map(member => member.role)).size !== required.length) issue('Related member resolution must match every Design role')
@@ -100,7 +100,7 @@ export type RetainedPhysicalLayoutData = z.infer<typeof physicalLayoutDataSchema
 /** Exact source authority; resolved Run member IDs are separate from reusable Design identity. */
 export const physicalDesignManifest = (data: RetainedPhysicalLayoutData) => ({
   sourceDigest: data.sourceDigest, bindingDigest: data.bindingDigest,
-  modelRequirement: { modelRef: data.owner.modelRef, modelDigest: data.owner.modelDigest }, compiler: data.compiler,
+  modelRequirement: { modelRef: data.owner.modelRef, targetsDigest: data.owner.targetsDigest }, compiler: data.compiler,
   coverageDigest: data.coverageDigest, requirements: data.requirements,
   physicalApplicability: data.physicalApplicability, presentationDigest: data.presentationDigest,
 })

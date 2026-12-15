@@ -245,9 +245,10 @@ export interface PackPhysicalSceneDescriptor extends Omit<PackPhysicalScene, 'ob
   readonly locationValid: boolean
   readonly reason?: string
   readonly subjectIds: ReadonlyArray<string>
-  readonly modelDigest: string
+  /** The digest of what the layout reads of its owner's model (core/packs/physical-targets.ts) when it was admitted. */
+  readonly targetsDigest: string
   /** Additional immutable owner requirements; these do not create another live-state authority. */
-  readonly relatedTargets?: ReadonlyArray<{ readonly objectId: string; readonly packId: string; readonly modelDigest: string }>
+  readonly relatedTargets?: ReadonlyArray<{ readonly objectId: string; readonly packId: string; readonly targetsDigest: string }>
   /** Exact topology required by authored physical routing; IDs and labels are not endpoint correspondence. */
   readonly requiredConnections?: ReadonlyArray<{
     readonly system: { readonly objectId: string; readonly portId: string }

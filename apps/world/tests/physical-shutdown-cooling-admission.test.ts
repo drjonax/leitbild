@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import { compileProcessPlant, createPwrReferencePlantDefinition } from '../src/packs/process-plant/index.ts'
+import { processPlantPhysicalTargets } from '../src/packs/process-plant/physical-targets.ts'
+import { physicalTargetsDigest } from '../src/core/packs/physical-targets.ts'
 import { pwrShutdownCoolingUnitPhysicalDesignRef, pwrShutdownCoolingCampusPhysicalDesignRef, resolvePhysicalDesign } from '../src/packs/physical-layout/design.ts'
 import { physicalCoverageIssues } from '../src/packs/physical-layout/coverage.ts'
 import { compilePhysicalScene, compilePhysicalObjects } from '../src/packs/physical-layout/native/drafting/compile-scene.ts'
@@ -11,7 +13,7 @@ const drafting = async (ref: unknown) => { const design = await resolvePhysicalD
 test('shutdown cooling and finite DC have graph-exact reproducible native Plan/3D coverage for the current unit and campus', async () => {
   const [current, campus] = await Promise.all([drafting(pwrShutdownCoolingUnitPhysicalDesignRef), drafting(pwrShutdownCoolingCampusPhysicalDesignRef)])
   const plant = compileProcessPlant(createPwrReferencePlantDefinition({ id: 'shutdown-cooling:admission' }))
-  expect(current.modelRequirement).toEqual({ modelRef: plant.modelRef, modelDigest: plant.modelDigest })
+  expect(current.modelRequirement).toEqual({ modelRef: plant.modelRef, targetsDigest: physicalTargetsDigest(processPlantPhysicalTargets(plant)) })
   const subjects = [...plant.graph.components.map(component => String(component.id)), ...plant.graph.links.map(link => String(link.id))]
   expect(physicalCoverageIssues({ evidence: current.coverageEvidence, physicalIds: [...current.source.elements.map(element => element.id), ...current.source.routing!.connections.map(route => route.id)], ownerSubjectIds: subjects, bindings: current.bindings })).toEqual([])
   expect(current.coverageEvidence.dispositions.map(row => row.subjectId).sort()).toEqual(subjects.sort())
@@ -22,7 +24,7 @@ test('shutdown cooling and finite DC have graph-exact reproducible native Plan/3
     expect(scene.planDrawing?.views.map(view => view.levelId)).toEqual(design.source.levels.map(level => level.id))
   }
   for (const member of campus.requirements.relatedMembers) {
-    expect(member.modelDigest).toBe(plant.modelDigest)
+    expect(member.targetsDigest).toBe(physicalTargetsDigest(processPlantPhysicalTargets(plant)))
     expect(member.physicalLayout?.physical).toEqual({ id: current.design.id, digest: current.physicalApplicability.digest })
   }
   for (const dependency of campus.source.sourceDependencies!) {

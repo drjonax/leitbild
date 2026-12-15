@@ -4,6 +4,7 @@ import { defineComponent, headerVariables, valveVariables } from './component-de
 import { type ComponentDefinition, type ComponentKind, type PortDefinition } from './model.ts'
 import { aspect, firstOrderLagTravelS, fixedSemantics, type ComponentSemantics, type EquipmentFunction } from './semantics.ts'
 import { valvePositionControllerSchema, valveControllerVariables } from './valve-controller.ts'
+import { kindDefault } from '../runtime/kind-defaults.ts'
 
 const headerPortIdsSchema = z.array(idSchema).min(1).max(128)
 
@@ -42,12 +43,12 @@ const valveStrokeSchema = z.object({
   strokeCloseTimeS: z.number().optional(),
 }).passthrough()
 
-const valveSemantics = (parameters: unknown): ComponentSemantics => {
+const valveSemantics = (kind: 'processValve' | 'steamValve') => (parameters: unknown): ComponentSemantics => {
   const parsed = valveStrokeSchema.parse(parameters)
   const mode = parsed.valveMode
   const valveFunction = valveFunctions[mode]
   if (valveFunction === undefined) throw new Error(`valve mode ${mode} has no declared function`)
-  const timeConstant = parsed.strokeTimeConstantS ?? 0.1
+  const timeConstant = parsed.strokeTimeConstantS ?? kindDefault(kind, 'strokeTimeConstantS').value
   const travelS = mode === 'isolation' ? (seconds: number): number => seconds : firstOrderLagTravelS
   const travel = { onS: travelS(parsed.strokeOpenTimeS ?? timeConstant), offS: travelS(parsed.strokeCloseTimeS ?? timeConstant) }
   return {
@@ -124,12 +125,14 @@ export const junctionComponentDefinitions: ReadonlyArray<ComponentDefinition> = 
       cvKgPerSPerSqrtMPa: z.number().finite().nonnegative().optional(),
       failPositionFraction: z.number().finite().min(0).max(1).optional(),
       leakageFractionClosed: z.number().finite().min(0).max(1).optional(),
+      // The pressure the valve stands at while nothing flows in to it (step 8: was chosen in code by the kind).
+      initialPressureMPa: z.number().finite().positive().optional(),
       reverseFlowAllowed: z.boolean().optional(),
       setpointMPa: z.number().finite().positive().optional(),
       reseatMPa: z.number().finite().positive().optional(),
       controller: valvePositionControllerSchema.optional(),
     }).strict(),
-    semantics: valveSemantics,
+    semantics: valveSemantics('processValve'),
     variables: valveVariables('Process valve'),
     resolveAdditionalVariables: ({ parameters }) => valveControllerVariables(parameters),
   }),
@@ -183,6 +186,8 @@ export const junctionComponentDefinitions: ReadonlyArray<ComponentDefinition> = 
       cvKgPerSPerSqrtMPa: z.number().finite().nonnegative().optional(),
       failPositionFraction: z.number().finite().min(0).max(1).optional(),
       leakageFractionClosed: z.number().finite().min(0).max(1).optional(),
+      // The pressure the valve stands at while nothing flows in to it (step 8: was chosen in code by the kind).
+      initialPressureMPa: z.number().finite().positive().optional(),
       reverseFlowAllowed: z.boolean().optional(),
       setpointMPa: z.number().finite().positive().optional(),
       reseatMPa: z.number().finite().positive().optional(),
@@ -196,7 +201,7 @@ export const junctionComponentDefinitions: ReadonlyArray<ComponentDefinition> = 
       fullLiftMPa: z.number().finite().positive().optional(),
       controller: valvePositionControllerSchema.optional(),
     }).strict(),
-    semantics: valveSemantics,
+    semantics: valveSemantics('steamValve'),
     variables: valveVariables('Steam valve'),
     resolveAdditionalVariables: ({ parameters }) => valveControllerVariables(parameters),
   }),

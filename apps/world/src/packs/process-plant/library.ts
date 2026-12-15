@@ -2,12 +2,16 @@ import { join } from 'node:path'
 import type { z } from 'zod'
 import type { ScenarioDefinition } from '../../core/scenarios/definition.ts'
 import { processPlantDefinitionSchema, type ProcessPlantDefinition } from './config.ts'
-import { processPlantComponentDefinitions, type ComponentDefinition } from './graph/index.ts'
-import { libraryName, processPlantReadRecord, readRecordText, type ReadRecord } from './read-record.ts'
+import type { ComponentDefinition } from './graph/index.ts'
+import { processPlantComponentDefinitions } from './graph/component-registry.ts'
+import { processPlantReadRecord, readRecordText, type ReadRecord } from './read-record.ts'
 import { packSourceScan } from './read-record-scan.ts'
+import { statedValuesFor, valuesAt } from './stated-values.ts'
+import { kindDefaultsFile, libraryName } from './runtime/kind-defaults.ts'
+import { runsOnNativeEngine } from './engine/port.ts'
+import { resolveLd01UnitArtifact } from './engine/artifact.ts'
 import { processPlantComponentBehaviorSourcePathByKind } from './runtime/behaviors/index.ts'
 
-export { libraryName }
 
 /**
  * The Pack's plant components (component library programme, step 7), generated from the code and committed:
@@ -22,8 +26,11 @@ export { libraryName }
  * names them in a second root, in a file of the kind's folder there, only where a study needs them.
  */
 
-export const processPlantLibraryRoot = join(import.meta.dir, 'library')
 export const processPlantReadRecordDirectory = join(import.meta.dir, 'read-records')
+
+/** The library files written by hand, not generated (step 8): each kind's defaults, which the solver reads, and the
+ *  root's units file, under the Pack. */
+export const handWrittenLibraryFile = (path: string): boolean => path === 'library/library.toml' || path.endsWith(`/${kindDefaultsFile}`)
 
 type Table = { [key: string]: unknown }
 const isTable = (value: unknown): value is Table => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -99,15 +106,50 @@ const overridesDigest = (definition: ProcessPlantDefinition): string => {
 export const plantFolder = (record: ReadRecord, definition: ProcessPlantDefinition): string =>
   [libraryName(String(record.plant.graph.specId)), overridesDigest(definition)].filter(part => part !== '').join('-')
 
-/** A Plant's composite: each component a part of its kind, each connection, and its selections and model digest. */
+/** The values a Plant's model states (stated-values.ts) that are in force as stated, as properties of its composite with
+ *  their class and evidence; a value an override changed is left to the read record. */
+const statedProperties = (record: ReadRecord, definition: ProcessPlantDefinition): Table => {
+  const stated = statedValuesFor(definition.model.ref)?.stated
+  return Object.fromEntries(Object.entries(stated?.values ?? {}).flatMap(([name, entry]) => {
+    const values = entry.at.flatMap(address => valuesAt(record.plant, address))
+    if (values.length === 0 || values.some(({ value }) => value !== entry.value)) return []
+    return [[name, { value: `${entry.value} ${entry.unit}`, class: entry.class, evidence: entry.evidence, label: entry.label }]]
+  }))
+}
+
+/** The orders the model states between the stated properties, for the process-plant Pack (stated-values.ts); where
+ *  each is read, and each order's verdict, are in the read record. */
+const statedCarried = (properties: Table, definition: ProcessPlantDefinition): Table => {
+  const stated = statedValuesFor(definition.model.ref)?.stated
+  if (stated === undefined || Object.keys(properties).length === 0) return {}
+  return { ordered: stated.ordered.map(list => list.filter(name => name in properties)).filter(list => list.length > 1) }
+}
+
+/**
+ * An LD-01 Plant's identity beside its model digest (step 8): the artifact its unit runs, by the SHA-256 of the
+ * artifact's manifest. The model digest names its graph (keys sorted; no kind defaults, since no TS solver reads it);
+ * the artifact pins its state, which a restore on another artifact refuses. Nothing from outside the artifact enters
+ * either: the model takes no parameters and the operating point no overrides.
+ */
+const nativeIdentity = (definition: ProcessPlantDefinition): Table => {
+  if (!runsOnNativeEngine(definition.model.ref)) return {}
+  const resolution = resolveLd01UnitArtifact()
+  if (!resolution.ok) throw new Error(`an LD-01 Plant is refused: ${resolution.reason}`)
+  return { 'artifact-sha256': resolution.artifact.manifestSha256 }
+}
+
+/** A Plant's composite: each component a part of its kind, each connection, its selections and model digest, and the
+ *  values its model states, with the orders the Pack checks between them. */
 const plantComposite = (record: ReadRecord, definition: ProcessPlantDefinition, folder: string): Table => {
   const { plant } = record
+  const properties = statedProperties(record, definition)
   const kinds = new Map(processPlantComponentDefinitions.map(entry => [entry.kind, entry]))
   const endOf = (ref: string) => ({ part: ref.slice(0, ref.lastIndexOf('.')), port: ref.slice(ref.lastIndexOf('.') + 1) })
   const overrides = overridesDigest(definition)
   return {
     label: plant.graph.title,
     origin: { made: 'generated', evidence: `Compiled by the process-plant Pack from the model, operating point and automation it carries. Its numbers, with their sources and classes, are in read-records/${folder}.tsv. Generated; edit the code, not this file.` },
+    ...(Object.keys(properties).length === 0 ? {} : { properties }),
     parts: Object.fromEntries(plant.graph.components.map(component => {
       const own = Object.entries(component.ports).filter(([name]) => kinds.get(component.kind)?.ports[name] === undefined)
       return [String(component.id), {
@@ -124,6 +166,8 @@ const plantComposite = (record: ReadRecord, definition: ProcessPlantDefinition, 
         ...(overrides === '' ? {} : { 'overrides-digest': overrides }),
         automation: definition.automation.ref,
         'model-digest': plant.modelDigest,
+        ...nativeIdentity(definition),
+        ...statedCarried(properties, definition),
       },
     },
   }

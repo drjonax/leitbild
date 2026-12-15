@@ -7,7 +7,7 @@ import { physicalApplicabilitySchema, physicalPresentationSchema } from './model
 const id = z.string().min(1).max(200), digest = z.string().regex(/^[a-f0-9]{64}$/)
 const common = {
   design: z.object({ id, revision: id, digest }).strict(), sourceDigest: digest, bindingDigest: digest,
-  modelRequirement: z.object({ modelRef: id, modelDigest: digest }).strict(), bounds: physicalSceneBoundsSchema,
+  modelRequirement: z.object({ modelRef: id, targetsDigest: digest }).strict(), bounds: physicalSceneBoundsSchema,
 }
 export const physicalCatalogManifestSchema = z.object({
   ...common, profile: z.literal('drafting'),

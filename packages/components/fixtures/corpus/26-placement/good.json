@@ -1,0 +1,12 @@
+{
+  "room": {"kind": "room", "width": 8, "parts": {
+    "wall-0": {"kind": "wall", "parts": {"door-1": {"kind": "door", "at": {"pos": [3.9, 0, 0]}, "width": 1.2}}},
+    "wall-1": {"kind": "wall"}}},
+  "station-a": {"is": "desk", "label": "Station A", "at": {"pos": [2, 1, 0], "turn": 90, "frame": "D_floor"},
+    "pose": {"lift": 0.05}, "parts": {"op-a": {"kind": "person", "body": {}}}},
+  "ws-a": {"kind": "workstation", "label": "Workstation A", "at": {"pos": [4, 2, 0], "turn": 30}, "parts": {
+    "desk-a": {"is": "desk", "at": {"pos": [0, 0, 0], "frame": "D_floor"}},
+    "chair-a": {"is": "chair", "at": {"pos": [-0.5, 0.25, 0], "turn": 180, "frame": "D_floor"}}}},
+  "ws-b": {"kind": "workstation", "at": {"pos": [1, 6, 0.5], "turn": 350}, "parts": {
+    "desk-b": {"is": "desk", "at": {"pos": [0, 0, 0.25], "turn": 20}}}}
+}

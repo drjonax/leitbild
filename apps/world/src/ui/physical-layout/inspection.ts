@@ -36,7 +36,7 @@ export const layoutInspectionEnvelope = (config: {
 export const layoutInspectionExpected = (envelope: EmbeddedViewEnvelope): { readonly state: LayoutInspectionState; readonly expected: LayoutLiveExpected } => {
   if (envelope.moduleId !== 'world' || envelope.viewType !== LAYOUT_INSPECTION_VIEW_TYPE || envelope.subject.type !== 'world.simulation-run') throw new Error('Layout inspection must name a World Simulation Run')
   const state = layoutInspectionStateSchema.parse(JSON.parse(envelope.state))
-  return { state, expected: layoutLiveExpectedSchema.parse({ runId: envelope.subject.id, layoutObjectId: state.layoutObjectId, revision: state.revision, objectId: state.objectId, packId: state.packId, modelDigest: state.modelDigest }) }
+  return { state, expected: layoutLiveExpectedSchema.parse({ runId: envelope.subject.id, layoutObjectId: state.layoutObjectId, revision: state.revision, objectId: state.objectId, packId: state.packId, targetsDigest: state.targetsDigest }) }
 }
 
 /** Host validates origin, actual iframe source, and exact retained scope before applying this UI message. */
@@ -88,7 +88,7 @@ export const layoutInspectionSampleMessage = (state: LayoutInspectionState, snap
   })()
   const stamp = snapshot.stamp === null ? null : { ...snapshot.stamp, scope: {
     runId: snapshot.stamp.scope.runId, layoutObjectId: snapshot.stamp.scope.layoutObjectId, revision: snapshot.stamp.scope.revision,
-    objectId: snapshot.stamp.scope.objectId, packId: snapshot.stamp.scope.packId, modelDigest: snapshot.stamp.scope.modelDigest,
+    objectId: snapshot.stamp.scope.objectId, packId: snapshot.stamp.scope.packId, targetsDigest: snapshot.stamp.scope.targetsDigest,
   } }
   return hostedSampleSchema.parse({ type: 'world:layout-inspection-sample', channel: state.channel, layoutObjectId: state.layoutObjectId, elementId: state.elementId, snapshot: { ...snapshot, stamp, latest } })
 }

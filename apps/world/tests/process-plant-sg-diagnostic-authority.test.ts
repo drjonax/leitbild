@@ -45,7 +45,7 @@ describe('SG heat diagnostic authority is authored data', () => {
     })
     const graph: CompiledPlantGraph = { ...plant.graph, variables, signalBindings,
       signalBindingByPath: new Map(signalBindings.map(binding => [binding.path, binding])) }
-    const previousDigest = processPlantModelDigest(processPlantSourceDigest(plant.sourceGraph), graph)
+    const previousDigest = processPlantModelDigest(processPlantSourceDigest(plant.sourceGraph), graph, 'ts')
     const previous = { ...plant, graph, modelDigest: previousDigest }
     expect(previousDigest).not.toBe(plant.modelDigest)
     expect(declaredObservable(objectId, previous, null, 'sgA.heatTransferMw')?.basis).toBe('instrument')

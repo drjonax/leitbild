@@ -19,7 +19,7 @@ export const physicalLayoutDependencyFailure = (data: PhysicalLayoutDependencyFa
     const expected = member.physicalLayout
     if (expected === undefined) continue
     const matches = layouts.filter(layout => layout.object.lifecycle === 'active' && layout.data.owner.objectId === member.objectId && layout.data.owner.packId === member.packId
-      && layout.data.owner.modelRef === member.modelRef && layout.data.owner.modelDigest === member.modelDigest
+      && layout.data.owner.modelRef === member.modelRef && layout.data.owner.targetsDigest === member.targetsDigest
       && layout.data.design.id === expected.physical.id && layout.data.physicalApplicability.digest === expected.physical.digest
       && layout.data.placement.bearing === expected.bearing && canonicalPhysicalJson(layout.data.placement.anchor) === canonicalPhysicalJson(member.anchor))
     if (matches.length !== 1) return `Physical layout dependency mismatch: ${member.role} requires exactly one matching physical configuration, bearing and anchor`

@@ -127,7 +127,7 @@ describe('explicit directed finite liquid delivery', () => {
     const registry = new Map(processPlantComponentRegistry), kind = graph.components[0]!.kind, definition = registry.get(kind)!
     registry.set(kind, { ...definition, ports: { ...definition.ports, otherOutlet: { ...definition.ports.outlet! } } })
     const compiled = compilePlantGraph(graph, registry)
-    const system = { ...compile(base), sourceGraph: graph, graph: compiled, modelDigest: processPlantModelDigest(processPlantSourceDigest(graph), compiled) }
+    const system = { ...compile(base), sourceGraph: graph, graph: compiled, modelDigest: processPlantModelDigest(processPlantSourceDigest(graph), compiled, 'ts') }
     const runtime = createProcessPlantRuntime({ system }), before = number(runtime, 'cold.inventoryKg')
     runtime.tick(100)
     expect(number(runtime, 'coldSource.flowKgPerS')).toBeGreaterThan(0)

@@ -1,0 +1,7 @@
+label = "Old tank"
+[origin]
+made = "agent"
+class = "assumed"
+evidence = "A retired name used again."
+[frames.hatch]
+pos = [0, 0, 1]

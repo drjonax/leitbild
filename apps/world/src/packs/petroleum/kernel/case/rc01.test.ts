@@ -66,7 +66,7 @@ describe('RC-01 at plateau against the reference outputs', () => {
   field.advance(0.1)
   const keys = rc01Keys(caseMassView(field.truth('p').flows!, { streamId: 'wells-inlet', fieldLifePoint: 'plateau' }))
   const fence: Fence = { contract: key => key in op01S1Gates.meta.keys, has: key => op01S1Gates.has(key as never), value: key => op01S1Gates.require(key as never, 'test') }
-  const refs = referenceLookup(op01RcReferenceOutputs, 'RC-01')
+  const refs = referenceLookup(op01RcReferenceOutputs, 'RC-01', 'op01-s1-gates')
   const parsed = caseReceiptSchema.shape.keys.parse(keys)
   test('the keys parse with the receipt schema unchanged', () => {
     expect(parsed as unknown).toEqual(keys)

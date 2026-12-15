@@ -73,8 +73,6 @@
         "coreBypassFlowFraction": 0.05,
         "nominalSourceRangeCountRateCps": 25000,
         "nominalIntermediateRangeCurrentAmps": 0.0005,
-        "p6IntermediateRangeCurrentAmps": 1e-10,
-        "p10PowerRangePercent": 10,
         "minimumNaturalCirculationCoolingFraction": 0.08
       },
       "variables": [
@@ -386,17 +384,14 @@
         "nominalPressureMPa": 15.5,
         "nominalLevelPercent": 0.55,
         "volumeM3": 51,
-        "reliefSetpointMPa": 16.2,
         "reliefCapacityKgPerS": 26.5,
         "reliefRatedPressureMPa": 16.2,
         "flashingTimeConstantS": 1,
         "condensationTimeConstantS": 20,
         "blockValveStrokeTimeS": 10,
-        "safetyValveSetpointMPa": 17.24,
         "safetyValvesCapacityKgPerS": 158.8,
         "safetyValveAccumulationFraction": 0.03,
         "safetyValveBlowdownFraction": 0.05,
-        "heaterCutoffLevelPercent": 17,
         "backupHeaterCapacityMw": 1.4,
         "reliefFlowMonitorThresholdKgPerS": 0.5,
         "levelControl": {
@@ -2510,7 +2505,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgA.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2576,7 +2570,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgB.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2642,7 +2635,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgC.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2708,7 +2700,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgD.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2774,7 +2765,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgE.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -2840,7 +2830,6 @@
         "controller": {
           "kind": "proportionalPosition",
           "measuredPath": "sgF.pressureMPa",
-          "setpoint": 7.86,
           "biasPositionFraction": 0,
           "gainPerUnit": 10,
           "direction": "direct",
@@ -6386,7 +6375,6 @@
       "kind": "safetyInjectionBlockLogic",
       "label": "Safety Injection Block Logic",
       "parameters": {
-        "p11PressureMPa": 13.3,
         "reactorTripBreakers": [
           "reactorTripBreakerA",
           "reactorTripBreakerB"
@@ -6609,7 +6597,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6642,7 +6629,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6675,7 +6661,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6708,7 +6693,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6741,7 +6725,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,
@@ -6774,7 +6757,6 @@
       "parameters": {
         "initialPositionFraction": 0,
         "valveMode": "safety",
-        "setpointMPa": 8.27,
         "fullLiftMPa": 8.62,
         "cvKgPerSPerSqrtMPa": 170,
         "strokeOpenTimeS": 0.25,

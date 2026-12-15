@@ -3,14 +3,15 @@ export type Finding = { level: 'error' | 'warn'; code: string; where: string; te
 /** A value someone stated, with how it is known. `file` is "<root>/<component>/<file>.toml". */
 export type Stmt = { value: unknown; unit?: string; class?: string; evidence?: unknown; made?: string; checked?: unknown; range?: number; replaces?: string; file: string }
 /** What one scope declares; `limitUnit` is the unit its limits were written in. */
-export type Decl = { unit?: string; allowed?: [number, number]; limitUnit?: string; required?: boolean; label?: string }
+export type Decl = { unit?: string; allowed?: [number, number]; limitUnit?: string; required?: boolean; label?: string; was?: string[] }
 export type Comp = {
-  id: string; label?: string; is?: string; roles: string[]; props: Record<string, { decl: Decl; stmts: Stmt[] }>
+  id: string; label?: string; is?: string; was?: string[]; roles: string[]; props: Record<string, { decl: Decl; stmts: Stmt[] }>
   types: Record<string, Comp>; files: string[]
   /** Sections the model does not read (src/sections.ts, src/parts.ts), one entry per file, with that file's name and [origin]. */
   more: Record<string, any>[]
 }
-export type Words = { units: Record<string, { of: string; factor?: number }>; roles: Record<string, unknown> }
+/** retired: names never used again (library.toml), present only when a root lists one. */
+export type Words = { units: Record<string, { of: string; factor?: number }>; roles: Record<string, unknown>; retired?: string[] }
 export type Library = { comps: Map<string, Comp>; words: Words; findings: Finding[] }
 export type Answer = {
   status: 'value' | 'unset' | 'contested' | 'out-of-limits' | 'wrong-unit' | 'undeclared' | 'no-such-component'
@@ -21,9 +22,9 @@ export const CLASSES = ['measured', 'document', 'photo', 'computed', 'assumed', 
 const RANKED = CLASSES.slice(0, 7) // strongest first; "decided" is a choice, not a claim, and is not ranked
 const MADE = ['person', 'agent', 'generated']
 export const MORE = ['frames', 'ports', 'shape', 'carried', 'parts', 'connections']
-const HEAD = ['label', 'is', 'roles', 'origin', 'properties', 'types', ...MORE]
+const HEAD = ['label', 'is', 'was', 'roles', 'origin', 'properties', 'types', ...MORE]
 const ORIGIN = ['made', 'class', 'evidence', 'checked']
-const FIELDS = ['value', 'unit', 'class', 'evidence', 'range', 'allowed', 'required', 'replaces', 'made', 'label']
+const FIELDS = ['value', 'unit', 'class', 'evidence', 'range', 'allowed', 'required', 'replaces', 'made', 'label', 'was']
 export const isObj = (x: unknown): x is Record<string, any> => {
   const p = !!x && typeof x === 'object' && Object.getPrototypeOf(x)
   return p === Object.prototype || p === null
@@ -34,10 +35,13 @@ export const has = (o: object, k: string) => Object.hasOwn(o, k)
 /** What a value may be: a word, a finite number, true or false, or a list of those. */
 const plain = (x: unknown): boolean => str(x) || num(x) || typeof x === 'boolean' || (Array.isArray(x) && x.every(plain))
 export const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+/** was: the earlier names of a type or member, at least one. */
+export const earlier = (x: unknown): x is string[] => Array.isArray(x) && x.length > 0 && x.every(y => str(y) && y !== '')
 const PROP = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/ // a property name may hold dots: an owner app's own keys
 const SHAPE: Record<string, [(x: unknown) => boolean, string]> = {
   unit: [str, 'a text'], label: [str, 'a text'], replaces: [str, 'a file name'], required: [x => typeof x === 'boolean', 'true or false'],
   range: [x => num(x) && x >= 0, 'a number, zero or more'],
+  was: [x => earlier(x), 'a list of earlier names'],
   allowed: [x => Array.isArray(x) && x.length === 2 && x.every(num) && x[0]! <= x[1]!, '[low, high]: two numbers, low first'],
 }
 
@@ -61,6 +65,7 @@ export function component(id: string, raw: unknown, file: string, f: Finding[], 
   words(r, local ? HEAD.filter(k => k !== 'types') : HEAD, '')
   if (r.label !== undefined && shape(str(r.label), 'label is a text')) c.label = r.label
   if (r.is !== undefined && shape(str(r.is), 'is names one component')) c.is = r.is
+  if (r.was !== undefined && shape(earlier(r.was), 'was is a list of earlier names')) c.was = r.was
   if (r.roles !== undefined && shape(Array.isArray(r.roles) && r.roles.every(str), 'roles is a list of words')) c.roles = r.roles
   const own = isObj(r.origin) ? r.origin : (shape(r.origin === undefined, '[origin] is a table'), {})
   words(own, ORIGIN, '[origin] ')
@@ -93,6 +98,7 @@ export function component(id: string, raw: unknown, file: string, f: Finding[], 
     if (t.allowed) { decl.allowed = t.allowed; const lu = t.unit ?? q.unit; if (lu && lu !== '?') decl.limitUnit = lu }
     if (t.required !== undefined) decl.required = t.required
     if (t.label !== undefined) decl.label = t.label
+    if (t.was !== undefined) decl.was = t.was
     const p = c.props[name] = { decl, stmts: [] as Stmt[] }
     if (t.value === undefined || huge) continue
     const s: Stmt = { value: q.value, file }
@@ -118,11 +124,11 @@ export function merge(a: Comp, b: Comp, f: Finding[]): Comp {
       else if (JSON.stringify(dst[k]) !== JSON.stringify(src[k])) f.push({ level: 'error', code: 'stated-twice', where: b.files[0]!, text: `"${at}${k}" differs from ${a.files[0]}` })
     }
   }
-  put(a, b, ['label', 'is'])
+  put(a, b, ['label', 'is', 'was'])
   if (b.roles.length) a.roles.length ? put(a, b, ['roles']) : a.roles = b.roles
   for (const [n, p] of Object.entries(b.props)) {
     const q = a.props[n] ??= { decl: {}, stmts: [] }
-    put(q.decl, p.decl, ['unit', 'allowed', 'limitUnit', 'required', 'label'], `${n}.`)
+    put(q.decl, p.decl, ['unit', 'allowed', 'limitUnit', 'required', 'label', 'was'], `${n}.`)
     q.stmts.push(...p.stmts)
   }
   for (const [n, t] of Object.entries(b.types)) a.types[n] = a.types[n] ? merge(a.types[n], t, f) : t

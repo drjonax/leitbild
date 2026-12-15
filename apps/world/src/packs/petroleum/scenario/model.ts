@@ -3,6 +3,8 @@
 import { z } from 'zod'
 import { geoJsonPosition2DSchema } from '../../../core/model/geo.ts'
 import { idSchema } from '../../../core/model/ids.ts'
+import type { Fidelity } from '../kernel/inventory/f2-types.ts'
+import type { PlatformProcess } from '../kernel/network/subsystem.ts'
 
 export const petroleumPackId = 'petroleum'
 
@@ -17,6 +19,8 @@ export const platformItemSchema = z.object({
   location: geoJsonPosition2DSchema,
   /** The reference configuration this instance is read from. */
   configuration: z.literal('RF-1'),
+  /** S2: counted parameters set on the instance over RF-1's (a range-end case's held parameters); AR-03 bounds them. */
+  parameters: z.record(z.string(), z.number()).optional(),
 }).strict()
 export type PlatformItem = z.infer<typeof platformItemSchema>
 
@@ -36,17 +40,24 @@ const scopedWaiverSchema = refusalWaiverSchema.superRefine((waiver, context) => 
   }
 })
 
-/** World requires every Pack configuration to parse from `{}` (assembly, authoring defaults). S1 is the only stage the
- * codec admits, so it is the default. A scenario names the alarms its platforms carry by their op01-alarms ids; the kernel
+/** World requires every Pack configuration to parse from `{}` (assembly, authoring defaults). S1 is the default stage;
+ * a stage whose whole-field check is not built is refused at validation (scenario/index.ts). A scenario names the alarms its platforms carry by their op01-alarms ids; the kernel
  * reads each alarm's limit, priority and volume from the blocks and refuses an unknown id. */
 export const petroleumConfigSchema = z.object({
-  stage: z.literal('S1').default('S1'),
+  stage: z.enum(['S1', 'S2']).default('S1'),
   ownerWaivers: z.array(scopedWaiverSchema).default([]),
   alarmIds: z.array(z.string().min(1)).default([]),
-  /** Model fidelity of the kernel (plan-RC-03): F0 holds pressures; F1 adds 20VA001's inventory, its level loops and alarms. */
-  fidelity: z.enum(['F0', 'F1']).default('F0'),
+  /** Model fidelity of the kernel (plan-RC-03): F0 holds pressures; F1 adds 20VA001's inventory, its level loops and alarms;
+   * F2 (N and U per inventory, live pressure) is admitted by the codec and refused at field construction until case-RC-47. */
+  fidelity: z.enum(['F0', 'F1', 'F2'] as const satisfies ReadonlyArray<Fidelity>).default('F0'),
 }).strict()
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
+
+/** The process kinds, exactly the kernel's `PlatformProcess` (the F2 kinds are the connected field's platforms; the
+ * item expansion gives an instance `s1-train` or `none`, expand.ts). */
+export const platformProcesses = ['s1-train', 'none', 'cg-wells-f2', 'silvia-hub-f2'] as const satisfies ReadonlyArray<PlatformProcess>
+/** Compile-time: every kernel kind is listed (a kind added to `PlatformProcess` alone fails the type check). */
+export const platformProcessesComplete: Exclude<PlatformProcess, typeof platformProcesses[number]> extends never ? true : never = true
 
 export const portStateSchema = z.object({
   portId: z.string().min(1),
@@ -69,12 +80,17 @@ export const platformPackDataSchema = z.object({
   definition: platformItemSchema,
   template: z.enum(['silvia', 'carl-gustaf']),
   fluidId: z.string().min(1),
-  /** D-11 (LB-14): `producing` is the only start the codec admits until the post-trip start is built (unit 5). */
-  operatingPoint: z.object({ fieldLifePoint: z.string(), initialState: z.literal('producing') }).strict().optional(),
+  /** D-11 (LB-14): in S1 `producing` is the only start the codec admits; in S2 AR-03's list (the Run refuses any other start). */
+  operatingPoint: z.object({ fieldLifePoint: z.string(), initialState: z.string().min(1) }).strict().optional(),
+  /** S2: counted parameters, overpressure selector, tag prefix with its source (AR-03, AR-07, AR-12; a derived one says so, SE-02). */
+  parameters: z.record(z.string(), z.number()).optional(),
+  overpressureProtection: z.string().optional(),
+  tagPrefix: z.object({ value: z.string(), source: z.string() }).strict().optional(),
+  /** S1 the template's ports; S2 the instance's (NUM-01): `[n]` expanded to the hub's slots, `wi-in` only with injectors. */
   ports: z.array(portStateSchema),
   controlLocation: z.object({ inCommand: z.string().min(1), state: z.literal('in-command') }).strict(),
-  /** Only Silvia carries process in S1 (owner decision 1); Carl-Gustaf has none until S2. */
-  process: z.enum(['s1-train', 'none']),
+  /** What the instance carries (expand.ts, per template and stage); S1: Silvia the S1 train, Carl-Gustaf none (owner decision 1). */
+  process: z.enum(platformProcesses),
   fieldCheck: fieldCheckSchema,
 }).strict()
 export type PlatformPackData = z.infer<typeof platformPackDataSchema>

@@ -12,6 +12,7 @@ import {
 import { processPlantElectricalPortDefinitions } from './electrical-ports.ts'
 import { emptyProcessPlantProjection,processPlantPackId,processPlantUnitPackDataSchema,type ProcessPlantUnitPackData } from './model.ts'
 import { compileProcessPlant } from './plant-compiler.ts'
+import { pwrReferenceProcedureIdentities } from './procedure-applicability.ts'
 import {
   processPlantDefinitionCatalog,
   processPlantPwrFullPowerOperatingPointRef,
@@ -164,7 +165,11 @@ export const processPlantPack: WorldPack = {
       return sum + recordedPlantVariables(plant, profileId).length
     }, 0),
   },
-  knowledge: { wikiRefs: [{ name: 'Process plant knowledge', url: '/wiki?path=world%2Fpacks%2Fprocess-plant%2Findex.md' }] },
+  knowledge: {
+    wikiRefs: [{ name: 'Process plant knowledge', url: '/wiki?path=world%2Fpacks%2Fprocess-plant%2Findex.md' }],
+    // The identities of the one Plant the reference procedures apply to (procedure-applicability.ts).
+    pinnedIdentities: pwrReferenceProcedureIdentities,
+  },
   observation: {
     categories: ['process-plants'],
     declarations: processPlantObservationCapabilityIds.declarations,

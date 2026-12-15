@@ -1,0 +1,43 @@
+# Renames: was = ["old"] on a type, a property, a frame or a port. A use of an old name is read as the new one, with a
+# warning that says what to write: an is, a part's is, and a local type's statement of a renamed property. An earlier name
+# that is still in use, one claimed twice, or a retired name (library.toml) used again is a fault, and gives no successor.
+roots = ["core"]
+[[check]]
+ref = "road-unit"
+codes = []
+[[check]]
+ref = "exercise"
+codes = ["old-name", "old-name", "stated-twice", "undeclared"]
+warnings = 2
+texts = ['is = "car": that type is now called "road-unit"; write is = "road-unit"', '"mobilize-time": that property is now called "mobilisation-time"']
+[[resolve]]
+ref = "exercise/here"
+name = "mobilisation-time"
+status = "value"
+value = 30
+unit = "s"
+from = "exercise/here"
+[[check]]
+ref = "holder"
+codes = ["old-name"]
+warnings = 1
+[[assembly]]
+ref = "holder"
+parts = 1
+connections = 0
+[[check]]
+ref = "bad-names"
+codes = ["was-in-use", "was-in-use", "was-in-use", "was-twice"]
+[[check]]
+ref = "twin-a"
+codes = ["was-twice"]
+[[check]]
+ref = "old-tank"
+codes = ["retired", "retired"]
+[[check]]
+ref = "frames-renamed"
+codes = []
+[[release]]
+ref = "frames-renamed"
+lock = ["frames-renamed"]
+names = ["frame:worktop<top", "port:power-in<mains"]

@@ -1,0 +1,9 @@
+# A document's connections: a and b each name a part of the document and a socket of its type's ports, "<port>" when the
+# port has one place and "<port>#<k>" (k from 1) exactly when it has more. (A composite's connection in the library names
+# a bare port, case 21.) Every other key of a connection (carrier, via) is the app's. An untyped part has no ports.
+roots = ["core"]
+[[ends]]
+doc = "doc.json"
+connections = "connections.json"
+codes = ["bad-socket", "bad-socket", "bad-socket", "bad-socket", "no-part", "no-port", "no-port", "bad-connection"]
+texts = ["connections.W002: a: \"D_net\" names no socket of panel-1; write D_net#1 to D_net#4", "connections.W003: b: \"D_in#1\" names no socket of panel-1; write D_in", "connections.W006: a: \"ws\" is an untyped part and has no ports", "connections.W006: b: panel-2 (panel) has no port \"D_power\"; its ports are D_in, D_net", "connections.W005: a: \"ghost\" is not a part of the document"]

@@ -1,6 +1,7 @@
 import type { ProcessPlantIcRule } from '../runtime/index.ts'
 import { alarm, annunciator, comparison, deadbandController, reactorTripBreakerWrites, rule, trip, write } from './reference-ic-helpers.ts'
 import { expectedAfterReactorTrip } from './reference-ic-first-out-groups.ts'
+import { setpoint } from './reference-setpoints.ts'
 
 const pzrAlarm = annunciator({
   system: 'reactorCoolantSystem',
@@ -32,13 +33,14 @@ const pzrReactorTrip = annunciator({
 // valves at 17.24 MPa (2,485 psig, the valves' own set pressure). Below
 // normal: the low-pressure alarm at 14.8 MPa, the low-pressure reactor trip at
 // 13.8 MPa, P-11 at 13.3 MPa and safety injection at 12.7 MPa
-// (reference-ic-safety-injection.ts).
+// (reference-ic-safety-injection.ts). The PORV's opening and reseat and the
+// two reactor trips are stated, with their class, in reference-setpoints.ts.
 const highPressureAlarmMPa = 16.0
-const porvOpenMPa = 16.18
-const porvReseatMPa = 15.85
-const highPressureReactorTripMPa = 16.55
+const porvOpenMPa = setpoint('porv-open')
+const porvReseatMPa = setpoint('porv-reseat')
+const highPressureReactorTripMPa = setpoint('high-pressure-reactor-trip')
 const lowPressureAlarmMPa = 14.8
-const lowPressureReactorTripMPa = 13.8
+const lowPressureReactorTripMPa = setpoint('low-pressure-reactor-trip')
 
 /** The level control's low deviation alarm, below the level program. */
 const levelDeviationAlarmPercent = 5
@@ -48,7 +50,7 @@ const levelDeviationAlarmPercent = 5
  * (heaterCutoffLevelPercent), on the level it reads, so a display draws it on
  * the level beside the alarm it raises.
  */
-const lowLevelCutoffPercent = 17
+const lowLevelCutoffPercent = setpoint('pressurizer-low-level-cutoff')
 
 // What tells an operator the relief path passes steam: the PORV's acoustic
 // flow monitor, its tailpipe thermocouple and the relief tank's pressure,

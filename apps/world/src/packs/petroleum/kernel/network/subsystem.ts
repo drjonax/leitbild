@@ -1,5 +1,5 @@
-// One platform instance as its own kernel subnetwork (NUM, owner decision 1). Silvia carries the S1 train; Carl-Gustaf
-// carries its ports and no process until S2. A subnetwork contributes state, evaluation and scans to the field's one
+// One platform instance as its own kernel subnetwork (NUM, owner decision 1). In S1 Silvia carries the S1 train and
+// Carl-Gustaf only its ports (no process). A subnetwork contributes state, evaluation and scans to the field's one
 // system (field.ts); it never steps itself. Subnetworks couple only through ports.
 import { evaluateAlarm, pressureAlarm, type AcknowledgeRefusalId, type AlarmPhase, type AlarmPoint, type AlarmTransition } from '../logic/alarms.ts'
 import type { LogicInputs } from '../logic/inputs.ts'
@@ -65,9 +65,15 @@ export interface SubsystemCheckpoint {
     readonly queued: ReadonlyArray<{ readonly target: string; readonly command: WriteCommand }>
   }
 }
+/** What a platform carries in its subnetwork; the one place the kinds are listed (the scenario codec's
+ * `platformProcesses` lists exactly these). S1 builds `s1-train` and `none`. The F2 platforms of the connected RF-1
+ * field (case-RC-47 join, repin-1) report their own kinds, never their instance's S1 kind: `cg-wells-f2` (Carl-Gustaf:
+ * producers, chokes, production manifold) and `silvia-hub-f2` (Silvia: slug catcher, HX-6, 20VA002 at F2, the train
+ * beyond at F0). The instance keeps the codec's kind (`fieldFromConnectedPlatforms` checks it). */
+export type PlatformProcess = 's1-train' | 'none' | 'cg-wells-f2' | 'silvia-hub-f2'
 export interface PlatformSubsystem {
   readonly plantId: string
-  readonly process: 's1-train' | 'none'
+  readonly process: PlatformProcess
   readonly ports: ReadonlyArray<SubnetworkPort>
   /** Length of this subnetwork's slice of the field's differential state. */
   readonly size: number
@@ -91,14 +97,14 @@ const noDifferentialState = {
   setState: (y: Float64Array) => { if (y.length !== 0) throw new Error('unsupported at F0: a subnetwork has no differential state') },
   derivative: () => {},
 }
-/** A wellhead platform in S1: ports only, no process (owner decision 1). */
+/** A platform with no process in this stage (Carl-Gustaf in S1): ports only (owner decision 1). */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const createIdleSubsystem = (plantId: string, ports: ReadonlyArray<SubnetworkPort>): PlatformSubsystem => ({
   plantId, process: 'none', ports, ...noDifferentialState,
   evaluate: () => {},
   scan: () => {},
-  values: { read: variableId => { throw new Error(`${plantId} has no process in S1; no variable ${variableId}`) } },
-  write: target => refuse('no-process', `${plantId} has no process in S1; no loop ${target}`),
+  values: { read: variableId => { throw new Error(`${plantId} has no process in this stage; no variable ${variableId}`) } },
+  write: target => refuse('no-process', `${plantId} has no process in this stage; no loop ${target}`),
   truth: () => ({ pressures_Pa: {}, values: [], loops: [], alarms: [] }),
   checkpoint: () => ({ inventories: {}, logic: { setPoints: {}, alarms: [], queued: [] } }),
 })

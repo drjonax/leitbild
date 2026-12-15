@@ -16,7 +16,8 @@ condensationTimeConstantS = { required = true }
 surgeLineTimeConstantS = { required = true }
 normalLetdownFlowKgPerS = {}
 letdownBackpressureMPa = { required = true }
-primaryReleaseRadiationMSvPerH = {}
+primaryReleaseRadiationIntactMSvPerH = {}
+primaryReleaseRadiationLeakingMSvPerH = {}
 initialBoronConcentrationPpm = {}
 collapsedLevelReferenceInventoryFraction = {}
 

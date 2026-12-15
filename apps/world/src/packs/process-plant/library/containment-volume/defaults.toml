@@ -1,0 +1,20 @@
+# Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
+# The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
+
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
+
+[properties]
+freeVolumeM3 = { value = 1, evidence = "Moved from runtime/behaviors/containment-behaviors.ts:119 at b554c28f9; no file names a source for it." }
+heatLossMwPerC = { value = 0, evidence = "Moved from runtime/behaviors/containment-behaviors.ts:52 at b554c28f9; no file names a source for it." }
+initialHumidityFraction = { value = 0.35, evidence = "Moved from runtime/initializers/support-system-initializers.ts:35 at b554c28f9; no file names a source for it." }
+initialPressureMPa = { value = 0.101325, evidence = "Moved from runtime/initializers/support-system-initializers.ts:30 at a7631b5e6; no file names a source for it." }
+initialSumpInventoryKg = { value = 0, evidence = "Moved from runtime/initializers/support-system-initializers.ts:41 and runtime/initializers/support-system-initializers.ts:44 at b554c28f9; no file names a source for it." }
+initialSumpSoluteConcentrationPpm = { value = 0, evidence = "Moved from runtime/initializers/support-system-initializers.ts:40 at b554c28f9; no file names a source for it." }
+initialTemperatureC = { value = 30, evidence = "Moved from runtime/behaviors/containment-behaviors.ts:52 and runtime/initializers/support-system-initializers.ts:31 at a7631b5e6; no file names a source for it." }
+maxSumpOutflowKgPerS = { value = 0, evidence = "Moved from runtime/directed-fluid-delivery.ts:121 and runtime/links/link-flow-source-strategy.ts:227 at b554c28f9; no file names a source for it." }
+sumpLevelReferenceInventoryKg = { value = 100000, evidence = "Moved from runtime/behaviors/containment-behaviors.ts:113 and runtime/initializers/support-system-initializers.ts:43 at b554c28f9; no file names a source for it." }
+ventCapacityKgPerS = { value = 0, evidence = "Moved from runtime/behaviors/containment-behaviors.ts:55 at b554c28f9; no file names a source for it." }

@@ -3,7 +3,7 @@ import { resolveLd01UnitArtifact } from '../engine/artifact.ts'
 import { connectNativeProcessPlantEngine, ld01GridExchangeS, type NativeEngineFailure, type NativeProcessPlantEngine } from '../engine/native-engine.ts'
 import { runsOnNativeEngine } from '../engine/port.ts'
 import { compileProcessPlants, type CompiledProcessPlant } from '../plant-compiler.ts'
-import { restoredNativeCheckpointFor, restoredRuntimeStateEntryFor, type ProcessPlantRuntimeState, type ProcessPlantRuntimeStateEntry } from './runtime-state.ts'
+import { restoredNativeCheckpointFor, restoredRuntimeCheckpointFor, restoredRuntimeStateEntryFor, type ProcessPlantRuntimeState, type ProcessPlantRuntimeStateEntry } from './runtime-state.ts'
 
 // A Run's Plants as its connect finds them: compiled, each LD-01 Plant with its native engine connected. A
 // fresh Run with an LD-01 Plant the engine cannot serve is refused (its creation refused it already). A restored
@@ -20,6 +20,23 @@ export interface ConnectedProcessPlants {
   readonly compiled: ReadonlyArray<CompiledProcessPlant>
   readonly nativeEngines: Map<string, NativeProcessPlantEngine>
   readonly unavailable: Map<string, UnavailableProcessPlant>
+}
+
+/**
+ * A restored Run whose TS Plant was saved under another model identity (component library programme, step 8: the
+ * digest's sorted keys, or any changed model or library default) is refused whole, before any engine starts or any
+ * slot is read: the saved values belong to another variable table, and there is no migration (AGENTS.md). The
+ * refusal carries simulation_run_failed, so the Run is answered as failed (409) with this message. The adapter's
+ * refuseRestore asks it before any Pack of the Run connects, so no file of the Run is written; connect asks again.
+ */
+export const refuseCheckpointsOfAnotherModel = (compiled: ReadonlyArray<CompiledProcessPlant>, runtimeState: ProcessPlantRuntimeState | null): void => {
+  const changed = compiled.flatMap(plant => {
+    if (runsOnNativeEngine(plant.modelRef)) return []
+    const saved = restoredRuntimeCheckpointFor(runtimeState, plant.id)
+    return saved === undefined || saved.modelDigest === plant.modelDigest ? [] : [`${plant.id} (saved ${saved.modelDigest.slice(0, 12)}, now ${plant.modelDigest.slice(0, 12)})`]
+  })
+  if (changed.length === 0) return
+  throw Object.assign(new Error(`This Run was saved with an earlier plant model and cannot be restored: ${changed.join(', ')}. Saved plant Runs are not converted to a new model. Start a fresh Run.`), { code: 'simulation_run_failed' })
 }
 
 export const connectProcessPlants = async (config: {
@@ -42,6 +59,7 @@ export const connectProcessPlants = async (config: {
     for (const definition of native) unavailableAs(definition.id, artifact.reason)
   }
   const compiled = compileProcessPlants(config.definitions.filter(definition => !unavailable.has(definition.id)))
+  refuseCheckpointsOfAnotherModel(compiled, config.runtimeState)
   const nativeEngines = new Map<string, NativeProcessPlantEngine>()
   if (artifact === null || !artifact.ok) return { compiled: compiled, nativeEngines, unavailable }
   const connecting = compiled.filter(plant => runsOnNativeEngine(plant.modelRef))

@@ -5,3 +5,6 @@ export { assembly, check, PART, typeOf, type Assembly, type Connection, type End
 export { read } from './reader.ts'
 export { digest, digestInput, canonical } from './digest.ts'
 export { show } from './show.ts'
+export { KINDS, names, renamed, type Kind, type Names } from './names.ts'
+export { FORMAT, FORMATS, HEX, follow, open, release, releaseDigest, type Followed, type Held, type Pin, type Release } from './release.ts'
+export { compose, ends, IDENTITY, offer, relative, socket, tree, type At, type Offer, type OfferOf, type Placed, type Pose, type Tree } from './place.ts'

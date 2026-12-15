@@ -1,0 +1,16 @@
+# Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
+# The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
+
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
+
+[properties]
+headerVolumeM3 = { value = 1, evidence = "Moved from runtime/behaviors/junction/header-behaviors.ts:94 and runtime/initializers/junction-initializers.ts:31 at b554c28f9; no file names a source for it." }
+initialPressureMPa = { value = 6.9, evidence = "Moved from runtime/initializers/junction-initializers.ts:37 and runtime/initializers/junction-initializers.ts:38 at d9012f90a, where the code chose it by the component's kind; no file names a source for it." }
+initialTemperatureC = { value = 285, evidence = "Moved from runtime/initializers/junction-initializers.ts:36 at d9012f90a, where the code chose it by the component's kind; no file names a source for it." }
+mixingTimeConstantS = { value = 1, evidence = "Moved from runtime/behaviors/junction/header-behaviors.ts:74 at b554c28f9; no file names a source for it." }
+nominalDensityKgPerM3 = { value = 35, evidence = "Moved from runtime/behaviors/junction/header-behaviors.ts:93 and runtime/initializers/junction-initializers.ts:30 at d9012f90a, where the code chose it by the component's kind; no file names a source for it." }
+pressureTimeConstantS = { value = 1, evidence = "Moved from runtime/behaviors/junction/header-behaviors.ts:91 at b554c28f9; no file names a source for it." }

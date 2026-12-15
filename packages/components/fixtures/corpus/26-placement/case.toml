@@ -1,0 +1,25 @@
+# Placement: a document's parts (an app's, here a room), each placed in its parent's frame by at = { pos, turn, frame }.
+# turn is in degrees about +z, counter-clockwise seen from above, and turns add up unwrapped. A part without at is placed
+# by the app, and so are its parts; they are still checked. A part is a type (is) or an untyped part (kind), never both;
+# it is placed by a frame of its type that no joint moves. The answers for a type come from the library here (the app's
+# own source in a real document).
+roots = ["core"]
+[[check]]
+ref = "desk"
+codes = []
+[[place]]
+doc = "good.json"
+codes = []
+order = ["room", "wall-0", "door-1", "wall-1", "station-a", "op-a", "ws-a", "desk-a", "chair-a", "ws-b", "desk-b"]
+parents = { door-1 = "wall-0", op-a = "station-a", chair-a = "ws-a", station-a = "" }
+unplaced = ["room", "wall-0", "door-1", "wall-1", "op-a"]
+[place.poses]
+station-a = [2, 1, 0, 90]
+ws-a = [4, 2, 0, 30]
+desk-a = [4, 2, 0, 30]
+chair-a = [3.441987298107781, 1.966506350946110, 0, 210]
+desk-b = [1, 6, 0.75, 370]
+[[place]]
+doc = "bad.json"
+codes = ["bad-at", "is-and-kind", "no-frame", "moving-frame", "no-frame", "same-name", "bad-at", "bad-shape", "bad-at", "moving-frame"]
+texts = ["desk has no frame \"D_none\"; its frames are D_floor, J_lift, D_top", "frame \"D_floor\": an untyped part has only its origin", "\"a\" is a part already, at a;"]

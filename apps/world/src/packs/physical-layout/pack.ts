@@ -10,6 +10,7 @@ import { validatePhysicalConnections } from './connections.ts'
 import { physicalLayoutDependencyFacts, physicalLayoutDependencyFailure } from './dependencies.ts'
 import { physicalDesignTargets } from './targets.ts'
 import { physicalLayoutWorkspaceCapabilities } from './workspace-capabilities.ts'
+import { physicalTargetsDigest } from '../../core/packs/physical-targets.ts'
 
 export const physicalLayoutScenarioItemSchema = z.object({
   pack: z.literal(physicalLayoutPackId), type: z.literal('site-layout'), id: objectIdSchema,
@@ -37,7 +38,7 @@ export const physicalLayoutPack: WorldPack = {
   knowledge: { wikiRefs: [{ name: 'Physical layouts', url: '/wiki?path=world%2Fphysical-layouts%2Findex.md' }] },
   authoring: {
     configuration: {
-      beforeStart: "Pack configuration is intentionally empty. Discover world.physical-layout.designs.list then design.describe with an exact id/revision/digest pin. Bind every required member role to an admitted object with the exact required model/digest and geography. Bearing is in degrees. Group is optional. The manifest reports correspondence/source/compiler pins.",
+      beforeStart: "Pack configuration is intentionally empty. Discover world.physical-layout.designs.list then design.describe with an exact id/revision/digest pin. Bind every required member role to an admitted object with the exact required model, the same digest of what the layout reads of it (subject and connection identities, ends and locations; not its numbers) and geography. Bearing is in degrees. Group is optional. The manifest reports correspondence/source/compiler pins.",
       liveChanges: "No live Design/source/correspondence replacement capability is supported. Layout inspection and rendering read its retained admitted Design and operational owner; they do not own or advance owner physics.",
       requiresNewRevision: "Changing Design, membership, placement or correspondence requires a new Scenario Revision and Run. Current Runs retain their source, binding and compiler identity. An unsupported pin is refused.",
     }, itemTypes: [{
@@ -76,7 +77,10 @@ export const physicalLayoutPack: WorldPack = {
       if (!context.physicalTargetsFor) throw new Error('Physical-layout admission requires owner target description')
       const targetsFor = context.physicalTargetsFor
       const targets = await targetsFor(ownerId)
-      if (owner.packId !== requirements.ownerPackId || targets.objectId !== owner.id || targets.modelRef !== retained.modelRequirement.modelRef || targets.modelDigest !== retained.modelRequirement.modelDigest) throw new Error(`Physical-layout owner model mismatch: ${owner.id}`)
+      // Admitted by the digest of what the layout reads of the owner's model (core/packs/physical-targets.ts), not by the
+      // model's whole digest: a solver number it does not read admits it, a subject, connection or location it reads refuses it.
+      const targetsDigest = physicalTargetsDigest(targets)
+      if (owner.packId !== requirements.ownerPackId || targets.objectId !== owner.id || targets.modelRef !== retained.modelRequirement.modelRef || targetsDigest !== retained.modelRequirement.targetsDigest) throw new Error(`Physical-layout owner model mismatch: ${owner.id}`)
       const point = owner.spatial.position.point.coordinates
       const distance = (a: readonly number[], b: readonly number[]): number => Math.hypot((a[0]! - b[0]!) * Math.cos(b[1]! * Math.PI / 180), a[1]! - b[1]!) * 111_320
       if (requirements.placement) {
@@ -88,7 +92,7 @@ export const physicalLayoutPack: WorldPack = {
         const objectId = item.members[requirement.role]!, object = context.objectById(objectId)
         if (!object?.spatial?.position || object.packId !== requirement.packId || distance(object.spatial.position.point.coordinates, requirement.anchor) >= 0.5) throw new Error(`Physical site member geography mismatch: ${requirement.role}`)
         const description = await targetsFor(objectId)
-        if (description.objectId !== objectId || description.modelRef !== requirement.modelRef || description.modelDigest !== requirement.modelDigest) throw new Error(`Physical site member model mismatch: ${requirement.role}`)
+        if (description.objectId !== objectId || description.modelRef !== requirement.modelRef || physicalTargetsDigest(description) !== requirement.targetsDigest) throw new Error(`Physical site member model mismatch: ${requirement.role}`)
         return { ...requirement, objectId }
       }))
       const memberObjects = [owner, ...resolvedMembers.map(member => context.objectById(member.objectId)!)]
@@ -113,7 +117,7 @@ export const physicalLayoutPack: WorldPack = {
       const data = physicalLayoutDataSchema.parse({
         type: physicalLayoutPackId, design: retained.design, sourceDigest: retained.sourceDigest, bindingDigest: retained.bindingDigest,
         compiler: retained.compiler, source: retained.source, bindings: retained.bindings,
-        owner: { objectId: owner.id, packId: owner.packId, modelRef: targets.modelRef, modelDigest: targets.modelDigest },
+        owner: { objectId: owner.id, packId: owner.packId, modelRef: targets.modelRef, targetsDigest },
         placement: { anchor: [point[0], point[1]], bearing: item.bearing }, bounds: retained.bounds,
         coverage: { representedSubjectIds, unplacedSubjectIds: targetSubjects.filter(subject => !representedSubjectIds.includes(subject.id)).map(subject => subject.id).sort(), totalSubjects: targetSubjects.length },
         coverageDigest: retained.coverageDigest, coverageEvidence: retained.coverageEvidence, requirements, relatedMembers: resolvedMembers,

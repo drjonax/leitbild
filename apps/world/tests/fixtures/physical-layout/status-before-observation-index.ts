@@ -1,5 +1,6 @@
 // Frozen a8db5f21e status semantics, SHA-256 c30dda84f0e70dcfcc38a755dc19a096757ef7675da0e763b521c8709832a902.
-// Test-only equivalence oracle; never a runtime fallback.
+// Test-only equivalence oracle; never a runtime fallback. One field renamed since component library step 8: the live
+// scope's modelDigest is targetsDigest.
 import type { Priority } from '../../../src/core/model/alerts.ts'
 import { refObjectId } from '../../../src/core/model/alerts.ts'
 import type { Observation } from '../../../src/core/observation/model.ts'
@@ -147,7 +148,7 @@ export interface PhysicalLiveScope {
   readonly revision: string
   readonly objectId: string
   readonly packId: string
-  readonly modelDigest: string
+  readonly targetsDigest: string
 }
 
 export interface PhysicalLiveStamp {

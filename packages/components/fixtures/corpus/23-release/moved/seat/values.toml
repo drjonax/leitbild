@@ -1,0 +1,6 @@
+[origin]
+made = "agent"
+class = "document"
+evidence = "Data sheet of the seat."
+[properties]
+seat-height = { value = "0.47 m", range = 0.01, allowed = [0.42, 0.54] }

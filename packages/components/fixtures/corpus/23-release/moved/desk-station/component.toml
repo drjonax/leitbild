@@ -1,0 +1,10 @@
+label = "Desk station"
+roles = ["station"]
+[origin]
+made = "person"
+class = "decided"
+evidence = "Laid out for the release case."
+[properties]
+desk-height = { value = "0.72 m", allowed = [0.6, 1.2] }
+[parts]
+chair = { is = "seat", label = "The seat" }

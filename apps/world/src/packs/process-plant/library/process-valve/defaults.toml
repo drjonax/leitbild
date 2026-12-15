@@ -1,0 +1,14 @@
+# Code defaults of this kind, moved out of the solver into the library (component library programme, step 8).
+# The solver reads each one here, by its kind, where a component does not state the key. Each was the literal the
+# code returned for the key at the commit its evidence names; nobody has named a source for it.
+
+[origin]
+made = "agent"
+class = "unsourced"
+evidence = "A default the process-plant solver code returned where a component did not state the key; no file names a source for it."
+
+[properties]
+initialPositionFraction = { value = 1, evidence = "Moved from runtime/initializers/junction-initializers.ts:50 at b554c28f9; no file names a source for it." }
+initialPressureMPa = { value = 1, evidence = "Moved from runtime/behaviors/junction/valve-behaviors.ts:66 at d9012f90a, where the code chose it by the component's kind; no file names a source for it." }
+leakageFractionClosed = { value = 0, evidence = "Moved from runtime/behaviors/junction/valve-behaviors.ts:175 and runtime/behaviors/junction/valve-behaviors.ts:72 at b554c28f9; no file names a source for it." }
+strokeTimeConstantS = { value = 0.1, evidence = "Moved from runtime/behaviors/junction/valve-behaviors.ts:167 and runtime/behaviors/junction/valve-behaviors.ts:168 at b554c28f9, and graph/junction-component-definitions.ts:50 at a7631b5e6; no file names a source for it." }

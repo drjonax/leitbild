@@ -3,6 +3,7 @@ import { idSchema } from '../../../core/model/index.ts'
 import type { CompiledComponent, ComponentDefinition, ComponentKind, PortDefinition } from './model.ts'
 import { defineComponent, normalized, variable } from './component-definition-helpers.ts'
 import { aspect, fixedSemantics } from './semantics.ts'
+import { kindDefault } from '../runtime/kind-defaults.ts'
 
 const positivePower = z.number().finite().positive()
 const nonnegativePower = z.number().finite().nonnegative()
@@ -185,11 +186,11 @@ export const electricalComponentDefinitions: ReadonlyArray<ComponentDefinition> 
       initialAvailable: z.boolean().optional(),
       loadResponse: dieselLoadResponseSchema,
     }).strict(),
-    // It runs once its start time has passed (10 s where it declares none, as its behaviour), and stops at once.
+    // It runs once its start time has passed (its kind's library default where it declares none, as its behaviour), and stops at once.
     semantics: parameters => fixedSemantics({
       keyValues: ['outputKw'],
       aspects: [
-        aspect('running', { variable: 'running', reading: 'true' }, 'startCommand', undefined, { onS: z.object({ startDelayS: z.number().optional() }).passthrough().parse(parameters).startDelayS ?? 10, offS: 0 }),
+        aspect('running', { variable: 'running', reading: 'true' }, 'startCommand', undefined, { onS: z.object({ startDelayS: z.number().optional() }).passthrough().parse(parameters).startDelayS ?? kindDefault('dieselGenerator', 'startDelayS').value, offS: 0 }),
         aspect('energized', { variable: 'energized', reading: 'true' }),
       ],
     })(parameters),

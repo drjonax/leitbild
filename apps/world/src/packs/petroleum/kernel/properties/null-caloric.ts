@@ -1,6 +1,6 @@
-// The shared table reader's stencil guard (owner, 11 Dec 2026): never interpolate across a null caloric value. 89
-// (family, phase, node) triples of the S1 table at the pin carry a phase (presence 1 or 0) with a null enthalpy, entropy
-// or c_p; the S2 table states the same rule. This is a guard, not a fill: the fill is CR-26 / Q-NANH. Derived per family
+// The shared table reader's stencil guard (owner, 11 Dec 2026): never interpolate across a null caloric value. At pin
+// 52253d0a the S1 table has none (CR 26/32 filled the 89 nodes; properties.test.ts pins the count at 0); the S2 table
+// states the same rule. This is a guard, not a fill: the fill is CR-26 / Q-NANH. Derived per family
 // at load (table-reader.ts parseCheckedTable); every stencil that reads the table (k-table.ts, phase-volume.ts) calls it.
 import type { TableFamily, TablePhase } from './table-reader.ts'
 import { ValidityEvent } from './validity.ts'

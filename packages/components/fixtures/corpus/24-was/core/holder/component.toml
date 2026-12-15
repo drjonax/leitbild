@@ -1,0 +1,7 @@
+label = "Holder"
+[origin]
+made = "person"
+class = "decided"
+evidence = "A composite that names its part by the old name."
+[parts]
+first = { is = "car" }

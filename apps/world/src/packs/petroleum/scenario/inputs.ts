@@ -8,12 +8,15 @@ import { op01ReferenceConfigurations } from '../blocks/op01-reference-configurat
 import { op01TemplateParameters } from '../blocks/op01-template-parameters.ts'
 import { propertyReceiptRecord, type PropertyReceiptRecord } from '../kernel/properties/table-reader.ts'
 import type { BlockReader } from '../blocks/reader.ts'
+import { readFieldRuleInputs, type FieldRuleInputs } from './field-rules/inputs.ts'
 
 export interface Rf1Instance {
   readonly plantId: string
   readonly template: string
   readonly fluidId?: string
   readonly operatingPoint?: { readonly fieldLifePoint: string; readonly initialState: string }
+  readonly parameters?: Readonly<Record<string, number>>
+  readonly overpressureProtection?: string
 }
 
 export interface TemplatePort {
@@ -50,6 +53,8 @@ export interface ScenarioInputs {
   /** op01-fluid-basis and op01-fluid-catalogue as generated into blocks/. */
   readonly fluidBlocks: ReadonlyArray<CarriedBlock>
   readonly propertyTableReceipt: PropertyReceipt
+  /** What the S2 field rules read (field-rules/inputs.ts). */
+  readonly s2: FieldRuleInputs
 }
 
 const carried = <Data extends object, Key extends string>(reader: BlockReader<Data, Key>): CarriedBlock => ({
@@ -76,4 +81,5 @@ export const readScenarioInputs = (): ScenarioInputs => ({
   propertyTableReceipt: op01PropertyMethod.has('propertyTableReceipt')
     ? presentReceipt(String(op01PropertyMethod.require('propertyTableReceipt', 'AR-11 receipt id')))
     : { state: 'absent' },
+  s2: readFieldRuleInputs(),
 })

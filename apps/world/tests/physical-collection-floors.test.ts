@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { physicalCollectionFloorGroups, physicalCollectionFloorChanges, physicalCollectionMixedSettings, physicalPlanLevelAfterModeChange } from '../src/ui/physical-layout/collection-floors.ts'
 import type { PhysicalScenePresentation } from '../src/ui/map/physical-scene/types.ts'
 const scene = (id: string, design: string | null = 'unit-design', levelId = 'all'): PhysicalScenePresentation => ({
-  descriptor: { id, revision: 'r', targetObjectId: id, anchor: [0, 0], bearing: 0, bounds: { min: [0, 0, 0], max: [10, 10, 8] }, locationValid: true, modelDigest: 'digest', subjectIds: [], ...(design === null ? {} : { geometryKey: design }), levels: [{ id: 'lower', label: 'Lower', elevation: 0, cutHeight: 2 }, { id: 'upper', label: 'Upper', elevation: 4, cutHeight: 6 }], scopes: [{ id: 'root', label: 'Authored unit', kind: 'unit', bounds: { min: [0, 0, 0], max: [10, 10, 8] }, levelIds: ['lower', 'upper'] }] },
+  descriptor: { id, revision: 'r', targetObjectId: id, anchor: [0, 0], bearing: 0, bounds: { min: [0, 0, 0], max: [10, 10, 8] }, locationValid: true, targetsDigest: 'digest', subjectIds: [], ...(design === null ? {} : { geometryKey: design }), levels: [{ id: 'lower', label: 'Lower', elevation: 0, cutHeight: 2 }, { id: 'upper', label: 'Upper', elevation: 4, cutHeight: 6 }], scopes: [{ id: 'root', label: 'Authored unit', kind: 'unit', bounds: { min: [0, 0, 0], max: [10, 10, 8] }, levelIds: ['lower', 'upper'] }] },
   view: { mode: '3d', levelId, separation: 0, live: true, detail: 'auto', cutaway: true }, status: 'ready', occurrenceCount: 10, renderRevision: 0,
 })
 const label = (value: PhysicalScenePresentation) => `Placement ${value.descriptor.id}`

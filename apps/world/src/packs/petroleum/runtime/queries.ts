@@ -5,16 +5,18 @@ import { isoTimestampSchema, objectIdSchema } from '../../../core/model/index.ts
 import { rejectCapabilityTarget } from '../../../simulation/capability-rejection.ts'
 import { defineSimulationQueryCapability } from '../../../simulation/capabilities.ts'
 import { op01FluidBasis } from '../blocks/op01-fluid-basis.ts'
-import type { Field } from '../kernel/network/field.ts'
+import { runningFieldClosure } from '../kernel/case/rc47.ts'
+import type { ConnectedField, Field } from '../kernel/network/field.ts'
+import { platformProcesses } from '../scenario/model.ts'
 import { quantityOf, volumeOf } from '../kernel/network/variables.ts'
 import type { RunTimeMapping } from './clock.ts'
-import { platformStateQueryId, streamFlowsQueryId } from './ids.ts'
+import { fieldClosureQueryId, platformStateQueryId, streamFlowsQueryId } from './ids.ts'
 
 const inputSchema = z.object({ objectId: objectIdSchema }).strict()
 const finite = z.number().finite()
 const outputSchema = z.object({
   objectId: z.string(),
-  process: z.enum(['s1-train', 'none']),
+  process: z.enum(platformProcesses),
   simulationTime: isoTimestampSchema,
   time_s: finite,
   pressures_Pa: z.record(z.string(), finite),
@@ -43,7 +45,7 @@ export const platformStateCapability = defineSimulationQueryCapability({
 
 /** A platform's process truth from the kernel, keyed by its plantId, at the simulation time of its last scan. */
 // spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
-export const platformState = (field: Field, plantId: string, time: RunTimeMapping): PlatformState => {
+export const platformState = (field: Pick<Field, 'truth' | 'get'>, plantId: string, time: RunTimeMapping): PlatformState => {
   const truth = field.truth(plantId)
   return {
     objectId: plantId,
@@ -61,14 +63,14 @@ export const platformState = (field: Field, plantId: string, time: RunTimeMappin
 }
 
 /** The queried platform id; a platform the Run lacks is refused as an unknown target. */
-const platformOf = (field: Field, raw: unknown): string => {
+const platformOf = (field: Pick<Field, 'subsystems'>, raw: unknown): string => {
   const { objectId } = inputSchema.parse(raw)
   return field.subsystems.some(item => item.plantId === objectId) ? objectId : rejectCapabilityTarget(`No platform ${objectId}; platform ids are this Run's objects of the petroleum category.`)
 }
 
 /** The query's answer. */
 // spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
-export const answerPlatformState = (field: Field, time: RunTimeMapping, raw: unknown): PlatformState => platformState(field, platformOf(field, raw), time)
+export const answerPlatformState = (field: Pick<Field, 'subsystems' | 'truth' | 'get'>, time: RunTimeMapping, raw: unknown): PlatformState => platformState(field, platformOf(field, raw), time)
 
 const flowsSchema = z.record(z.string(), z.array(finite))
 const streamFlowsSchema = z.object({
@@ -90,7 +92,7 @@ export const streamFlowsCapability = defineSimulationQueryCapability({
 
 /** The kernel's flows of the last scan as plain arrays; a platform with no process carries none and is refused. */
 // spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
-export const answerStreamFlows = (field: Field, time: RunTimeMapping, raw: unknown): StreamFlows => {
+export const answerStreamFlows = (field: Pick<Field, 'subsystems' | 'truth'>, time: RunTimeMapping, raw: unknown): StreamFlows => {
   const objectId = platformOf(field, raw)
   const { flows, ...truth } = field.truth(objectId)
   if (flows === undefined) return rejectCapabilityTarget(`Platform ${objectId} has no process in this stage, so it carries no stream flows.`)
@@ -100,4 +102,23 @@ export const answerStreamFlows = (field: Field, time: RunTimeMapping, raw: unkno
     entry: [...flows.entry], streams: plain(flows.streams), boundaries: plain(flows.boundaries),
     imposed: flows.imposed.map(({ streamId, drawnFrom }) => ({ streamId, drawnFrom })),
   }
+}
+
+const fieldClosureSchema = z.object({ simulationTime: isoTimestampSchema, time_s: finite, steady: z.boolean(), maxScaledResidual: finite, iterations: z.number().int(),
+  elements: z.array(z.object({ element: z.string(), mass_fraction: finite, energy_K: finite }).strict()) }).strict()
+
+export const fieldClosureCapability = defineSimulationQueryCapability({
+  id: fieldClosureQueryId,
+  title: 'Read field closure',
+  description: 'The connected field\'s RC-47 closure from its state at its simulation time: the steady solve from that state (steady, largest scaled residual, iterations) and, at the steady state, each segment\'s and the field\'s mass closure |out − in|/in and energy closure (H_out − H_in − Q)/Σ_in ṁ c_p in K. A Run without connection items is refused. Read-only: the solve runs on a copy and the field is left at its state; it never advances the simulation.',
+  readScope: 'collection',
+  input: z.object({}).strict(),
+  output: fieldClosureSchema,
+})
+
+// spec: interfaces/io-pack-contract.md#conventions-of-every-crossing
+export const answerFieldClosure = (field: Field | ConnectedField, time: RunTimeMapping): z.output<typeof fieldClosureSchema> => {
+  if (field.fidelity !== 'F2') return rejectCapabilityTarget('This Run has no connection items, so it has no connected field to close.')
+  const { steadiness: { steady, maxScaledResidual, iterations }, closure } = runningFieldClosure(field)
+  return { simulationTime: time.toRun(field.time_s()), time_s: field.time_s(), steady, maxScaledResidual, iterations, elements: closure.map(item => ({ ...item })) }
 }

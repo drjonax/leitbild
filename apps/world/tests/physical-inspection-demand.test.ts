@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { PackPhysicalSceneDescriptor } from '../src/core/packs/scene.ts'
 import { projectedInspectionFeature, automaticInspectionDemand } from '../src/ui/map/physical-scene/inspection-demand.ts'
 
-const descriptor: PackPhysicalSceneDescriptor = { id: 'scene', targetObjectId: 'owner', revision: 'r', modelDigest: 'm', anchor: [0, 0], bearing: 0, bounds: { min: [0, 0, 0], max: [10, 10, 10] }, levels: [{ id: 'floor', label: 'Floor', elevation: 0, cutHeight: 2 }], locationValid: true, subjectIds: [], inspectionFeatureMetres: 1 }
+const descriptor: PackPhysicalSceneDescriptor = { id: 'scene', targetObjectId: 'owner', revision: 'r', targetsDigest: 'm', anchor: [0, 0], bearing: 0, bounds: { min: [0, 0, 0], max: [10, 10, 10] }, levels: [{ id: 'floor', label: 'Floor', elevation: 0, cutHeight: 2 }], locationValid: true, subjectIds: [], inspectionFeatureMetres: 1 }
 test('access-scale projection uses the least legible planar direction rather than a bounding diagonal', () => {
   const project = (point: { lng: number; lat: number }) => ({ x: point.lng * 1_000_000, y: point.lat * 20_000 })
   const pixels = projectedInspectionFeature(descriptor, project)

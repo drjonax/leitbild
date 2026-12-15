@@ -4,4 +4,4 @@ export const draftingPhysicalCompilerFiles = [
   'architecture/source.ts', 'architecture/solid.ts', 'architecture/compile-scene.ts',
   'drafting/source.ts', 'drafting/primitives.ts', 'drafting/family-plan.ts', 'drafting/architecture-plan.ts', 'drafting/compile-scene.ts', 'drafting/solid.ts', 'drafting/foundation.ts', 'drafting/frame.ts', 'drafting/orientation.ts', 'drafting/section-plan.ts', 'routing/source.ts', 'routing/route.ts', 'routing/search.ts', 'routing/round.ts', 'routing/vector.ts', 'routing/self-clearance.ts', 'routing/compile.ts',
 ] as const
-export const draftingPhysicalCompilerRef = { id: 'physical-layout-native-drafting', digest: '738f7a053a2567552490e2c9147d2960a139dd8a8c06a5bfa4b5505d160d51f0' } as const
+export const draftingPhysicalCompilerRef = { id: 'physical-layout-native-drafting', digest: '100b03566f63a5ae9d26a4e3404177471ac30636a41a3ad5a7a495c506e54337' } as const

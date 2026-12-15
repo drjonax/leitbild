@@ -27,6 +27,6 @@ export const validateRetainedPhysicalSource = async (data: RetainedPhysicalLayou
   if (await hash(data.coverageEvidence) !== data.coverageDigest) throw new Error(`Physical layout ${data.design.id} retained coverage digest mismatch`)
   if (await hash(physicalDesignManifest(data)) !== data.design.digest || data.design.id !== data.source.id) throw new Error(`Physical layout ${data.design.id} retained Design digest mismatch`)
   if (await hash(physicalSourceFacts(data.source)) !== data.physicalApplicability.sourceDigest
-    || await hash(physicalApplicabilityContent({ ...data, modelRequirement: { modelRef: data.owner.modelRef, modelDigest: data.owner.modelDigest } })) !== data.physicalApplicability.digest
+    || await hash(physicalApplicabilityContent({ ...data, modelRequirement: { modelRef: data.owner.modelRef, targetsDigest: data.owner.targetsDigest } })) !== data.physicalApplicability.digest
     || await hash(data.presentation) !== data.presentationDigest) throw new Error(`Physical layout ${data.design.id} applicability or presentation mismatch`)
 }

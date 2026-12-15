@@ -1,3 +1,4 @@
+import { physicalTargetsDigest } from '../src/core/packs/physical-targets.ts'
 import { accessContextSchema, newRequestId, newWorkspaceId } from '@leitbild/contracts'
 import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -18,6 +19,8 @@ import { describePhysicalLayoutScene, loadPhysicalLayoutScene } from '../src/pac
 import { physicalSourceSchema } from '../src/packs/physical-layout/native/drafting/source.ts'
 import { processPlantPack } from '../src/packs/process-plant/pack.ts'
 import { describeProcessPlantPhysicalTargets } from '../src/packs/process-plant/physical-targets.ts'
+import { compileProcessPlant } from '../src/packs/process-plant/plant-compiler.ts'
+import type { PackPhysicalTargetDescription } from '../src/core/packs/protocol.ts'
 import { createLocalProcessPlantPackRuntimeAdapter } from '../src/packs/process-plant/sim/adapter.ts'
 import { createDirectRoutingAdapter } from '../src/routing/direct-adapter.ts'
 import { draftingPhysicalCompilerFiles, draftingPhysicalCompilerRef } from '../src/packs/physical-layout/compiler-identity.ts'
@@ -88,7 +91,7 @@ describe('Physical layout admission and retained scene', () => {
     expect(physicalLayoutPack.runtime).toBeUndefined()
     const owner = describeProcessPlantPhysicalTargets(find(compiled.initialObjects, 'plant:a'))
     const data = physicalLayoutDataSchema.parse(a.packData)
-    expect(data.owner.modelDigest).toBe(owner.modelDigest)
+    expect(data.owner.targetsDigest).toBe(physicalTargetsDigest(owner))
     expect(data.coverageEvidence.dispositions).toHaveLength(data.coverage.totalSubjects)
   })
 
@@ -100,9 +103,44 @@ describe('Physical layout admission and retained scene', () => {
     const changed = source()
     changed.packs[1]!.items[0]!.model = { ref: 'process-plant.pwr.reference', parameters: { loopCount: 3 } }
     await expect(compile(changed)).rejects.toThrow('owner model mismatch')
+    // Subjects the layout reads are gone: refused by the digest of what it reads, before its subject check (step 8).
     const missingTarget = { ...processPlantPack, physicalTargets: (object: OperationalObject) => ({ ...describeProcessPlantPhysicalTargets(object), subjects: [] }) }
-    await expect(compileScenarioDefinition(source(), [physicalLayoutPack, missingTarget], { routing: createDirectRoutingAdapter() })).rejects.toThrow('unknown owner subject')
+    await expect(compileScenarioDefinition(source(), [physicalLayoutPack, missingTarget], { routing: createDirectRoutingAdapter() })).rejects.toThrow('owner model mismatch')
   })
+
+  test('a solver number the layout does not read admits it; a subject, connection end, kind or name it reads refuses it (step 8)', async () => {
+    // Two solver numbers changed through the operating point: a pressurizer setpoint and a pump's coastdown.
+    const tuned = source()
+    tuned.packs[1]!.items[0]!.operatingPoint = { ref: 'process-plant.pwr.full-power', parameterOverrides: { pressurizer: { reliefSetpointMPa: 16.3 }, rcpA: { coastdownTimeConstantS: 7 } } }
+    const compiled = await compile(tuned)
+    const [plantA, plantB] = [find(compiled.initialObjects, 'plant:a'), find(compiled.initialObjects, 'plant:b')]
+    const digestOf = (object: OperationalObject) => { const data = object.packData as { model: never; operatingPoint: never; automation: never }; return compileProcessPlant({ id: object.id, model: data.model, operatingPoint: data.operatingPoint, automation: data.automation }).modelDigest }
+    expect(digestOf(plantA)).not.toBe(digestOf(plantB))
+    const [a, b] = [physicalLayoutDataSchema.parse(find(compiled.initialObjects, 'layout:a').packData), physicalLayoutDataSchema.parse(find(compiled.initialObjects, 'layout:b').packData)]
+    expect(a.owner.targetsDigest).toBe(b.owner.targetsDigest)
+    expect(a.design).toEqual(b.design)
+    // What the layout reads, changed one thing at a time, refuses it.
+    const changes: ReadonlyArray<(description: PackPhysicalTargetDescription) => PackPhysicalTargetDescription> = [
+      description => ({ ...description, subjects: description.subjects.map((subject, index) => index === 0 ? { ...subject, id: `${subject.id}-renamed` } : subject) }),
+      description => ({ ...description, subjects: [...description.subjects, { id: 'extraPump', label: 'Extra pump', kind: 'centrifugalPump' }] }),
+      description => ({ ...description, subjects: description.subjects.map((subject, index) => index === 0 ? { ...subject, kind: `${subject.kind}-other` } : subject) }),
+      description => ({ ...description, connections: description.connections!.map((connection, index) => index === 0 ? { ...connection, kind: `${connection.kind}-other` } : connection) }),
+      description => ({ ...description, connections: description.connections!.map((connection, index) => index === 0 ? { ...connection, from: { ...connection.from, port: 'elsewhere' } } : connection) }),
+      description => ({ ...description, connections: description.connections!.slice(1) }),
+      description => ({ ...description, modelRef: 'process-plant.other' }),
+    ]
+    for (const change of changes) {
+      const changed = { ...processPlantPack, physicalTargets: (object: OperationalObject) => change(describeProcessPlantPhysicalTargets(object)) }
+      await expect(compileScenarioDefinition(source(), [physicalLayoutPack, changed], { routing: createDirectRoutingAdapter() })).rejects.toThrow('owner model mismatch')
+    }
+    // Labels are not read: changed, they admit the same layout.
+    const relabelled = { ...processPlantPack, physicalTargets: (object: OperationalObject) => {
+      const description = describeProcessPlantPhysicalTargets(object)
+      return { ...description, subjects: description.subjects.map(subject => ({ ...subject, label: 'Another wording' })), connections: description.connections!.map(connection => ({ ...connection, label: 'Another wording' })) }
+    } }
+    const admitted = await compileScenarioDefinition(source(), [physicalLayoutPack, relabelled], { routing: createDirectRoutingAdapter() })
+    expect(physicalLayoutDataSchema.parse(find(admitted.initialObjects, 'layout:a').packData).owner.targetsDigest).toBe(a.owner.targetsDigest)
+  }, 60_000)
 
   test('source-only scene retains shaped machinery, actual wall openings, plan lines and palette roles', async () => {
     const compiled = await compile(source())

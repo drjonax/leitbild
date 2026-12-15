@@ -1,12 +1,13 @@
 import { z } from 'zod'
 
 const id = z.string().min(1).max(200)
-const modelDigest = z.string().regex(/^[a-f0-9]{64}$/)
+const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const endpoint = z.object({ role: id, portId: id }).strict()
 export const physicalAnchorSchema = z.tuple([z.number().finite().min(-180).max(180), z.number().finite().min(-85).max(85)])
 const physicalRelatedMemberRequirementSchema = z.object({
-  role: id, packId: id, modelRef: id, modelDigest, anchor: physicalAnchorSchema,
-  physicalLayout: z.object({ physical: z.object({ id, digest: modelDigest }).strict(), bearing: z.number().finite().min(-360).max(360) }).strict().optional(),
+  /** targetsDigest: what the layout reads of the member's model (core/packs/physical-targets.ts). */
+  role: id, packId: id, modelRef: id, targetsDigest: digest, anchor: physicalAnchorSchema,
+  physicalLayout: z.object({ physical: z.object({ id, digest }).strict(), bearing: z.number().finite().min(-360).max(360) }).strict().optional(),
 }).strict()
 export const physicalDesignRequirementsSchema = z.object({
   ownerRole: id, ownerPackId: id,

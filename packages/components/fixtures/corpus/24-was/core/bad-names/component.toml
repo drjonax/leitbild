@@ -1,0 +1,10 @@
+label = "Bad names"
+was = ["road-unit"]
+[origin]
+made = "agent"
+class = "assumed"
+evidence = "Claims names that are taken."
+[properties]
+length = { value = "4 m", was = ["width", "length"] }
+width = { value = "2 m", was = ["breadth"] }
+height = { value = "2 m", was = ["breadth"] }

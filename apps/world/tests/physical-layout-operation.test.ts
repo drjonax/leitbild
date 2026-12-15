@@ -123,7 +123,7 @@ test('separate independent flows are retained and never silently collapsed into 
 
 test('client boundary refuses cross-owner, unacquired and undeclared semantic bindings', () => {
   const flow = value('flow'), s = subject([binding('flow', flow)], [flow]), response = {
-    scope: { runId: 'run-test', layoutObjectId: 'layout:one', revision: 'rev', objectId: 'plant:one', packId: 'process-plant', modelDigest: 'a'.repeat(64), epoch: 'epoch', sequence: 1 }, acquiredAt: at,
+    scope: { runId: 'run-test', layoutObjectId: 'layout:one', revision: 'rev', objectId: 'plant:one', packId: 'process-plant', targetsDigest: 'a'.repeat(64), epoch: 'epoch', sequence: 1 }, acquiredAt: at,
     sample: { at: { at, clock: 'simulation', paused: true }, observations: [observation(flow, 10)], alerts: [], entities: {}, slots: {}, maps: {} }, subjects: [{ ...s, values: [], word: null, devices: [] }],
   }
   expect(layoutLiveResponseSchema.safeParse(response).success).toBe(true)
@@ -161,7 +161,7 @@ test('component-level context distinguishes omitted topology connectivity from a
 test('client rejects duplicate/nonincident node connectivity and retains exact current-owner acquisition scope', () => {
   const node = subject([], [], true), topology = node.topology!; if (topology.kind !== 'node') throw Error('Expected node')
   const connection = { id: 'pump-to-valve', from: { elementId: 'pump', label: 'Pump', port: 'out' }, to: { elementId: 'valve', label: 'Valve', port: 'in' }, medium: { id: 'water', label: 'Water', kind: 'fluid' }, directed: true }
-  const response = { scope: { runId: 'run-test', layoutObjectId: 'layout:one', revision: 'rev', objectId: 'plant:one', packId: 'process-plant', modelDigest: 'a'.repeat(64), epoch: 'epoch', sequence: 1 }, acquiredAt: at,
+  const response = { scope: { runId: 'run-test', layoutObjectId: 'layout:one', revision: 'rev', objectId: 'plant:one', packId: 'process-plant', targetsDigest: 'a'.repeat(64), epoch: 'epoch', sequence: 1 }, acquiredAt: at,
     sample: { at: { at, clock: 'simulation', paused: true }, observations: [], alerts: [], entities: {}, slots: {}, maps: {} }, subjects: [{ ...node, values: [], word: null, devices: [], topology: { ...topology, connections: [connection] } }] }
   expect(layoutLiveResponseSchema.safeParse(response).success).toBe(true)
   for (const connections of [[connection, connection], [{ ...connection, from: { ...connection.from, elementId: 'foreign-node' } }], [{ ...connection, objectId: 'plant:other' }]]) {

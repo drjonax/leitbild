@@ -1,6 +1,6 @@
 // Frames, ports, shape and what an owner app carries: the sections beside the properties. Pure, like the model: parsed
 // tables in, answers out. A component states them on itself; a type based on another does not inherit them yet.
-import { check as checkValues, declOf, find, isObj, MORE, NAME, num, str, type Comp, type Finding, type Library } from './model.ts'
+import { check as checkValues, declOf, earlier, find, isObj, MORE, NAME, num, str, type Comp, type Finding, type Library } from './model.ts'
 
 /** position names the property that holds the joint's position; a ball joint names three, roll, pitch and yaw, each with its own limits. */
 export type Joint = { type: string; axis?: number[]; use?: string; locked?: boolean; position: string | string[] }
@@ -8,9 +8,9 @@ export type Joint = { type: string; axis?: number[]; use?: string; locked?: bool
  *  moved to v sets its frame to stored · motion(neutral)⁻¹ · motion(v): a slide along axis (prismatic) or a turn about axis
  *  (revolute) by v, which for these two is motion(v − neutral); for a ball, v = [roll, pitch, yaw], the turn Rz(yaw)·Ry(pitch)·
  *  Rx(roll) about the fixed x, y and z of the frame it is mounted in (roll first), which is not the turn by v − neutral. */
-export type Frame = { parent: string; pos: number[]; rot: number[]; label?: string; joint?: Joint }
+export type Frame = { parent: string; pos: number[]; rot: number[]; label?: string; joint?: Joint; was?: string[] }
 /** values names, for each of the port's values, the component's property that holds it: { load = "power_load" }. */
-export type Port = { kind: string; dir: string; count?: number; frame?: string; values: Record<string, string>; carried: Carried }
+export type Port = { kind: string; dir: string; count?: number; frame?: string; values: Record<string, string>; carried: Carried; was?: string[] }
 export type Shape = Record<string, unknown>
 /** Facts an owner app keeps on a component or a port, in file order. Hashed, never read here. */
 export type Carried = { owner: string; data: Record<string, unknown> }[]
@@ -34,6 +34,7 @@ export function body(lib: Library, ref: string | Comp): Body {
       if (!isObj(x)) { fault('bad-shape', `${at}[carried] holds one table per owner app: [${at}carried.<app>]`); return [] }
       return Object.entries(x).filter(([o, d]) => isObj(d) && NAME.test(o) || (fault('bad-shape', `${at}carried.${o} is a table named after its owner app`), false)).map(([owner, data]) => ({ owner, data }))
     }
+    const was = (t: Record<string, any>, at: string) => t.was === undefined ? {} : earlier(t.was) ? { was: t.was } : (fault('bad-shape', `${at}was is a list of earlier names`), {})
     const named = (section: string, x: unknown, each: (name: string, t: Record<string, any>, at: string) => void) => {
       if (!isObj(x)) return fault('bad-shape', `[${section}] holds named tables`)
       for (const [n, t] of Object.entries(x)) {
@@ -46,8 +47,8 @@ export function body(lib: Library, ref: string | Comp): Body {
       }
     }
     if (m.frames !== undefined) named('frames', m.frames, (n, t, at) => {
-      keys(t, ['parent', 'pos', 'rot', 'label', 'joint'], at)
-      const f: Frame = { parent: 'origin', pos: [0, 0, 0], rot: [0, 0, 0, 1] }
+      keys(t, ['parent', 'pos', 'rot', 'label', 'joint', 'was'], at)
+      const f: Frame = { parent: 'origin', pos: [0, 0, 0], rot: [0, 0, 0, 1], ...was(t, at) }
       if (t.parent !== undefined) str(t.parent) ? f.parent = t.parent : fault('bad-shape', `${at}parent names a frame`)
       if (t.pos !== undefined) nums(3)(t.pos) ? f.pos = t.pos : fault('bad-shape', `${at}pos is [x, y, z] in metres`)
       if (t.rot !== undefined) nums(4)(t.rot) && Math.abs(Math.hypot(...t.rot) - 1) < 1e-6 ? f.rot = t.rot : fault('bad-shape', `${at}rot is a unit quaternion [x, y, z, w]`)
@@ -69,13 +70,13 @@ export function body(lib: Library, ref: string | Comp): Body {
       out.frames[n] = f
     })
     if (m.ports !== undefined) named('ports', m.ports, (n, t, at) => {
-      keys(t, ['kind', 'dir', 'count', 'frame', 'values', 'carried'], at)
+      keys(t, ['kind', 'dir', 'count', 'frame', 'values', 'carried', 'was'], at)
       if (!str(t.kind) || !t.kind) fault('bad-port', `${at}kind is a word such as "power.c14"`)
       if (!['in', 'out', 'both'].includes(t.dir)) fault('bad-port', `${at}dir is in, out or both`)
       if (t.count !== undefined && !(Number.isInteger(t.count) && t.count > 0)) fault('bad-port', `${at}count is a whole number above 0`)
       if (t.frame !== undefined && !str(t.frame)) fault('bad-shape', `${at}frame names a frame`)
       const values = t.values === undefined ? {} : isObj(t.values) && Object.values(t.values).every(str) ? t.values : (fault('bad-port', `${at}values names a property for each value: values = { load = "<property>" }`), {})
-      out.ports[n] = { kind: t.kind, dir: t.dir, values, carried: t.carried === undefined ? [] : carried(t.carried, `ports.${n}.`), ...(t.count !== undefined && { count: t.count }), ...(str(t.frame) && { frame: t.frame }) }
+      out.ports[n] = { kind: t.kind, dir: t.dir, values, carried: t.carried === undefined ? [] : carried(t.carried, `ports.${n}.`), ...(t.count !== undefined && { count: t.count }), ...(str(t.frame) && { frame: t.frame }), ...was(t, at) }
     })
     if (m.shape !== undefined) named('shape', m.shape, (n, t, at) => {
       keys(t, ['purpose', 'how', 'file', 'checksum', 'generator'], at)

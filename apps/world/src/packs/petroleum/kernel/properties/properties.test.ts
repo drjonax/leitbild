@@ -9,6 +9,11 @@ import { molarFlowOf, molarMasses, molarMassesAtPin } from './molar-mass.ts'
 import { hotReferenceState, routeOutlets, splitPhases, splitToOutlets, type OutletRoute, type OutletStream } from './node-split.ts'
 import { SplitNotConvergedError, splitOnline } from './split.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
+import { UnsupportedError } from '../unsupported.ts'
+import { isDomainRefusal } from '../network/integrator-f2.ts'
+import { nullCaloricCells } from './null-caloric.ts'
+import { freezingRule } from './freezing.ts'
+import { op01PropertyMethod } from '../../blocks/op01-property-method.ts'
 
 // Test double: a 3 × 3 face over components a, b, c; the component set adds the ion X+ (index 3).
 const grid = { pressure_Pa: [1e5, 1e6, 1e7], temperature_K: [300, 400, 500] }
@@ -150,40 +155,60 @@ describe('the outlets a split node\'s phases leave by (its routes, checked again
     expect(() => splitToOutlets(Float64Array.from([0, 1, 0, 0]), node({}, [['oil'], ['aqueous']]))).toThrow('the split finds gas present in cell [1, 1, f] and no outlet takes it')
   })
   test('an ion in the feed of a cell whose aqueous phase is held is refused', () => {
-    expect(() => splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node({ held: [[0, 0], [0, 4]] }, [['gas'], ['oil', 'aqueous']]))).toThrow('component 3 has no K-value and the aqueous phase is held')
+    expect(() => splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node({ held: [[0, 0], [0, 4]] }, [['gas'], ['oil', 'aqueous']]))).toThrow('component 3 has no K-value and no aqueous phase carries it')
+  })
+  test('RC-14 at RC-50 (rc14-split-diag): an ion with no aqueous phase is an UnsupportedError, a domain refusal (D2-33, D2-54), never a plain Error', () => {
+    const refused = (() => { try { splitToOutlets(Float64Array.from([1, 1, 1, 0.1]), node({ held: [[0, 0], [0, 4]] }, [['gas'], ['oil', 'aqueous']])); return undefined } catch (error) { return error } })()
+    expect(refused).toBeInstanceOf(UnsupportedError)
+    expect(isDomainRefusal(refused)).toBe(true)
+    expect((refused as UnsupportedError).unit).toBe('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)')
   })
 })
 
-describe('the freezing rule (W-15, D-25): below 273.15 K, aqueous β ≥ 0.005, or water ≥ 0.005 in a cell with a belowFreezingAqueous corner', () => {
-  // Test double: constant ln K on a face whose first temperature interval straddles 273.15 K; c is water.
-  const cold = { pressure_Pa: grid.pressure_Pa, temperature_K: [250, 300, 350] }
+describe('the freezing rule (W-15, D-25, CR-33): below #freezingTemperature_K, aqueous β ≥ #freezingAqueousBeta_mol_per_mol, or water ≥ #freezingWaterContent_mol_per_mol in a cell with a belowFreezingAqueous corner', () => {
+  // The rule's values are the op01-property-method keys at the pin; the cases sit relative to them.
+  const { temperature_K: Tf, aqueousBeta_mol_per_mol: betaKey, waterContent_mol_per_mol: waterKey } = freezingRule
+  test('the rule reads its three keys from op01-property-method (CR-33)', () => {
+    expect(Tf).toBe(op01PropertyMethod.get('freezingTemperature_K'))
+    expect(betaKey).toBe(op01PropertyMethod.get('freezingAqueousBeta_mol_per_mol'))
+    expect(waterKey).toBe(op01PropertyMethod.get('freezingWaterContent_mol_per_mol'))
+  })
+  // Test double: constant ln K on a face whose first temperature interval straddles Tf; c is water.
+  const cold = { pressure_Pa: grid.pressure_Pa, temperature_K: [Tf - 23.15, Tf + 26.85, Tf + 76.85] }
+  const below = Tf - 13.15, above = Tf + 6.85
   const coldFamily = (tagged: boolean): TableFamily => {
     const base = family({ freezing: nodes((_, j) => (tagged && j === 0 ? 4 : 0)) })
     return { ...base, components: ['a', 'b', 'water'], nodes: { ...base.nodes, lnK: { oil: nodes(() => lnOil), aqueous: nodes(() => lnAq) } } }
   }
   const set = ['a', 'b', 'water', 'X+']
+  const withWater = (water: number) => Float64Array.from([0.5, 0.5 - water, water, 0])
   const wet = Float64Array.from([0.3, 0.4, 0.3, 0.01])
-  const damp = Float64Array.from([0.5, 0.49, 0.01, 0])
-  const dry = Float64Array.from([0.5, 0.4975, 0.0025, 0])
+  const damp = withWater(2 * waterKey)
+  const dry = withWater(waterKey / 2)
+  const justOver = withWater(waterKey * (1 + 1e-9))
+  const justUnder = withWater(waterKey * (1 - 1e-9))
   const run = (tagged: boolean, temperature: number, feed: Float64Array) => raises(() => splitPhases(feed, tableKSet(coldFamily(tagged), cold, set, p, temperature)))
-  test('the test feeds: wet splits an aqueous phase, damp and dry do not', () => {
-    const beta = (feed: Float64Array) => { const s = splitPhases(feed, tableKSet(coldFamily(false), cold, set, p, 280)); return s.amounts[2]! / feed.reduce((a, b) => a + b, 0) }
-    expect(beta(wet)).toBeGreaterThan(0.005)
-    expect(beta(damp)).toBeLessThan(0.005)
-    expect(beta(dry)).toBeLessThan(0.005)
+  test('the test feeds: wet splits an aqueous phase at or above the β key; the others split none at or above it', () => {
+    const beta = (feed: Float64Array) => { const s = splitPhases(feed, tableKSet(coldFamily(false), cold, set, p, above)); return s.amounts[2]! / feed.reduce((a, b) => a + b, 0) }
+    expect(beta(wet)).toBeGreaterThan(betaKey)
+    for (const feed of [damp, dry, justOver, justUnder]) expect(beta(feed)).toBeLessThan(betaKey)
   })
   test.each([
-    ['inside: below 273.15 K with an aqueous phase from the split', false, 260, wet, 'validity freezing-rule-not-built'],
-    ['outside: the same aqueous phase above 273.15 K', false, 280, wet, 'no error'],
-    ['outside: below 273.15 K, no aqueous phase, no tagged corner', false, 260, damp, 'no error'],
-    ['inside: below 273.15 K, water 0.01 in a cell with a tagged corner', true, 260, damp, 'validity freezing-rule-not-built'],
-    ['outside: below 273.15 K, water 0.0025 in a cell with a tagged corner', true, 260, dry, 'no error'],
-    ['outside: water 0.01 in a tagged cell above 273.15 K', true, 280, damp, 'no error'],
+    ['inside: below Tf with an aqueous phase from the split', false, below, wet, 'validity aqueous-freezing'],
+    ['outside: the same aqueous phase above Tf', false, above, wet, 'no error'],
+    ['outside: the same aqueous phase at Tf (the rule is strictly below)', false, Tf, wet, 'no error'],
+    ['outside: below Tf, no aqueous phase, no tagged corner', false, below, damp, 'no error'],
+    ['inside: below Tf, water 2 × key in a cell with a tagged corner', true, below, damp, 'validity aqueous-freezing'],
+    ['inside: below Tf, water just over the key in a tagged cell', true, below, justOver, 'validity aqueous-freezing'],
+    ['outside: below Tf, water just under the key in a tagged cell', true, below, justUnder, 'no error'],
+    ['outside: below Tf, water key / 2 in a cell with a tagged corner', true, below, dry, 'no error'],
+    ['outside: water 2 × key in a tagged cell above Tf', true, above, damp, 'no error'],
   ] as const)('%s', (_, tagged, temperature, feed, expected) => {
     expect(run(tagged, temperature, feed)).toBe(expected)
   })
-  test('the event names the rule', () => {
-    expect(() => splitPhases(wet, tableKSet(coldFamily(false), cold, set, p, 260))).toThrow('freezing rule not built (W-15)')
+  test('the event names the rule and its key', () => {
+    expect(() => splitPhases(wet, tableKSet(coldFamily(false), cold, set, p, below))).toThrow('op01-property-method#freezingAqueousBeta_mol_per_mol')
+    expect(() => splitPhases(damp, tableKSet(coldFamily(true), cold, set, p, below))).toThrow('op01-property-method#freezingWaterContent_mol_per_mol')
   })
 })
 
@@ -241,16 +266,19 @@ describe('the S1 table at the pin', () => {
     expect([f.familyId, kset.phases, kset.ions.map(c => inputs.components[c])]).toEqual(['well-fluid', ['gas', 'oil', 'aqueous'], ['Na+', 'Cl-']])
     f.components.forEach((name, t) => expect(Math.log(kset.K[1]![inputs.components.indexOf(name)]!)).toBeCloseTo(f.nodes.lnK.oil[i]![j]![t]!, 12))
   })
-  // separator-oil (20VA002, 20VA003), cell [6, 6]: p 4.0 to 4.899 MPa, T 273.15 to 280 K. Corner [7][7] carries the
-  // aqueous phase (presence 1) with null enthalpy, entropy and c_p; the cell is not flagged in cells.validityEvent.
-  test('separator-oil cell [6, 6] (aqueous null caloric at corner [7][7]) raises null-caloric-value on the K-set and phase-volume paths', () => {
-    const f = familyOfVolume(table, '20VA002')
-    const [pressure, temperature] = [4.4e6, 276]
-    expect([f.familyId, f.cells.validityEvent[6]![6], f.nodes.presence.aqueous[7]![7], f.nodes.props.aqueous.enthalpy_J_per_kg![7]![7]]).toEqual(['separator-oil', 0, 1, null])
-    expect(raises(() => tableKSet(f, table.layout.grid, inputs.components, pressure, temperature))).toBe('validity null-caloric-value')
-    expect(() => tableKSet(f, table.layout.grid, inputs.components, pressure, temperature)).toThrow('null caloric value (CR-26) in cell [6,6, separator-oil] for aqueous')
-    expect(raises(() => phaseMolarVolumesAt(f, table.layout.grid, pressure, temperature, 0.018))).toBe('validity null-caloric-value')
-    expect(() => inVolume('20VA002', () => phaseMolarVolumesAt(f, table.layout.grid, pressure, temperature, 0.018))).toThrow('validity: null-caloric-value at 20VA002: null caloric value (CR-26) in cell [6,6, separator-oil] for aqueous')
+  // fix-pin-s2: at pin 52253d0a the S1 table carries no null caloric value (CR 26/32 repaired separator-oil [7][7]), so
+  // the D-31 guard has no live cell: its live count is pinned at 0, and the guard is held by a test double instead, a
+  // minimal separator-oil face whose aqueous corner [2][2] (presence 1) has a null enthalpy; (p, T) = (3e6, 450) lies in
+  // cell [1, 1]. Both stencils raise, and the volume wrapper names the volume.
+  test('separator-oil (double: aqueous null enthalpy at a corner) raises null-caloric-value on the K-set and phase-volume paths; the table at the pin has no such cell', () => {
+    expect(table.families.map(f => [f.familyId, nullCaloricCells(f).size]).filter(([, n]) => n !== 0)).toEqual([])
+    expect(table.families.length).toBeGreaterThan(0)
+    const double = family({ nullAt: ['aqueous', 2, 2, 'enthalpy_J_per_kg'] })
+    const f: TableFamily = { ...double, familyId: 'separator-oil', nodes: { ...double.nodes, props: { ...double.nodes.props, oil: { ...double.nodes.props.oil, molarVolume_m3_per_mol: nodes(() => 1e-4) }, aqueous: { ...double.nodes.props.aqueous, density_kg_per_m3: nodes(() => 1000) } } } }
+    expect(raises(() => tableKSet(f, grid, components, p, T))).toBe('validity null-caloric-value')
+    expect(() => tableKSet(f, grid, components, p, T)).toThrow('null caloric value (CR-26) in cell [1,1, separator-oil] for aqueous: corner [2][2] carries aqueous (presence 1) with null enthalpy_J_per_kg')
+    expect(raises(() => phaseMolarVolumesAt(f, grid, p, T, 0.018))).toBe('validity null-caloric-value')
+    expect(() => inVolume('20VA002', () => phaseMolarVolumesAt(f, grid, p, T, 0.018))).toThrow('validity: null-caloric-value at 20VA002: null caloric value (CR-26) in cell [1,1, separator-oil] for aqueous')
   })
   test('20VA001 at its hot reference splits its hot-reference feed with every outlet present and the salt in the water', () => {
     const outlets = inputs.streams.filter(s => s.tag === '20VA001' && s.streamId !== 'wells-inlet')

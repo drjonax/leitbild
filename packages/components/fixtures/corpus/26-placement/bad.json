@@ -1,0 +1,12 @@
+{
+  "a": {"is": "desk", "at": {"pos": [0, 0], "frame": "D_floor"}},
+  "b": {"is": "desk", "kind": "workstation"},
+  "c": {"is": "desk", "at": {"pos": [0, 0, 0], "frame": "D_none"}},
+  "d": {"is": "desk", "at": {"pos": [0, 0, 0], "frame": "D_top"}},
+  "e": {"kind": "workstation", "at": {"pos": [0, 0, 0], "frame": "D_floor"}, "parts": {
+    "a": {"is": "chair"},
+    "f": {"is": "chair", "at": {"pos": [0, 0, 0], "turn": "east"}}}},
+  "g": 7,
+  "h": {"is": "chair", "at": {"pos": [0, 0, 0], "tilt": 5}},
+  "i": {"is": "desk", "at": {"pos": [0, 0, 0], "frame": "J_lift"}}
+}

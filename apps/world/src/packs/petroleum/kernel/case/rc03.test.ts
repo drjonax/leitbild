@@ -42,8 +42,9 @@ describe('RC-03 keys on a synthetic trace', () => {
   test('the sampler logs the three 20VA001 levels, bands on the two loops only (weir section: limits only)', () => {
     expect(sampled.map(v => [v.variableId, v.band?.centre, v.limits?.length])).toEqual([['level.20VA001', undefined, 2], ['oilBayLevel.20VA001', 1.38, 2], ['interfaceLevel.20VA001', 1.06, 2]])
   })
-  // Hand values: oil bay peaks at 1.75 (reference 1.7474, error 0.0026) and is last outside ±0.01 m at 200 s (reference
-  // 197.4 s, error 2.6 s); the interface never leaves its band (reference 0 s); the weir section crosses its high alarm once.
+  // Hand values at pin 02d3c7a6 (CR-35: references from receipt:rc03-reference-s1's coupled weir): oil bay peaks at 1.75
+  // (reference 1.6839, error 0.0661) and is last outside ±0.01 m at 200 s (reference 200.8 s, error 0.8 s); the interface
+  // never leaves its band (reference 0 s); the weir section crosses its high alarm once.
   test('peak, settling and crossing errors per element; the value is the worst element', () => {
     const sampler = createCaseSampler(sampled)
     const at = (t: number, level: number, bay: number, iface: number) => sampler.sample(t, truthOf({ 'level.20VA001': level, 'oilBayLevel.20VA001': bay, 'interfaceLevel.20VA001': iface }))
@@ -53,12 +54,12 @@ describe('RC-03 keys on a synthetic trace', () => {
     at(300, 2.0645, 1.38, 1.06)
     const keys = rc03Keys(sampler.summary())
     const element = (key: string, name: string) => (keys.find(k => k.key === key) as { elements: ReadonlyArray<{ element?: string; error: number }> }).elements.find(e => e.element === name)!.error
-    expect(element('rc03PeakLevelError_m', '20LIC1001')).toBeCloseTo(0.0026, 10)
+    expect(element('rc03PeakLevelError_m', '20LIC1001')).toBeCloseTo(0.0661, 10)
     expect(element('rc03PeakLevelError_m', '20LIC1002')).toBeCloseTo(0, 10)
-    expect(element('rc03SettlingTimeError_s', '20LIC1001')).toBeCloseTo(2.6, 10)
+    expect(element('rc03SettlingTimeError_s', '20LIC1001')).toBeCloseTo(0.8, 10)
     expect(element('rc03SettlingTimeError_s', '20LIC1002')).toBe(0)
     expect(element('rc03AlarmLimitExcursionError_count', '20VA001')).toBe(1)
-    expect(keys.map(k => (k.status === 'measured' ? k.value : Number.NaN))).toEqual([expect.closeTo(0.0026, 10), expect.closeTo(2.6, 10), 1])
+    expect(keys.map(k => (k.status === 'measured' ? k.value : Number.NaN))).toEqual([expect.closeTo(0.0661, 10), expect.closeTo(0.8, 10), 1])
   })
 })
 
@@ -74,7 +75,7 @@ describe('the RC-03 surge', () => {
 })
 
 describe('RC-03 headless on F1', () => {
-  test('one run through fieldFromPlatforms: the three keys, 20LIC1001 peak red (CR-35), parsed by the receipt schema', () => {
+  test('one run through fieldFromPlatforms: the three keys, green against the CR-35 references (pin 02d3c7a6), parsed by the receipt schema', () => {
     const table = loadPropertyTable()
     const feed = { streamId: 'wells-inlet', fieldLifePoint: 'plateau' }
     const platforms: ReadonlyArray<PlatformInstance> = [{ plantId: 'silvia', process: 's1-train', ports: [{ portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { ...feed, rate: 'hot-reference' } }] }]
@@ -84,10 +85,10 @@ describe('RC-03 headless on F1', () => {
     expect(report.scans).toBe(Math.round(inputs.simulationTime_s / field.scanPeriod_s))
     const keys = rc03Keys(sampler.summary())
     const value = (key: string) => (keys.find(k => k.key === key) as { value: number }).value
-    // The SE scratch estimate on the coupled weir: peak 1.682 m (error 0.065 m), settling +3 s, no crossing.
-    expect(value('rc03PeakLevelError_m')).toBeGreaterThan(0.0367)
-    expect(value('rc03PeakLevelError_m')).toBeLessThan(0.07)
-    expect(value('rc03SettlingTimeError_s')).toBeLessThan(18.7)
+    // At pin 02d3c7a6 the references are the coupled weir's own (CR-35: peak 1.6839 m, tolerance 0.0304 m; settling
+    // 200.8 s, tolerance 19.1 s): the run lands on them (peak error about 1.5e-4 m).
+    expect(value('rc03PeakLevelError_m')).toBeLessThan(0.0304)
+    expect(value('rc03SettlingTimeError_s')).toBeLessThan(19.1)
     expect(value('rc03AlarmLimitExcursionError_count')).toBe(0)
     const receipt = { case: 'RC-03', pin: '82f685a529728da3df7cd0e32c964f57f25f2df2', leitbild: { commit: 'c28568ad5' }, fidelity: field.fidelity, consumedPages: [], commands: [], keys, perf: { simulated_s: inputs.simulationTime_s, wall_s: 0, cpu_s: 0, ...report } }
     expect(caseReceiptSchema.strip().parse(receipt).keys).toHaveLength(3)

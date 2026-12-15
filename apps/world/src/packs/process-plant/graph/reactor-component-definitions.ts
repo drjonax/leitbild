@@ -358,7 +358,10 @@ export const reactorComponentDefinitions: ReadonlyArray<ComponentDefinition> = [
       normalLetdownFlowKgPerS: z.number().finite().nonnegative().optional(),
       /** Pressure the letdown backpressure valve holds behind the orifices. */
       letdownBackpressureMPa: z.number().finite().positive(),
-      primaryReleaseRadiationMSvPerH: z.number().finite().nonnegative().optional(),
+      /** Radiation the primary release path carries while the primary boundary is intact. */
+      primaryReleaseRadiationIntactMSvPerH: z.number().finite().nonnegative().optional(),
+      /** Radiation the primary release path carries while the primary boundary leaks. */
+      primaryReleaseRadiationLeakingMSvPerH: z.number().finite().nonnegative().optional(),
       initialBoronConcentrationPpm: z.number().finite().nonnegative().optional(),
       collapsedLevelReferenceInventoryFraction: normalized.optional(),
     }),

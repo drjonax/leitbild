@@ -1,7 +1,7 @@
 import type { CompiledComponent } from '../../graph/index.ts'
 import type { CompiledProcessPlant } from '../../plant-compiler.ts'
 import { componentVariablePath, type ComponentBehaviorDefinition, type ProcessPlantBehaviorContext } from '../behavior-contract.ts'
-import { approach, clamp, optionalParameterNumber, parameterNumber, relaxToward } from '../component-helpers.ts'
+import { approach, clamp, optionalParameterNumber, parameterNumber, relaxToward, libraryParameterNumber } from '../component-helpers.ts'
 import {
   averageIncomingComponentLinkValue as averageIncomingLinkValue,
   sumIncomingComponentLinkValue as sumIncomingLinkValue,
@@ -61,26 +61,26 @@ export const balanceOfPlantBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       const nominalSteamFlow = parameterNumber(component, 'nominalSteamFlowKgPerS')
       const load = clamp(context.readNumber(componentVariablePath(component, 'loadFraction')), 0, 1)
       const backPressurePa = downstreamCondenserBackPressurePa(system, component, context)
-      const backPressureAvailability = condenserBackPressureAvailability(backPressurePa, optionalParameterNumber(component, 'nominalBackPressurePa', 12_000))
+      const backPressureAvailability = condenserBackPressureAvailability(backPressurePa, libraryParameterNumber(component, 'nominalBackPressurePa'))
       const steamDemand = nominalSteamFlow * load * backPressureAvailability
       const steamAvailability = clamp(inletSteamFlow / Math.max(1, steamDemand), 0, 1.2)
-      const nominalSteamPressure = optionalParameterNumber(component, 'nominalSteamPressureMPa', 6.9)
+      const nominalSteamPressure = libraryParameterNumber(component, 'nominalSteamPressureMPa')
       const pressureAvailability = clamp((averageSteamPressure ?? nominalSteamPressure) / nominalSteamPressure, 0, 1.2)
       const target = parameterNumber(component, 'nominalElectricMw') * load * Math.min(steamAvailability, pressureAvailability, backPressureAvailability)
       const current = context.readNumber(componentVariablePath(component, 'electricMw'))
-      const noLoadExhaust = optionalParameterNumber(component, 'exhaustTemperatureAtNoLoadC', 105)
-      const fullLoadExhaust = optionalParameterNumber(component, 'exhaustTemperatureAtFullLoadC', 145)
+      const noLoadExhaust = libraryParameterNumber(component, 'exhaustTemperatureAtNoLoadC')
+      const fullLoadExhaust = libraryParameterNumber(component, 'exhaustTemperatureAtFullLoadC')
       const exhaustTarget = noLoadExhaust + (fullLoadExhaust - noLoadExhaust) * clamp(Math.min(steamAvailability, load), 0, 1)
       context.write(componentVariablePath(component, 'steamDemandKgPerS'), steamDemand)
       context.write(componentVariablePath(component, 'steamAvailabilityFraction'), clamp(inletSteamFlow / Math.max(1, steamDemand), 0, 1))
       context.write(componentVariablePath(component, 'steamFlowKgPerS'), inletSteamFlow)
-      context.write(componentVariablePath(component, 'exhaustTemperatureC'), relaxToward(context.readNumber(componentVariablePath(component, 'exhaustTemperatureC')), exhaustTarget, context.dtSeconds, optionalParameterNumber(component, 'electricalTimeConstantS', 5)))
+      context.write(componentVariablePath(component, 'exhaustTemperatureC'), relaxToward(context.readNumber(componentVariablePath(component, 'exhaustTemperatureC')), exhaustTarget, context.dtSeconds, libraryParameterNumber(component, 'electricalTimeConstantS')))
       // With its load rejected the generator's output breaker is open: it carries nothing at once.
       const breakerClosed = load > 0
       context.write(componentVariablePath(component, 'outputBreakerClosed'), breakerClosed)
       context.write(
         componentVariablePath(component, 'electricMw'),
-        load === 0 ? 0 : relaxToward(current, target, context.dtSeconds, optionalParameterNumber(component, 'electricalTimeConstantS', 5)),
+        load === 0 ? 0 : relaxToward(current, target, context.dtSeconds, libraryParameterNumber(component, 'electricalTimeConstantS')),
       )
       // A turbine's first-stage (impulse) pressure, its load signal, stands in proportion to its steam flow.
       // The model has no first stage: its load reads as the steam flow over the rated flow, as Tref reads it.
@@ -171,7 +171,7 @@ export const balanceOfPlantBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
         componentVariablePath(component, 'temperatureC'),
         (component.parameters as Readonly<Record<string, unknown>>).thermalModel === 'inventoryBalance'
           ? inventoryTemperature
-          : relaxToward(currentTemperature, targetTemperature, context.dtSeconds, optionalParameterNumber(component, 'thermalTimeConstantS', 30)),
+          : relaxToward(currentTemperature, targetTemperature, context.dtSeconds, libraryParameterNumber(component, 'thermalTimeConstantS')),
       )
     },
   },
@@ -198,7 +198,7 @@ export const balanceOfPlantBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
     update: ({ system, component, context }): void => {
       const steamFlow = sumIncomingLinkValue(system, component, 'flowKgPerS', context, link => link.service === 'exhaustSteam' || link.service === 'mainSteam')
       const steamTemperature = flowWeightedIncomingComponentLinkValue(system, component, 'temperatureC', context, link => link.service === 'exhaustSteam' || link.service === 'mainSteam')
-        ?? optionalParameterNumber(component, 'exhaustCondensationTemperatureC', 120)
+        ?? libraryParameterNumber(component, 'exhaustCondensationTemperatureC')
       const nominalSteamFlow = parameterNumber(component, 'nominalSteamFlowKgPerS')
       const coolingWaterFlow = sumIncomingLinkValue(system, component, 'flowKgPerS', context, link => link.service === 'coolingWater')
       const coolingWaterInletTemperature = averageIncomingLinkValue(system, component, 'temperatureC', context, link => link.service === 'coolingWater')
@@ -226,7 +226,7 @@ export const balanceOfPlantBehaviorDefinitions: ReadonlyArray<ComponentBehaviorD
       context.write(componentVariablePath(component, 'condensateInventoryKg'), nextInventory)
       context.write(componentVariablePath(component, 'condensateLevelPercent'), clamp((nextInventory / nominalInventory) * 100, 0, 100))
       context.write(componentVariablePath(component, 'availableCondensateOutletFlowKgPerS'), Math.min(maxOutletFlow, inventoryLimitedOutlet))
-      context.write(componentVariablePath(component, 'condensateTemperatureC'), relaxToward(context.readNumber(componentVariablePath(component, 'condensateTemperatureC')), targetCondensateTemperature, context.dtSeconds, optionalParameterNumber(component, 'condenserThermalTimeConstantS', 12)))
+      context.write(componentVariablePath(component, 'condensateTemperatureC'), relaxToward(context.readNumber(componentVariablePath(component, 'condensateTemperatureC')), targetCondensateTemperature, context.dtSeconds, libraryParameterNumber(component, 'condenserThermalTimeConstantS')))
       context.write(componentVariablePath(component, 'backPressurePa'), approach(context.readNumber(componentVariablePath(component, 'backPressurePa')), targetBackPressure, 500 * context.dtSeconds))
       context.write(componentVariablePath(component, 'coolingWaterFlowKgPerS'), coolingWaterFlow)
       context.write(componentVariablePath(component, 'coolingWaterInletTemperatureC'), coolingWaterInletTemperature)

@@ -1,7 +1,7 @@
 {
   "modelRequirement": {
     "modelRef": "electric-grid.halden.four-unit",
-    "modelDigest": "3551eb6c70f93b5aa9bc98f1d64a3ce51d5187ce158bc54df4e394cddbaf5173"
+    "targetsDigest": "0d3e28fed78e39906c86ca35e8e122231a23c32c803324ebe0511c6079edb381"
   },
   "scope": "site-subset",
   "dispositions": [

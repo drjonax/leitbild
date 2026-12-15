@@ -1,14 +1,14 @@
 import type { ComponentInitialValueDefinition } from './model.ts'
-import { optionalParameterBoolean, optionalParameterNumber, parameterNumber } from '../component-helpers.ts'
+import { optionalParameterBoolean, parameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 
 export const electricalInitialValueDefinitions: ReadonlyArray<ComponentInitialValueDefinition> = [
   {
     componentKind: 'electricalGridSource',
     initialValueFor: (component, localPath) => {
       const available = optionalParameterBoolean(component, 'initialAvailable', true)
-      const voltageFraction = optionalParameterNumber(component, 'initialVoltageFraction', 1)
+      const voltageFraction = libraryParameterNumber(component, 'initialVoltageFraction')
       if (localPath === 'available') return available
-      if (localPath === 'frequencyHz') return optionalParameterNumber(component, 'initialFrequencyHz', 50)
+      if (localPath === 'frequencyHz') return libraryParameterNumber(component, 'initialFrequencyHz')
       if (localPath === 'energized') return available
       if (localPath === 'availablePowerMw') return available ? parameterNumber(component, 'nominalPowerMw') : 0
       // The boundary's voltage, whether or not the source is available; the Plant's side has it only while it is.
@@ -59,7 +59,7 @@ export const electricalInitialValueDefinitions: ReadonlyArray<ComponentInitialVa
       if (localPath === 'startCommand') return running
       if (localPath === 'available') return optionalParameterBoolean(component, 'initialAvailable', true)
       if (localPath === 'running') return running
-      if (localPath === 'startElapsedS') return running ? optionalParameterNumber(component, 'startDelayS', 10) : 0
+      if (localPath === 'startElapsedS') return running ? libraryParameterNumber(component, 'startDelayS') : 0
       if (localPath === 'energized') return running
       if (localPath === 'availablePowerMw') return running ? parameterNumber(component, 'nominalPowerMw') : 0
       if (localPath === 'voltageFraction') return running ? 1 : 0
@@ -84,7 +84,7 @@ export const electricalInitialValueDefinitions: ReadonlyArray<ComponentInitialVa
   {
     componentKind: 'battery',
     initialValueFor: (component, localPath) => {
-      const charge = optionalParameterNumber(component, 'initialStateOfChargeFraction', 1)
+      const charge = libraryParameterNumber(component, 'initialStateOfChargeFraction')
       if (localPath === 'stateOfChargeFraction') return charge
       if (localPath === 'batteryConnected' || localPath === 'batteryConnectionClosed') return true
       if (localPath === 'chargerEnabled') return (component.parameters as Record<string, unknown>).charger !== undefined
@@ -94,7 +94,7 @@ export const electricalInitialValueDefinitions: ReadonlyArray<ComponentInitialVa
       if (localPath === 'energized') return charge > 0
       if (localPath === 'availablePowerMw') return charge > 0 ? parameterNumber(component, 'nominalPowerMw') : 0
       if (localPath === 'voltageFraction') return charge > 0 ? 1 : 0
-      if (localPath === 'voltageVdc') return charge > 0 ? optionalParameterNumber(component, 'nominalVoltageVdc', 125) : 0
+      if (localPath === 'voltageVdc') return charge > 0 ? libraryParameterNumber(component, 'nominalVoltageVdc') : 0
       return undefined
     },
   },

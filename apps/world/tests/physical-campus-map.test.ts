@@ -56,7 +56,7 @@ test('outdoor structures retain their full height when an indoor floor or separa
 
 const presentation = (status: PhysicalScenePresentation['status'] = 'distant'): PhysicalScenePresentation => {
   const { objects: _, ...descriptor } = scene()
-  return { descriptor: { ...descriptor, locationValid: true, subjectIds: [], modelDigest: 'model', overviewFootprints: [{ id: 'reactor-building', label: 'Reactor building', ring: [[-2, -2], [2, -2], [2, 2], [-2, 2], [-2, -2]], base: 0, height: 30 }] }, status, view: defaultPhysicalSceneView(descriptor.levels), occurrenceCount: 0 }
+  return { descriptor: { ...descriptor, locationValid: true, subjectIds: [], targetsDigest: 'model', overviewFootprints: [{ id: 'reactor-building', label: 'Reactor building', ring: [[-2, -2], [2, -2], [2, 2], [-2, 2], [-2, -2]], base: 0, height: 30 }] }, status, view: defaultPhysicalSceneView(descriptor.levels), occurrenceCount: 0 }
 }
 test('coarse footprints are correctly georeferenced and replaced only by their own ready detailed scene', () => {
   const data = physicalOverviewFeatures([presentation(), { ...presentation('ready'), descriptor: { ...presentation().descriptor, id: 'other-unit', targetObjectId: 'other-owner' } }])

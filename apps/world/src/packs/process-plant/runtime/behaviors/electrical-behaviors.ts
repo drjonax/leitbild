@@ -6,7 +6,7 @@ import {
   type ComponentInitialReconciliationDefinition,
   type ProcessPlantBehaviorContext,
 } from '../behavior-contract.ts'
-import { clamp, optionalParameterNumber, parameterNumber } from '../component-helpers.ts'
+import { clamp, parameterNumber, libraryParameterNumber } from '../component-helpers.ts'
 import type { CompiledProcessPlant } from '../../plant-compiler.ts'
 import { dcSupplyStep } from '../dc-supply.ts'
 
@@ -119,8 +119,8 @@ const demandOnElectricalLink = (system: CompiledProcessPlant, link: CompiledProc
   if (target.kind === 'electricalLoad') return context.readBoolean(componentVariablePath(target, 'connected')) ? parameterNumber(target, 'nominalLoadMw') : 0
   if (target.kind === 'electricalBreaker') return context.readBoolean(componentVariablePath(target, 'closedState')) ? outgoingLoadDemand(system, target, context) : 0
   if (target.kind === 'inverter' || target.kind === 'electricalTransformer' || target.kind === 'electricalBus') {
-    const efficiency = target.kind === 'inverter' ? optionalParameterNumber(target, 'efficiencyFraction', .95)
-      : target.kind === 'electricalTransformer' ? optionalParameterNumber(target, 'efficiencyFraction', .99) : 1
+    const efficiency = target.kind === 'inverter' ? libraryParameterNumber(target, 'efficiencyFraction')
+      : target.kind === 'electricalTransformer' ? libraryParameterNumber(target, 'efficiencyFraction') : 1
     return Math.min(parameterNumber(target, 'nominalPowerMw'), outgoingLoadDemand(system, target, context)) / efficiency
   }
   if (target.kind === 'battery' && String(link.toPortName) === 'chargerPower') {
@@ -155,7 +155,7 @@ const passThroughAvailablePower = (
   component: CompiledComponent,
   context: ProcessPlantBehaviorContext,
   capacityMw: number,
-  efficiencyFraction = 1,
+  efficiencyFraction: number,
 ): { readonly energized: boolean; readonly availablePowerMw: number; readonly voltageFraction: number } => {
   const incoming = incomingElectricalPower(system, component, context)
   const availablePowerMw = incoming.energized ? Math.min(capacityMw, incoming.availablePowerMw * efficiencyFraction) : 0
@@ -197,7 +197,7 @@ const busBehavior: ComponentBehaviorDefinition = {
     const capacity = parameterNumber(component, 'nominalPowerMw')
     const availablePower = incoming.energized ? Math.min(capacity, incoming.availablePowerMw) : 0
     const servedLoad = Math.min(availablePower, outgoingLoadDemand(system, component, context))
-    const degradedThreshold = optionalParameterNumber(component, 'degradedVoltageFraction', 0.9)
+    const degradedThreshold = libraryParameterNumber(component, 'degradedVoltageFraction')
     context.write(componentVariablePath(component, 'energized'), availablePower > 0 && incoming.voltageFraction >= 0.7)
     context.write(componentVariablePath(component, 'availablePowerMw'), availablePower)
     context.write(componentVariablePath(component, 'voltageFraction'), availablePower > 0 ? incoming.voltageFraction : 0)
@@ -218,7 +218,7 @@ const breakerBehavior: ComponentBehaviorDefinition = {
     const incoming = incomingElectricalPower(system, component, context)
     const closed = context.readBoolean(componentVariablePath(component, 'closed'))
     const previousTripped = context.readBoolean(componentVariablePath(component, 'tripped'))
-    const degradedTripFraction = optionalParameterNumber(component, 'degradedVoltageTripFraction', 0)
+    const degradedTripFraction = libraryParameterNumber(component, 'degradedVoltageTripFraction')
     const degradedTrip = incoming.energized && degradedTripFraction > 0 && incoming.voltageFraction > 0 && incoming.voltageFraction < degradedTripFraction
     const tripped = previousTripped || degradedTrip
     // A trip opens the contacts whatever the close command says.
@@ -239,7 +239,7 @@ const transformerBehavior: ComponentBehaviorDefinition = {
   reads: ['incoming electrical availablePowerMw', 'outgoing electrical demandMw'],
   writes: ['energized', 'availablePowerMw', 'voltageFraction', 'loadMw'],
   update: ({ system, component, context }): void => {
-    const result = passThroughAvailablePower(system, component, context, parameterNumber(component, 'nominalPowerMw'), optionalParameterNumber(component, 'efficiencyFraction', 0.99))
+    const result = passThroughAvailablePower(system, component, context, parameterNumber(component, 'nominalPowerMw'), libraryParameterNumber(component, 'efficiencyFraction'))
     context.write(componentVariablePath(component, 'energized'), result.energized)
     context.write(componentVariablePath(component, 'availablePowerMw'), result.availablePowerMw)
     context.write(componentVariablePath(component, 'voltageFraction'), result.voltageFraction)
@@ -260,7 +260,7 @@ const dieselGeneratorBehavior: ComponentBehaviorDefinition = {
   update: ({ component, context }): void => {
     const startCommand = context.readBoolean(componentVariablePath(component, 'startCommand'))
     const available = context.readBoolean(componentVariablePath(component, 'available'))
-    const startDelay = optionalParameterNumber(component, 'startDelayS', 10)
+    const startDelay = libraryParameterNumber(component, 'startDelayS')
     const elapsed = startCommand && available
       ? Math.min(startDelay, context.readNumber(componentVariablePath(component, 'startElapsedS')) + context.dtSeconds)
       : 0
@@ -391,13 +391,13 @@ const batteryBehavior: ComponentBehaviorDefinition = {
     const capacityMj = nominalPower * dischargeTime
     const batteryConnected = context.readBoolean(componentVariablePath(component, 'batteryConnected'))
     const result = dcSupplyStep({ energyMj: currentCharge * capacityMj, capacityMj, batteryPowerMw: nominalPower, batteryConnected, loadMw: demand,
-      chargerAvailableMw, chargerEfficiency: charger?.efficiencyFraction ?? 1, chargeEfficiency: charger?.chargeEfficiencyFraction ?? 1, dtSeconds: context.dtSeconds })
+      chargerAvailableMw, chargerEfficiency: charger === undefined ? 1 : charger.efficiencyFraction, chargeEfficiency: charger?.chargeEfficiencyFraction ?? 1, dtSeconds: context.dtSeconds })
     const nextCharge = result.energyMj / capacityMj
     context.write(componentVariablePath(component, 'stateOfChargeFraction'), nextCharge)
     context.write(componentVariablePath(component, 'energized'), result.availablePowerMw > 0)
     context.write(componentVariablePath(component, 'availablePowerMw'), result.availablePowerMw)
     context.write(componentVariablePath(component, 'voltageFraction'), result.availablePowerMw > 0 ? 1 : 0)
-    context.write(componentVariablePath(component, 'voltageVdc'), result.availablePowerMw > 0 ? optionalParameterNumber(component, 'nominalVoltageVdc', 125) : 0)
+    context.write(componentVariablePath(component, 'voltageVdc'), result.availablePowerMw > 0 ? libraryParameterNumber(component, 'nominalVoltageVdc') : 0)
     context.write(componentVariablePath(component, 'chargerAvailable'), chargerAvailable)
     context.write(componentVariablePath(component, 'batteryConnectionClosed'), batteryConnected)
     context.write(componentVariablePath(component, 'storedEnergyMj'), result.energyMj)
@@ -413,7 +413,7 @@ const inverterBehavior: ComponentBehaviorDefinition = {
   reads: ['incoming electrical availablePowerMw'],
   writes: ['energized', 'availablePowerMw', 'voltageFraction'],
   update: ({ system, component, context }): void => {
-    const result = passThroughAvailablePower(system, component, context, parameterNumber(component, 'nominalPowerMw'), optionalParameterNumber(component, 'efficiencyFraction', 0.95))
+    const result = passThroughAvailablePower(system, component, context, parameterNumber(component, 'nominalPowerMw'), libraryParameterNumber(component, 'efficiencyFraction'))
     context.write(componentVariablePath(component, 'energized'), result.energized)
     context.write(componentVariablePath(component, 'availablePowerMw'), result.availablePowerMw)
     context.write(componentVariablePath(component, 'voltageFraction'), result.voltageFraction)

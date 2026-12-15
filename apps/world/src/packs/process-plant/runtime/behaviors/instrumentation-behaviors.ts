@@ -67,7 +67,7 @@ const deltaTChannelReadings = (system: CompiledProcessPlant, channel: CompiledCo
   const deltaT = hot - cold
   const averageTemperature = (hot + cold) / 2
   // dT0 and T' are the loop delta-T and Tavg the core's own heat balance gives at rated power.
-  const rated = reactorInitialThermalState({ ...core.parameters as Record<string, unknown>, initialPowerFraction: 1 })
+  const rated = reactorInitialThermalState({ ...core, parameters: { ...core.parameters as Record<string, unknown>, initialPowerFraction: 1 } })
   const ratedDeltaT = rated.outlet - rated.inlet
   const ratedAverageTemperature = (rated.outlet + rated.inlet) / 2
   const pressureDeviation = context.readNumber(componentVariablePath(pressurizer, 'pressureMPa')) - parameterNumber(pressurizer, 'nominalPressureMPa')
