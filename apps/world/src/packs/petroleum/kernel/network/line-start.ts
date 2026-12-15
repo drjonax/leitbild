@@ -14,7 +14,7 @@ import { factorDense, isDomainRefusal, solveDense } from './integrator-f2.ts'
 import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, type EndLink, type LineGeometry } from '../equipment/line.ts'
 import { bracketedRoot, type DriftTable } from '../equipment/drift.ts'
 import type { PropertyFace } from '../properties/face.ts'
-import { stateAtPT, type FlashSettings, type FlashState } from '../properties/uv.ts'
+import { stateAtPT, unlogged, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import { unsupported } from '../unsupported.ts'
 
@@ -50,9 +50,18 @@ const probe = <T>(at: (h: number) => T, h: number): { readonly h: number; readon
   try { return { h, f: at(h) } } catch (e) { if (!isDomainRefusal(e)) throw e; return { h: -h, f: at(-h) } }
 }
 
+/** SD-02 (D2-70): the refusal of a face that cannot close because an active component of the throughput is held only
+ * by D-8-absent phases of the cell's state (e.g. an ion whose aqueous phase is D-8 absent): the reported split, which
+ * every face draws, carries none of it. Read only after a solve has failed; it changes no value. */
+const absentOnly = (moles: Float64Array, state: FlashState, active: ReadonlyArray<number>): number | undefined =>
+  active.find(i => moles[i]! > 0 && !(state.split.moles.reduce((s, m) => s + m[i]!, 0) > 0))
+const refuseAbsentOnly = (where: string, i: number): never =>
+  unsupported('a later case (an active component carried only by a D-8-absent phase; D2-70)', `${where}: component ${i} of the throughput is held only by a D-8-absent phase, which no face draws (D2-70), so the face cannot carry it`)
+
 /** Damped Newton with a forward-difference Jacobian on F(u) (max-norm backtracking; a trial with a non-positive mole
- * count, or outside a law's domain (D2-33), is a failed trial; with every trial failed the last refusal is raised). */
-const newton = (F: (u: Float64Array) => Float64Array, u0: Float64Array, step: (u: Float64Array, i: number) => number, positive: (u: Float64Array) => boolean, cap: number, what: string): { readonly u: Float64Array; readonly size: number } => {
+ * count, or outside a law's domain (D2-33), is a failed trial; with every trial failed the last refusal is raised).
+ * `cause`, read only on failure, names a refusal more specific than non-convergence (SD-02). */
+const newton = (F: (u: Float64Array) => Float64Array, u0: Float64Array, step: (u: Float64Array, i: number) => number, positive: (u: Float64Array) => boolean, cap: number, what: string, cause: (u: Float64Array) => void = () => {}): { readonly u: Float64Array; readonly size: number } => {
   let u = Float64Array.from(u0), r = F(u)
   const norm = (v: Float64Array) => v.reduce((m, x) => Math.max(m, Math.abs(x)), 0)
   for (let k = 0; k < cap; k++) {
@@ -69,6 +78,7 @@ const newton = (F: (u: Float64Array) => Float64Array, u0: Float64Array, step: (u
       try { const rt = F(trial); refused = undefined; if (norm(rt) < size) { u = trial; r = rt; done = true; break } } catch (e) { if (!isDomainRefusal(e)) throw e; refused = e }
     }
     if (!done && refused !== undefined) throw refused
+    if (!done) cause(u)
     if (!done) return unsupported('init-f2 (line start)', `${what}: no decrease below scaled residual ${size} (the face law does not carry the throughput here)`)
   }
   return { u, size: norm(r) }
@@ -107,7 +117,14 @@ export const consistentLineStart = (input: LineStartInput): LineStart => {
       const floor = total * 1e-6 * V / cells[k]!.state.V_m3 // xbuild:literal numerical: FD floor 1e-6 of the cell's moles
       const step = (u: Float64Array, j: number) => Math.sqrt(Number.EPSILON) * (j < active.length ? Math.max(u[j]!, floor) : Math.max(Math.abs(u[j]!), 1))
       const u0 = Float64Array.from([...active.map(i => cells[k]!.N[i]!), Math.log(cells[k]!.state.pressure_Pa), faces[k]!])
-      const { m, p, w } = unpack(newton(F, u0, step, u => active.every((_, j) => u[j]! > 0), cellIterations, `cell ${k + 1} of ${geometry.itemId}`).u)
+      const cause = (u: Float64Array) => { // SD-02: read only when the cell solve has failed
+        const { m, p } = unpack(u), where = `cell ${k + 1} of ${geometry.itemId}`
+        let a: FlashState | undefined
+        try { a = unlogged(() => at(m, p, T)) } catch { return }
+        const i = absentOnly(m, a, active)
+        if (i !== undefined) refuseAbsentOnly(where, i)
+      }
+      const { m, p, w } = unpack(newton(F, u0, step, u => active.every((_, j) => u[j]! > 0), cellIterations, `cell ${k + 1} of ${geometry.itemId}`, cause).u)
       cells[k] = { N: m, state: at(m, p, T) }
       faces[k] = w
     }
@@ -175,7 +192,10 @@ export const consistentLineStart = (input: LineStartInput): LineStart => {
     size = worst()
     if (size <= lineStartTolerance) break
   }
-  if (!(size <= lineStartTolerance)) return unsupported('init-f2 (line start)', `the start did not settle in ${shotIterations} passes (worst scaled ${size})`)
+  if (!(size <= lineStartTolerance)) {
+    for (let k = 0; k < N - 1; k++) { const i = absentOnly(cells[k]!.N, cells[k]!.state, active); if (i !== undefined) refuseAbsentOnly(`cell ${k + 1} of ${geometry.itemId}`, i) } // SD-02
+    return unsupported('init-f2 (line start)', `the start did not settle in ${shotIterations} passes (worst scaled ${size})`)
+  }
   return { cells, faces, shots: shots + 1, worstCell_scaled: size }
 }
 

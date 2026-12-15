@@ -41,7 +41,7 @@ export interface FlashState {
   readonly split: PhaseSplit
   /** Phases present in the split, in split order. */
   readonly phases: ReadonlyArray<PhaseAtState>
-  /** V^g / V (OE-13 alpha^g; E-7, E-13 read it). */
+  /** V^g / V (OE-13 alpha^g; E-7, E-13 read it), V the inventory's whole volume, D-8-absent phases included (D2-70). */
   readonly gasVolumeFraction: number
   readonly iterations: number
 }
@@ -79,10 +79,8 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
 /** D2-70 (amends D2-27; page *Phase properties at runtime* item 6, D-8): the split at (p, T) with each phase's D-8 class.
  * A D-8-absent phase keeps its moles (ions it alone carries stay in it); D-8 decides only presence: it is not reported,
  * no outlet draws it, and where the table holds it present at a corner of the cell the state is logged as a mismatch,
- * never raised. No phase leaves the split, so K is never re-based. */
-// spec: model/phase-properties.md#phase-properties-at-runtime
-export const d8Split = (face: PropertyFace, N: Float64Array, p: number, T: number): { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean> } => d8Trace(face, N, p, T)
-/** d8Split with β per K-set phase (a D-8-absent phase flagged `removed`: D2-39's logged split). */
+ * never raised. No phase leaves the split, so K is never re-based. The trace gives β per K-set phase, a D-8-absent
+ * one flagged `removed` (D-8 absent, kept in the balances: D2-70; D2-39's logged split). */
 const d8Trace = (face: PropertyFace, N: Float64Array, p: number, T: number): { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean>; readonly trace: LoggedState['split'] } => {
   const split = splitPhases(N, face.ksetAt(p, T)), n = total(N)
   const absent = split.phases.map((_, j) => split.amounts[j]! > 0 && presenceOf(split.amounts[j]! / n) === 'absent')

@@ -6,8 +6,9 @@ import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import type { FaceField, PropertyFace } from './face.ts'
 import { molarMassesAtPin } from './molar-mass.ts'
 import { loadPropertyTableS2, s2PropertyFace } from './table-s2/adapter.ts'
-import { collectPresenceMismatches, createPresenceLog, createStateLog, d8Split, solvePS, solveUV, stateAtPT, type LoggedState } from './uv.ts'
+import { collectPresenceMismatches, createPresenceLog, createStateLog, solvePS, solveUV, stateAtPT, type LoggedState } from './uv.ts'
 import { splitPhases } from './node-split.ts'
+import { presenceOf } from './freezing.ts'
 import { ValidityEvent } from './validity.ts'
 
 const components = op01FluidBasis.get('components') as ReadonlyArray<string>
@@ -25,6 +26,11 @@ const idealGas: PropertyFace = {
 }
 const N = new Float64Array(components.length); N[methane] = 100
 const settings = { tolerance: 1e-12, maxIterations: 30 }
+/** The one split at (p, T) and each phase's D-8 class (D2-70: no phase leaves the split). */
+const d8 = (face: PropertyFace, x: Float64Array, p: number, T: number) => {
+  const split = splitPhases(x, face.ksetAt(p, T)), n = x.reduce((a, b) => a + b, 0)
+  return { split, absent: split.phases.map((_, j) => split.amounts[j]! > 0 && presenceOf(split.amounts[j]! / n) === 'absent') }
+}
 
 describe('solveUV and solvePS on an ideal-gas face', () => {
   test.each([[5e6, 300, 4e6, 280], [2e5, 350, 1e6, 300], [1e7, 260, 9e6, 270]])('(%p Pa, %p K) from the guess (%p, %p)', (p, T, gp, gT) => {
@@ -113,18 +119,18 @@ describe('D2-70 (amends D2-27): a D-8-absent phase keeps its moles and its V and
   })
   const n = (x: Float64Array) => x.reduce((a, b) => a + b, 0)
   const beta = (w: number) => { const s = splitPhases(feed(w), faceWith('present').ksetAt(5e6, 300)); return s.amounts[1]! / n(feed(w)) }
-  // The water at which the aqueous β crosses the D-8 absent threshold (bisection on the split, the class from d8Split).
+  // The water at which the aqueous β crosses the D-8 absent threshold (bisection on the split, the class from presenceOf).
   const threshold = (() => {
     let [lo, hi] = [1e-6, 1e-3]
-    for (let k = 0; k < 200; k++) { const m = (lo + hi) / 2; if (d8Split(faceWith('present'), feed(m), 5e6, 300).absent[1]) lo = m; else hi = m }
+    for (let k = 0; k < 200; k++) { const m = (lo + hi) / 2; if (d8(faceWith('present'), feed(m), 5e6, 300).absent[1]) lo = m; else hi = m }
     return [lo, hi] as const
   })()
   const VU = (w: number) => { const at = stateAtPT(faceWith('present'), feed(w), 5e6, 300, false); return { V: at.V_m3, U: at.H_J - 5e6 * at.V_m3, nRT: n(feed(w)) * R * 300 } }
   test('the fixture: a D-8-absent aqueous β (0 < β ≤ 1e-6) at w = 1e-5, a boundary one at w = 0.1, the threshold bracketed', () => {
     expect(beta(1e-5) > 0 && beta(1e-5) <= 1e-6).toBe(true)
     expect(beta(0.1) > 1e-6 && beta(0.1) < 0.005).toBe(true)
-    expect(d8Split(faceWith('present'), feed(threshold[0]), 5e6, 300).absent).toEqual([false, true])
-    expect(d8Split(faceWith('present'), feed(threshold[1]), 5e6, 300).absent).toEqual([false, false])
+    expect(d8(faceWith('present'), feed(threshold[0]), 5e6, 300).absent).toEqual([false, true])
+    expect(d8(faceWith('present'), feed(threshold[1]), 5e6, 300).absent).toEqual([false, false])
   })
   // Continuity across β = 1e-6 at fixed (p, T): the change of V and U over a water step that straddles the threshold is
   // the smooth slope's (the same step wholly below and wholly above), not a step (D2-27's removal stepped both).
@@ -161,7 +167,7 @@ describe('D2-70 (amends D2-27): a D-8-absent phase keeps its moles and its V and
     ['water only', 1e-5, 0],
     ['an ion only the absent aqueous phase carries', 1e-5, 1e-9],
   ])('moles: %p — every phase keeps its moles (Σ = N to 1e-12), the ion stays in the absent aqueous phase, nothing refused', (_, w, na) => {
-    const x = feed(w, na), { split, absent } = d8Split(faceWith('present'), x, 5e6, 300)
+    const x = feed(w, na), { split, absent } = d8(faceWith('present'), x, 5e6, 300)
     expect(split.phases).toEqual(['gas', 'aqueous'])
     expect(absent).toEqual([false, true])
     x.forEach((v, i) => expect(Math.abs(split.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
@@ -197,11 +203,15 @@ describe('D2-70: the reference phase D-8 absent keeps its moles; K is not re-bas
     const raw = splitPhases(n, face.ksetAt(5e6, 300))
     const beta = raw.amounts[0]! / n.reduce((a, b) => a + b, 0)
     expect(beta > 0 && beta <= 1e-6).toBe(true)
-    const { value: s, mismatches } = collectPresenceMismatches(() => d8Split(face, n, 5e6, 300))
+    const s = d8(face, n, 5e6, 300)
     expect(s.split.phases).toEqual(['gas', 'oil', 'aqueous'])
     expect(s.absent).toEqual([true, false, false])
-    s.split.moles.forEach((m, j) => expect(Array.from(m)).toEqual(Array.from(raw.moles[j]!)))
     n.forEach((v, i) => expect(Math.abs(s.split.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
+    // The logged split (stateAtPT) is that split: the gas flagged removed at its β, oil and aqueous reported.
+    const { value: at, mismatches, states } = collectPresenceMismatches(() => stateAtPT(face, n, 5e6, 300, false))
+    expect(at.split.phases).toEqual(['oil', 'aqueous'])
+    at.split.moles.forEach((m, j) => expect(Array.from(m)).toEqual(Array.from(raw.moles[j + 1]!)))
+    expect(states.map(x => x.split.map(y => [y.phase, y.beta, y.removed === true]))).toEqual([[['gas', beta, true], ['oil', raw.amounts[1]! / n.reduce((a, b) => a + b, 0), false], ['aqueous', raw.amounts[2]! / n.reduce((a, b) => a + b, 0), false]]])
     expect(mismatches.map(m => m.phases.map(x => [x.phase, x.split, x.table]))).toEqual([[['gas', 'absent', 'present']]])
   })
 })

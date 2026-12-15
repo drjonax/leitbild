@@ -106,14 +106,14 @@ export const hotReferenceState = (outlets: ReadonlyArray<OutletStream>): { reado
 }
 
 /** The online split of `feed` with a state's set, per phase and before any outlet takes it (an F1 inventory draws its
- * outlets by valve). An ion in the feed with no aqueous phase in the split (held in the cell, or removed as D-8 absent
- * by D2-27) is refused as unbuilt (`UnsupportedError`: the page gives no carrier, and the cell is no validity event; a
+ * outlets by valve). An ion in the feed with no aqueous phase in the split (the cell holds none; a D-8-absent aqueous
+ * phase stays in the split, D2-70) is refused as unbuilt (`UnsupportedError`: the page gives no carrier, and the cell is no validity event; a
  * trial iterate backtracks, D2-33); a state the freezing rule catches raises (freezing.ts). */
 // spec: model/phase-properties.md#online-phase-split
 export const splitPhases = (feed: Float64Array, kset: StateKSet): PhaseSplit => {
   const stray = kset.ions.find(c => feed[c]! > 0 && !kset.carried.has(c))
-  if (stray !== undefined) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', `component ${stray} has no K-value and no aqueous phase carries it in cell [${kset.cell.join(', ')}, ${kset.familyId}] (the cell holds the aqueous phase, or the split removed it as D-8 absent)`)
-  // Ions the feed does not carry leave the carried map, so that an absent aqueous phase can leave the split.
+  if (stray !== undefined) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', `component ${stray} has no K-value and no aqueous phase carries it in cell [${kset.cell.join(', ')}, ${kset.familyId}] (the cell holds no aqueous phase)`)
+  // Ions the feed does not carry leave the carried map: only an ion in the feed holds the aqueous phase in the split.
   const carried = new Map([...kset.carried].filter(([c]) => feed[c]! > 0))
   const split = { phases: kset.phases, ...(kset.phases.length === 1 ? whole(feed) : splitOnline(feed, { ...kset, carried })) }
   assertFreezingRule(feed, kset, split)

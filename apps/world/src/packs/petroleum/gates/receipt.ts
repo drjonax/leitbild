@@ -133,8 +133,8 @@ const presenceMismatch = z.object({
 
 const tablePhase = z.enum(['gas', 'oil', 'aqueous'])
 /** S2, D2-39: every logged runtime state of the run (point, volume, the face family the split was read on, p, T, exact
- * composition over `components`, ions included) with the split's β per phase of its K-set (`removed`: D2-27 took the
- * phase out at that β); `sampledAt_s`, a window-boundary sample (Q-LOGSCOPE interim (a), the rule in `scope`).
+ * composition over `components`, ions included) with the split's β per phase of its K-set (`removed`: D-8 absent at
+ * that β, kept in the balances, D2-70; the key keeps its name from D2-27); `sampledAt_s`, a window-boundary sample (Q-LOGSCOPE interim (a), the rule in `scope`).
  * calc/presence-check-s2-run/presence_check.py re-flashes each with the generating model into `output`. */
 export const loggedStatesSchema = z.object({
   label: z.literal('logged runtime states (D2-39)'),

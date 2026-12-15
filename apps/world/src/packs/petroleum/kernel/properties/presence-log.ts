@@ -16,7 +16,8 @@ const merge = (into: Log, m: PresenceMismatch) => {
 }
 let collecting: Log | undefined
 /** D2-39: a solved state as the gate re-flashes it: volume and face family, (p, T), the exact N/ΣN the split received
- * (ions included), and β per phase of the K-set from the first split (a phase D2-27 removed: its β there, `removed`). */
+ * (ions included), and β per phase of the K-set from the one split; `removed`: D-8 absent at that β, kept in the balances
+ * (V, U, S), not reported and drawn by no outlet (D2-70; under D2-27 it was taken out and re-split). */
 export interface LoggedState { readonly volumeId: string; readonly familyId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly moleFraction_mol_per_mol: ReadonlyArray<number>; readonly split: ReadonlyArray<{ readonly phase: TablePhase; readonly beta: number; readonly removed?: true }> }
 let logging: LoggedState[] | undefined
 /** A solved state into the enclosing collection (if any). */

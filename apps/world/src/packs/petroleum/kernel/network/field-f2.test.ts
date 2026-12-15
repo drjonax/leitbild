@@ -133,7 +133,7 @@ describe('NUM-02: presence mismatches are logged at accepted states only', () =>
     volumeId: 'B', familyId: 'ideal', adapter: 'table-s2', tableSha256: '-', gasConstant_J_per_mol_K: 8.314, fields: new Set(),
     ksetAt: (_, T) => ({ outletIds: ['gas', 'aqueous'], phases: ['gas', 'aqueous'], reference: 0, K: [Float64Array.from(components, () => 1), Float64Array.from(components, (_, i) => (i === water ? 1e9 : 1e-3))], carried: new Map(), familyId: 'ideal', cell: [0, 0], ions: [], temperature_K: T, belowFreezingAqueousCorner: false, water }),
     presenceAt: () => ({ familyId: 'ideal', cell: [0, 0], corners: { gas: present, oil: present, aqueous: present } }),
-    propertyAt: (_, field) => (field === 'compressibility_fraction' ? 1 : 0), heatCapacityAt: () => { throw new Error('not read') }, gasGammaAt: () => { throw new Error('not read') },
+    propertyAt: (_, field) => (field === 'compressibility_fraction' ? 1 : field === 'density_kg_per_m3' ? 1000 : 0), /* a finite V for the kept D-8-absent aqueous phase (D2-70) */ heatCapacityAt: () => { throw new Error('not read') }, gasGammaAt: () => { throw new Error('not read') },
   }
   test('the logged states are the start and the accepted steps, never a trial', () => {
     const field = createConnectedField(...parts((_, y) => { stateAtPT(face, feed, 5e6, 300 + y, false) }), options())
@@ -149,7 +149,7 @@ describe('NUM-02: presence mismatches are logged at accepted states only', () =>
     expect(full.states.length).toBe(1)
     expect(full.states[0]!.moleFraction_mol_per_mol.every(Number.isFinite)).toBe(true)
   })
-  test('D2-39: the logged states are the accepted ones (aqueous removed by D-8), and a query adds none', () => {
+  test('D2-39: the logged states are the accepted ones (aqueous D-8 absent, kept in the balances (D2-70), flagged removed), and a query adds none', () => {
     const field = createConnectedField(...parts((_, y) => { stateAtPT(face, feed, 5e6, 300 + y, false) }), options())
     field.advance(0.3)
     const logged = field.loggedStates()
