@@ -211,7 +211,13 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     openingReads: [...loops.map(l => (l.variableId.endsWith(slug) ? range(inv5.offset, nc + 1) : range(inv2.offset, nc + 2))), range(inv2.offset, nc + 2)],
     startGuess: (point, yy) => {
       const s5 = fieldStream('20VA005-gas', point), s2 = fieldStream('20VA002-gas', point)
-      const level = (tag: string, key: string) => (one(op01FieldHotReference.get('fieldEquipment') as ReadonlyArray<Row>, e => e.tag === tag && e.pointId === point, `#fieldEquipment[tag=${tag},pointId=${point}]`) as Row)[key] as number
+      // Every start level is read unchanged; an absent one raises, naming key, element and point: E-14's absent layer
+      // at the start is not built, and no level is defaulted (CR-46: 20VA002's interface level at RC-49; Q-RP3-1 (a)).
+      const level = (tag: string, key: 'liquidLevel_m' | 'oilBayLevel_m' | 'interfaceLevel_m'): number => {
+        const element = `op01-field-hot-reference#fieldEquipment[tag=${tag},pointId=${point}]`
+        const value = one(op01FieldHotReference.get('fieldEquipment') as ReadonlyArray<Row>, e => e.tag === tag && e.pointId === point, element)[key]
+        return typeof value === 'number' ? value : unsupported('a deepen- unit (E-14: a layer absent at the start)', `${element}.${key} (absent at the pin)`)
+      }
       const shell = (h: number) => compartmentVolume(g5, 'shell', h).volume_m3
       f2InventoryStart(inv5, face5, { pressure_Pa: s5.pressure_Pa, temperature_K: s5.temperature_K, feed_mol_per_mol: fieldStream('line-arrival', point).moleFraction_mol_per_mol, liquids: { aqueous_m3: shell(level(slug, 'interfaceLevel_m')), oil_m3: shell(level(slug, 'liquidLevel_m')) - shell(level(slug, 'interfaceLevel_m')) } }, yy)
       const z = ['20VA002-gas', '20VA002-oil', '20VA002-water'].map(id => fieldStream(id, point)).reduce((sum, s) => sum.map((v, i) => v + molesOf(s.massFlow_kg_per_s, s.moleFraction_mol_per_mol)[i]!), new Float64Array(nc))
