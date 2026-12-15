@@ -172,9 +172,10 @@ const mixtureOf = (face: PropertyFace, pressure_Pa: number, temperature_K: numbe
 
 const total = (moles: ReadonlyArray<Float64Array>): Float64Array => moles.reduce((sum, m) => sum.map((v, i) => v + m[i]!), new Float64Array(moles[0]!.length))
 
-/** The mixture of a solved F2 state (in-situ fractions: no slip in a valve, OE-15). `component_mol` is the reported
- * phases' moles (D2-70), not the inventory's N: a D-8-absent phase is drawn by no outlet. `mixtureAt` (TP route, outside
- * D-8) gives N and every phase with moles. */
+/** The mixture of a solved F2 state (in-situ fractions: no slip in a valve, OE-15), over the state's `split` and
+ * `phases`. For a vessel these are the reported phases (D2-70), so `component_mol` is not the inventory's N: a D-8-absent
+ * phase is drawn by no vessel outlet. A line cell's draw passes its held split (`endLinkFlow`, D2-71), so there it is N.
+ * `mixtureAt` (TP route, outside D-8) gives N and every phase with moles. */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 export const mixtureOfState = (face: PropertyFace, state: FlashState): Mixture =>
   mixtureOf(face, state.pressure_Pa, state.temperature_K, total(state.split.moles), state.phases.map(p => ({ phase: p.phase, moles: p.moles, molarMass: p.molarMass_kg_per_mol, molarVolume: p.molarVolume_m3_per_mol, molarEnthalpy: p.molarEnthalpy_J_per_mol })))

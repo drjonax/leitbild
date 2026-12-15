@@ -15,7 +15,6 @@ import { bracketedRoot, buildDriftTable, type DriftTable } from '../equipment/dr
 import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters } from '../equipment/line.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
-import type { PropertyFace } from '../properties/face.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
@@ -81,10 +80,10 @@ export const createLineF2 = (config: {
     })
     let loss = 0
     geometry.cells.forEach((cell, k) => { const q = cellHeatLoss(geometry, cell, views[k]!.state.temperature_K); loss += q; into[k]!.push({ component_mol_per_s: new Float64Array(nc), enthalpy_W: -q }) })
-    const head = linkFlow(links.from, { state: ends.from.state, face: fromFace }, views[0]!.state, 1)
+    const head = linkFlow(links.from, { state: ends.from.state, face: fromFace, donor: 'vessel' }, views[0]!.state, 1)
     // interfaces §12: the platform's port valve (20XV5003) closed: zero flow at any Δp, no law evaluated.
     const closed = ends.to.portValve?.open === false
-    const tail = closed ? { flow: emptyFlow(nc), gasMassFraction: NaN } : linkFlow(links.to, { state: views[N - 1]!.state, face: lineFace }, ends.to.state, y[hv]!)
+    const tail = closed ? { flow: emptyFlow(nc), gasMassFraction: NaN } : linkFlow(links.to, { state: views[N - 1]!.state, face: lineFace, donor: 'line-cell' }, ends.to.state, y[hv]!)
     into[0]!.push(head.flow)
     into[N - 1]!.push(negate(tail.flow))
     layout.inventories.forEach((inv, k) => f2InventoryDerivative(inv, into[k]!, dy))
@@ -93,7 +92,7 @@ export const createLineF2 = (config: {
     return { from: negate(head.flow), to: tail.flow }
   }
   /** OE-15 at an end link (D2-31 holds the start integration's branch). */
-  const linkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream: FlashState, travel: number) =>
+  const linkFlow = (link: EndLink, upstream: Parameters<typeof endLinkFlow>[1], downstream: FlashState, travel: number) =>
     endLinkFlow(link, upstream, downstream, travel, flash, gmf => branches.branchOf(`${link.valveTag}-link`, gmf))
   /** The W rows' scale (plan-RC-47 Settings): A Δp / L between the departure and arrival hot-reference pressures. */
   const faceScale = Math.abs(geometry.area_m2 * (departure.pressure_Pa - arrival.pressure_Pa) / geometry.cells.reduce((s, c) => s + c.length_m, 0))
@@ -132,7 +131,7 @@ export const createLineF2 = (config: {
       start.cells.forEach((c, k) => { const inv = layout.inventories[k]!, f = geometry.cells[k]!.volume_m3 / c.state.V_m3; y.set(c.N.map(v => v * f), inv.offset); y[inv.offset + nc] = f * (c.state.H_J - c.state.pressure_Pa * c.state.V_m3); guesses[k] = { pressure_Pa: c.state.pressure_Pa, temperature_K: c.state.temperature_K } })
       layout.faces.forEach((f, k) => { y[f.offset] = start.faces[k]! })
       // 20HV5001 at the opening that draws the throughput from the start's end cell into the slug catcher's start pressure.
-      demand = openingRoot(h => massOf(endLinkFlow(links.to, { state: start.cells[N - 1]!.state, face: lineFace }, { pressure_Pa: slugCatcher.pressure_Pa } as F2InventoryView['state'], h, flash).flow) - W, 'OP01.S.20HV5001')
+      demand = openingRoot(h => massOf(endLinkFlow(links.to, { state: start.cells[N - 1]!.state, face: lineFace, donor: 'line-cell' }, { pressure_Pa: slugCatcher.pressure_Pa } as F2InventoryView['state'], h, flash).flow) - W, 'OP01.S.20HV5001')
       y[hv] = demand
       y0 = Float64Array.from(y)
     },
@@ -157,7 +156,7 @@ export const createLineF2 = (config: {
     balance: () => ({
       flows: [
         { streamId: `${links.from.valveTag}-link`, from: segments.from, to: segments.line, flow: last.from, heatCapacity_W_per_K: heatCapacityFlow(fromFace, last.fromState!, massOf(last.from)) },
-        { streamId: `${links.to.valveTag}-link`, from: segments.line, to: segments.to, flow: last.to, heatCapacity_W_per_K: heatCapacityFlow(lineFace, views[N - 1]!.state, massOf(last.to)) },
+        { streamId: `${links.to.valveTag}-link`, from: segments.line, to: segments.to, flow: last.to, heatCapacity_W_per_K: heatCapacityFlow(lineFace, { ...views[N - 1]!.state, phases: views[N - 1]!.state.held.phases }, massOf(last.to)) }, // the arrival cell's draw: its held phases (D2-71)
       ],
       heats: [{ segment: segments.line, label: 'OE-16 heat loss to sea', W: -last.loss }],
     }),

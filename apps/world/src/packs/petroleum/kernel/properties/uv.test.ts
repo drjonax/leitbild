@@ -173,10 +173,16 @@ describe('D2-70 (amends D2-27): a D-8-absent phase keeps its moles and its V and
     x.forEach((v, i) => expect(Math.abs(split.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
     expect(split.moles[1]![sodium]).toBe(na)
     expect(split.moles[0]![sodium]).toBe(0)
-    // The reported state leaves the absent phase's moles out: they stay in the inventory, drawn by no outlet.
+    // The reported state leaves the absent phase's moles out: they stay in the inventory, drawn by no vessel outlet.
     const at = stateAtPT(faceWith('present'), x, 5e6, 300, false)
     expect(at.split.moles.length).toBe(1)
     x.forEach((v, i) => expect(Math.abs(at.split.moles[0]![i]! + split.moles[1]![i]! - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
+    // D2-71: the held split (what a line cell donates) is the whole split, Σ = N, with the absent phase at the properties
+    // V and U read (its V and U are the state's less the reported phases').
+    expect(at.held.phases.map(p => p.phase)).toEqual(['gas', 'aqueous'])
+    x.forEach((v, i) => expect(Math.abs(at.held.split.moles.reduce((sum, m) => sum + m[i]!, 0) - v)).toBeLessThanOrEqual(1e-12 * Math.max(v, 1)))
+    expect(Math.abs(at.held.phases.reduce((sum, p) => sum + p.moles * p.molarVolume_m3_per_mol, 0) - at.V_m3)).toBeLessThanOrEqual(1e-12 * at.V_m3)
+    expect(Math.abs(at.held.phases.reduce((sum, p) => sum + p.moles * p.molarEnthalpy_J_per_mol, 0) - at.H_J)).toBeLessThanOrEqual(1e-12 * Math.abs(at.H_J))
   })
   test.each([
     ['D-8 absent (w = 1e-5)', 1e-5, /D-8 absent/],

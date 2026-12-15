@@ -7,7 +7,8 @@
 // Per phase at (p, T): the split's composition gives the runtime molar mass M (ions included); gas v = Z R T / p,
 // oil v from the face's molar volume, aqueous v = M / ρ (the runtime route, `#phase-properties-at-runtime`); molar
 // h = h(J/kg) · M, molar s likewise. D2-70: every phase holding moles counts in V, U and S, a D-8-absent one included;
-// D-8 decides only which phases are reported and drawn (FlashState.split and .phases hold the reported ones).
+// D-8 decides only which phases are reported and which a vessel draws (FlashState.split and .phases hold the reported
+// ones); a line cell donates every phase that holds moles (FlashState.held, D2-71).
 import type { PropertyFace } from './face.ts'
 import { molarMassesAtPin } from './molar-mass.ts'
 import { splitPhases, type PhaseSplit } from './node-split.ts'
@@ -37,16 +38,24 @@ export interface FlashState {
   readonly pressure_Pa: number
   readonly temperature_K: number
   /** The reported split (D2-70): a D-8-absent phase is left out, and its moles, which count in V and U, stay in the
-   * inventory, drawn by no outlet. */
+   * inventory, drawn by no vessel outlet (a line cell donates them: `held`, D2-71). */
   readonly split: PhaseSplit
   /** Phases present in the split, in split order. */
   readonly phases: ReadonlyArray<PhaseAtState>
   /** V^g / V (OE-13 alpha^g; E-7, E-13 read it), V the inventory's whole volume, D-8-absent phases included (D2-70). */
   readonly gasVolumeFraction: number
   readonly iterations: number
+  /** The held split (D2-71, D2-72): every phase of the split that holds moles, a D-8-absent one included, at the
+   * properties D2-70 evaluates (the phases V, U and S sum). Read only where a line cell donates (its face fluxes and a
+   * line end link it feeds); reporting, the presence count, the log and vessel draws read `split` and `phases`. */
+  readonly held: HeldPhases
 }
 
-interface Evaluated { readonly split: PhaseSplit; readonly trace: LoggedState['split']; readonly phases: ReadonlyArray<PhaseAtState>; readonly V: number; readonly H: number; readonly S: number }
+/** Every phase of the online split, D-8 class aside: `split` is the whole split (Σ moles = N), `phases` those of its
+ * phases that hold moles, in split order. */
+export interface HeldPhases { readonly split: PhaseSplit; readonly phases: ReadonlyArray<PhaseAtState> }
+
+interface Evaluated { readonly split: PhaseSplit; readonly trace: LoggedState['split']; readonly phases: ReadonlyArray<PhaseAtState>; readonly held: HeldPhases; readonly V: number; readonly H: number; readonly S: number }
 
 let molarMass: Float64Array | undefined
 /** The phases of N at (p, T) on the face; entropy only when `entropy` (the D-31 guard runs on the fields read). D2-70:
@@ -56,7 +65,7 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
   const M = (molarMass ??= molarMassesAtPin())
   const { split, absent, trace } = d8Trace(face, N, p, T)
   let V = 0, H = 0, S = 0
-  const phases: PhaseAtState[] = []
+  const phases: PhaseAtState[] = [], held: PhaseAtState[] = []
   split.phases.forEach((phase, j) => {
     const x = split.moles[j]!
     const moles = x.reduce((sum, n) => sum + n, 0)
@@ -70,15 +79,17 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
     } catch (e) { throw presence(e, face, phase, split.amounts[j]! / total(N), p, T) }
     V += moles * v; H += moles * h
     if (entropy) S += moles * face.propertyAt(phase, 'entropy_J_per_kg_K', p, T) * Mj
-    if (!absent[j]) phases.push({ phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v })
+    const at: PhaseAtState = { phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v }
+    held.push(at)
+    if (!absent[j]) phases.push(at)
   })
   const kept = split.phases.flatMap((_, j) => (absent[j] ? [] : [j]))
-  return { split: { phases: kept.map(j => split.phases[j]!), amounts: Float64Array.from(kept, j => split.amounts[j]!), moles: kept.map(j => split.moles[j]!), iterations: split.iterations }, trace, phases, V, H, S }
+  return { split: { phases: kept.map(j => split.phases[j]!), amounts: Float64Array.from(kept, j => split.amounts[j]!), moles: kept.map(j => split.moles[j]!), iterations: split.iterations }, trace, phases, held: { split, phases: held }, V, H, S }
 }
 
 /** D2-70 (amends D2-27; page *Phase properties at runtime* item 6, D-8): the split at (p, T) with each phase's D-8 class.
  * A D-8-absent phase keeps its moles (ions it alone carries stay in it); D-8 decides only presence: it is not reported,
- * no outlet draws it, and where the table holds it present at a corner of the cell the state is logged as a mismatch,
+ * no vessel outlet draws it (a line cell's donation carries it: `held`, D2-71), and where the table holds it present at a corner of the cell the state is logged as a mismatch,
  * never raised. No phase leaves the split, so K is never re-based. The trace gives β per K-set phase, a D-8-absent
  * one flagged `removed` (D-8 absent, kept in the balances: D2-70; D2-39's logged split). */
 const d8Trace = (face: PropertyFace, N: Float64Array, p: number, T: number): { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean>; readonly trace: LoggedState['split'] } => {
@@ -117,7 +128,7 @@ const state = (face: PropertyFace, N: Float64Array, e: Evaluated, p: number, T: 
   if (n > 0) logState({ volumeId: face.volumeId, familyId: face.familyId, pressure_Pa: p, temperature_K: T, moleFraction_mol_per_mol: Array.from(N, v => v / n), split: e.trace })
   const gas = e.phases.find(phase => phase.phase === 'gas')
   const volume = V_m3 ?? e.V
-  return { pressure_Pa: p, temperature_K: T, split: e.split, phases: e.phases, gasVolumeFraction: gas === undefined ? 0 : (gas.moles * gas.molarVolume_m3_per_mol) / volume, iterations }
+  return { pressure_Pa: p, temperature_K: T, split: e.split, phases: e.phases, gasVolumeFraction: gas === undefined ? 0 : (gas.moles * gas.molarVolume_m3_per_mol) / volume, iterations, held: e.held }
 }
 const total = (N: Float64Array): number => N.reduce((sum, n) => sum + n, 0)
 const fail = (what: string, settings: FlashSettings, detail: string): never => {

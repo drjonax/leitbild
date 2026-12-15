@@ -36,7 +36,8 @@ const [gamma, M, T1, p1] = [1.4, 0.02, 300, 5e6]
 const cp = gamma / (gamma - 1) * R
 const ps: PsFlash = (N, _S, p, _T) => {
   const T = T1 * (p / p1) ** ((gamma - 1) / gamma)
-  return { pressure_Pa: p, temperature_K: T, split: { phases: ['gas'], amounts: N, moles: [N], iterations: 0 }, phases: [{ phase: 'gas', moles: N[0]!, molarMass_kg_per_mol: M, molarVolume_m3_per_mol: R * T / p, molarEnthalpy_J_per_mol: cp * T, massDensity_kg_per_m3: p * M / (R * T) }], gasVolumeFraction: 1, iterations: 0 } as FlashState
+  const split = { phases: ['gas' as const], amounts: N, moles: [N], iterations: 0 }, phases = [{ phase: 'gas' as const, moles: N[0]!, molarMass_kg_per_mol: M, molarVolume_m3_per_mol: R * T / p, molarEnthalpy_J_per_mol: cp * T, massDensity_kg_per_m3: p * M / (R * T) }]
+  return { pressure_Pa: p, temperature_K: T, split, phases, gasVolumeFraction: 1, iterations: 0, held: { split, phases } } satisfies FlashState // one phase: held = reported (D2-71)
 }
 const gasInlet: Mixture = { pressure_Pa: p1, temperature_K: T1, component_mol: Float64Array.of(1), mass_kg: M, gasMassFraction: 1, density_kg_per_m3: p1 * M / (R * T1), enthalpy_J_per_kg: cp * T1 / M, entropy_J_per_K: 0 }
 

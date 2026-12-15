@@ -121,12 +121,21 @@ export const lineEndLink = (geometry: LineGeometry, end: 'from' | 'to', volumeId
 
 type PhaseLump = { readonly mass: number; readonly volume: number; readonly moles: Float64Array; readonly enthalpy: number }
 
-/** The cell's gas and its one liquid field (oil and aqueous together, OE-13), by mass, volume, moles and enthalpy. */
-const lumps = (state: FlashState): { readonly gas: PhaseLump; readonly liquid: PhaseLump } => {
-  const nc = state.split.moles[0]!.length
-  const lump = (liquid: boolean): PhaseLump => state.phases.reduce((sum, p) => (p.phase !== 'gas') !== liquid ? sum : {
+/** Who donates a draw: a line cell donates every phase of its held split (D2-71, D2-72: a D-8-absent phase included, at
+ * the properties D2-70 evaluates); a vessel (the manifold behind the departure link) only its reported phases (D-8,
+ * E-6/E-7). */
+export type LinkDonor = 'line-cell' | 'vessel'
+/** A line cell's state as it donates: its held split and phases in place of the reported ones. */
+const donated = (state: FlashState): FlashState => ({ ...state, split: state.held.split, phases: state.held.phases })
+
+/** The cell's gas and its one liquid field (oil and aqueous together, OE-13), by mass, volume, moles and enthalpy, over
+ * every phase the cell holds (D2-71). */
+const lumps = (cell: FlashState): { readonly gas: PhaseLump; readonly liquid: PhaseLump } => {
+  const { split, phases } = cell.held
+  const nc = split.moles[0]!.length
+  const lump = (liquid: boolean): PhaseLump => phases.reduce((sum, p) => (p.phase !== 'gas') !== liquid ? sum : {
     mass: sum.mass + p.moles * p.molarMass_kg_per_mol, volume: sum.volume + p.moles * p.molarVolume_m3_per_mol, enthalpy: sum.enthalpy + p.moles * p.molarEnthalpy_J_per_mol,
-    moles: sum.moles.map((v, i) => v + state.split.moles[state.split.phases.indexOf(p.phase)]![i]!),
+    moles: sum.moles.map((v, i) => v + split.moles[split.phases.indexOf(p.phase)]![i]!),
   }, { mass: 0, volume: 0, moles: new Float64Array(nc), enthalpy: 0 })
   return { gas: lump(false), liquid: lump(true) }
 }
@@ -189,18 +198,21 @@ export const cellHeatLoss = (geometry: LineGeometry, cell: LineCell, temperature
 
 /** OE-15 link flow from `upstream` to `downstream` (mixture at in-situ fractions, no slip in a valve) by the law the
  * upstream gas mass fraction selects (HY-4); γ from the upstream face's `gasGammaAt` (D2-13). 0 at zero travel. The
- * gas form needs x_T of the whole link, which a valve-and-pipe series does not have: it raises. Δp ≤ 0 raises. */
+ * gas form needs x_T of the whole link, which a valve-and-pipe series does not have: it raises. Δp ≤ 0 raises. A line
+ * cell upstream donates its held split, and the HEM throat of its draw reads the throat state's held split likewise
+ * (D2-71, D2-72); a vessel upstream donates its reported phases. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream: FlashState, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
-  const mix = mixtureOfState(upstream.face, upstream.state)
+export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor }, downstream: FlashState, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
+  const draw = upstream.donor === 'line-cell' ? donated : (state: FlashState) => state
+  const mix = mixtureOfState(upstream.face, draw(upstream.state))
   const [p1, p2] = [upstream.state.pressure_Pa, downstream.pressure_Pa]
   // D2-31: `branchOf` holds init's start-integration branch; else the real switch.
   const law: MultiphaseLaw = branchOf?.(mix.gasMassFraction) ?? hy4Law(mix.gasMassFraction)
   const f = inherentCharacteristic(link.characteristic, travel)
   const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2) ** (-1 / 2)
   let massFlow = 0
-  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = hemFlow((N, S, p, T) => solvePS(upstream.face, N, S, p, T, settings), mix, C, p2)
+  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings)), mix, C, p2)
   else if (C > 0) {
     if (link.pressureDropRatioFactor_fraction === undefined || Number.isFinite(link.pipeCoefficient_m2)) return unsupported('CR-39 (x_T of a link series)', `the gas form on ${link.valveTag} at gas mass fraction ${mix.gasMassFraction}`)
     if (!(p2 < p1)) return unsupported('plan-RC-13 (link reverse flow)', `${link.valveTag} at Δp ${p1 - p2}`)
