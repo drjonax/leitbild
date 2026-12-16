@@ -140,7 +140,7 @@ export const rc52WindowLoop = (field: Pick<ConnectedField, 'advance' | 'sampleLo
 
 /** RC-52 at `end`, up to `cap_s` after the step (D2-41's cap; a shorter cap is a smoke or a test). */
 // spec: model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const runRc52End = (input: Omit<Rc47PointInput, 'pointId'>, end: Rc52End, cpu_s: () => number, cap_s = rc52Cap_s): Rc52EndRun => {
   const notRun = rc52EndsNotRun[end]
   if (notRun !== undefined) throw new Error(`refused: RC-52 at ${end} is ${notRun.reason}`)

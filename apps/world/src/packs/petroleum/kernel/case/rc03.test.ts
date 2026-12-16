@@ -2,6 +2,7 @@
 // from it against op01-rc-reference-outputs#rc03, the surge from the blocks, and one headless F1 run of RC-03 through
 // fieldFromPlatforms (keys and the receipt schema). 20LIC1001's peak is expected red (W-18 / CR-35).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from '../../tools/case-gate.ts'
 import { caseReceiptSchema } from '../../gates/receipt.ts'
 import type { ProcessValues } from '../network/subsystem.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
@@ -12,7 +13,7 @@ import { advanceSampled, createCaseSampler } from './sampler.ts'
 const inputs = rc03CaseInputsAtPin()
 const truthOf = (values: Readonly<Record<string, number>>): ProcessValues => ({ read: id => values[id] ?? Number.NaN })
 
-describe('the case sampler', () => {
+describeCase('the case sampler', () => {
   test('extrema, the last instant outside a band, strict crossings and the envelope flag', () => {
     const sampler = createCaseSampler([{ variableId: 'level.V', band: { centre: 1, halfWidth: 0.1 }, limits: [{ id: 'hi', direction: 'high', value: 1.5 }, { id: 'lo', direction: 'low', value: 0.5 }], envelope: { low: 0.5, high: 1.5 } }])
     // 1.5 is on the limit (inside); 1.6 enters past it once, 1.7 stays past, 1.2 leaves, 1.6 enters again; 1.05 settles.
@@ -37,7 +38,7 @@ describe('the case sampler', () => {
   })
 })
 
-describe('RC-03 keys on a synthetic trace', () => {
+describeCase('RC-03 keys on a synthetic trace', () => {
   const sampled = rc03Sampled(inputs, '20VA001')
   test('the sampler logs the three 20VA001 levels, bands on the two loops only (weir section: limits only)', () => {
     expect(sampled.map(v => [v.variableId, v.band?.centre, v.limits?.length])).toEqual([['level.20VA001', undefined, 2], ['oilBayLevel.20VA001', 1.38, 2], ['interfaceLevel.20VA001', 1.06, 2]])
@@ -63,7 +64,7 @@ describe('RC-03 keys on a synthetic trace', () => {
   })
 })
 
-describe('the RC-03 surge', () => {
+describeCase('the RC-03 surge', () => {
   test('on the scan grid from t₀ for the design duration; zero outside, right-continuous at both edges', () => {
     const surge = rc03Surge(inputs, loadPropertyTable(), { streamId: 'wells-inlet', fieldLifePoint: 'plateau' })
     expect(surge.steps.map(s => s.t_s)).toEqual([inputs.surgeStart_s, inputs.surgeStart_s + inputs.designSurgeDuration_s])
@@ -74,7 +75,7 @@ describe('the RC-03 surge', () => {
   })
 })
 
-describe('RC-03 headless on F1', () => {
+describeCase('RC-03 headless on F1', () => {
   test('one run through fieldFromPlatforms: the three keys, green against the CR-35 references (pin 02d3c7a6), parsed by the receipt schema', () => {
     const table = loadPropertyTable()
     const feed = { streamId: 'wells-inlet', fieldLifePoint: 'plateau' }

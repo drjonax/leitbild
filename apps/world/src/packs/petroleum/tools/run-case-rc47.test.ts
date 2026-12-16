@@ -3,6 +3,7 @@
 // schema (keys over the points, perf with Newton iterations, Jacobian refreshes and phase CPU, γ states, the HY-4
 // record, the implied-heat log; steadiness only per point, SE-R08).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from './case-gate.ts'
 import { caseReceiptSchema } from '../gates/receipt.ts'
 import { phasePropertiesTableS2Meta } from '../blocks/phase-properties-table-s2.ts'
 import { rc47Outcome } from './run-case.ts'
@@ -37,7 +38,7 @@ const double = (inputs: Rc47PointInput[]) => (input: Rc47PointInput): Rc47PointR
   }
 }
 
-describe('RC-47 case entry', () => {
+describeCase('RC-47 case entry', () => {
   test('two points through the codec and the double: the receipt fields parse, keys and perf summed', async () => {
     const inputs: Rc47PointInput[] = []
     const scenario = await Bun.file(rc47ScenarioPath).json()

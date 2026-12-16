@@ -148,7 +148,7 @@ export const runningFieldClosure = (field: Pick<ConnectedField, 'system' | 'bala
 
 /** RC-47 at `input.pointId`. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const runRc47Point = (input: Rc47PointInput, cpu_s: () => number): Rc47PointRun => {
   const { pointId } = input, held = heldAtPoint(pointId, input.connections)
   const timed = <T>(run: () => T): readonly [T, number] => { const cpu0 = cpu_s(), out = run(); return [out, cpu_s() - cpu0] }

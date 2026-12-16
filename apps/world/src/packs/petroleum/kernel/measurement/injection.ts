@@ -23,7 +23,7 @@ export interface SignalFailure {
 export interface ArmableMeasurement extends Measurement { readonly arm: (failures: ReadonlyArray<SignalFailure>) => void }
 
 /** Fail-high of `tag` at its signal row's `rangeHigh_si` (op01-signals-s2, codegen), quality good, from `from_s`. */
-// spec: interfaces/signal-register.md#measurements-and-states-s2
+// spec: interfaces/signal-register.md#measurements-and-states
 // spec: connections/hub-inlet-and-slug-catcher.md#measurement-control-and-failure
 export const failHigh = (tag: string, from_s: number): SignalFailure => {
   const value = one(op01SignalsS2.get('signals') as ReadonlyArray<{ readonly tagId: string; readonly rangeHigh_si?: unknown }>, row => row.tagId === tag, `op01-signals-s2 row ${tag}`).rangeHigh_si
@@ -55,12 +55,12 @@ const tripKey = /^(op01-s-mp-separator#|op01-s-hub-inlet#)(oilBayLevel|interface
 const stackKey = /^op01-design-basis-s2#pressureStacksS2\[volumeId=[^\]]+\]\.trip(?:Low|High)Pressure_Pa$/
 
 /** Whether `tripBindingOf` binds `limit` (an F2 volume's trip key; the part's truth may still lack the variable). */
-// spec: interfaces/signal-register.md#measurements-and-states-s2
+// spec: interfaces/signal-register.md#measurements-and-states
 export const tripBindable = (limit: string): boolean => stackKey.test(limit) || tripKey.test(limit)
 
 /** A safety-node transmitter's binding by its row's `limit`: a 20VA005 or 20VA002 trip key, or an S2 pressure stack
  * (the line's: its first cell from the `from` end, 13PT0011, Q-PLAN14-2 (a)). Any other key is refused. */
-// spec: interfaces/signal-register.md#measurements-and-states-s2
+// spec: interfaces/signal-register.md#measurements-and-states
 // spec: connections/multiphase-pipeline.md#measurement-control-and-failure
 export const tripBindingOf = (tag: string, limit: string): TagBinding => {
   if (stackKey.test(limit)) return bindingOf(tag, limit)

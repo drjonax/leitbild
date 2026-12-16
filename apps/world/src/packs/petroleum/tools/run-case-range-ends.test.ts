@@ -2,6 +2,7 @@
 // the codec as the reference expects, and rcNNCheckError_count counts the three clauses of the key note from a junit
 // fixture and an RC-47 receipt fixture (SE-R02).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from './case-gate.ts'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +24,7 @@ const rc47 = (points: Array<[string, boolean]>, at = commit) => {
   return path
 }
 const junit = (failing: ReadonlyArray<string>) => {
-  const ids = ['AR-03-in-producers_count-at-min', 'AR-05-in-producers-min', 'AR-11-in-V5-warning-RC-48', 'AR-11-in-V5-corner-producers-min-route-min', 'AR-03-out-producers_count-below-min',
+  const ids = ['AR-03-in-producers_count-at-min', 'AR-05-in-producers-min', 'AR-11-contrast-V5-warning-RC-48', 'AR-11-in-V5-corner-producers-min-route-min', 'AR-03-out-producers_count-below-min',
     'AR-13-in-min', 'AR-11-in-V5-corner-producers-max-route-min', 'AR-13-out-min', 'AR-11-out-V5-route-below-RC-50']
   const path = join(dir, `junit-${failing.join('-') || 'none'}.xml`)
   writeFileSync(path, `<testsuites><testsuite name="s">${ids.map(id => `<testcase name="${id}">${failing.includes(id) ? '<failure message="x" />' : ''}</testcase>`).join('')}</testsuite></testsuites>`)
@@ -31,14 +32,14 @@ const junit = (failing: ReadonlyArray<string>) => {
 }
 const run = (caseId: string, options: Record<string, string>) => rangeEndOutcome(caseId, { scenario: { ...scenario, runLength_s: 0 }, substeps: 1, points: [], option: name => options[name], commit })
 
-// RC-48's compile warning follows the live joint region (owner Q-P5-1 (a): no box with `warning` contains its point at
-// 839f655a), not the reference block, whose rc48 item still names the S2-42 warning (wiki issue, repin-2).
+// RC-48's compile warning follows the live joint region (owner Q-P5-1 (a): no box with `warning` contains its point).
+// Since 4594eb4d (repin-3) the reference block agrees: no expected warning, test AR-11-contrast-V5-warning-RC-48.
 const { perWell, verifiedRanges } = readScenarioInputs().s2
 const rc48 = (op01CMultiphasePipeline.get('linePackResults') as ReadonlyArray<{ pointId: string; producers_count?: number; routeLength_m: number }>).find(p => p.pointId === 'RC-48')!
 const rc48Warnings = (verifiedRanges?.jointRegion ?? []).filter(box => box.warning !== undefined && box.routeLength_m[0] <= rc48.routeLength_m && rc48.routeLength_m <= box.routeLength_m[1]
   && box.gasRate_Sm3_per_s[0] <= rc48.producers_count! * perWell.gas && rc48.producers_count! * perWell.gas <= box.gasRate_Sm3_per_s[1]).map(box => box.warning!.code)
 
-describe('range-end instantiation through the codec', () => {
+describeCase('range-end instantiation through the codec', () => {
   test.each([['RC-48', 2, rc48Warnings], ['RC-49', 8, []], ['RC-50', 3900, []]] as const)('%s at %p: admitted with warnings %p', async (caseId, value, warnings) => {
     const at = scenarioAtEnd(scenario, caseId)
     expect(at.value).toBe(value)
@@ -47,7 +48,7 @@ describe('range-end instantiation through the codec', () => {
   })
 })
 
-describe('rcNNCheckError_count (key note: refused instantiation, failing tests at the end, not steady)', () => {
+describeCase('rcNNCheckError_count (key note: refused instantiation, failing tests at the end, not steady)', () => {
   test('RC-48 all clear: 0, capped label, the steady run linked by sha256', async () => {
     const outcome = await run('RC-48', { rc47: rc47([['rf1', true], ['RC-48', true]]), junit: junit([]) })
     expect(outcome.keys).toEqual([{ key: 'rc48CheckError_count', status: 'measured', value: 0, elements: [{ error: 0 }], label: 'lead criterion (W2-01)' }])

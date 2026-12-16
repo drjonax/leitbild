@@ -81,7 +81,7 @@ export const rc53Arming = (): SafetyArming => ({ nodes: ['OP01.S.NODE.PSD-1', 'O
 
 /** The SIF key's value: (closure − detection) − processSafetyTime_s, floored at 0; `closed_s` undefined (no closure in
  * the run) counts as `runLength_s`; `detected_s` undefined (LALL never reached) is refused as a check failure. */
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const rc53SifExceedance = (detected_s: number | undefined, closed_s: number | undefined, runLength_s: number, processSafetyTime_s: number): number =>
   detected_s === undefined ? unsupported('code-rc53', 'the SIF response with LALL never reached (a check failure)') : Math.max(0, (closed_s ?? runLength_s) - detected_s - processSafetyTime_s)
 
@@ -89,7 +89,7 @@ export const rc53SifExceedance = (detected_s: number | undefined, closed_s: numb
  * A must item (final element, SB or LB latch, first-out) is fixed once met; a must-not item (LB must not latch, must not
  * act) only once violated, since the rest of the run could still violate it; the LALL detection once detected. The key
  * is measured only where this is empty, otherwise absent with the stop reason. */
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const rc53CheckUndetermined = (errors: ReadonlyArray<EndStateError>, expected: ExpectedEndState, detected_s: number | undefined): ReadonlyArray<string> => {
   const mustNot = new Set<EndStateError['item']>(['lbMustNotLatch', 'mustNotAct'])
   const unmet = errors.filter(e => !mustNot.has(e.item)).map(e => `${e.item} ${e.tag} (${e.detail})`)
@@ -105,13 +105,13 @@ export const referenceItems = (stem: 'rc53' | 'rc14', key: string): ReadonlyArra
     .filter(r => r.role !== 'context' && r.measuredKey.endsWith(`#${key}`)).flatMap(r => r.items.map(i => ({ ...i, role: r.role })))
 
 /** A closed-form closure instant, kept only if the run reached it (a valve still stroking at the run's end is not closed). */
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const reached = (closed_s: number | undefined, simulated_s: number): number | undefined => (closed_s !== undefined && closed_s <= simulated_s ? closed_s : undefined)
 
 /** Advance to each target `next` gives (undefined: done), sampling the logged states at window ends (D2-51); a validity
  * event or an unsupported escaping `advance` ends the run with Rc52Stop's shape (D2-54), any other error propagates.
  * `simulated_s` is the time reached: the field's time, or the last completed scan when a stop came mid-window. */
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const transientRun = (field: Pick<ConnectedField, 'advance' | 'sampleLoggedStates' | 'subscribe' | 'watch' | 'time_s'>, next: (t_s: number) => { readonly to_s: number; readonly window: boolean } | undefined) => {
   const reports: F2AdvanceReport[] = []
   let stopped: Rc52Stop | undefined, eventAt_s = Number.NaN, accepted_s = field.time_s(), scanned_s = field.time_s()
@@ -133,7 +133,7 @@ export const transientRun = (field: Pick<ConnectedField, 'advance' | 'sampleLogg
 /** RC-53 at rf1 (the case's only point), run for `rc53RunLength_s()`; a stop keeps every record up to it (D2-54). */
 // spec: model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer
 // spec: model/reference-cases.md#s2-reference-outputs
-// spec: model/reference-cases.md#s2-gate-keys-per-case
+// spec: model/reference-cases.md#gate-keys-per-case
 export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => number): Rc53Run => {
   const cpu0 = cpu_s(), runLength_s = rc53RunLength_s()
   const { field, options } = connectedFieldAt({ ...input, pointId: 'rf1' }, { connections: input.connections, mpPressureHeld: true })

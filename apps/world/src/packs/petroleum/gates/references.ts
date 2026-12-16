@@ -32,7 +32,7 @@ export interface ReferenceBlock<K extends string = string> {
   readonly require: (key: K, need: string) => unknown
 }
 
-// spec: model/reference-cases.md#reference-outputs-6
+// spec: model/reference-cases.md#reference-outputs
 /** Only `gated` groups count; an item's own tolerance wins over its group's. Context and logged groups never gate.
  * `gateFence` is the slice's gate fence (`op01-s1-gates`, `op01-s2-gates`); a group naming another fence is refused. */
 export const referenceLookup = <K extends string>(block: ReferenceBlock<K>, caseId: string, gateFence: string): ReferenceLookup => {
@@ -49,7 +49,7 @@ export const referenceLookup = <K extends string>(block: ReferenceBlock<K>, case
   }
 }
 
-// spec: model/reference-cases.md#reference-outputs-6
+// spec: model/reference-cases.md#reference-outputs
 /** Case keys of the block still listed as proposed (reported; a stage exit fails on them). */
 export const proposedReferences = <K extends string>(block: ReferenceBlock<K | 'proposed'>): string[] =>
   z.array(z.string()).parse(block.require('proposed', 'the proposed list of the reference outputs'))

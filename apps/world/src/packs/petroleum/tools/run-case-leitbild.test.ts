@@ -1,9 +1,10 @@
 // RC-01 inside a World Run through the scripted operator client agrees exactly with the headless run (short run).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from './case-gate.ts'
 import rf1Case from '../kernel/case/rf1-case.json'
 import { runRc01InLeitbild, scriptedOperatorClientId } from './run-case-leitbild.ts'
 
-describe('run-case-leitbild', () => {
+describeCase('run-case-leitbild', () => {
   test('RC-01 read through world.petroleum.stream-flows as the operator equals the headless run', async () => {
     const result = await runRc01InLeitbild(rf1Case, 10)
     expect(result.client).toEqual<object>({ actorId: `actor:human:${scriptedOperatorClientId}`, role: 'operator', clientId: scriptedOperatorClientId })

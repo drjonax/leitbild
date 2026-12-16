@@ -1,7 +1,7 @@
 {
   "note": "Machine form of the module budgets in petroKB xbuild/runs/2026-12-09-s1/plan.md, written by the lead. A module is a path prefix under the pack; the longest matching prefix wins. `headings` are the only `spec:` targets the module may name; an entry without `#` admits every heading of that page. `estimate` is lines of non-test code; the check fails past 1.5x. Plumbing modules have no headings and may export without spec lines.",
   "run": "2026-12-12-s2",
-  "pin": "839f655a5df3d85da8bd253d724d9381408bca9b",
+  "pin": "4594eb4dd33579a39763d2a0d3c3a50027a8063e",
   "modules": {
     "scenario/": {
       "estimate": 1100,
@@ -39,10 +39,9 @@
         "field/connection-items.md#routing-factor",
         "field/reference-configurations.md",
         "field/reference-configurations.md#rf-1-connection-items-s2",
-        "field/reference-configurations.md#rf-1-instances-at-the-rf-1-point-s2",
+        "field/reference-configurations.md#rf-1",
         "interfaces/control-location-state.md#states",
         "templates/parameters-and-ports.md#connection-parameter-ranges-in-s2",
-        "templates/parameters-and-ports.md#ports-in-s1",
         "templates/parameters-and-ports.md#ports-in-s2"
       ],
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit): S2 field rules (split into field-rules/ per group) | REL assembly-s2: 1100"
@@ -190,7 +189,7 @@
       ],
       "headings": [
         "model/build-readiness.md#keys-per-gate",
-        "model/reference-cases.md#reference-outputs-6",
+        "model/reference-cases.md#reference-outputs",
         "model/reference-cases.md#how-every-case-runs",
         "model/reference-cases.md#gate-keys-per-case"
       ],
@@ -255,7 +254,7 @@
         "model/reference-cases.md#rc-02-field-life-points",
         "model/reference-cases.md#reference-outputs",
         "model/hot-reference.md#closure-per-system",
-        "model/reference-cases.md#reference-outputs-1",
+        "model/reference-cases.md#rc-02-reference-outputs",
         "model/reference-cases.md#how-every-case-runs",
         "control/master-alarm-database.md#selected-values",
         "systems/separation/hp-separator.md#selected-values",
@@ -381,7 +380,7 @@
       "headings": [
         "systems/separation/hp-separator.md#instrumentation-and-visibility",
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
-        "interfaces/signal-register.md#measurements-and-states-s2",
+        "interfaces/signal-register.md#measurements-and-states",
         "connections/hub-inlet-and-slug-catcher.md#measurement-control-and-failure",
         "connections/multiphase-pipeline.md#measurement-control-and-failure"
       ],
@@ -418,7 +417,7 @@
       "estimate": 110,
       "headings": [
         "model/reference-cases.md#rc-03-hp-separator-inlet-surge",
-        "model/reference-cases.md#reference-outputs-2",
+        "model/reference-cases.md#rc-03-reference-outputs",
         "model/reference-cases.md#how-every-case-runs",
         "control/loops-separation.md#selected-values",
         "basis/fluid-characterisation.md#component-set-and-index-order",
@@ -635,8 +634,8 @@
       ],
       "headings": [
         "model/phase-properties.md#phase-properties-at-runtime",
-        "model/phase-properties.md#s2-stream-families",
-        "model/phase-properties.md#s2-on-the-s12-basis",
+        "model/phase-properties.md#carl-gustaf-line-hub-inlet-and-rf-1-families",
+        "model/phase-properties.md#carl-gustaf-and-rf-1-table",
         "model/phase-properties.md#phase-presence"
       ],
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit) | REL plan-rc47 (2026-12-12-s2)"
@@ -669,7 +668,7 @@
       "headings": [
         "model/reference-cases.md#rc-47-field-and-segment-closure",
         "model/reference-cases.md#s2-reference-outputs",
-        "model/reference-cases.md#s2-gate-keys-per-case"
+        "model/reference-cases.md#gate-keys-per-case"
       ],
       "reason": "plan-RC-47"
     },
@@ -875,10 +874,10 @@
       "headings": [
         "model/reference-cases.md#rc-52-cfg-1-separator-level-control-at-both-mixed-inflow-rate-ends",
         "model/reference-cases.md#s2-reference-outputs",
-        "model/reference-cases.md#s2-gate-keys-per-case",
+        "model/reference-cases.md#gate-keys-per-case",
         "control/loops-separation.md#level-and-interface-loops",
         "systems/separation/mp-lp-separators.md#instrumentation-and-visibility",
-        "field/reference-configurations.md#rf-1-instances-at-the-rf-1-point-s2",
+        "field/reference-configurations.md#rf-1",
         "control/loops-hub-inlet.md#loops-of-the-hub-inlet"
       ],
       "reason": "plan-RC-52, REL plan-rc52"
@@ -998,7 +997,7 @@
       "headings": [
         "model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer",
         "model/reference-cases.md#s2-reference-outputs",
-        "model/reference-cases.md#s2-gate-keys-per-case",
+        "model/reference-cases.md#gate-keys-per-case",
         "connections/hub-inlet-and-slug-catcher.md#protection"
       ],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150 | code-rc53 (NUM): 175 (the shared transient loop, reference-item reader and closure guard live here for rc14 too)"
@@ -1015,7 +1014,7 @@
       "headings": [
         "model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed",
         "model/reference-cases.md#s2-reference-outputs",
-        "model/reference-cases.md#s2-gate-keys-per-case",
+        "model/reference-cases.md#gate-keys-per-case",
         "connections/multiphase-pipeline.md#protection"
       ],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 150 | code-rc14 (NUM): 200 (owner Q-PLAN14-6 (a), D2-65: end rule with n, CR-50 stop mapping, peak-key branches, closure-to-maximum log) | fix-case: 215 (smoke cap cut; the Q-CASE14-1 cap hook refusing until ruled)"

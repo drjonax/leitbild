@@ -2,13 +2,14 @@
 // closure counts as the run length; LALL never reached refuses), the arming, a closure kept only if reached, and the
 // shared transient loop on a double field (windows sampled; a validity event and an unsupported stop it, D2-54).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from '../../tools/case-gate.ts'
 import { caseReceiptSchema } from '../../gates/receipt.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
 import { endStateErrors, expectedEndState } from '../logic/levels.ts'
 import { rc53Arming, rc53CheckUndetermined, rc53Labels, rc53RunLength_s, rc53SifExceedance, reached, referenceItems, transientRun } from './rc53.ts'
 
-describe('rc53', () => {
+describeCase('rc53', () => {
   test('run length: 122 + 117 + 110 s of #processSafetyTimes[initiator=LALL]', () => expect(rc53RunLength_s()).toBe(349))
   test.each([
     ['closed inside the PST', 100, 103.4, 349, 110, 0],
@@ -28,7 +29,7 @@ describe('rc53', () => {
 })
 
 // fix-rc53-f0, owner D2-66 fallback (b): after a stop the check count is measured only if every item is fixed before it.
-describe('rc53CheckUndetermined (D2-66 (b))', () => {
+describeCase('rc53CheckUndetermined (D2-66 (b))', () => {
   const expected = expectedEndState('RC-53')
   const latch = (tag: string, at_s: number, firstOut: string[] = []) => ({ tag, kind: 'SB' as const, latched: true, at_s, firstOut })
   const xv = { tag: 'OP01.S.20XV5001', action: 'close', element: 'on-off', commanded_s: 159.2, closed_s: 162.2 }
@@ -51,7 +52,7 @@ describe('rc53CheckUndetermined (D2-66 (b))', () => {
   test('LALL not detected at the stop is open', () => expect(rc53CheckUndetermined([], { ...expected, lbMustNotLatch: [], mustNotAct: [] }, undefined)).toEqual(['LALL detection (not reached)']))
 })
 
-describe('transientRun (D2-51, D2-54)', () => {
+describeCase('transientRun (D2-51, D2-54)', () => {
   const double = (fail?: { at: number; error: () => Error }) => {
     let t = 0
     const samples: number[] = [], handlers: Array<(e: { kind: string; t_s: number }) => void> = [], observers: Array<{ accepted?: (t: number) => void; scan?: (t: number) => void }> = []
