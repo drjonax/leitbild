@@ -4,6 +4,7 @@
 // balance there, as runRc47Point takes them; the hand field has no hub-inlet train), and the field is back at its state, openings and views after it.
 // The Run's query `world.petroleum.field-closure` (runtime/queries.ts) answers the same; a field without connections is refused.
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from '../../tools/case-gate.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import { createConnectedField } from '../network/field.ts'
 import { steadySolve } from '../network/init-f2.ts'
@@ -55,7 +56,7 @@ const connection = (): F2Connection => {
 const time = { toKernel: () => 0, toRun: () => new Date(0).toISOString() } as never
 const start = { tolerance: 1e-12, maxIterations: 50, contractionLimit: 0.5, minimumDamping_fraction: 2 ** -6, preIntegration_s: 0 }
 
-describe('runningFieldClosure: RC-47\'s measurement read from a running field', () => {
+describeCase('runningFieldClosure: RC-47\'s measurement read from a running field', () => {
   test('from a moved state it equals the kernel\'s steady solve and closure, and leaves the field where it was', () => {
     const a = platform('A', 'cg-topsides', true), b = platform('B', 'silvia-train', false)
     const field = createConnectedField([a, b], [connection()], {

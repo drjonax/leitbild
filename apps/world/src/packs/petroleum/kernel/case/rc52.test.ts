@@ -3,6 +3,7 @@
 // their rows, the D2-07 (ii) relative change (hand case), the six 20VA002 level alarm points evaluated at a scan, the
 // window loop's stop (SR-06, D2-54) on a field double, and the end not run by ruling (D2-56).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from '../../tools/case-gate.ts'
 import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import { evaluateAlarm, levelLimitPoint } from '../logic/alarms.ts'
@@ -12,7 +13,7 @@ import { ValidityEvent } from '../properties/validity.ts'
 import { UnsupportedError } from '../unsupported.ts'
 import { inventoriesOf, rc52AlarmKeys, rc52EndsNotRun, rc52Loops, rc52Producers, rc52WindowLoop, relativeChange, runRc52End } from './rc52.ts'
 
-describe('RC-52 ends', () => {
+describeCase('RC-52 ends', () => {
   test.each([
     ['RC-48', 4, [true, true, true, true], [true, true, false, false]],
     ['RC-49', 8, [true, true, true, true, false, false, false, false], Array(8).fill(true)],
@@ -29,7 +30,7 @@ describe('RC-52 ends', () => {
   })
 })
 
-describe('the D2-07 (ii) window', () => {
+describeCase('the D2-07 (ii) window', () => {
   const owners = ['plant:P:M.N[0]', 'plant:P:M.N[1]', 'plant:P:M.U', 'plant:P:V.h', 'L:C1.N[0]', 'L:C1.N[1]', 'L:C1.U', 'L:f1.W', 'plant:S:OP01.S.20VA002.N[0]', 'plant:S:OP01.S.20VA002.N[1]', 'plant:S:OP01.S.20VA002.U', 'plant:S:OP01.S.20VA002.bay']
   test('inventories by their rows, the bay row with them (SR-05); travel and face rows left out', () => {
     expect(inventoriesOf(owners.length, r => owners[r]!)).toEqual([{ volumeId: 'M', n: [0, 1], u: 2 }, { volumeId: 'C1', n: [4, 5], u: 6 }, { volumeId: 'OP01.S.20VA002', n: [8, 9], u: 10, bay: 11 }])
@@ -46,7 +47,7 @@ describe('the D2-07 (ii) window', () => {
   })
 })
 
-describe('the six 20VA002 level alarm points (limit only, at each scan)', () => {
+describeCase('the six 20VA002 level alarm points (limit only, at each scan)', () => {
   test('each key at its limit on its level; a crossing annunciates once, the return clears it', () => {
     const points = rc52AlarmKeys.map(key => levelLimitPoint('OP01.S.20VA002', key, op01SMpSeparator.get(key)))
     expect(points.map(p => [p.variableId, p.direction, p.limit])).toEqual([
@@ -86,7 +87,7 @@ const cr39 = new UnsupportedError('CR-39 (x_T of a link series)', 'the gas form 
 const e6 = new ValidityEvent('layer-lost', 'no aqueous phase (E-6)', 'OP01.S.20VA002')
 const ran = (n: number) => Array.from({ length: n }, (_, k) => ({ accepted: [k * 60 + 30, (k + 1) * 60] }))
 
-describe('the window loop stops on a validity event or an unsupported at the floor (SR-06, D2-54)', () => {
+describeCase('the window loop stops on a validity event or an unsupported at the floor (SR-06, D2-54)', () => {
   test.each([
     ['unsupported after four windows: its unit, t the last accepted step', [...ran(4), { accepted: [258.45], error: cr39 }], { kind: 'unsupported', unit: cr39.unit, message: cr39.message, t_s: 258.45 }, 4],
     ['validity in the second window: t the event\'s instant', [...ran(1), { accepted: [70], error: e6, event_s: 75.3 }], { kind: 'validity', event: e6, message: e6.message, t_s: 75.3 }, 1],
@@ -107,7 +108,7 @@ describe('the window loop stops on a validity event or an unsupported at the flo
   })
 })
 
-describe('an end not run by ruling (D2-56)', () => {
+describeCase('an end not run by ruling (D2-56)', () => {
   test('RC-49 is ruled not to run, naming CR-46 and Q-BOOT49; RC-48 runs', () => {
     expect(rc52EndsNotRun['RC-48']).toBeUndefined()
     expect(rc52EndsNotRun['RC-49']!.ruling).toBe('D2-56')

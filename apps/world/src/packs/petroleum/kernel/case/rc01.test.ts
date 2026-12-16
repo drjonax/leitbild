@@ -1,6 +1,7 @@
 // Boundary tests of the RC-01 mass keys: a two-stream hand case with known molar masses, then the plateau run judged
 // by the gate rules against op01-rc-reference-outputs (every gated item has its element).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from '../../tools/case-gate.ts'
 import { op01RcReferenceOutputs } from '../../blocks/op01-rc-reference-outputs.ts'
 import { op01S1Gates } from '../../blocks/op01-s1-gates.ts'
 import { caseReceiptSchema } from '../../gates/receipt.ts'
@@ -30,7 +31,7 @@ const toy = (b: number[], reference: ReferenceStream[], carriedAs: Record<string
 const ref = (a: number, b: number, extra: ReferenceStream[] = []): ReferenceStream[] =>
   [{ streamId: 'feed', massFlow_kg_per_s: 0.1 }, { streamId: 'a', massFlow_kg_per_s: a }, { streamId: 'b', massFlow_kg_per_s: b }, ...extra]
 
-describe('RC-01 mass keys on a hand case', () => {
+describeCase('RC-01 mass keys on a hand case', () => {
   const rows: Array<{ name: string; view: CaseMassView; closure: number; rate: number; worst: string }> = [
     { name: 'exact', view: toy([0, 5], ref(0.02, 0.08)), closure: 0, rate: 0, worst: 'feed' },
     { name: 'reference a off by 25 %', view: toy([0, 5], ref(0.025, 0.08)), closure: 0, rate: 0.2, worst: 'a' },
@@ -60,7 +61,7 @@ describe('RC-01 mass keys on a hand case', () => {
   })
 })
 
-describe('RC-01 at plateau against the reference outputs', () => {
+describeCase('RC-01 at plateau against the reference outputs', () => {
   const platforms = [{ plantId: 'p', process: 's1-train' as const, ports: [{ portId: 'own-entry', kind: 'boundary-stream-inlet', usedInS1: true, feed: { streamId: 'wells-inlet', fieldLifePoint: 'plateau', rate: 'hot-reference' as const } }] }]
   const field = fieldFromPlatforms(platforms, { alarmIds: [], propertyTable: loadPropertyTable() })
   field.advance(0.1)

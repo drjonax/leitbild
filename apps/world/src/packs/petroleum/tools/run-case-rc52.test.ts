@@ -7,6 +7,7 @@
 // by its unit (D2-54); RC-49 is never run by ruling and is listed with its reason (D2-56). Tests of two run ends pass
 // no ruling table.
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from './case-gate.ts'
 import { phasePropertiesTableS2Meta } from '../blocks/phase-properties-table-s2.ts'
 import { caseReceiptSchema } from '../gates/receipt.ts'
 import type { Rc52EndRun } from '../kernel/case/rc52.ts'
@@ -37,7 +38,7 @@ const e6 = new ValidityEvent('layer-lost', 'no aqueous phase (E-6)', 'OP01.S.20V
 const scenario = async () => Bun.file(rc47ScenarioPath).json()
 const parse = (outcome: Awaited<ReturnType<typeof rc52Outcome>>) => caseReceiptSchema.parse({ case: 'RC-52', pin: op01S2Gates.meta.pin, leitbild: { commit: 'abcdef1' }, fidelity: outcome.receipt!.fidelity, consumedPages: [], commands: [], keys: outcome.keys, perf: outcome.receipt!.perf, ...outcome.receipt!.fields })
 
-describe('RC-52 case entry', () => {
+describeCase('RC-52 case entry', () => {
   test('--end admits a list of RC-48 and RC-49 only', () => {
     expect(rc52EndsOf('RC-48,RC-49')).toEqual(['RC-48', 'RC-49'])
     for (const end of [undefined, 'rf1', 'RC-50', 'RC-48,RC-48']) expect(() => rc52EndsOf(end)).toThrow('unsupported')
@@ -83,7 +84,7 @@ describe('RC-52 case entry', () => {
   })
 })
 
-describe('RC-52 stops and rulings (D2-54, D2-56)', () => {
+describeCase('RC-52 stops and rulings (D2-54, D2-56)', () => {
   const cr39 = new UnsupportedError('CR-39', 'the gas form on OP01.S.20HV5001 at gas mass fraction 0.8000000042 is built in CR-39 (x_T of a link series)')
   // RC-48 stopped by the unsupported at the floor after four windows, its records to the stop kept (D2-54).
   const unsupportedAt = (end: 'RC-48' | 'RC-49'): Rc52EndRun => ({ ...run(end), windows: [...run(end).windows, ...run(end).windows].map((w, k) => ({ ...w, start_s: k * 60, end_s: (k + 1) * 60 })), keys: [], stopped: { kind: 'unsupported', unit: cr39.unit, message: cr39.message, t_s: 258.45 } })

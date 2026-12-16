@@ -1,5 +1,6 @@
 // Boundary tests of kernel/case: the field built from platform instances, writes, the field checkpoint, receipt keys.
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from '../../tools/case-gate.ts'
 import { caseReceiptSchema } from '../../gates/receipt.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
@@ -16,7 +17,7 @@ const platforms: ReadonlyArray<PlatformInstance> = [
 const silvia = 'plant:rf1-silvia'
 const propertyTable = loadPropertyTable()
 
-describe('field of platform subnetworks', () => {
+describeCase('field of platform subnetworks', () => {
   test('the boundary rate is the hot-reference mass flow through the molar masses; flows are in mol/s', () => {
     const field = fieldFromPlatforms(platforms, { alarmIds: [pah], propertyTable })
     field.advance(0.1)
@@ -69,7 +70,7 @@ describe('field of platform subnetworks', () => {
   })
 })
 
-describe('receipt keys', () => {
+describeCase('receipt keys', () => {
   test('a measured key with a case-wide imposed element parses with the case receipt schema', () => {
     const measured: CaseKeyResult = { key: 'k', status: 'measured', value: 0.01, elements: [{ element: 'separation', fieldLifePoint: 'plateau', error: 0.01 }, { error: 0, imposed: true }] }
     const parsed: unknown = caseReceiptSchema.shape.keys.parse([measured])

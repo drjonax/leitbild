@@ -4,6 +4,7 @@
 // validity event at a point's start stops that point only (D2-34), the receipt fields over RC-14's points (parsed by the receipt schema: keys over points, safety
 // with injections and the end, the stop, the budget from rf1's run), and RC-53's single point.
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from './case-gate.ts'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,7 +27,7 @@ const point = (pointId: 'RC-50' | 'rf1', over: Partial<Rc14PointRun> = {}): Rc14
 })
 const receipt = (fields: ReturnType<typeof transientReceiptFields>) => caseReceiptSchema.parse({ case: 'RC-14', pin: 'c'.repeat(40), leitbild: { commit: 'abcdef1' }, fidelity: fields.fidelity, consumedPages: [], commands: [], keys: fields.keys, perf: fields.perf, ...fields.fields })
 
-describe('run-case-s2-transient', () => {
+describeCase('run-case-s2-transient', () => {
   test('RC-14 builds with the ruled band (D2-68) over its points; RC-53 runs at rf1 only', () => {
     expect(transientCase('RC-14').points).toEqual(['RC-50', 'rf1'])
     expect(transientCase('RC-53').points).toEqual(['rf1'])

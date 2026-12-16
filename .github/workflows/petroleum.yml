@@ -1,0 +1,33 @@
+name: Petroleum
+
+# The petroleum pack suite with its case tests (PETROLEUM_CASE_TESTS=1), on the fork only. A backstop, not the
+# regression check: it never runs on pushes to run branches (xbuild *6. Gate*, owner decision 14 Dec 2026).
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: petroleum-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pack:
+    if: github.repository == 'drjonax/leitbild'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PETROLEUM_CASE_TESTS: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run test src/packs/petroleum
+        working-directory: apps/world

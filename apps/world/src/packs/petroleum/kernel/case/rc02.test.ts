@@ -1,6 +1,7 @@
 // Boundary tests of the RC-02 keys: one F0 field per point, judged by the gate rules against op01-rc-reference-outputs
 // (every gated item has its element); plateau equals RC-01 exactly; imposed recycle elements make the rate reported.
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from '../../tools/case-gate.ts'
 import { op01RcReferenceOutputs } from '../../blocks/op01-rc-reference-outputs.ts'
 import { op01S1Gates } from '../../blocks/op01-s1-gates.ts'
 import { caseReceiptSchema } from '../../gates/receipt.ts'
@@ -30,7 +31,7 @@ const entry = (key: string) => {
   return found
 }
 
-describe('RC-02 over early, plateau and late', () => {
+describeCase('RC-02 over early, plateau and late', () => {
   test('the points are early, plateau and late; the keys parse with the receipt schema unchanged', () => {
     expect(rc02Points()).toEqual(['early', 'plateau', 'late'])
     expect(parsed as unknown).toEqual(keys)
@@ -78,7 +79,7 @@ describe('RC-02 over early, plateau and late', () => {
 // The F1 envelope count (unit 3b) on synthetic runs: the three 20VA001 levels and the booster flow from summaries; the
 // booster is sampled from the LP liquid outlet's network flow where 20FV4001 is shut (plateau), imposed where it is open
 // (early, late).
-describe('the RC-02 envelope on F1', () => {
+describeCase('the RC-02 envelope on F1', () => {
   const lpLiquid = (point: string) => op01HotReference.get('streams').find(s => s.streamId === '20VA003-liquid' && s.fieldLifePoint === point)!
   // Synthetic summaries: the oil bay at `bay`, the booster at its sampled value with the LP outlet's hot-reference moles
   // times `boosterScale`, every other level inside.

@@ -4,6 +4,7 @@
 // branches (confirmed; cap; CR-50 stop before and after confirmation), the arming, the keys over the points, and the trace
 // after the last closure (D2-68: every scan, or min and max per bucket past the limit).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from '../../tools/case-gate.ts'
 import type { Rc52Stop } from './rc52.ts'
 import { rc52Cap_s, rc52RelativeChangeLimit } from './rc52.ts'
 import { bandAt, rc14Trace, rc14TraceMaxPoints, rc14Arming, rc14Band, rc14BandRuling, rc14Cap, rc14CapRuling, rc14CapStop, rc14EndReached, rc14EndRule, rc14FallScans, rc14KeysOver, rc14PeakCapReason, rc14PeakKey, rc14PeakNotConfirmed, rc14StopOf, type Rc14Key } from './rc14.ts'
@@ -14,7 +15,7 @@ const rule = rc14EndRule(band)
 const falling = (n: number) => [6.70e6, 6.72e6, ...Array.from({ length: n }, (_, k) => 6.72e6 - (k + 1) * 10)]
 const cr50: Rc52Stop = { kind: 'unsupported', unit: 'plan-RC-13 (link reverse flow)', message: 'OP01.CG.13XV0010 at Δp 0', t_s: 1300 }
 
-describe('the RC-14 end rule (D2-58, Q-PLAN14-6 (a))', () => {
+describeCase('the RC-14 end rule (D2-58, Q-PLAN14-6 (a))', () => {
   test('n is the owner\'s 10 scans by default with the band given; n not a positive integer refuses', () => {
     expect(rule).toEqual({ kind: 'max-confirmed-after-isolation', tag: 'OP01.CG.13PT0011', fallScans: 10, band, source: 'owner Q-PLAN14-6 (a), D2-65 amended' })
     expect(rc14FallScans).toBe(10)
@@ -47,7 +48,7 @@ describe('the RC-14 end rule (D2-58, Q-PLAN14-6 (a))', () => {
   })
 })
 
-describe('the peak key and the CR-50 stop (D2-54, D2-65)', () => {
+describeCase('the peak key and the CR-50 stop (D2-54, D2-65)', () => {
   test('a link zero-drop refusal is recorded naming CR-50; other stops unchanged', () => {
     expect(rc14StopOf(cr50)).toMatchObject({ kind: 'unsupported', unit: 'CR-50 (Δp_reg at the departure link; solver: plan-RC-13 (link reverse flow))', t_s: 1300 })
     const hy4: Rc52Stop = { kind: 'unsupported', unit: 'CR-39 and CR-42 (HY-4 switch in a case, D2-15, D2-54)', message: 'x', t_s: 9 }
@@ -75,7 +76,7 @@ describe('the peak key and the CR-50 stop (D2-54, D2-65)', () => {
   })
 })
 
-describe('the cap hook (Q-CASE14-1 (a), D2-67)', () => {
+describeCase('the cap hook (Q-CASE14-1 (a), D2-67)', () => {
   test('the ruling is D2-41\'s rc52Cap_s, 3 600 s; a cap not positive refuses', () => {
     expect(rc14CapRuling).toEqual({ cap_s: rc52Cap_s, source: 'owner Q-CASE14-1 (a), D2-67: rc52Cap_s (D2-41)' })
     expect(rc14Cap()).toEqual({ cap_s: 3600, source: 'owner Q-CASE14-1 (a), D2-67: rc52Cap_s (D2-41)' })
@@ -84,7 +85,7 @@ describe('the cap hook (Q-CASE14-1 (a), D2-67)', () => {
   })
 })
 
-describe('the trace after the last closure (D2-68)', () => {
+describeCase('the trace after the last closure (D2-68)', () => {
   const samples = (n: number) => Array.from({ length: n }, (_, k) => [35 + k * 0.1, 6.7e6 + ((k * 37) % 101)] as const)
   test('up to the limit: every scan, from the last closure', () => {
     const t = rc14Trace(35, samples(50))
@@ -104,7 +105,7 @@ describe('the trace after the last closure (D2-68)', () => {
   })
 })
 
-describe('arming and keys over points', () => {
+describeCase('arming and keys over points', () => {
   test('arming: four nodes, the received input stuck from 0, the PSD press at 0', () => {
     expect(rc14Arming()).toMatchObject({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1'], failures: [], received: [{ failureId: 'hub-to-cg-shutdown-signal-failed', from_s: 0 }], commands: [{ causeId: 'PSD-manual-silvia-cr', at_s: 0 }] })
   })

@@ -2,6 +2,7 @@
 // the codec as the reference expects, and rcNNCheckError_count counts the three clauses of the key note from a junit
 // fixture and an RC-47 receipt fixture (SE-R02).
 import { describe, expect, test } from 'bun:test'
+import { describeCase } from './case-gate.ts'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +39,7 @@ const rc48 = (op01CMultiphasePipeline.get('linePackResults') as ReadonlyArray<{ 
 const rc48Warnings = (verifiedRanges?.jointRegion ?? []).filter(box => box.warning !== undefined && box.routeLength_m[0] <= rc48.routeLength_m && rc48.routeLength_m <= box.routeLength_m[1]
   && box.gasRate_Sm3_per_s[0] <= rc48.producers_count! * perWell.gas && rc48.producers_count! * perWell.gas <= box.gasRate_Sm3_per_s[1]).map(box => box.warning!.code)
 
-describe('range-end instantiation through the codec', () => {
+describeCase('range-end instantiation through the codec', () => {
   test.each([['RC-48', 2, rc48Warnings], ['RC-49', 8, []], ['RC-50', 3900, []]] as const)('%s at %p: admitted with warnings %p', async (caseId, value, warnings) => {
     const at = scenarioAtEnd(scenario, caseId)
     expect(at.value).toBe(value)
@@ -47,7 +48,7 @@ describe('range-end instantiation through the codec', () => {
   })
 })
 
-describe('rcNNCheckError_count (key note: refused instantiation, failing tests at the end, not steady)', () => {
+describeCase('rcNNCheckError_count (key note: refused instantiation, failing tests at the end, not steady)', () => {
   test('RC-48 all clear: 0, capped label, the steady run linked by sha256', async () => {
     const outcome = await run('RC-48', { rc47: rc47([['rf1', true], ['RC-48', true]]), junit: junit([]) })
     expect(outcome.keys).toEqual([{ key: 'rc48CheckError_count', status: 'measured', value: 0, elements: [{ error: 0 }], label: 'lead criterion (W2-01)' }])
