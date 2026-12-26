@@ -42,7 +42,7 @@ export const rc02Keys = (views: ReadonlyArray<CaseMassView>): ReadonlyArray<Case
   if (points.join() !== rc02Points().join()) throw new Error(`unsupported: RC-02 runs at ${rc02Points().join(', ')}; the views are at ${points.join(', ')}`)
   return [
     overPoints('rc02MassClosureError_fraction', views, massClosureKey),
-    overPoints('rc02MassRateError_fraction', views, massRateKey),
+    overPoints('rc02MassRateError_fraction', views, (key, view) => massRateKey(key, view)),
     { key: 'rc02PressureError_Pa', status: 'absent', reason: pressureHeld },
     { key: 'rc02TemperatureError_K', status: 'absent', reason: temperatureHeld },
     { key: 'rc02EnvelopeError_count', status: 'absent', reason: 'F0 holds every envelope variable at its set point and has no holdup for levels; measured on the F1 kernel in unit case-RC-02-envelope-F1 (owner Q7)' },

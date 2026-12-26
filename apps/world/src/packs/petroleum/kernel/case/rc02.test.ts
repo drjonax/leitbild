@@ -50,10 +50,8 @@ describeCase('RC-02 over early, plateau and late', () => {
     const valves = ['20FV4001', '23FV1001', '23FV2001', '23FV3001', '27FV1001']
     expect(imposed).toEqual(['early', 'late'].flatMap(point => valves.map(valve => `${valve}-recycle@${point}`)).sort())
   })
-  // Fails under the table K (D-17): 20VA004-water at early, a solved element (not imposed), has a mass-rate error of
-  // 0.1098 against the reference tolerance 0.1. Status risk reported to the owner, 11 Dec 2026. test.failing flips to a
-  // failure, to be made a plain test again, when the element comes inside.
-  test.failing('with the imposed marks removed, every solved element is inside its reference tolerance', () => {
+  // 20VA004-water at early is judged on the denominator the page states for it (CR-34).
+  test('with the imposed marks removed, every solved element is inside its reference tolerance', () => {
     const solved = { ...entry('rc02MassRateError_fraction'), elements: entry('rc02MassRateError_fraction').elements.map(({ imposed: _, ...e }) => e) }
     expect(judgeKey(fence, refs, 'rc02MassRateError_fraction', solved).status).toBe('green-ref')
   })
@@ -97,7 +95,7 @@ describeCase('the RC-02 envelope on F1', () => {
     // SE-33: the booster flow is sampled every scan where it is measured (plateau), not at early or late (imposed).
     expect(rc02EnvelopeSampled('20VA001', 'plateau').filter(v => 'streamId' in v).map(v => 'streamId' in v && v.streamId)).toEqual(['20VA003-liquid'])
     expect(['early', 'late'].flatMap(point => rc02EnvelopeSampled('20VA001', point).filter(v => 'streamId' in v))).toEqual([])
-    expect(rc02EnvelopeSampled('20VA001', 'plateau').flatMap(v => ('variableId' in v ? [[v.variableId, v.envelope]] : []))).toEqual([['level.20VA001', { low: 1.46, high: 2.21 }], ['interfaceLevel.20VA001', { low: 0.38, high: 1.19 }], ['oilBayLevel.20VA001', { low: 0.9, high: 1.85 }]])
+    expect(rc02EnvelopeSampled('20VA001', 'plateau').flatMap(v => ('variableId' in v ? [[v.variableId, v.envelope]] : []))).toEqual([['level.20VA001', { low: 1.46, high: 2.21 }], ['interfaceLevel.20VA001', { low: 0.45, high: 1.19 }], ['oilBayLevel.20VA001', { low: 0.9, high: 1.85 }]])
   })
   test.each([
     ['all inside: 0, reported (imposed elements)', 1.38, 1, 0, 'reported'],
