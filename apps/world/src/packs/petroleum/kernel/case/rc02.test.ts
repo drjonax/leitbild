@@ -108,7 +108,7 @@ describeCase('the RC-02 envelope on F1', () => {
     expect(elements.filter(e => !e.imposed).map(e => `${e.element}@${e.fieldLifePoint}`)).toEqual(['20LT1004@early', '20LT1005@early', '20LT1006@early', '20LT1004@plateau', '20LT1005@plateau', '20LT1006@plateau', '20FIC4001@plateau', '20LT1004@late', '20LT1005@late', '20LT1006@late'])
     expect(judgeKey(fence, refs, 'rc02EnvelopeError_count', caseReceiptSchema.shape.keys.element.parse(key)).status).toBe(status)
   })
-  test('a refused point leaves the key absent with its reason (20LV1002A/B at late, parked)', () => {
+  test('a refused point leaves the key absent with its reason', () => {
     const outcomes = rc02Points().map(point => (point === 'late' ? { fieldLifePoint: point, refused: 'unsupported: 20LV1002A and 20LV1002B share the aqueous outlet flow at late' } : run(point, 1.38, 1)))
     expect(rc02EnvelopeKey(outcomes)).toEqual({ key: 'rc02EnvelopeError_count', status: 'absent', reason: 'the F1 run is refused at late: unsupported: 20LV1002A and 20LV1002B share the aqueous outlet flow at late' })
     expect(rc02EnvelopeElements(run('plateau', 1.38, 1) as Parameters<typeof rc02EnvelopeElements>[0])).toHaveLength(24)
