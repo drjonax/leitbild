@@ -111,7 +111,7 @@ const nodesOn = (template: PlatformTemplate) => ((template === 'silvia' ? op01Ic
 
 /** The share of `arming` on `template` (SL-02): nodes by its icss `logicNodes`, failures by its tag prefix, received
  * inputs by node, commands by its nodes' pushbutton rows. An item on neither template refuses. */
-// spec: safety/cause-and-effect.md#the-s2-matrix
+// spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
 export const armingOn = (template: PlatformTemplate, arming: SafetyArming): SafetyArming => {
   const share = (on: PlatformTemplate): SafetyArming => {
     const nodes = nodesOn(on)
@@ -131,7 +131,7 @@ export const armingOn = (template: PlatformTemplate, arming: SafetyArming): Safe
 
 /** The measurement bindings the nodes' indications need (SP-04), one per tag; a tag on two variables refuses. The part
  * merges them into its `createMeasurement` bindings before the start. */
-// spec: safety/cause-and-effect.md#the-s2-matrix
+// spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
 export const tripBindingsOf = (nodeIds: ReadonlyArray<LogicNodeId>, fidelity: PartFidelity): ReadonlyArray<TagBinding> => {
   const bound = new Map<string, VariableId>()
   for (const { binding } of nodeIds.flatMap(id => compileNode(id, ceRowsOf(id), s2BindingOf(fidelity)).rows)) {
@@ -143,7 +143,7 @@ export const tripBindingsOf = (nodeIds: ReadonlyArray<LogicNodeId>, fidelity: Pa
 }
 
 /** A node over its compiled rows, its platform's levels, final elements and measurement. */
-// spec: safety/cause-and-effect.md#the-s2-matrix
+// spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
 // spec: safety/shutdown-hierarchy.md#latching-first-out-and-reset
 // spec: safety/sif-register.md#inlet-train-sifs-s2
 // spec: safety/sif-register.md#response-time-against-process-safety-time
@@ -214,7 +214,7 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
 /** The platform's share of `arming` (`armingOn`), its nodes compiled with ce.ts under its fidelity, in icss order. Its
  * measurement's failures are armed here, once; nothing is wrapped again. A received input without its injected failure
  * refuses (the parked leaf, D2-61); a command naming no pushbutton row of an armed node refuses. */
-// spec: safety/cause-and-effect.md#the-s2-matrix
+// spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
 // spec: safety/cross-platform-shutdown.md#hub-to-wellhead-production-continuity
 // spec: safety/cross-platform-shutdown.md#link-loss-signal-failure-and-reset
 export const createPlatformSafety = (template: PlatformTemplate, arming: SafetyArming, platform: SafetyPlatform): PlatformSafety => {

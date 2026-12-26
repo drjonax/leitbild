@@ -1,7 +1,7 @@
 {
   "note": "Machine form of the module budgets in petroKB xbuild/runs/2026-12-09-s1/plan.md, written by the lead. A module is a path prefix under the pack; the longest matching prefix wins. `headings` are the only `spec:` targets the module may name; an entry without `#` admits every heading of that page. `estimate` is lines of non-test code; the check fails past 1.5x. Plumbing modules have no headings and may export without spec lines.",
   "run": "2026-12-12-s2",
-  "pin": "4594eb4dd33579a39763d2a0d3c3a50027a8063e",
+  "pin": "2666bd54599c33d62b1465ccbc1668fef44e7e4f",
   "modules": {
     "scenario/": {
       "estimate": 1100,
@@ -42,6 +42,7 @@
         "field/reference-configurations.md#rf-1",
         "interfaces/control-location-state.md#states",
         "templates/parameters-and-ports.md#connection-parameter-ranges-in-s2",
+        "templates/parameters-and-ports.md#ports",
         "templates/parameters-and-ports.md#ports-in-s2"
       ],
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit): S2 field rules (split into field-rules/ per group) | REL assembly-s2: 1100"
@@ -925,7 +926,7 @@
         "rc14ShutdownLevelError_count"
       ],
       "headings": [
-        "safety/cause-and-effect.md#the-s2-matrix",
+        "safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix",
         "safety/shutdown-hierarchy.md#latching-first-out-and-reset",
         "safety/sif-register.md#inlet-train-sifs-s2",
         "safety/sif-register.md#response-time-against-process-safety-time",
@@ -945,8 +946,8 @@
         "rc14ShutdownLevelError_count"
       ],
       "headings": [
-        "safety/cause-and-effect.md#the-s2-matrix",
-        "safety/cause-and-effect.md#how-the-s2-rows-are-built",
+        "safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix",
+        "safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built",
         "safety/cause-and-effect.md#the-matrix",
         "safety/cause-and-effect.md#how-the-matrix-is-built"
       ],

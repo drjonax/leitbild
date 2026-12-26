@@ -97,7 +97,7 @@ export const controlLocationOf = (template: Template, inputs: ScenarioInputs): P
 }
 
 /** Template ports with `usedInS1` as the block holds it; Silvia adds the own-entry inlet of owner decision 1 (W-05). */
-// spec: templates/parameters-and-ports.md#ports-in-s2
+// spec: templates/parameters-and-ports.md#ports
 export const portsOf = (template: Template, inputs: ScenarioInputs): Port[] => {
   const ports: Port[] = inputs.templatePorts[template].map(({ portId, kind, usedInS1 }) => ({ portId, kind, usedInS1 }))
   if (template !== 'silvia') return ports

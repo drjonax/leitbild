@@ -103,7 +103,7 @@ const limitValue = (limit: string): number => {
 }
 
 /** The rows whose `logicNode` names `nodeId`, from the three C&E blocks, in matrix order. */
-// spec: safety/cause-and-effect.md#the-s2-matrix
+// spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
 // spec: safety/cause-and-effect.md#the-matrix
 export const ceRowsOf = (nodeId: LogicNodeId): ReadonlyArray<CeRow> =>
   ceBlocks.flat().filter(row => nodeOf(row) === nodeId)
@@ -113,7 +113,7 @@ export const ceRowsOf = (nodeId: LogicNodeId): ReadonlyArray<CeRow> =>
  * is `MP p held (W2-23)`, boundary-limited (refused with MP p live: CR-43); equipment faults and the heater element
  * temperature are not evaluated (Q2, REL plan-rc53); pushbuttons, `.BCL` statuses, levels and the received hub level as
  * their kinds. Any other initiator is refused. */
-// spec: safety/cause-and-effect.md#how-the-s2-rows-are-built
+// spec: safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built
 export const s2BindingOf = (fidelity: PartFidelity): BindingResolver => row => {
   const { initiatorType: type, initiatorTag: tag, condition, limit } = row
   if (type === 'pushbutton') return { kind: 'pushbutton', tag }
@@ -138,7 +138,7 @@ export const s2BindingOf = (fidelity: PartFidelity): BindingResolver => row => {
 /** Compile a node: each row through `resolve`; refused (`unsupported`) if a row is on another node, or an effect's
  * template or terminal is not one the armed nodes' rows use (KB: lb-USD-23KA001's abort-sequence; LSH: ESD-1's
  * lb-BD-fa-* opens, compiled as data). A MooN indication carries the Q-LOGIC warning. */
-// spec: safety/cause-and-effect.md#how-the-s2-rows-are-built
+// spec: safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built
 // spec: safety/cause-and-effect.md#how-the-matrix-is-built
 export const compileNode = (nodeId: LogicNodeId, rows: ReadonlyArray<CeRow>, resolve: BindingResolver): CompiledNode => ({
   nodeId,
@@ -152,13 +152,13 @@ export const compileNode = (nodeId: LogicNodeId, rows: ReadonlyArray<CeRow>, res
 })
 
 /** A trip condition met: high conditions at value ≥ limit, low at value ≤ limit (shared with rc53's detection, SL-08). */
-// spec: safety/cause-and-effect.md#how-the-s2-rows-are-built
+// spec: safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built
 export const conditionMet = (condition: TripCondition, value: number, limit: number): boolean =>
   condition.endsWith('HH') ? value >= limit : value <= limit
 
 /** Whether a row's initiator is in its trip state at this scan (`conditionMet` on an indication). `not-evaluated`
  * never fires; a `received` input exists only stuck at no demand (createPlatformSafety refuses a healthy one, D2-61). */
-// spec: safety/cause-and-effect.md#how-the-s2-rows-are-built
+// spec: safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built
 export const rowTripped = (row: CompiledRow, read: RowInputs): boolean => {
   const binding = row.binding
   switch (binding.kind) {
