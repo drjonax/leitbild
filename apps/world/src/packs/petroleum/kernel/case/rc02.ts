@@ -4,7 +4,7 @@
 // The envelope count (unit 3b) is measured on the F1 kernel, one run per point: the HP levels from the run's truth, the
 // booster flow from the network where no imposed edge draws on it, both sampled at every scan (SE-33); every other
 // variable is held, so imposed (Q7(a)).
-import { op01Alarms } from '../../blocks/op01-alarms.ts'
+import { liveAlarmsAtPin } from '../logic/inputs.ts'
 import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { op01RcReferenceOutputs } from '../../blocks/op01-rc-reference-outputs.ts'
@@ -65,7 +65,7 @@ const envelopeVariables = (): ReadonlyArray<EnvelopeVariable> => one((op01RcRefe
   group => group.measuredKey === 'op01-s1-gates#rc02EnvelopeError_count', 'op01-rc-reference-outputs#rc02 envelope').items.flatMap(item => item.variables ?? [])
 /** [low, high] of a variable from its alarms' conditions (…H high, …L low); a missing side is unbounded. */
 const envelopeOf = (variable: EnvelopeVariable, point: string) => variable.limits.reduce((env, limit, k) => {
-  const condition = String(one(op01Alarms.get('alarms') as ReadonlyArray<{ readonly alarmId: string; readonly condition?: string }>, a => a.alarmId === variable.alarmIds[k], `alarm ${variable.alarmIds[k]}`).condition)
+  const condition = String(one(liveAlarmsAtPin(), a => a.alarmId === variable.alarmIds[k], `alarm ${variable.alarmIds[k]}`).condition)
   if (!/[HL]$/.test(condition)) throw new Error(`unsupported: ${variable.alarmIds[k]} condition ${condition} is neither high nor low`)
   return condition.endsWith('H') ? { ...env, high: resolve(limit, point) } : { ...env, low: resolve(limit, point) }
 }, { low: -Infinity, high: Infinity })

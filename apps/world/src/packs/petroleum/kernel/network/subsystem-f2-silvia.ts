@@ -79,8 +79,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const loopBindings = loops.map(l => ({ tag: l.controlledVariableTag, variableId: l.variableId }))
   let measurement: Measurement = createMeasurement(loopBindings)
   // interfaces-rc53: the hub-inlet shutdown valves and HX-6 as final elements; no node scans before `arm`.
-  const [xv1, xv2, xv3] = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003'] as const
-  const elements = createPlatformElements([xv1, xv2, xv3], heater.heaterTag, scanPeriod_s)
+  const [xv1, xv2, xv3, xv7] = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003', 'OP01.S.20XV5007'] as const
+  const elements = createPlatformElements([xv1, xv2, xv3, xv7], heater.heaterTag, scanPeriod_s)
   let armed: { readonly truth: ProcessValues; readonly safety: PlatformSafety } | undefined
   const condensate = { valveTag: 'OP01.S.20LV5001', label: 'held-drop (W-17)' as const, capacity_m3_per_s: op01SHubInlet.get('liquidOutletCapacity_m3_per_s'), max_m3_per_s: 0 }
   // The F0 train at Silvia's point, its recycles at this point's rates where the field hot reference states them.
@@ -140,7 +140,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const outflows = () => {
     const [a, b] = [v5!, v2!]
     const gas = gasLinkFlow(gasLink, travel('OP01.S.20PV5001'), { state: a.state, face: face5 }, p27, check)
-    const pv = drawPhase(a.state, 'gas', gas / phaseOf(a, 'gas').molarMass_kg_per_mol)
+    // 20XV5007 in series with 20PV5001: closed, the link carries nothing. Open it adds no loss: its row has no flow coefficient.
+    const pv = elements.closed(xv7) ? noFlow(nc) : drawPhase(a.state, 'gas', gas / phaseOf(a, 'gas').molarMass_kg_per_mol)
     // 20XV5001 and 20XV5002 in series with 20LV5001 and 20LV5002: closed, the link carries nothing (no law evaluated).
     const oil5 = elements.closed(xv1) ? noFlow(nc) : liquid('OP01.S.20LV5001', a, 'oil', travel('OP01.S.20LV5001')), aq5 = elements.closed(xv2) ? noFlow(nc) : referenced('OP01.S.20LV5002', a, travel('OP01.S.20LV5002'))
     const oil2 = liquid('20LV2001', b, 'oil', travel('20LV2001')), water2 = referenced('20LV2002', b, travel('20LV2002'))

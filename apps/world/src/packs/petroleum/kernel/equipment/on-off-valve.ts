@@ -8,6 +8,7 @@
 // E-2 location (re-parked to the first stop off the grid). De-energise closes; energise, fail-open and the opening ramp
 // are parked (REL valves-rc53: no case resets, every row is fail-closed). XGL from travel; XGH cut.
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
+import { op01SEsdSegmentsS5 } from '../../blocks/op01-s-esd-segments-s5.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { unsupported } from '../unsupported.ts'
 
@@ -44,8 +45,8 @@ const failActions: ReadonlyArray<FailAction> = ['fail-closed', 'fail-open', 'fai
 export const onOffValveOf = (tag: string): OnOffValve => {
   const nn = /^OP01\.CG\..*-P(\d{2})$/.exec(tag)?.[1]
   const cg = op01CgTreesChokes.get('valves').filter(v => v.valveClass === 'shutdown-final-element' && `OP01.CG.${nn === undefined ? v.tag : v.tag.replace('{nn}', nn)}` === tag)
-  const rows = [...op01SHubInlet.get('shutdownValves').filter(v => v.tag === tag), ...cg] as ReadonlyArray<Readonly<Record<string, unknown>>>
-  if (rows.length !== 1) throw new Error(`unsupported: ${tag} is not one on/off valve of op01-s-hub-inlet#shutdownValves or op01-cg-trees-chokes#valves (found ${rows.length})`)
+  const rows = [...op01SHubInlet.get('shutdownValves').filter(v => v.tag === tag), ...(op01SEsdSegmentsS5.get('valves') as unknown as ReadonlyArray<Readonly<Record<string, unknown>>>).filter(v => v.tag === tag), ...cg] as ReadonlyArray<Readonly<Record<string, unknown>>>
+  if (rows.length !== 1) throw new Error(`unsupported: ${tag} is not one on/off valve of op01-s-hub-inlet#shutdownValves, op01-s-esd-segments-s5#valves or op01-cg-trees-chokes#valves (found ${rows.length})`)
   const row = rows[0]!
   const stroke = (key: string): number => typeof row[key] === 'number' && row[key] > 0 ? row[key] : unsupported('code-on-off-valve', `${tag}.${key} (absent or not positive)`)
   const failAction = failActions.find(f => f === row.failAction) ?? unsupported('code-on-off-valve', `${tag}.failAction ${String(row.failAction)}`)

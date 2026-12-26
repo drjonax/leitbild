@@ -15,7 +15,7 @@ import type { VariableId } from '../measurement/measurement.ts'
 
 /** The logic nodes compiled in S2 (op01-icss#logicNodes, op01-icss-cg#logicNodes). ESD nodes compile as data: their
  * rows are pushbuttons not operated in any S2 case, so their LBs and ES SBs cannot latch (RC-14's must-not-latch). */
-export type LogicNodeId = 'OP01.S.NODE.PSD-1' | 'OP01.S.NODE.ESD-1' | 'OP01.CG.NODE.PSD-1' | 'OP01.CG.NODE.ESD-1'
+export type LogicNodeId = 'OP01.S.NODE.PSD-1' | 'OP01.S.NODE.HIPPS-1' | 'OP01.S.NODE.ESD-1' | 'OP01.CG.NODE.PSD-1' | 'OP01.CG.NODE.ESD-1'
 
 /** A C&E effect as the blocks carry it. LB and SB effects latch a bit keyed by `scdTag`; SBV/SBE (terminal LSL) and
  * SB (terminal X) effects also demand their final element. */
@@ -137,7 +137,7 @@ export const s2BindingOf = (fidelity: PartFidelity): BindingResolver => row => {
 
 /** Compile a node: each row through `resolve`; refused (`unsupported`) if a row is on another node, or an effect's
  * template or terminal is not one the armed nodes' rows use (KB: lb-USD-23KA001's abort-sequence; LSH: ESD-1's
- * lb-BD-fa-* opens, compiled as data). A MooN indication carries the Q-LOGIC warning. */
+ * lb-BD-fa-* opens, compiled as data). A MooN indication carries the Q-LOGIC warning, but not on the HIPPS's own node: its row acts. */
 // spec: safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built
 // spec: safety/cause-and-effect.md#how-the-matrix-is-built
 export const compileNode = (nodeId: LogicNodeId, rows: ReadonlyArray<CeRow>, resolve: BindingResolver): CompiledNode => ({
@@ -147,7 +147,7 @@ export const compileNode = (nodeId: LogicNodeId, rows: ReadonlyArray<CeRow>, res
     const bad = row.effects.find(effect => !effectTemplates.has(effect.scdTemplate) || !effectTerminals.has(effect.terminal))
     if (bad !== undefined) return unsupported('code-logic', `ce.ts: the effect ${bad.scdTemplate} ${bad.terminal} on ${bad.finalElementTag} of ${row.causeId}`)
     const binding = resolve(row)
-    return { row, binding, ...(binding.kind === 'indication' && binding.label !== undefined ? { warning: 'Q-LOGIC (D2-06)' as const } : {}) }
+    return { row, binding, ...(binding.kind === 'indication' && binding.label !== undefined && nodeId !== 'OP01.S.NODE.HIPPS-1' ? { warning: 'Q-LOGIC (D2-06)' as const } : {}) }
   }),
 })
 

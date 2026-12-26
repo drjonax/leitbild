@@ -94,6 +94,19 @@
       ],
       "note": "400 from 350 (lead, RC-02): recycle routing at early and late life; split into inventory modules at plan-RC-03"
     },
+    "kernel/logic/live-rows.ts": {
+      "estimate": 60,
+      "keys": [
+        "RC-01",
+        "RC-03",
+        "RC-14"
+      ],
+      "headings": [
+        "control/master-alarm-database.md#s5-sequence-closure-and-system-records",
+        "control/icss-architecture.md#s5-nodes-failures-and-interlocks"
+      ],
+      "reason": "trial on baseline/S7a, unit 2: rows of one register over several blocks"
+    },
     "kernel/logic/": {
       "estimate": 150,
       "keys": [

@@ -12,6 +12,8 @@ import { op01Rf1S2 } from '../../blocks/op01-rf1-s2.ts'
 import { op01ShutdownLevels } from '../../blocks/op01-shutdown-levels.ts'
 import { op01ShutdownLevelsCg } from '../../blocks/op01-shutdown-levels-cg.ts'
 import { unsupported } from '../unsupported.ts'
+import { silviaNodeSources } from './inputs.ts'
+import { splitIds } from './live-rows.ts'
 import { ceRowsOf, compileNode, rowTripped, s2BindingOf, type CeRow, type CompiledNode, type CompiledRow, type LogicNodeId, type NotEvaluatedLabel, type PartFidelity } from './ce.ts'
 import { levelHierarchy, type ExpectedEndState, type FinalElementRecord, type LatchRecord, type LevelHierarchy, type LevelRow, type PlatformTemplate } from './levels.ts'
 import type { TagBinding, VariableId } from '../measurement/measurement.ts'
@@ -106,8 +108,10 @@ const expand = (tag: string): ReadonlyArray<string> => !tag.includes('{nn}') ? [
   : Array.from({ length: op01Rf1S2.get('carlGustafInstance').parameters.producers_count }, (_, i) => tag.replace('{nn}', String(i + 1).padStart(2, '0')))
 const demandable = (action: string): action is 'close' | 'trip' => action === 'close' || action === 'trip'
 const s1Elements = new Set((op01Ce.get('causes') as unknown as ReadonlyArray<CeRow>).flatMap(row => row.effects.map(effect => effect.finalElementTag)))
-const logicOnly = (tag: string, action: string) => s1Elements.has(tag) || action === 'stop' || action === 'abort-sequence'
-const nodesOn = (template: PlatformTemplate) => ((template === 'silvia' ? op01Icss.get('logicNodes') : op01IcssCg.get('logicNodes')) as ReadonlyArray<{ readonly nodeId: string }>).map(node => node.nodeId)
+// 46XV0001 is on the gas line of the MEG degasser, a system the runtime does not model: commanded and recorded, no flow.
+const unmodelledSystem: ReadonlySet<string> = new Set(['OP01.S.46XV0001'])
+const logicOnly = (tag: string, action: string) => s1Elements.has(tag) || unmodelledSystem.has(tag) || action === 'stop' || action === 'abort-sequence'
+const nodesOn = (template: PlatformTemplate) => template === 'silvia' ? splitIds(silviaNodeSources(), 'nodeId') : (op01IcssCg.get('logicNodes') as ReadonlyArray<{ readonly nodeId: string }>).map(node => node.nodeId)
 
 /** The share of `arming` on `template` (SL-02): nodes by its icss `logicNodes`, failures by its tag prefix, received
  * inputs by node, commands by its nodes' pushbutton rows. An item on neither template refuses. */

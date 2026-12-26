@@ -29,7 +29,7 @@ export interface ProcessValues {
  * with manual; bumpless both ways. */
 export type WriteCommand =
   | { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
-  | { readonly kind: 'mode'; readonly mode: 'auto' | 'manual'; readonly output?: number | undefined; readonly commandId?: string | undefined }
+  | { readonly kind: 'mode'; readonly mode: 'auto' | 'manual' | 'cascade'; readonly output?: number | undefined; readonly commandId?: string | undefined }
 export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed'
 /** The runtime's own refusals (runtime/commands.ts, runtime/adapter.ts). */
 export type RuntimeRefusalId = 'invalid-command' | 'unknown-platform' | 'acknowledgement-not-built' | 'unknown-command' | 'kernel-advance-failed'

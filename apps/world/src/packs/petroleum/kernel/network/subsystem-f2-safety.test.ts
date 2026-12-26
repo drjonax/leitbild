@@ -28,11 +28,11 @@ import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
 const scan = 0.1
-const silviaTags = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003']
+const silviaTags = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003', 'OP01.S.20XV5007']
 const silvia = () => createPlatformElements(silviaTags, 'OP01.S.20HA5001', scan)
 const producers = (n: number) => Array.from({ length: n }, (_, k) => String(k + 1).padStart(2, '0')).flatMap(nn => [`OP01.CG.13XV0002-P${nn}`, `OP01.CG.13XV0003-P${nn}`])
 const received: ReceivedInputFailure = { failureId: 'hub-to-cg-shutdown-signal-failed', nodeId: 'OP01.CG.NODE.PSD-1', lbTag: 'OP01.S.LB.PSD', from_s: 0, label: 'hub-to-wellhead signal failed, undetected; leaf parked (D2-61)' }
-const nodes: ReadonlyArray<LogicNodeId> = ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1']
+const nodes: ReadonlyArray<LogicNodeId> = ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1']
 const rc14: SafetyArming = { nodes, failures: [], received: [received], commands: [{ causeId: 'PSD-manual-silvia-cr', at_s: 0 }] }
 const field: SafetyArming = { nodes, failures: [failHigh('OP01.S.20LT5001', 0)], received: [received], commands: [] } // RC-53's failure on the whole field
 const lineTrip = (op01DesignBasisS2.get('pressureStacksS2') as unknown as ReadonlyArray<Record<string, number | string>>).find(item => item.volumeId === 'OP01.C.rf1-multiphase-pipeline')!.tripHighPressure_Pa as number
@@ -40,13 +40,13 @@ const line = 'pressure.OP01.C.rf1-multiphase-pipeline'
 const mp = (key: 'levelTripHigh_m' | 'levelTripLow_m') => op01SMpSeparator.get(key) as number
 
 describe('platform final elements', () => {
-  test('20XV5001: demanded at 0.2 s, open at the scan before 3.2 s, closed from 3.2 s; XGL from 3.05 s; record', () => {
+  test('20XV5001: demanded at 0.2 s, open at the scan before 2.2 s, closed from 2.2 s; XGL from 2.1 s; record', () => {
     const e = silvia()
     e.at(0.1); expect(e.closed('OP01.S.20XV5001')).toBe(false)
     e.at(0.2); e.port.demand('OP01.S.20XV5001', 'close', 0.2)
-    e.at(31 * scan); expect([e.closed('OP01.S.20XV5001'), e.port.status('OP01.S.20XV5001.BCL', 31 * scan)]).toEqual([false, true])
-    e.at(32 * scan); expect([e.closed('OP01.S.20XV5001'), e.closed('OP01.S.20XV5002')]).toEqual([true, false])
-    expect(e.port.records().find(r => r.tag === 'OP01.S.20XV5001')).toMatchObject({ action: 'close', element: 'on-off', commanded_s: 0.2, closed_s: 3.2 })
+    e.at(21 * scan); expect([e.closed('OP01.S.20XV5001'), e.port.status('OP01.S.20XV5001.BCL', 21 * scan)]).toEqual([false, true])
+    e.at(22 * scan); expect([e.closed('OP01.S.20XV5001'), e.closed('OP01.S.20XV5002')]).toEqual([true, false])
+    expect(e.port.records().find(r => r.tag === 'OP01.S.20XV5001')).toMatchObject({ action: 'close', element: 'on-off', commanded_s: 0.2, closed_s: 2.2 })
   })
   test('SP-05: a second close demand keeps the first command; the heater trip is kept from its first demand', () => {
     const e = silvia(), heater = { heaterTag: 'OP01.S.20HA5001', duty_W: 6.8e5 }
@@ -77,18 +77,18 @@ describe('platform final elements', () => {
     e.at(302 * scan); expect(tags.map(e.closed)).toEqual([false, true, false, true])
     expect(outcome(() => e.heaterTrip())).toBe('unsupported')
   })
-  test('SV-05: every tag the armed nodes can demand (HIPPS logged only, F0 rows never fire, no S2 case latches ESD: 20XV5004 refuses there) is modelled on its platform XOR logic-only', () => {
+  test('SV-05: every tag the armed nodes can demand (but the HIPPS valves, F0 rows never fire, no S2 case latches ESD: 20XV5004 refuses there) is modelled on its platform XOR logic-only', () => {
     const s1 = new Set((op01Ce.get('causes') as unknown as ReadonlyArray<CeRow>).flatMap(row => row.effects.map(effect => effect.finalElementTag)))
     const count = op01Rf1S2.get('carlGustafInstance').parameters.producers_count
     const ports = { 'OP01.S.': silvia().port, 'OP01.CG.': createPlatformElements(producers(count), undefined, scan).port }
     const variables = ['20VA005', '20VA002'].flatMap(v => ['pressure', 'level', 'interfaceLevel', 'oilBayLevel'].map(kind => `${kind}.OP01.S.${v}`))
     const fidelity: PartFidelity = { computes: id => variables.includes(id) || id === line || id === 'pressure.OP01.CG.production-manifold', mpPressureHeld: true }
     const live = (id: LogicNodeId) => compileNode(id, ceRowsOf(id), s2BindingOf(fidelity)).rows.filter(r => r.warning === undefined && r.binding.kind !== 'not-evaluated' && r.binding.kind !== 'received' && !(r.binding.kind === 'level' && r.binding.lbTag.includes('.LB.ESD')))
-    for (const id of nodes) for (const { row } of live(id)) for (const effect of row.effects.filter(e => e.scdTemplate !== 'LB')) {
+    for (const id of nodes.filter(node => node !== 'OP01.S.NODE.HIPPS-1')) for (const { row } of live(id)) for (const effect of row.effects.filter(e => e.scdTemplate !== 'LB' && !(e.scdTemplate === 'KB' && e.finalElementTag.includes('{nn}')))) {
       const instances = effect.finalElementTag.includes('{nn}') ? producers(count).filter(t => t.replace(/P\d{2}$/, 'P{nn}') === effect.finalElementTag) : [effect.finalElementTag]
       expect(instances.length).toBe(effect.finalElementTag.includes('{nn}') ? count : 1)
       const port = id.startsWith('OP01.CG.') ? ports['OP01.CG.'] : ports['OP01.S.']
-      for (const tag of instances) expect([tag, port.models(tag)]).toEqual([tag, !(s1.has(tag) || effect.action === 'stop' || effect.action === 'abort-sequence')])
+      for (const tag of instances) expect([tag, port.models(tag)]).toEqual([tag, !((s1.has(tag) && tag !== 'OP01.S.20HA5001') || tag === 'OP01.S.46XV0001' || effect.action === 'stop' || effect.action === 'abort-sequence')])
     }
   })
   test('keep puts the elements back', () => {

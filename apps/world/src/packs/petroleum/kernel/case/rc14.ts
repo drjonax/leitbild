@@ -130,7 +130,7 @@ export type Rc14TraceSink = (samples: ReadonlyArray<Rc14Sample>) => void
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
 // spec: connections/multiphase-pipeline.md#protection
 export const rc14Arming = (): SafetyArming => ({
-  nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1'], failures: [],
+  nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1'], failures: [],
   received: [{ failureId: 'hub-to-cg-shutdown-signal-failed', nodeId: 'OP01.CG.NODE.PSD-1', lbTag: 'OP01.S.LB.PSD', from_s: 0, label: 'hub-to-wellhead signal failed, undetected; leaf parked (D2-61)' }],
   commands: [{ causeId: 'PSD-manual-silvia-cr', at_s: 0 }],
 })

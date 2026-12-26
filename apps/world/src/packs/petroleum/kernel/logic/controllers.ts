@@ -8,7 +8,8 @@ import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { bindingOf, type Indication, type VariableId } from '../measurement/measurement.ts'
 import type { WriteCommand, WriteRefusalId, WriteResult } from '../network/subsystem.ts'
 
-export type LoopMode = 'auto' | 'manual'
+export type LoopMode = 'auto' | 'manual' | 'cascade'
+const loopModes: ReadonlyArray<unknown> = ['auto', 'manual', 'cascade'] satisfies ReadonlyArray<LoopMode>
 
 /** Logic state of a CA loop (not part of y); owner: controllers. */
 export interface ControllerState {
@@ -79,7 +80,7 @@ export const levelLoop = (element: Readonly<Record<string, unknown>>, variableId
     action: need('action', v => v === 'direct' || v === 'reverse'),
     proportionalGain_si: need('proportionalGain_si', isNumber),
     integralTime_s: need('integralTime_s', v => isNumber(v) && (v as number) > 0),
-    modes: need('modes', v => Array.isArray(v) && v.length > 0 && v.every(m => m === 'auto' || m === 'manual')),
+    modes: need('modes', v => Array.isArray(v) && v.length > 0 && v.every(m => loopModes.includes(m))),
     setPointRangeLow_si: need('setPointRangeLow_si', isNumber),
     setPointRangeHigh_si: need('setPointRangeHigh_si', isNumber),
   }
@@ -116,6 +117,8 @@ export const valveDemands = (loop: LevelLoop, output: number): ReadonlyArray<{ r
 export const validateWrite = (loop: LevelLoop, command: WriteCommand): WriteResult => {
   if (command.kind !== 'mode') return refuse('mode-not-allowed', `${loop.loopTag}: a set-point write to a level loop is not built (RC-04)`)
   if (!loop.modes.includes(command.mode)) return refuse('mode-not-allowed', `${loop.loopTag} has no mode ${command.mode}`)
+  // Cascade acts on the external set point XR, which only SYS-03 writes (CR-112); without that sequence XR has no value.
+  if (command.mode === 'cascade') return refuse('mode-not-allowed', `${loop.loopTag}: cascade needs the external set point XR, written by SYS-03 only, which is not built`)
   if (command.output === undefined) return { ok: true }
   if (command.mode !== 'manual') return refuse('mode-not-allowed', `${loop.loopTag}: an output is written only with manual`)
   if (!(command.output >= outputLow && command.output <= outputHigh)) return refuse('out-of-range', `${loop.loopTag} output ${command.output} is outside 0..1`)

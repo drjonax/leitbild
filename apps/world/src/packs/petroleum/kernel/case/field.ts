@@ -38,7 +38,7 @@ import type { Bdf2Options } from '../network/integrator-f2.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import type { FlashSettings } from '../properties/uv.ts'
 import type { Fidelity } from '../inventory/f2-types.ts'
-import { unsupported } from '../unsupported.ts'
+import { absentValue, unsupported } from '../unsupported.ts'
 
 /** The boundary rate at a fed port: the hot-reference stream's mass flow at the feed's point through the molar
  * masses, or a stated molar flow (a rate source, RC-03). */
@@ -88,8 +88,8 @@ const f1Train = (base: { readonly plantId: string; readonly ports: ReadonlyArray
   const gasOutlet = one(inputs.streams, s => s.streamId === one(node.outlets, o => o.gas, `gas outlet of ${volumeId}`).streamId, `gas outlet stream of ${volumeId}`)
   const element = one(inputs.equipment, e => e.tag === volumeId, `hot-reference element ${volumeId}`) as unknown as Readonly<Record<string, unknown>>
   const level = (key: string): number => {
-    if (typeof element[key] !== 'number') throw new Error(`unsupported: op01-hot-reference#equipment[tag=${volumeId}].${key} is absent at ${train.fieldLifePoint}`)
-    return element[key]
+    const value = element[key]
+    return typeof value === 'number' ? value : absentValue(`op01-hot-reference#equipment[tag=${volumeId}]`, key, train.fieldLifePoint)
   }
   const fed = Float64Array.from(train.entry.moleFraction, x => x * base.entryScale)
   return createF1TrainSubsystem({
@@ -176,7 +176,7 @@ export const connectionInstanceOf = (item: { readonly itemId: string; readonly c
   const ends = (e: typeof item.from) => ({ plantId: e.plantId, portIds: typeof e.portId === 'string' ? [e.portId] : [...e.portId] })
   const base = { itemId: item.itemId, connectionKind: kind.connectionKind as ConnectionInstance['connectionKind'], from: ends(item.from), to: ends(item.to), physicsInS2: kind.physicsInS2 }
   if (!kind.physicsInS2) return base
-  const number = (name: string) => (typeof item.parameters[name] === 'number' ? item.parameters[name] : unsupported('a CR on the item', `${item.itemId}.${name} (absent)`))
+  const number = (name: string) => (typeof item.parameters[name] === 'number' ? item.parameters[name] : absentValue(item.itemId, name))
   const profile = op01CMultiphasePipeline.get('rf1Profile') as ReadonlyArray<{ readonly z_m: number; readonly label: string }>
   const risers = (item.parameters.risers as ReadonlyArray<{ readonly end: string; readonly riserType: string; readonly verticalHeight_m: number }>).map(r => {
     const end = item.from.plantId.endsWith(r.end) ? 'from' as const : item.to.plantId.endsWith(r.end) ? 'to' as const : unsupported('a CR on the item', `riser end ${r.end} of ${item.itemId}`)

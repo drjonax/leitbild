@@ -77,7 +77,7 @@ export const rc53RunLength_s = (): number => { const row = lall(); return second
 /** The arming at t = 0⁺: OP01.S.NODE.PSD-1 (and ESD-1 as data); `failHigh('OP01.S.20LT5001', 0)`; no command. */
 // spec: model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer
 // spec: connections/hub-inlet-and-slug-catcher.md#protection
-export const rc53Arming = (): SafetyArming => ({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1'], failures: [failHigh('OP01.S.20LT5001', 0)], received: [], commands: [] })
+export const rc53Arming = (): SafetyArming => ({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1'], failures: [failHigh('OP01.S.20LT5001', 0)], received: [], commands: [] })
 
 /** The SIF key's value: (closure − detection) − processSafetyTime_s, floored at 0; `closed_s` undefined (no closure in
  * the run) counts as `runLength_s`; `detected_s` undefined (LALL never reached) is refused as a check failure. */

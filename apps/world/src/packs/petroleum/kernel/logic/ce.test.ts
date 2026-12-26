@@ -9,7 +9,7 @@ import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import type { VariableId } from '../measurement/measurement.ts'
 import { ceRowsOf, compileNode, conditionMet, rowTripped, s2BindingOf, type LogicNodeId, type PartFidelity, type RowInputs } from './ce.ts'
 
-const nodes: ReadonlyArray<LogicNodeId> = ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1']
+const nodes: ReadonlyArray<LogicNodeId> = ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1']
 /** RC-53/RC-14 parts: Silvia F2 with 20VA005 and 20VA002 (MP p held, D2-40), the line and the CG manifold. */
 const truth = ['pressure.OP01.S.20VA005', 'level.OP01.S.20VA005', 'interfaceLevel.OP01.S.20VA005', 'level.OP01.S.20VA002', 'interfaceLevel.OP01.S.20VA002', 'oilBayLevel.OP01.S.20VA002', 'pressure.OP01.C.rf1-multiphase-pipeline', 'pressure.OP01.CG.production-manifold']
 const fidelity = (variables: ReadonlyArray<string>, mpPressureHeld = true): PartFidelity => ({ computes: (id: VariableId) => variables.includes(id), mpPressureHeld })
@@ -26,12 +26,12 @@ describe('ceRowsOf', () => {
   })
 })
 
-describe('s2BindingOf over every row of the four nodes (RC-53/RC-14 fidelity)', () => {
+describe('s2BindingOf over every row of the nodes (RC-53/RC-14 fidelity)', () => {
   const f0 = { kind: 'not-evaluated', label: 'F0 initiator not evaluated (Q2)' }
   const cases: ReadonlyArray<readonly [string, Record<string, unknown>, string | null]> = [
     ['20VA005-LALL', { kind: 'indication', tag: 'OP01.S.20LT5004', variableId: 'level.OP01.S.20VA005', condition: 'LALL', limit_si: op01SHubInlet.get('levelTripLow_m') }, null],
     ['20VA005-interface-LALL', { kind: 'indication', tag: 'OP01.S.20LT5005', limit_si: op01SHubInlet.get('interfaceLevelTripLow_m') }, null],
-    ['20VA005-HIPPS', { kind: 'indication', tag: 'OP01.S.20PT5004', label: 'MooN on one indication (no channel faults)' }, 'Q-LOGIC (D2-06)'],
+    ['20VA005-HIPPS', { kind: 'indication', tag: 'OP01.S.20PT5004', label: 'MooN on one indication (no channel faults)' }, null],
     ['cg-line-PAHH', { kind: 'indication', tag: 'OP01.CG.13PT0011', limit_si: stack('OP01.C.rf1-multiphase-pipeline').tripHighPressure_Pa }, null],
     ['cg-manifold-PAHH', { kind: 'indication', tag: 'OP01.CG.13PT0009', limit_si: stack('OP01.CG.production-manifold').tripHighPressure_Pa }, null],
     ['20VA002-LAHH', { kind: 'indication', tag: '20LT2004', variableId: 'level.OP01.S.20VA002', condition: 'LAHH', limit_si: op01SMpSeparator.get('levelTripHigh_m') }, null],
