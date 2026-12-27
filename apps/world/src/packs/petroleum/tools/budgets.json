@@ -59,7 +59,7 @@
       ]
     },
     "kernel/properties/": {
-      "estimate": 420,
+      "estimate": 430,
       "keys": [
         "RC-01"
       ],
@@ -70,7 +70,7 @@
         "model/phase-properties.md#phase-presence",
         "model/phase-properties.md#stream-families"
       ],
-      "reason": "repin-3: per-state K-value set from the S1 table (owner 11 Dec 2026), +220"
+      "reason": "repin-3: per-state K-value set from the S1 table (owner 11 Dec 2026), +220; code trial row 11 (27 Dec 2026): the split's left-out substances and the rounding bound, +10"
     },
     "kernel/network/": {
       "estimate": 400,
@@ -297,6 +297,18 @@
         "RC-01 inside Leitbild"
       ],
       "headings": []
+    },
+    "kernel/properties/traces.ts": {
+      "estimate": 150,
+      "keys": [
+        "RC-14"
+      ],
+      "headings": [
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/computational-design-review.md#field-coupling-and-integrator",
+        "model/phase-properties.md#online-phase-split"
+      ],
+      "reason": "code trial row 11 (owner's order of 27 Dec 2026): the phase split's lower limit and the Jacobian's test step; words in rows-trial.md until the gate text"
     },
     "kernel/properties/table-reader.ts": {
       "estimate": 140,

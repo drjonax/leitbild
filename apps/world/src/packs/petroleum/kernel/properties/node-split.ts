@@ -5,7 +5,7 @@ import { familyOfVolume, type PropertyTable, type TableFamily, type TablePhase }
 import { splitOnline, type Split } from './split.ts'
 import { tableKSet, type StateKSet } from './k-table.ts'
 import { assertFreezingRule } from './freezing.ts'
-import { traceRule, type LeftOut } from './traces.ts'
+import { countWithLargest, tracesIn, type LeftOut } from './traces.ts'
 import { inVolume } from './validity.ts'
 import { unsupported } from '../unsupported.ts'
 
@@ -119,32 +119,12 @@ export const splitPhases = (feed: Float64Array, kset: StateKSet, leftOut?: LeftO
   if (stray !== undefined) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', `component ${stray} has no K-value and no aqueous phase carries it in cell [${kset.cell.join(', ')}, ${kset.familyId}] (the cell holds no aqueous phase)`)
   // Ions the feed does not carry leave the carried map: only an ion in the feed holds the aqueous phase in the split.
   const carried = new Map([...kset.carried].filter(([c]) => feed[c]! > 0))
-  const out = kset.phases.length === 1 ? [] : tracesIn(feed, kset, leftOut)
-  const inSplit = out.length === 0 ? feed : Float64Array.from(feed)
-  for (const i of out) inSplit[i] = 0
+  const out = kset.phases.length === 1 ? [] : tracesIn(feed, kset.ions, leftOut)
+  const inSplit = out.length === 0 ? feed : feed.map((n, i) => (out.includes(i) ? 0 : n))
   const split = { phases: kset.phases, ...(kset.phases.length === 1 ? whole(feed) : splitOnline(inSplit, { ...kset, carried })) }
-  if (out.length > 0) {
-    let most = 0
-    for (let j = 1; j < split.amounts.length; j++) if (split.amounts[j]! > split.amounts[most]!) most = j
-    const water = split.phases.indexOf('aqueous')
-    for (const i of out) {
-      const j = kset.ions.includes(i) && water >= 0 && split.amounts[water]! > -feed[i]! ? water : most // a negative ion: the water phase, where there is one
-      split.moles[j]![i]! += feed[i]!; split.amounts[j]! += feed[i]!
-    }
-  }
+  countWithLargest(split, feed, out, kset.ions)
   assertFreezingRule(feed, kset, split)
   return split
-}
-
-/** The substances of `feed` that the split leaves out; of the ions only a negative amount, which no phase would count. */
-const tracesIn = (feed: Float64Array, kset: StateKSet, leftOut: LeftOut | undefined): number[] => {
-  const bar = leftOut === undefined ? traceRule().limit * feed.reduce((sum, value) => sum + value, 0) : 0
-  const out: number[] = []
-  for (let i = 0; i < feed.length; i++) {
-    const n = feed[i]!
-    if (n !== 0 && (n < 0 || (!kset.ions.includes(i) && (leftOut === undefined ? n < bar : leftOut[i] === 1)))) out.push(i)
-  }
-  return out
 }
 
 /** F0: the split of `feed` at the node's set, its phases summed into the outlets that take them. A phase with moles

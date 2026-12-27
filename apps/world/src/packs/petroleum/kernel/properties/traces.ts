@@ -30,12 +30,35 @@ export interface SubstanceSlice { readonly key: object; readonly volumeId: strin
 export type LeftOut = Uint8Array
 
 let ionIndices: ReadonlySet<number> | undefined
-const ions = (): ReadonlySet<number> => (ionIndices ??= new Set((op01FluidBasis.get('components') as ReadonlyArray<string>).flatMap((name, i) => (name === 'Na+' || name === 'Cl-' ? [i] : []))))
+const ionSet = (): ReadonlySet<number> => (ionIndices ??= new Set((op01FluidBasis.get('components') as ReadonlyArray<string>).flatMap((name, i) => (name === 'Na+' || name === 'Cl-' ? [i] : []))))
 const held = new WeakMap<object, LeftOut>()
 /** The substances the current step leaves out in an inventory (undefined before its first step). */
 // spec: model/phase-properties.md#online-phase-split
 export const leftOutOf = (key: object): LeftOut | undefined => held.get(key)
 const total = (y: Float64Array, s: SubstanceSlice): number => { let n = 0; for (let i = 0; i < s.nc; i++) n += y[s.at + i]!; return n }
+
+/** The substances of `feed` that the split leaves out; of the ions only a negative amount, which no phase would count. */
+// spec: model/phase-properties.md#online-phase-split
+export const tracesIn = (feed: Float64Array, ions: ReadonlyArray<number>, leftOut: LeftOut | undefined): number[] => {
+  const bar = leftOut === undefined ? limit * feed.reduce((sum, value) => sum + value, 0) : 0
+  const out: number[] = []
+  for (let i = 0; i < feed.length; i++) {
+    const n = feed[i]!
+    if (n !== 0 && (n < 0 || (!ions.includes(i) && (leftOut === undefined ? n < bar : leftOut[i] === 1)))) out.push(i)
+  }
+  return out
+}
+/** Puts them back into the split of the rest, sign included: with the phase that holds most moles, a negative ion with the
+ * water phase where that holds more than it takes. */
+// spec: model/phase-properties.md#online-phase-split
+export const countWithLargest = (split: { readonly phases: ReadonlyArray<string>; readonly moles: ReadonlyArray<Float64Array>; readonly amounts: Float64Array }, feed: Float64Array, out: ReadonlyArray<number>, ions: ReadonlyArray<number>): void => {
+  if (out.length === 0) return
+  const most = split.amounts.reduce((best, n, j) => (n > split.amounts[best]! ? j : best), 0), water = split.phases.indexOf('aqueous')
+  for (const i of out) {
+    const j = ions.includes(i) && water >= 0 && split.amounts[water]! > -feed[i]! ? water : most
+    split.moles[j]![i]! += feed[i]!; split.amounts[j]! += feed[i]!
+  }
+}
 
 /** Chooses at y which substances take part in each inventory's split; whether any choice changed. The array of an
  * unchanged choice is kept, so a flash memo compares it by identity. */
@@ -44,7 +67,7 @@ export const decideTraces = (slices: ReadonlyArray<SubstanceSlice>, y: Float64Ar
   let changed = false
   for (const s of slices) {
     const n = total(y, s), out = new Uint8Array(s.nc), before = held.get(s.key)
-    for (let i = 0; i < s.nc; i++) if (!ions().has(i) && Math.abs(y[s.at + i]!) < limit * n) out[i] = 1
+    for (let i = 0; i < s.nc; i++) if (!ionSet().has(i) && Math.abs(y[s.at + i]!) < limit * n) out[i] = 1
     if (before !== undefined && before.every((v, i) => v === out[i])) continue
     held.set(s.key, out)
     changed = true
