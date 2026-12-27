@@ -3,3 +3,15 @@
 Receipts as `tools/run-case.ts` writes them, 26 Dec 2026. Each names the commit it was run from (`leitbild.commit`) and the pin of the pages. They replace no receipt in the wiki.
 
 RC-14 stopped at both points before the trip, so its keys are absent: `split-not-converged` in the line at 44.9 s (RC-50), `integrator-not-converged` at 81.9 s (rf1). Nothing was repaired.
+
+## Night of 28 Dec 2026: rows 1 and 11
+
+`row11-*.json`, all run from commit e95fc68. The last part of a name is the trace limit; 1e-14 is the one in force.
+
+- **RC-03** passes: level 0.00015 m (0.0304 allowed), settling 0.1 s (19.1), 0 alarms.
+- **RC-47** passes at rf1, RC-48 and RC-50, at all three limits: at most 9e-11 of the mass (1e-7 allowed) and 5e-9 K (1e-6). RC-49 does not start, with or without row 11: its MP separator lacks an interface level at the pin. `rc47PhaseDroppedFromBalance_count` is not computed by the runner, so it isn't shown.
+- **RC-14 at rf1 does not reach the trip.** It stops at 36.05 s (36.10 at 1e-15, 36.00 at 1e-13), before the 81.9 s of the first trial. All five keys are absent. 2.5 computing seconds per simulated second.
+
+**The third stop.** The last cell of the line dries out: at 36.0 s its water is 2.9e-4 of the moles and the split has just made the water phase absent. The cell still holds Na+ and Cl- of about 1e-25 of the moles, rounding noise around zero. When the noise is positive, the split finds an ion with no water phase to carry it and refuses (`split.ts`, `without`). The trace limit does not reach it, since the ions are kept out of that rule. The two earlier stops did not come back. Nothing is done about the third: which phase takes a trace of salt where there is no water is not in the approved words.
+
+**Not in the order, but needed:** the split's line search stalled at a converged point when a trace had a K-value of 1e13. Its bound on rounding error left out the error of t_i itself. The bound now covers it (`split.ts`); no stopping tolerance is changed.
