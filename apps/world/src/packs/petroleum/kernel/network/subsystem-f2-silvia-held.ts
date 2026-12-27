@@ -49,7 +49,7 @@ export const heldPressureRate = (face: PropertyFace, N: Float64Array, U: number,
   const total = N.reduce((a, b) => a + b, 0), gas = negate(drawPhase(state, 'gas', 1))
   const slope = (d: InventoryFlow) => {
     const e = (heldPressureStep * total) / d.component_mol_per_s.reduce((a, b) => a + Math.abs(b), 0)
-    return (unlogged(() => solveUV(face, Float64Array.from(N, (n, i) => n + e * d.component_mol_per_s[i]!), U + e * d.enthalpy_W, V, state, flash)).pressure_Pa - state.pressure_Pa) / e
+    return (unlogged(() => solveUV(face, Float64Array.from(N, (n, i) => n + e * d.component_mol_per_s[i]!), U + e * d.enthalpy_W, V, state, flash, state.leftOut)).pressure_Pa - state.pressure_Pa) / e
   }
   return slope(rest) / slope(gas)
 }

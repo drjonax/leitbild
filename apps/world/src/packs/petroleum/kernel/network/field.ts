@@ -291,6 +291,7 @@ export const createConnectedField = (
       [offsets[kp]! + a, offsets[kp]! + b, offsets[kc]! + u, offsets[kc]! + v] as const, [offsets[kc]! + u, offsets[kc]! + v, offsets[kp]! + a, offsets[kp]! + b] as const]))
   }))
   const pattern = patternOf(size, [...parts.flatMap((part, k) => part.steady.blocks.map(([a, b, u, v]) => [a + offsets[k]!, b + offsets[k]!, u + offsets[k]!, v + offsets[k]!] as const)), ...cross])
+  const substances = parts.flatMap((part, k) => (part.steady.inventories ?? []).map(inv => ({ key: inv, volumeId: inv.volumeId, at: offsets[k]! + inv.offset, nc: inv.nc })))
   const setSteady = (on: boolean) => parts.forEach(part => part.steady.setSteady(on))
   const applyOpenings = (u: Float64Array) => parts.forEach((part, k) => part.steady.applyOpenings(each(u, k, q => q.steady.openings.length, openingAt)))
   const arrival = (id: string) => connections.find(c => c.itemId === id)!.truth().cells.at(-1)!
@@ -317,6 +318,7 @@ export const createConnectedField = (
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
     scan: t_s => platforms.forEach(p => p.scan(t_s, () => {})),
     pattern: () => pattern,
+    substances,
     scale: () => { const out = new Float64Array(size); parts.forEach((part, k) => out.set(part.steady.scale(), offsets[k]!)); return out },
     donorSides: () => Int8Array.from(parts.flatMap(part => [...part.steady.donorSides()])),
     endStops: x => parts.flatMap((part, k) => part.steady.endStops(slice(x, k))),

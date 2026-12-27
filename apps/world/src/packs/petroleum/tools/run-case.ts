@@ -13,7 +13,7 @@
 // run through tools/run-case-s2-transient.ts (RC-14 refuses until the owner rules its cap, Q-CASE14-1).
 // SE-R04: a receipt is refused from a tree with uncommitted pack code; `--scratch` writes it marked `leitbild.dirty`,
 // which the gate holds stale.
-// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--trace-out <csv> (RC-14)] [--scratch]
+// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--trace-out <csv> (RC-14)] [--trace-limit <share> (row 11's sensitivity runs)] [--scratch]
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -33,6 +33,7 @@ import type { F1TrainSubsystem } from '../kernel/network/subsystem-f1.ts'
 import type { FieldEvent } from '../kernel/network/field.ts'
 import type { NetworkFlows } from '../kernel/network/train/solve.ts'
 import { loadPropertyTable, type PropertyTable } from '../kernel/properties/table-reader.ts'
+import { setTraceLimit, traceRule } from '../kernel/properties/traces.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { runRc47Point, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
@@ -265,6 +266,9 @@ const main = async () => {
   const dirty = git('status', '--porcelain', '--', new URL('../../../', import.meta.url).pathname) // apps/world/src
   if (dirty !== '' && !process.argv.includes('--scratch')) throw new Error(`refused: uncommitted pack code, a receipt names ${commit} (give --scratch for a run that is not pin-valid):\n${dirty}`)
   const option = (name: string) => (process.argv.includes(`--${name}`) ? arg(name) : undefined)
+  // Row 11's sensitivity runs (1e-15, 1e-13): the split's lower limit, set before any field is built and written to the receipt.
+  const traceLimit = option('trace-limit')
+  if (traceLimit !== undefined) setTraceLimit(Number(traceLimit))
   const { runs, end_s, keys, diagnostics, inputFiles = [], receipt } = await entry.run({ scenario, substeps, points, option, commit })
   const perf = perfOf(runs, end_s)
   const total = (name: 'simulated_s' | 'wall_s' | 'cpu_s' | 'scans' | 'restarts') => perf.reduce((sum, row) => sum + row[name], 0)
@@ -292,6 +296,7 @@ const main = async () => {
     ...(receipt === undefined ? { waivers: runs[0]!.waivers } : {}),
     perf: receipt?.perf ?? { simulated_s: total('simulated_s'), wall_s: total('wall_s'), cpu_s: total('cpu_s'), scans: total('scans'), restarts: total('restarts') },
     ...receipt?.fields,
+    traceRule: { ...traceRule(), ruled: traceLimit === undefined },
     diagnostics,
   }), null, 2))
 }

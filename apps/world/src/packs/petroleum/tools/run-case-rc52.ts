@@ -10,6 +10,7 @@
 import type { CaseReceipt } from '../gates/receipt.ts'
 import { rc52Ends, rc52EndsNotRun, type Rc52End, type Rc52EndRun, type Rc52NotRun, type Rc52Stop } from '../kernel/case/rc52.ts'
 import type { F2AdvanceReport, F2Diagnostics } from '../kernel/network/integrator-f2.ts'
+import { mergeLeftOut } from '../kernel/properties/traces.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
 import { loggedStatesOver, rc47KeysOver, rc47Tables } from './run-case-rc47.ts'
 
@@ -31,6 +32,7 @@ export const mergedDiagnostics = (reports: ReadonlyArray<F2AdvanceReport>): F2Di
     maxNewtonIterationsPerStep: Math.max(a.maxNewtonIterationsPerStep, b.maxNewtonIterationsPerStep), worstContraction: Math.max(a.worstContraction, b.worstContraction), maxScaledResidual: Math.max(a.maxScaledResidual, b.maxScaledResidual),
     refreshes: sum(a.refreshes, b.refreshes), donorSwitches: sum(a.donorSwitches, b.donorSwitches),
     phaseAppearance: [...appearance].map(([volumeId, count]) => ({ volumeId, count })), minimumGasFraction: Math.min(a.minimumGasFraction, b.minimumGasFraction),
+    ...(a.leftOut === undefined || b.leftOut === undefined ? {} : { leftOut: mergeLeftOut(a.leftOut, b.leftOut) }),
   }
 }, undefined)
 

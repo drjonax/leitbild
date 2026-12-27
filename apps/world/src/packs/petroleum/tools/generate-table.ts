@@ -28,6 +28,11 @@ interface Receipt {
   readonly consumedBlocks: ReadonlyArray<{ readonly fence: string; readonly sha256: string }>
   readonly outputs: ReadonlyArray<{ readonly file: string; readonly sha256: string }>
 }
+/** The value list and its exceptions, copied where the receipt has them (code trial row 1); `notUsed` alone is refused. */
+const valueLists = (raw: Record<string, unknown>, path: string): Record<string, unknown> => {
+  if (!('usedValues' in raw)) { if ('notUsed' in raw) throw new Error(`${path}: notUsed without usedValues`); return {} }
+  return { usedValues: raw.usedValues, notUsed: field(raw, 'notUsed', path) }
+}
 
 const gitShowBytes = (repo: string, pin: string, path: string): Uint8Array => {
   const result = Bun.spawnSync(['git', '-C', repo, 'show', `${pin}:${path}`])
@@ -65,6 +70,7 @@ export const generateTable = (repo: string, pin: string, key: TableKey, regenera
     receiptId: wantedId,
     coveredEntries: receipt.coveredEntries,
     consumedBlocks: receipt.consumedBlocks.map(({ fence, sha256: hash }) => ({ fence, sha256: hash })),
+    ...valueLists(raw, receiptPath),
     ...(key === 's2' ? { compositionDomain: field(raw, 'compositionDomain', receiptPath) } : {}),
     tableSha256,
   }

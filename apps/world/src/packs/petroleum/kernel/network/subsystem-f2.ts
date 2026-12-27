@@ -6,7 +6,7 @@ import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { createLawMonitor, type Choke, type StartBranchRecord } from '../equipment/choke.ts'
 import { bracketedRoot } from '../equipment/drift.ts'
-import type { F2InventoryView, InventoryFlow } from '../inventory/f2-types.ts'
+import type { F2InventoryLayout, F2InventoryView, InventoryFlow } from '../inventory/f2-types.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import { s2PropertyFace, streamFamilyOf, type PropertyTableS2 } from '../properties/table-s2/adapter.ts'
@@ -31,6 +31,8 @@ export type PatternBlock = readonly [number, number, number, number]
 
 /** What the field needs of an F2 part beyond its port interface (NUM addition, case-RC-47). Local indices throughout. */
 export interface F2Steady {
+  /** The part's inventories, whose component moles the integrator chooses the split's substances from (traces.ts). */
+  readonly inventories?: ReadonlyArray<F2InventoryLayout> | undefined
   readonly openings: ReadonlyArray<{ readonly valveTag: string; readonly target: OpeningTarget }>
   /** Its opening rows at the last derivative evaluation. */
   readonly openingResidual: (r: Float64Array) => void

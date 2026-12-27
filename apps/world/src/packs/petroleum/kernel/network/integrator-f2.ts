@@ -8,6 +8,7 @@
 // Each accepted step is handed to the system (`accepted`): the F0 hold and the direction-only check update there
 // (interfaces §1, §4), and the field logs presence mismatches only at accepted states (D2-30).
 import type { TablePhase } from '../properties/table-reader.ts'
+import { assertAmounts, bringBack, createLeftOutLog, decideTraces, substanceSteps, type LeftOutRecord, type SubstanceSlice } from '../properties/traces.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { unsupported, UnsupportedError } from '../unsupported.ts'
 import type { AdvanceReport, IntegratorState, KernelSystem } from './integrator.ts'
@@ -22,6 +23,8 @@ export interface Colouring { readonly colourOf: Int32Array; readonly colours: nu
 /** What the implicit integrator needs beyond `KernelSystem`. */
 export interface ImplicitKernelSystem extends KernelSystem {
   readonly pattern: () => JacobianPattern
+  /** The component moles in y, per inventory (traces.ts); a system without any has no phase split. */
+  readonly substances?: ReadonlyArray<SubstanceSlice> | undefined
   /** Per-row rate scale of f (plan-RC-47 Settings: N rows mol/s, U rows W, W rows kg/s²): a residual row is converged
    * when |r_i| / scale_i is at most the Newton tolerance; the step residual is divided by γ h first (NUM, case-RC-47). */
   readonly scale: () => Float64Array
@@ -76,6 +79,8 @@ export interface F2Diagnostics {
   readonly phaseAppearance: ReadonlyArray<{ readonly volumeId: string; readonly count: number }>
   /** E-13: the smallest α^g over the run's cells; at 0 the `zero-gas bound (CDR Field closure item 4)` applies. */
   readonly minimumGasFraction: number
+  /** The substances left out of the phase split over the accepted steps (traces.ts): a log, no gate key. */
+  readonly leftOut?: LeftOutRecord | undefined
 }
 
 export interface F2AdvanceReport extends AdvanceReport { readonly diagnostics: F2Diagnostics }
@@ -198,12 +203,12 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       let minimumGasFraction = Number.POSITIVE_INFINITY
       if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), fresh: false } }
       const c = cache
-      const scale = system.scale()
+      const scale = system.scale(), substances = system.substances ?? [], leftOut = createLeftOutLog()
       const f = (t: number, y: Float64Array, dy: Float64Array) => { d.residualEvaluations++; system.derivative(t, y, dy) }
       // Coloured FD Jacobian at (t, y), kept with the pattern's entries; I − γ h J is factored (banded) only for a γ h
       // in use, once per Jacobian (CDR: refactorised when γ h changes or on a refresh).
       const refresh = (t: number, y: Float64Array) => {
-        c.J = colouredJacobian(n, (x, out) => f(t, x, out), y, c.pattern, c.colouring, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), h * scale[j]!))
+        c.J = colouredJacobian(n, (x, out) => f(t, x, out), y, c.pattern, c.colouring, substanceSteps(substances, y, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), h * scale[j]!)))
         c.lu.clear()
         c.fresh = true
         d.jacobianBuilds++
@@ -275,7 +280,13 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         let prev: Float64Array | undefined // history discarded at every scan (restart rule): the first step is BDF1
         for (let m = 1; m <= stepsPerScan; m++) {
           const t = m === stepsPerScan ? s * scanPeriod_s * (1 - Number.EPSILON) : (s - 1) * scanPeriod_s + m * h // the scan's left limit
-          const next = step(t, y, prev)
+          // The split's substances are chosen here, at the step's start, and held through it; a left-out one that ends
+          // above the bar comes in and the same step is done again from y (at most once per substance and volume).
+          decideTraces(substances, y)
+          let next = step(t, y, prev)
+          while (bringBack(substances, next) > 0) { leftOut.repeat(); c.J = undefined; next = step(t, y, prev) }
+          assertAmounts(substances, next)
+          leftOut.add(substances, next)
           if (prev === undefined) d.bdf1Steps++; else d.bdf2Steps++
           steps++
           prev = y; y = next
@@ -299,7 +310,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         scans++
       }
       const phaseAppearance = [...appearance].map(([volumeId, count]) => ({ volumeId, count }))
-      return { steps, restarts: scans, scans, diagnostics: { ...d, phaseAppearance, minimumGasFraction } }
+      return { steps, restarts: scans, scans, diagnostics: { ...d, phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }
     },
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 checkpoint'),
     restore: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 restore'),

@@ -9,6 +9,7 @@ import { connectionPackDataSchema, connectionWarnings, fieldConnectionOf, type C
 import { instancePortsOf } from './field-rules/topology.ts'
 import type { Rf1Instance, ScenarioInputs } from './inputs.ts'
 import { petroleumPackId, platformPackDataSchema, type PetroleumConfig, type PlatformItem, type PlatformPackData } from './model.ts'
+import { valueDifferences } from './used-values.ts'
 import { applyWaivers, refusalError, type Refusal } from './refusals.ts'
 
 type Template = PlatformPackData['template']
@@ -65,6 +66,13 @@ export const staleBlocks = (consumed: ReadonlyArray<{ readonly fence: string; re
     return recorded.length !== 1 || recorded[0]!.sha256 !== createHash('sha256').update(canonicalJson(block)).digest('hex')
   }).map(({ fence }) => fence)
 
+/** V3: what makes the receipt stale for the carried blocks. A receipt with `usedValues` is compared value by value
+ * (used-values.ts), whatever the block hashes say; one without the list by the hashes. */
+// spec: field/assembly-rules.md#ar-11-validity
+export const staleReasons = (receipt: Extract<ScenarioInputs['propertyTableReceipt'], { state: 'present' }>, inputs: ScenarioInputs): string[] =>
+  receipt.usedValues === undefined ? staleBlocks(receipt.consumedBlocks, inputs).map(fence => `${fence} has another hash`)
+    : inputs.fluidBlocks.flatMap(({ fence, block }) => valueDifferences(fence, block, receipt.usedValues!, receipt.notUsed ?? []))
+
 /**
  * V0 to V3 and the receipt's presence. V4 (inflow composition, whole field) and V5 (connection ranges) are not
  * evaluated in this run (owner scope: S2 and connection items); fieldCheck has no record of unevaluated rules.
@@ -81,7 +89,9 @@ export const validityRefusals = (element: Rf1Instance, inputs: ScenarioInputs): 
     if (entry === undefined) return [at('fluid_not_in_catalogue'), at('property_receipt_missing')]
     return [at('property_receipt_missing')]
   }
-  const stale = staleBlocks(receipt.consumedBlocks, inputs).length > 0 ? [at('property_receipt_stale')] : []
+  const changes = staleReasons(receipt, inputs)
+  const stale = changes.length === 0 ? [] : [receipt.usedValues === undefined ? at('property_receipt_stale')
+    : refusal('property_receipt_stale', 'AR-11', element.plantId, ['fluidId'], `${reason}: ${changes.join('; ')}`)]
   if (element.fluidId === undefined) return [at('fluid_missing'), ...stale]
   if (entry === undefined) return [at('fluid_not_in_catalogue'), ...stale]
   const ids = [entry.id, entry.waterId, entry.condensedWaterId].filter((id): id is string => id !== undefined)

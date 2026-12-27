@@ -202,6 +202,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     travels.forEach((t, k) => { dy[travelAt[k]!] = chokeTravelDerivative(t, demands.get(valveTags[k]!) ?? NaN, yy[travelAt[k]!]!) })
   }
   const steady: F2Steady = {
+    inventories: layout.inventories,
     openings: [...loops.map((l, k) => ({ valveTag: valveTags[k]!, target: { kind: 'loop' as const, loopTag: l.loopTag } })),
       // D2-17: the MP gas rate that holds 20VA002 at its set point; an interface gap (the target kind has no set-point form).
       { valveTag: '20VA002-gas (MP p held (W2-23))', target: { kind: 'pressure', volumeId: mp, ref: 'op01-design-basis#pressureStacks[volumeId=20VA002].operatingPressure_Pa' as never } }],

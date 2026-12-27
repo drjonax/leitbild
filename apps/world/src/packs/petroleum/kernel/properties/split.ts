@@ -116,18 +116,24 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
   for (let a = 0; a < nf; a++) { const K = kset.K[free[a]!]!; for (let m = 0; m < na; m++) km1[a * na + m] = K[active[m]!]! - 1 }
   const t = (beta: ArrayLike<number>, m: number) => { let sum = 0; for (let a = 0; a < nf; a++) sum = sum + beta[a]! * km1[a * na + m]!; return 1 + sum }
   // F with a bound on its rounding error: a sum of active.length logarithm terms is exact to within
-  // (active.length + 1) ε Σ |z_i ln t_i| (Higham, Accuracy and Stability of Numerical Algorithms, 2nd ed., 4.2).
+  // (active.length + 1) ε Σ |z_i ln t_i| (Higham, Accuracy and Stability of Numerical Algorithms, 2nd ed., 4.2), and each
+  // t_i, a sum of nf products and 1, to within (nf + 1) ε (1 + Σ |β_a (K_ai − 1)|), which moves its logarithm by that over
+  // t_i. Without the second part a K of 1e13 on a trace (rf1's heaviest oil) left the bound below F's own noise, and the
+  // Armijo test halved the last, exact step for ever (RC-14 rf1, the splits saved at the stop: converged, never ended).
   const F = (beta: ArrayLike<number>): { value: number; rounding: number } => {
     let value = 0
-    let size = 0
+    let size = 0, inside = 0
     for (let m = 0; m < na; m++) {
       const ti = t(beta, m)
       if (ti <= 0) return { value: Number.POSITIVE_INFINITY, rounding: 0 }
       const term = z[m]! * Math.log(ti)
       value -= term
       size += Math.abs(term)
+      let parts = 1
+      for (let a = 0; a < nf; a++) parts += Math.abs(beta[a]! * km1[a * na + m]!)
+      inside += z[m]! * parts / ti
     }
-    return { value, rounding: (na + 1) * Number.EPSILON * size }
+    return { value, rounding: ((na + 1) * size + (nf + 1) * inside) * Number.EPSILON }
   }
   const shifted = (beta: ArrayLike<number>, alpha: number, step: ArrayLike<number>) => { const out = new Array<number>(nf); for (let a = 0; a < nf; a++) out[a] = beta[a]! + alpha * step[a]!; return out }
   // Start at the centre of the phase simplex (every β = 1/phases), not at β = 0. β = 0 puts the whole feed in the

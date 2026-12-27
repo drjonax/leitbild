@@ -30,6 +30,8 @@ export type ValidityReasonId =
   | 'gamma-out-of-bound'
   // D2-27: a present- or boundary-class split phase that no weighted table corner carries for its properties.
   | 'presence-mismatch'
+  // RC-14 row 11: an accepted share of a substance below minus the trace limit (traces.ts): not a rounding error.
+  | 'negative-amount'
 
 export class ValidityEvent extends Error {
   readonly reasonId: ValidityReasonId

@@ -102,6 +102,7 @@ export const createLineF2 = (config: {
   geometry.cells.forEach((_, k) => { for (const j of [k - 1, k, k + 1]) if (j >= 0 && j < N) blocks.push([...cell(k), ...cell(j)]); for (const f of [k - 1, k]) if (f >= 0 && f < N - 1) blocks.push([...cell(k), faceAt(f), faceAt(f) + 1]) })
   geometry.faces.forEach((_, f) => { blocks.push([faceAt(f), faceAt(f) + 1, cell(f)[0], cell(f + 1)[1]], [faceAt(f), faceAt(f) + 1, faceAt(f), faceAt(f) + 1]) })
   const steady: F2Steady = {
+    inventories: layout.inventories,
     openings: [{ valveTag: 'OP01.S.20HV5001', target: { kind: 'pressure', volumeId: geometry.cells[N - 1]!.cellId, ref: `op01-field-hot-reference#fieldStreams[streamId=line-arrival,pointId=${pointId}].pressure_Pa` } }],
     openingResidual: r => { r[0] = (views[N - 1]!.state.pressure_Pa - target) / target },
     openingReads: [[...Array.from({ length: nc + 1 }, (_, i) => cell(N - 1)[0] + i), hv]],

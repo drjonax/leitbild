@@ -5,6 +5,7 @@
 import type { PropertyFace } from '../properties/face.ts'
 import type { TablePhase } from '../properties/table-reader.ts'
 import { solveUV, stateAtPT, type FlashSettings, type FlashState } from '../properties/uv.ts'
+import { leftOutOf } from '../properties/traces.ts'
 import { inVolume, ValidityEvent } from '../properties/validity.ts'
 import type { F2InventoryLayout, F2InventoryView, InventoryFlow } from './f2-types.ts'
 
@@ -30,7 +31,7 @@ export const f2InventoryView = (layout: F2InventoryLayout, y: Float64Array, face
   const { offset, nc } = layout
   const vessel = layout.kind === 'vessel' || layout.kind === 'weir-vessel'
   if (vessel !== (levels !== undefined)) throw new Error(`unsupported: levels ${levels === undefined ? 'missing for' : 'given to'} ${layout.kind} ${layout.volumeId}`)
-  const state = solveUV(face, Float64Array.from(y.subarray(offset, offset + nc)), y[offset + nc]!, layout.volume_m3, guess, settings)
+  const state = solveUV(face, Float64Array.from(y.subarray(offset, offset + nc)), y[offset + nc]!, layout.volume_m3, guess, settings, leftOutOf(layout))
   if (levels === undefined) return { volumeId: layout.volumeId, kind: layout.kind, state }
   const volume = (phase: 'oil' | 'aqueous') => { const p = phaseOf(state, phase); return p === undefined ? 0 : p.at.moles * p.at.molarVolume_m3_per_mol }
   if (layout.kind === 'vessel') return { volumeId: layout.volumeId, kind: layout.kind, state, levels_m: levels({ oil_m3: volume('oil'), aqueous_m3: volume('aqueous') }) }

@@ -212,7 +212,7 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
   const f = inherentCharacteristic(link.characteristic, travel)
   const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2) ** (-1 / 2)
   let massFlow = 0
-  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings)), mix, C, p2)
+  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut)), mix, C, p2)
   else if (C > 0) {
     if (link.pressureDropRatioFactor_fraction === undefined || Number.isFinite(link.pipeCoefficient_m2)) return unsupported('CR-39 (x_T of a link series)', `the gas form on ${link.valveTag} at gas mass fraction ${mix.gasMassFraction}`)
     if (!(p2 < p1)) return unsupported('plan-RC-13 (link reverse flow)', `${link.valveTag} at Δp ${p1 - p2}`)
