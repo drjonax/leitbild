@@ -9,7 +9,7 @@ import { ValidityEvent } from './validity.ts'
 import saved from './traces.saved.json'
 
 const sum = (v: ArrayLike<number>) => Array.from(v).reduce((a, b) => a + b, 0)
-const ksetOf = (s: Pick<typeof saved.dryCell, 'feed' | 'ref' | 'ids' | 'K'> & { readonly carried: ReadonlyArray<ReadonlyArray<number>> }): StateKSet => ({
+const ksetOf = (s: Pick<typeof saved.dryCell, 'ref' | 'ids' | 'K'> & { readonly carried: ReadonlyArray<ReadonlyArray<number>> }): StateKSet => ({
   phases: s.ids, outletIds: s.ids, reference: s.ref, K: s.K.map(row => Float64Array.from(row)), carried: new Map(s.carried as Array<[number, number]>), ions: [20, 21],
   temperature_K: 300, cell: [0, 0], familyId: 'saved', belowFreezingAqueousCorner: false, water: 17,
 } as unknown as StateKSet)
