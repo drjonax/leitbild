@@ -15,7 +15,7 @@ import { derivedGammaLabel, type FaceField, type PresenceFlag, type PropertyFace
 import { isBelowFreezingAqueousNode } from '../freezing.ts'
 import { loadPropertyTable } from '../table-reader.ts'
 import { inVolume, ValidityEvent } from '../validity.ts'
-import { assertCellClean, cellLnK, locateCell, presentBlend, type S2Cell } from './stencil.ts'
+import { assertCellClean, blendDifference, cellLnK, locateCell, presentBlend, type S2Cell } from './stencil.ts'
 
 /** The S2 table as the adapter holds it: the generated payload (blocks/phase-properties-table-s2.ts, families as
  * `ShapedFamilyS2`) and the volume-to-family map of `op01-property-method-s2#streamFamilies` (W2-06). The adapter is
@@ -133,6 +133,7 @@ export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray
       const { value } = blend(phase, field, p, T)
       return field === 'viscosity_Pa_s' ? Math.exp(value) : value
     }),
+    differenceAt: (phase, field, a, b) => inVolume(volumeId, () => blendDifference(cellAt(...a), cellAt(...b), table.grid, phase, field, fieldNames.indexOf(field), a, b)),
     heatCapacityAt,
     gasGammaAt: (p, T) => inVolume(volumeId, () => {
       // NUM-03 (D2-13): one basis, per mole of the gas phase on the route. Molar volume v = Z R T/p and molar enthalpy

@@ -99,6 +99,38 @@ export const presentBlend = (cell: S2Cell, phase: TablePhaseS2, field: string, c
   return { value, dLnP: (dPv - value * dPw) / total, dT: (dTv - value * dTw) / total }
 }
 
+/** The difference value(a) − value(b) of one field on `presentBlend`'s route, for two states in one cell or in two cells
+ * that share an edge, taken on the weights and not on the two values: (w_a − w_b) over the corners, times the corner's
+ * distance from value(b). It keeps its digits where the states are close. On a shared edge the far corners weigh
+ * nothing, so both cells give the same value there and the two parts add. `undefined`: the cells share no edge. */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const blendDifference = (a: S2Cell, b: S2Cell, grid: GridS2, phase: TablePhaseS2, field: string, column: number, at: readonly [number, number], bt: readonly [number, number]): number | undefined => {
+  const [di, dj] = [a.i - b.i, a.j - b.j]
+  if (Math.abs(di) + Math.abs(dj) > 1) return undefined
+  const inCell = (cell: S2Cell, [pa, Ta]: readonly [number, number], [pb, Tb]: readonly [number, number]): number | undefined => {
+    const L = Math.log(grid.pressure_Pa[cell.i + 1]! / grid.pressure_Pa[cell.i]!), dTj = grid.temperature_K[cell.j + 1]! - grid.temperature_K[cell.j]!
+    const du = Math.log1p((pa - pb) / pb) / L, dw = (Ta - Tb) / dTj
+    const ub = Math.log(pb / grid.pressure_Pa[cell.i]!) / L, wb = (Tb - grid.temperature_K[cell.j]!) / dTj
+    const [ua, wa] = [ub + du, wb + dw]
+    const weightB = [(1 - ub) * (1 - wb), ub * (1 - wb), (1 - ub) * wb, ub * wb], change = [-du * (1 - wa) - dw * (1 - ub), du * (1 - wa) - dw * ub, -du * wa + dw * (1 - ub), du * wa + dw * ub]
+    let [totalA, totalB, sumB] = [0, 0, 0]
+    const used: Array<readonly [number, number]> = []
+    cell.nodes.forEach((n, k) => {
+      if (cell.family.presence[phase][n] !== 1) return
+      const v = rowValue(cell.family.props[phase], n, column)
+      used.push([k, v]); totalB += weightB[k]!; totalA += weightB[k]! + change[k]!; sumB += weightB[k]! * v
+    })
+    if (!(totalA > 0 && totalB > 0)) return undefined
+    const difference = used.reduce((sum, [k, v]) => sum + change[k]! * (v - sumB / totalB), 0) / totalA
+    return Number.isFinite(difference) ? difference : undefined
+  }
+  if (di === 0 && dj === 0) return inCell(a, at, bt)
+  // The point on the shared edge: the grid line, and the other coordinate of state a.
+  const edge: readonly [number, number] = di !== 0 ? [grid.pressure_Pa[Math.max(a.i, b.i)]!, at[1]] : [at[0], grid.temperature_K[Math.max(a.j, b.j)]!]
+  const [first, second] = [inCell(a, at, edge), inCell(b, edge, bt)]
+  return first === undefined || second === undefined ? undefined : first + second
+}
+
 const tiny = 1e-300 // xbuild:literal the generator's floor on a mole fraction before ln (run.py lnK_at)
 const carried = (family: ShapedFamilyS2, n: number, phase: TablePhaseS2): boolean => family.presence[phase][n]! >= 0
 

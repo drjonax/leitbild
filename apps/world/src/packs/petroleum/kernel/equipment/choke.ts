@@ -153,21 +153,52 @@ export interface Mixture {
   readonly density_kg_per_m3: number
   readonly enthalpy_J_per_kg: number
   readonly entropy_J_per_K: number
+  /** h − h(p_t, s_1) to a throat state solved at this mixture's entropy, J/kg, subtracted term by term; undefined where
+   * the face can't (then by value). */
+  readonly enthalpyDropTo?: (throat: FlashState) => number | undefined
 }
 
 type PhaseAmount = { readonly phase: TablePhase; readonly moles: number; readonly molarMass: number; readonly molarVolume: number; readonly molarEnthalpy: number }
 
+interface PhaseTerm { readonly phase: TablePhase; readonly mass_kg: number; readonly h: number; readonly s: number }
+
+/** HY-4's h_1 − h(p_t, s_1), J/kg, phase by phase: Σ_j [m_1 h_1 − m_t h_t] − T_t Σ_j [m_1 s_1 − m_t s_t]. The second sum
+ * is zero at the exact throat; the solved T_t is one of the machine's numbers, so it is a rounding residue, and with it
+ * taken out the drop is that at s_1 to second order. Taken by value, both sums are lost in rounding at a small drop:
+ * at 113 Pa and 52 bar the flow scattered by 1.5e-10 of itself, more than the time step's tolerance (RC-14 at 478.2 s).
+ * Each phase's part is (m_1 − m_t) g + m_t (Δh − T_t Δs) with g = h − T_t s against the first phase's, since the mass
+ * is conserved. Δh and Δs come from the face's own route (`differenceAt`). */
+// spec: model/hydraulics.md#hy-4-multiphase-choke
+const dropByTerms = (face: PropertyFace, inlet: readonly [number, number], terms: ReadonlyArray<PhaseTerm>, throat: FlashState): number | undefined => {
+  if (face.differenceAt === undefined || terms.length === 0) return undefined
+  const T = throat.temperature_K, at = [throat.pressure_Pa, T] as const, reference = terms[0]!.h - T * terms[0]!.s
+  let [sum, mass] = [0, 0]
+  for (const p of throat.phases) {
+    const m = p.moles * p.molarMass_kg_per_mol, from = terms.find(q => q.phase === p.phase)
+    mass += m
+    if (from === undefined) { sum -= m * (p.molarEnthalpy_J_per_mol / p.molarMass_kg_per_mol - T * face.propertyAt(p.phase, 'entropy_J_per_kg_K', ...at) - reference); continue }
+    const dh = face.differenceAt(p.phase, 'enthalpy_J_per_kg', inlet, at), ds = face.differenceAt(p.phase, 'entropy_J_per_kg_K', inlet, at)
+    if (dh === undefined || ds === undefined) return undefined
+    sum += (from.mass_kg - m) * (from.h - T * from.s - reference) + m * (dh - T * ds)
+  }
+  for (const q of terms) if (!throat.phases.some(p => p.phase === q.phase)) sum += q.mass_kg * (q.h - T * q.s - reference)
+  return sum / mass
+}
+
 const mixtureOf = (face: PropertyFace, pressure_Pa: number, temperature_K: number, component_mol: Float64Array, phases: ReadonlyArray<PhaseAmount>): Mixture => {
   let [mass, gas, volume, enthalpy, entropy] = [0, 0, 0, 0, 0]
+  const terms: PhaseTerm[] = []
   for (const p of phases) {
     const m = p.moles * p.molarMass
     mass += m
     if (p.phase === 'gas') gas += m
     volume += p.moles * p.molarVolume
     enthalpy += p.moles * p.molarEnthalpy
-    entropy += m * face.propertyAt(p.phase, 'entropy_J_per_kg_K', pressure_Pa, temperature_K)
+    const s = face.propertyAt(p.phase, 'entropy_J_per_kg_K', pressure_Pa, temperature_K)
+    entropy += m * s
+    terms.push({ phase: p.phase, mass_kg: m, h: p.molarEnthalpy / p.molarMass, s })
   }
-  return { pressure_Pa, temperature_K, component_mol, mass_kg: mass, gasMassFraction: gas / mass, density_kg_per_m3: mass / volume, enthalpy_J_per_kg: enthalpy / mass, entropy_J_per_K: entropy }
+  return { pressure_Pa, temperature_K, component_mol, mass_kg: mass, gasMassFraction: gas / mass, density_kg_per_m3: mass / volume, enthalpy_J_per_kg: enthalpy / mass, entropy_J_per_K: entropy, enthalpyDropTo: throat => dropByTerms(face, [pressure_Pa, temperature_K], terms, throat) }
 }
 
 const total = (moles: ReadonlyArray<Float64Array>): Float64Array => moles.reduce((sum, m) => sum.map((v, i) => v + m[i]!), new Float64Array(moles[0]!.length))
@@ -202,7 +233,7 @@ const riseStep = 2 ** -20 // xbuild:literal numerical setting (D2-21 rise test),
 export const hemFlux = (ps: PsFlash, inlet: Mixture, throat_Pa: number): number => {
   const t = ps(inlet.component_mol, inlet.entropy_J_per_K, throat_Pa, inlet.temperature_K)
   const [mass, volume, enthalpy] = t.phases.reduce(([m, v, h], p) => [m + p.moles * p.molarMass_kg_per_mol, v + p.moles * p.molarVolume_m3_per_mol, h + p.moles * p.molarEnthalpy_J_per_mol], [0, 0, 0])
-  const drop = inlet.enthalpy_J_per_kg - enthalpy / mass
+  const drop = inlet.enthalpyDropTo?.(t) ?? inlet.enthalpy_J_per_kg - enthalpy / mass
   if (!(drop >= 0)) unsupported('plan-RC-13 (HEM)', `a negative HEM enthalpy drop ${drop} J/kg at ${throat_Pa} Pa`)
   return mass / volume * Math.sqrt(2 * drop)
 }
