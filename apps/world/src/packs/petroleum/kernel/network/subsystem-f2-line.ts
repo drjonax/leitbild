@@ -12,7 +12,7 @@ import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { chokeTravelDerivative, createLawMonitor, createStartBranches } from '../equipment/choke.ts'
 import { bracketedRoot, buildDriftTable, type DriftTable } from '../equipment/drift.ts'
-import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters, type LinkSide } from '../equipment/line.ts'
+import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, switchesLaw, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters, type LinkSide } from '../equipment/line.ts'
 import { lowDropLimit_Pa, type LinkDrop } from '../equipment/low-drop.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
@@ -204,7 +204,7 @@ export const createLineF2 = (config: {
       evaluate(y)
       // D2-15's case record counts the case only (its scans from the case's start); the start integration's range is
       // D2-31's record.
-      if (!branches.active()) { scans++; monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans); if (last.closed !== true) monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans) }
+      if (!branches.active()) { scans++; monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans, switchesLaw(links.from)); if (last.closed !== true) monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans, switchesLaw(links.to)) }
       branches.record(`${links.from.valveTag}-link`, last.gmf[0]); if (last.closed !== true) branches.record(`${links.to.valveTag}-link`, last.gmf[1])
     },
     truth: () => ({

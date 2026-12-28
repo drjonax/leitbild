@@ -3,6 +3,7 @@
 // riser face by hand (Nicklin), OE-16, E-13 and the OE-15 link refusals. Cell states are test doubles. D2-71/D2-72: a
 // line cell donates its held split (a D-8-absent phase included), continuously across β = 1e-6, on the S2 table at the
 // RC-14 RC-50 arrival cell; a vessel donates its reported phases.
+import { createLawMonitor } from './choke.ts'
 import { describe, expect, test } from 'bun:test'
 import { lineClosureInputs as closure } from '../../blocks/line-closure-inputs.ts'
 import { lineClosureInputs } from '../../blocks/line-closure-inputs.ts'
@@ -11,7 +12,7 @@ import { loadPropertyTableS2, s2PropertyFace } from '../properties/table-s2/adap
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { buildDriftTable, homogeneousFriction } from './drift.ts'
-import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type LineParameters } from './line.ts'
+import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type LineParameters, switchesLaw } from './line.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':').slice(0, 2).join(':') } }
 const rf1: LineParameters = {
@@ -149,5 +150,17 @@ describe('D2-71 on the S2 table: the RC-14 RC-50 arrival cell-60 at t = 33.8 s (
     const drawn = flow.component_mol_per_s.reduce((s, v) => s + v, 0), W = flow.component_mol_per_s.reduce((s, v, i) => s + v * M[i]!, 0)
     N.forEach((v, i) => expect(Math.abs(flow.component_mol_per_s[i]! / drawn - v / n)).toBeLessThanOrEqual(1e-12 * v / n))
     expect(Math.abs(flow.enthalpy_W / W - at.H_J / mass)).toBeLessThanOrEqual(1e-12 * Math.abs(at.H_J / mass))
+  })
+})
+
+describe('CR-39, *Series links*, rule 3: which end link switches law', () => {
+  const valve = { characteristic: 'quick-opening', flowCoefficientMax_m2: 0.29 }
+  test.each([['13XV0010, no x_T: HEM at every gas mass fraction', undefined, false, 0], ['a choke with x_T: HY-4 switches', 0.54, true, 1]] as const)('%s', (_, xT, switches, crossings) => {
+    const link = lineEndLink(geometry, 'from', 'V', { tag: 'L', ...valve, pressureDropRatioFactor_fraction: xT })
+    expect(switchesLaw(link)).toBe(switches)
+    const monitor = createLawMonitor()
+    monitor.record('L', 0.6, 1, switchesLaw(link)); monitor.record('L', 0.86, 2, switchesLaw(link))
+    expect(monitor.report()[0]).toMatchObject({ minGasMassFraction: 0.6, maxGasMassFraction: 0.86, flagged: switches })
+    expect(monitor.report()[0]!.crossings).toHaveLength(crossings)
   })
 })

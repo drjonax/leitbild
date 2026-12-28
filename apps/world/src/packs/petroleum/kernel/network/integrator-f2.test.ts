@@ -2,9 +2,10 @@
 // linear stiff chain (hand case: y' = −λ y gives y₁ = y₀/(1 + λh), y₂ = (4/3 y₁ − 1/3 y₀)/(1 + 2/3 λh)), Jacobian
 // reuse across scans, the E-1 and E-12 counts, and the refusals (Newton failing after a refresh, E-2 in RC-47).
 import { describe, expect, test } from 'bun:test'
+import { lowDropFlow } from '../equipment/low-drop.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { UnsupportedError } from '../unsupported.ts'
-import { colourColumns, createBdf2Integrator, type ImplicitKernelSystem, type JacobianPattern } from './integrator-f2.ts'
+import { colourColumns, colouredJacobian, createBdf2Integrator, type ImplicitKernelSystem, type JacobianPattern } from './integrator-f2.ts'
 
 const banded = (size: number, half: number): JacobianPattern => {
   const columnStart = new Int32Array(size + 1), rows: number[] = []
@@ -152,5 +153,33 @@ describe('D2-33: Newton trial iterates outside a law’s domain are backtracked,
     const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.1)
     expect(y()[0]).toBeCloseTo(1 / 21, 12)
     expect([report.diagnostics.bdf2Steps, report.diagnostics.predictorFallbacks, report.diagnostics.dampedIterates]).toEqual([1, 1, 0])
+  })
+})
+
+describe('CR-50: a link carried from beyond Δp_reg lands on zero and takes the slope there', () => {
+  // One link's difference d, fed and drained at a flow that holds 9 Pa: d' = K (√9 − W(d)), W = √d above Δp_reg = 5 Pa and
+  // the page's cubic below. From 86 Pa the first update lands on zero. With the slope from beyond Δp_reg kept there, the
+  // iterates go back and forth between zero and tens of pascals and never settle (RC-14's stop at 2 373.45 s).
+  test.each([86, 37, 1000])('from %p Pa one long step settles at the root of the step equation', (start: number) => {
+    const K = 1e5, root = 9, h = 0.1
+    let y = Float64Array.of(start), last = start
+    const flow = (d: number) => Math.sign(d) * lowDropFlow(Math.abs(d), Math.sqrt)
+    const { system } = chain([1], {
+      state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+      derivative: (_, x, dy) => { last = x[0]!; dy[0] = K * (Math.sqrt(root) - flow(x[0]!)) },
+      scale: () => Float64Array.of(K), linkDrops: () => [{ drop_Pa: last, limit_Pa: 5 }],
+    })
+    const { diagnostics } = createBdf2Integrator({ scanPeriod_s: h, stepsPerScan: 1, newton }).advance(system, 0, h)
+    expect(diagnostics.shortenedToZero).toBeGreaterThan(0)
+    // the step's own equation, d − start = K h (√9 − √d)
+    expect(Math.abs((y[0]! - start) / (K * h) - (Math.sqrt(root) - Math.sqrt(y[0]!)))).toBeLessThan(1e-11)
+  })
+
+  // The two sides' fluids give two slopes, here 1 and 3. The probe is 0.1 Pa and the iterate 0.03 Pa from zero (as in
+  // RC-14 at 2 373.7 s): a probe over zero would mix them.
+  test.each([[0.03, 1, 1], [-0.03, 3, 1], [0.03, 1, -1], [-0.03, 3, -1]] as const)('at %p Pa the probe stays on its side: slope %p', (at, slope, direction) => {
+    let last = 0
+    const J = colouredJacobian(1, (x, out) => { last = x[0]!; out[0] = last > 0 ? last : 3 * last }, Float64Array.of(at), banded(1, 0), colourColumns(banded(1, 0)), () => 0.1 * direction, () => [{ drop_Pa: last, limit_Pa: 5 }])
+    expect(J[0]).toBeCloseTo(slope, 12)
   })
 })

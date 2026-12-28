@@ -197,9 +197,14 @@ export const faceMomentumDerivative = (face: LineFace, geometry: LineGeometry, a
 export const cellHeatLoss = (geometry: LineGeometry, cell: LineCell, temperature_K: number): number =>
   cell.submerged ? geometry.overallHeatTransferCoefficient_W_per_m2_K * Math.PI * geometry.innerDiameter_m * cell.length_m * (temperature_K - geometry.seaTemperature_K) : 0
 
+/** Whether the link's law switches with the gas mass fraction. A link without x_T (13XV0010) takes HEM at every gas mass
+ * fraction, with no gas branch (CR-39, *Series links*, rule 3). */
+// spec: model/valves-and-actuators.md#series-links
+export const switchesLaw = (link: Pick<EndLink, 'pressureDropRatioFactor_fraction'>): boolean => link.pressureDropRatioFactor_fraction !== undefined
+
 /** OE-15 link flow from `upstream` to `downstream` (mixture at in-situ fractions, no slip in a valve) by the law the
  * upstream gas mass fraction selects (HY-4); γ from the upstream face's `gasGammaAt` (D2-13). 0 at zero travel. The
- * gas form needs x_T of the whole link, which a valve-and-pipe series does not have: it raises. Below Δp_reg the law is
+ * gas form on a valve that has x_T needs that of the whole link (rule 1), which isn't built: it raises. Below Δp_reg the law is
  * CR-50's cubic; Δp < 0 raises (`endLinkFlowEitherWay` takes the flow from the side with the higher pressure). A line
  * cell upstream donates its held split, and the HEM throat of its draw reads the throat state's held split likewise
  * (D2-71, D2-72); a vessel upstream donates its reported phases. */
@@ -210,7 +215,7 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
   const mix = mixtureOfState(upstream.face, draw(upstream.state))
   const [p1, p2] = [upstream.state.pressure_Pa, downstream.pressure_Pa]
   // D2-31: `branchOf` holds init's start-integration branch; else the real switch.
-  const law: MultiphaseLaw = branchOf?.(mix.gasMassFraction) ?? hy4Law(mix.gasMassFraction)
+  const law: MultiphaseLaw = switchesLaw(link) ? branchOf?.(mix.gasMassFraction) ?? hy4Law(mix.gasMassFraction) : 'hy4-hem-subcritical'
   const f = inherentCharacteristic(link.characteristic, travel)
   const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2) ** (-1 / 2)
   let massFlow = 0

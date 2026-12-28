@@ -289,10 +289,11 @@ export const createLawMonitor = () => {
   const records = new Map<string, { min: number; max: number; last: number; crossings: Array<{ step: number; to: MultiphaseLaw }> }>()
   const lawOf = hy4Law
   return {
-    record: (linkId: string, gasMassFraction: number, step: number): void => {
+    /** `switches` false: the link's law doesn't switch, so it has no crossings (*Series links*, rule 3). */
+    record: (linkId: string, gasMassFraction: number, step: number, switches = true): void => {
       const r = records.get(linkId)
       if (r === undefined) { records.set(linkId, { min: gasMassFraction, max: gasMassFraction, last: gasMassFraction, crossings: [] }); return }
-      if (lawOf(gasMassFraction) !== lawOf(r.last)) r.crossings.push({ step, to: lawOf(gasMassFraction) })
+      if (switches && lawOf(gasMassFraction) !== lawOf(r.last)) r.crossings.push({ step, to: lawOf(gasMassFraction) })
       Object.assign(r, { min: Math.min(r.min, gasMassFraction), max: Math.max(r.max, gasMassFraction), last: gasMassFraction })
     },
     report: (): ReadonlyArray<LawRecord> => [...records].map(([linkId, r]) => ({ linkId, minGasMassFraction: r.min, maxGasMassFraction: r.max, crossings: r.crossings, flagged: r.crossings.length > 0 })),

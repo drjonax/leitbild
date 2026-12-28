@@ -36,3 +36,8 @@ export const fractionToZero = (before: ReadonlyArray<LinkDrop>, after: ReadonlyA
   })
   return fraction
 }
+
+/** Whether any link that has a difference has changed its sign. */
+// spec: model/valves-and-actuators.md#low-pressure-drop-and-reverse-flow
+export const crossesZero = (before: ReadonlyArray<LinkDrop>, after: ReadonlyArray<LinkDrop>): boolean =>
+  before.some(({ drop_Pa }, k) => drop_Pa !== 0 && Math.sign(after[k]!.drop_Pa) === -Math.sign(drop_Pa))

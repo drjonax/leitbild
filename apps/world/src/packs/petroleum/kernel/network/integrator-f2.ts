@@ -7,7 +7,7 @@
 // counted, not located; E-2 detected at an accepted step's end raises (located in RC-53; the ledger is parked, REL).
 // Each accepted step is handed to the system (`accepted`): the F0 hold and the direction-only check update there
 // (interfaces §1, §4), and the field logs presence mismatches only at accepted states (D2-30).
-import { fractionToZero, type LinkDrop } from '../equipment/low-drop.ts'
+import { crossesZero, fractionToZero, type LinkDrop } from '../equipment/low-drop.ts'
 import type { TablePhase } from '../properties/table-reader.ts'
 import { assertAmounts, bringBack, createLeftOutLog, decideTraces, substanceSteps, type LeftOutRecord, type SubstanceSlice } from '../properties/traces.ts'
 import { ValidityEvent } from '../properties/validity.ts'
@@ -164,19 +164,30 @@ export const solveDense = (A: Float64Array, pivot: Int32Array, b: Float64Array):
 }
 
 /** Dense ∂f/∂y (row-major, `rows` × n) by coloured forward differences: one evaluation per colour, entries only on
- * the pattern (row indices below `rows`); `stepOf(j)` is column j's increment. */
+ * the pattern (row indices below `rows`); `stepOf(j)` is column j's increment; `drops` reads the links' differences at
+ * the last evaluation. */
 // spec: model/computational-design-review.md#field-coupling-and-integrator
-export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: Float64Array) => void, y: Float64Array, pattern: JacobianPattern, colouring: Colouring, stepOf: (j: number) => number): Float64Array => {
+export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: Float64Array) => void, y: Float64Array, pattern: JacobianPattern, colouring: Colouring, stepOf: (j: number) => number, drops: () => ReadonlyArray<LinkDrop> = () => []): Float64Array => {
   const n = pattern.size
   const J = new Float64Array(rows * n), f0 = new Float64Array(rows), f1 = new Float64Array(rows), yp = Float64Array.from(y), step = new Float64Array(n)
   evaluate(y, f0)
+  const drops0 = drops()
   for (let colour = 0; colour < colouring.colours; colour++) {
     for (let j = 0; j < n; j++) if (colouring.colourOf[j] === colour) { step[j] = stepOf(j); yp[j] = y[j]! + step[j]! }
     // D2-33: a probe that leaves a law's domain is taken on the other side of y (a backward difference for its colour).
+    // So is one that carries a link over zero difference: the two slopes differ with the two volumes' fluids, and the
+    // solver takes the slope of the side the iterate is on (CR-50). If both probes do, the forward one stands.
+    const turn = () => { for (let j = 0; j < n; j++) if (colouring.colourOf[j] === colour) { step[j] = -step[j]!; yp[j] = y[j]! + step[j]! } }
+    let turned = false
     try { evaluate(yp, f1) } catch (error) {
       if (!isDomainRefusal(error)) throw error
-      for (let j = 0; j < n; j++) if (colouring.colourOf[j] === colour) { step[j] = -step[j]!; yp[j] = y[j]! + step[j]! }
-      evaluate(yp, f1)
+      turned = true; turn(); evaluate(yp, f1)
+    }
+    if (!turned && crossesZero(drops0, drops())) {
+      turn()
+      let stays = false
+      try { evaluate(yp, f1); stays = !crossesZero(drops0, drops()) } catch (error) { if (!isDomainRefusal(error)) throw error }
+      if (!stays) { turn(); evaluate(yp, f1) }
     }
     for (let j = 0; j < n; j++) {
       if (colouring.colourOf[j] !== colour) continue
@@ -223,7 +234,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       // Coloured FD Jacobian at (t, y), kept with the pattern's entries; I − γ h J is factored (banded) only for a γ h
       // in use, once per Jacobian (CDR: refactorised when γ h changes or on a refresh).
       const refresh = (t: number, y: Float64Array) => {
-        c.J = colouredJacobian(n, (x, out) => f(t, x, out), y, c.pattern, c.colouring, substanceSteps(substances, y, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), h * scale[j]!)))
+        c.J = colouredJacobian(n, (x, out) => f(t, x, out), y, c.pattern, c.colouring, substanceSteps(substances, y, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), h * scale[j]!)), system.linkDrops)
         c.lu.clear()
         c.fresh = true
         d.jacobianBuilds++
@@ -289,6 +300,9 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
               }
             }
             if (lambda < 1) damped = true
+            // Landed on zero: the slope there is the cubic's own, not the one beyond Δp_reg, so a Jacobian from the other
+            // side sends the iterate back and the two cycle. The slope is taken at the side the iterate is on (CR-50).
+            if (landings > 0) break // counted in shortenedToZero
           }
           if (c.fresh && ++refreshedHere > maxRefreshesPerStep) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after ${maxRefreshesPerStep} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
           if (degraded) d.refreshes.rateDegraded++; else d.refreshes.newtonFailed++
