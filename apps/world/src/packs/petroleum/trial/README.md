@@ -21,3 +21,14 @@ RC-14 stopped at both points before the trip, so its keys are absent: `split-not
 The owner's answer: salt below 1e-14 of a volume's moles, Na+ and Cl- together, is counted with the largest phase when the volume has no water phase, sign included, and logged (`traces.ts`, `node-split.ts`). Above the limit it still stops the run. The state saved at 36.0 s (`traces.saved.json`, `dryCell`) splits now, with the salt positive as well.
 
 **Why the last cell loses its water (read in the logged states of run e95fc68): it flows out.** The cell is the topsides spool above Silvia's riser, and the valve behind it has shut. Gas keeps rising into it and liquid runs back down the riser. Oil and water leave together: oil from 8.6e-2 of the moles to 1.6e-6, water in all phases from 9.7e-3 to 2.9e-4. The riser cells below fill up meanwhile. What stays is the water vapour that the gas holds. Evaporation takes only the last trace, about 1e-6 of the moles. The numerical method doesn't remove the water; it only makes the salt noise of about 1e-25.
+
+**Results at e6b6eab, limit 1e-14** (`salt-*.json`). RC-03: level error 1.5e-4 m, settling 0.1 s, no alarm; inside. RC-47 at rf1, RC-48 and RC-50: mass 3.4e-11, energy 1.8e-9 K; inside. RC-49 still can't start. All pack tests: 1 068 pass, none fail.
+
+**RC-14 at rf1 does not reach the trip: a fourth stop, at 286.75 s.** `integrator-not-converged`; all five keys are absent. The three earlier stops didn't come back. 2.2 computing seconds per simulated second. The runs at 1e-15 and 1e-13 were not made, because this one didn't get through.
+
+**The cause of the fourth stop: how the phase split decides that it is finished.** Not repaired (the owner's order).
+- The last cell but one is drying out: 3.3e-8 mol of oil is left in 2 933 mol, 1.1e-11 of the content.
+- The split's Newton ends when the promised decrease of its function is below rounding for the whole content (`split.ts`, the decrement test). For a phase that small, that is met while its amount is still 1.2 % wrong.
+- Two states that differ by 4e-12 in the cell's content end after 27 and 26 rounds. The oil is 3.337e-8 and 3.296e-8 mol, and a bisection gives 3.337e-8 for both. The cell's pressure jumps 2.3e-6 Pa with it.
+- The momentum rows of the two faces beside the cell see that jump. The step's Newton goes back and forth between the two states: the residual is 2.1e-9 with alternating sign, against 1.6e-10. A new Jacobian doesn't help, because the function itself jumps.
+- Read in two repeats of the run with a print added, and by calculating the cell alone between the last two iterates. The print is not in the branch.
