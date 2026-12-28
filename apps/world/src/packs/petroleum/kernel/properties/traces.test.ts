@@ -103,3 +103,24 @@ describe('the choice at a step', () => {
     expect(report.substances[1]!.largestShare).toBeLessThan(0)
   })
 })
+
+describe('a phase that has almost run out (RC-14 rf1, the stop at 286.75 s)', () => {
+  const c = saved.dryingCell, kset = ksetOf(c), out = Uint8Array.from(c.leftOut), gas = c.ids.indexOf('gas'), oil = c.ids.indexOf('oil')
+  // The oil by itself: with the water phase absent, β_oil is the root of Σ z (K − 1) / (1 + β (K − 1)), found by halving.
+  const byHalving = (feed: ReadonlyArray<number>) => {
+    const inSplit = feed.map((n, i) => (out[i] === 1 || i >= 20 ? 0 : n)), total = sum(inSplit)
+    const at = (b: number) => sum(inSplit.map((n, i) => { const k = c.K[oil]![i]! / c.K[gas]![i]! - 1; return n > 0 ? n / total * k / (1 + b * k) : 0 }))
+    let lo = 0, hi = 1e-6
+    for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (at(mid) > 0) lo = mid; else hi = mid }
+    return lo * total
+  }
+  const amount = (feed: ReadonlyArray<number>) => splitPhases(Float64Array.from(feed), kset, out).amounts[oil]!
+  test('the oil is right against its own amount, not only against the content', () => {
+    for (const feed of c.feeds) { const right = byHalving(feed); expect(Math.abs(amount(feed) / right - 1)).toBeLessThan(1e-7); expect(right / sum(feed)).toBeLessThan(2e-11) }
+  })
+  test('it moves evenly between the two states the solver went back and forth between', () => {
+    const [a, b] = c.feeds as [number[], number[]], steps = Array.from({ length: 21 }, (_, k) => amount(a.map((v, i) => v + (k / 20) * (b[i]! - v))))
+    const moves = steps.slice(1).map((v, k) => v - steps[k]!)
+    expect(Math.max(...moves) - Math.min(...moves)).toBeLessThan(1e-2 * Math.abs(sum(moves) / moves.length))
+  })
+})
