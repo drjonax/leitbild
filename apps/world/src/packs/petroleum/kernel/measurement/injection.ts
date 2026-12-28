@@ -48,6 +48,8 @@ export const withFailures = (measurement: Measurement): ArmableMeasurement => {
       const failure = byTag?.get(tag)
       return failure !== undefined && indication.sampled_s > failure.from_s ? { ...indication, value: failure.value } : indication
     },
+    saveState: () => measurement.saveState(),
+    loadState: saved => { measurement.loadState(saved) },
   }
 }
 

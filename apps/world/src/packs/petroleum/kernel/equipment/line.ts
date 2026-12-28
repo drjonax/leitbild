@@ -10,6 +10,7 @@ import type { PropertyFace } from '../properties/face.ts'
 import { solvePS, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
+import { lowDropFlow } from './low-drop.ts'
 import { hemFlow, hy4Law, iecGasFlow, inherentCharacteristic, mixtureOfState, type MultiphaseLaw } from './choke.ts'
 import { colebrook, driftAtFace, homogeneousFriction, type DriftTable } from './drift.ts'
 import { standardGravity_m_per_s2 as g } from './vessel.ts'
@@ -198,7 +199,8 @@ export const cellHeatLoss = (geometry: LineGeometry, cell: LineCell, temperature
 
 /** OE-15 link flow from `upstream` to `downstream` (mixture at in-situ fractions, no slip in a valve) by the law the
  * upstream gas mass fraction selects (HY-4); γ from the upstream face's `gasGammaAt` (D2-13). 0 at zero travel. The
- * gas form needs x_T of the whole link, which a valve-and-pipe series does not have: it raises. Δp ≤ 0 raises. A line
+ * gas form needs x_T of the whole link, which a valve-and-pipe series does not have: it raises. Below Δp_reg the law is
+ * CR-50's cubic; Δp < 0 raises (`endLinkFlowEitherWay` takes the flow from the side with the higher pressure). A line
  * cell upstream donates its held split, and the HEM throat of its draw reads the throat state's held split likewise
  * (D2-71, D2-72); a vessel upstream donates its reported phases. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
@@ -212,13 +214,30 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
   const f = inherentCharacteristic(link.characteristic, travel)
   const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2) ** (-1 / 2)
   let massFlow = 0
-  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut)), mix, C, p2)
+  if (C > 0 && p2 > p1) return unsupported('plan-RC-13 (link reverse flow)', `${link.valveTag} at Δp ${p1 - p2}`)
+  // At and above Δp_reg the law reads p_2 itself, not p_1 less the drop, so that nothing there changes by a digit.
+  const downstreamAt = (drop: number) => (drop === p1 - p2 ? p2 : p1 - drop)
+  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = lowDropFlow(p1 - p2, drop => hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut)), mix, C, downstreamAt(drop)))
   else if (C > 0) {
     if (link.pressureDropRatioFactor_fraction === undefined || Number.isFinite(link.pipeCoefficient_m2)) return unsupported('CR-39 (x_T of a link series)', `the gas form on ${link.valveTag} at gas mass fraction ${mix.gasMassFraction}`)
-    if (!(p2 < p1)) return unsupported('plan-RC-13 (link reverse flow)', `${link.valveTag} at Δp ${p1 - p2}`)
     const gamma = upstream.face.gasGammaAt(p1, upstream.state.temperature_K).gamma
-    massFlow = iecGasFlow(C, link.pressureDropRatioFactor_fraction, gamma, p1, mix.density_kg_per_m3, (p1 - p2) / p1)
+    const xT = link.pressureDropRatioFactor_fraction
+    massFlow = lowDropFlow(p1 - p2, drop => iecGasFlow(C, xT, gamma, p1, mix.density_kg_per_m3, (p1 - downstreamAt(drop)) / p1))
   }
   const flow = { component_mol_per_s: mix.component_mol.map(n => massFlow * n / mix.mass_kg), enthalpy_W: massFlow * mix.enthalpy_J_per_kg }
   return { flow, law, gasMassFraction: mix.gasMassFraction }
+}
+
+/** One side of an end link: its live state, its face and how it donates. */
+export interface LinkSide { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor }
+
+/** OE-15 at any pressure difference (CR-50): the flow from `a` to `b`, negative when it runs the other way. The side with
+ * the higher pressure supplies the pressure, the mixture, the gas mass fraction, the composition and the enthalpy;
+ * `source` names it. At zero difference the flow is zero whichever side is asked. */
+// spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
+// spec: model/valves-and-actuators.md#low-pressure-drop-and-reverse-flow
+export const endLinkFlowEitherWay = (link: EndLink, a: LinkSide, b: LinkSide, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined): ReturnType<typeof endLinkFlow> & { readonly source: LinkSide } => {
+  if (a.state.pressure_Pa >= b.state.pressure_Pa) return { ...endLinkFlow(link, a, b.state, travel, settings, branchOf), source: a }
+  const back = endLinkFlow(link, b, a.state, travel, settings, branchOf)
+  return { ...back, flow: { component_mol_per_s: back.flow.component_mol_per_s.map(v => -v), enthalpy_W: -back.flow.enthalpy_W }, source: b }
 }

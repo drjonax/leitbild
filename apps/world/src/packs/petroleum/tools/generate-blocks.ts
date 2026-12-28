@@ -34,6 +34,8 @@ export const pinnedFences = [
   'op01-ce', 'op01-shutdown-levels', 'op01-icss-cg', 'op01-signals-s2',
   // trial 2026-12-26: later rows of alarms the code already reads (kernel/logic/live-rows.ts), and the HIPPS node.
   'op01-alarms-s4', 'op01-alarms-meg', 'op01-alarms-s5', 'op01-alarms-s6b', 'op01-icss-s5', 'op01-s-esd-segments-s5', 'op01-icss-s6b',
+  // trial 28 Dec 2026: the low-drop limit of every link's flow law (CR-50).
+  'op01-operating-equations',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */

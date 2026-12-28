@@ -81,6 +81,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     f2InventoryDerivative(inventory, [...points.map(p => p.flow), link], dy)
     chokes.forEach((c, k) => { dy[travelAt[k]!] = chokeTravelDerivative(c, demands[k]!, y[travelAt[k]!]!) })
   }
+  const cgState = () => ({ active, demands, margins, scans, guess, monitor: monitor.saveState(), elements: elements.saveState(), armed: armed === undefined ? undefined : { measurement: armed.measurement.saveState(), safety: armed.safety.saveState() } })
   const steady: F2Steady = {
     inventories: [inventory],
     openings: steered.map(k => ({ valveTag: wells[k]!.chokeTag, target: { kind: 'well-rate', wellId: wells[k]!.wellId, ref: 'op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s' } })),
@@ -110,6 +111,13 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     keep: () => {
       const saved = { view, points, demands: Float64Array.from(demands), guess, held: Float64Array.from(held), scans, active, margins: new Map(margins) }, restoreMonitor = monitor.keep(), restoreElements = elements.keep()
       return () => { ({ view, points, guess, scans, active } = saved); demands = Float64Array.from(saved.demands); held = Float64Array.from(saved.held); margins = new Map(saved.margins); restoreMonitor(); restoreElements() }
+    },
+    saveState: cgState,
+    loadState: (s: ReturnType<typeof cgState>) => {
+      ;({ active, demands, margins, scans } = s)
+      monitor.loadState(s.monitor); elements.loadState(s.elements)
+      if (s.armed !== undefined) { armed!.measurement.loadState(s.armed.measurement); armed!.safety.loadState(s.armed.safety) }
+      guess = s.guess; evaluate(held); guess = s.guess
     },
     // D2-42: on or off line at this instant; a producer brought on line takes P01's travel and demand (all producers
     // are identical on one curve, so P01's solved rf1 travel passes the plateau rate while the chokes stay critical).

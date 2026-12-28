@@ -201,6 +201,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     f2InventoryDerivative(inv2, [o.heated.flow, o.mpGas, o.oil2, o.water2, ...back], dy, weir_m3_per_s / v + o.oil2.component_mol_per_s.reduce((s, n) => s + n, 0))
     travels.forEach((t, k) => { dy[travelAt[k]!] = chokeTravelDerivative(t, demands.get(valveTags[k]!) ?? NaN, yy[travelAt[k]!]!) })
   }
+  const silviaState = () => ({ drops: [...drops], guesses, demands, outputs, mpGas_mol_per_s, controllers, check, hold, lastRest, f0, run, condensateMax_m3_per_s: condensate.max_m3_per_s, elements: elements.saveState(), measurement: measurement.saveState(), safety: armed?.safety.saveState() })
   const steady: F2Steady = {
     inventories: layout.inventories,
     openings: [...loops.map((l, k) => ({ valveTag: valveTags[k]!, target: { kind: 'loop' as const, loopTag: l.loopTag } })),
@@ -269,6 +270,16 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     keep: () => {
       const restoreElements = elements.keep(), saved = { v5, v2, weir_m3_per_s, y: Float64Array.from(y), guesses, demands: new Map(demands), outputs: Float64Array.from(outputs), mpGas_mol_per_s, check, steadyMode, f0, last, run: { ...run }, hold, lastRest }
       return () => { ({ v5, v2, weir_m3_per_s, guesses, mpGas_mol_per_s, check, steadyMode, f0, last, hold, lastRest } = saved); y = Float64Array.from(saved.y); demands = new Map(saved.demands); outputs = Float64Array.from(saved.outputs); Object.assign(run, saved.run); restoreElements() }
+    },
+    saveState: silviaState,
+    loadState: (s: ReturnType<typeof silviaState>) => {
+      drops.clear(); for (const [k, v] of s.drops) drops.set(k, v)
+      ;({ demands, outputs, mpGas_mol_per_s, check, hold, lastRest, f0 } = s)
+      controllers?.forEach((c, k) => Object.assign(c, s.controllers![k]))
+      Object.assign(run, s.run); condensate.max_m3_per_s = s.condensateMax_m3_per_s
+      elements.loadState(s.elements); measurement.loadState(s.measurement)
+      if (s.safety !== undefined) armed!.safety.loadState(s.safety)
+      guesses = s.guesses; evaluate(y); guesses = s.guesses
     },
     accepted: t_s => {
       check = directionOnlyUpdate(gasLink.check!, check, v5!.state.pressure_Pa, p27)

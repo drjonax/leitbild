@@ -13,7 +13,8 @@
 // run through tools/run-case-s2-transient.ts (RC-14 refuses until the owner rules its cap, Q-CASE14-1).
 // SE-R04: a receipt is refused from a tree with uncommitted pack code; `--scratch` writes it marked `leitbild.dirty`,
 // which the gate holds stale.
-// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--trace-out <csv> (RC-14)] [--trace-limit <share> (row 11's sensitivity runs)] [--scratch]
+// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--trace-out <csv> (RC-14)] [--save-states <folder> [--save-every <s>]] [--from-state <file>] [--until <s>] (RC-14, saved states, testing only) [--trace-limit <share> (row 11's sensitivity runs)] [--scratch]
+import { rc14Testing } from './saved-states.ts'
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -188,7 +189,7 @@ export const caseRegistry: Readonly<Record<string, CaseEntry>> = {
   },
   // interfaces-rc53 §16: the S2 transient cases through tools/run-case-s2-transient.ts.
   'RC-53': { scenario: rc47ScenarioPath, run: async ({ scenario }) => transientOutcome(scenario, transientCase('RC-53'), ['rf1']) },
-  'RC-14': { points: rc14Points, scenario: rc47ScenarioPath, run: async ({ scenario, points, option }) => transientOutcome(scenario, transientCase('RC-14', { traceOut: option('trace-out') }), points) },
+  'RC-14': { points: rc14Points, scenario: rc47ScenarioPath, run: async ({ scenario, points, option }) => transientOutcome(scenario, transientCase('RC-14', { traceOut: option('trace-out'), testing: rc14Testing(option) }), points) },
   ...Object.fromEntries(rangeEndCases.map(caseId => [caseId, { scenario: rc47ScenarioPath, run: context => rangeEndOutcome(caseId, context) } satisfies CaseEntry])),
 }
 

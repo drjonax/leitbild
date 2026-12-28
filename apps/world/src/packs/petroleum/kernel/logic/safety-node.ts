@@ -78,15 +78,27 @@ export interface SafetyNodeRecord {
 }
 
 /** One compiled node: `scan` at a scan instant (after the platform's measurement sample at that instant). */
+/** All a node holds from scan to scan (saved states, testing only). */
+export interface SavedNode {
+  readonly latches: ReadonlyArray<readonly [string, LatchRecord]>
+  readonly pending: ReadonlyArray<{ tag: string; action: string }>
+  readonly demanded: ReadonlyArray<readonly [string, FinalElementRecord | undefined]>
+  readonly warnings: ReadonlyArray<readonly [string, SafetyNodeRecord['warnings'][number]]>
+  readonly previousStatus: ReturnType<typeof statusMap>
+  readonly read: ReadonlyArray<boolean>
+}
 export interface SafetyNode {
   readonly nodeId: LogicNodeId
   readonly scan: (t_s: number) => void
   readonly record: () => SafetyNodeRecord
+  readonly saveState: () => SavedNode
+  readonly loadState: (saved: SavedNode) => void
 }
 
 /** A platform's armed nodes in its icss block's `logicNodes` order; `scan(t_k)` runs each node, on consecutive
  * instants of the grid after `armed_s` only. */
-export interface PlatformSafety { readonly scan: (t_s: number) => void; readonly records: () => ReadonlyArray<SafetyNodeRecord> }
+export interface PlatformSafety { readonly scan: (t_s: number) => void; readonly records: () => ReadonlyArray<SafetyNodeRecord>; readonly saveState: () => SavedSafety; readonly loadState: (saved: SavedSafety) => void }
+export interface SavedSafety { readonly last: number; readonly nodes: ReadonlyArray<SavedNode> }
 
 /** The safety scan period (op01-icss#safetyNodeScanPeriod_s), refused unless it equals the field's scan period. */
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
@@ -146,6 +158,8 @@ export const tripBindingsOf = (nodeIds: ReadonlyArray<LogicNodeId>, fidelity: Pa
   return [...bound].map(([tag, variableId]) => ({ tag, variableId }))
 }
 
+const statusMap = (terminals: ReadonlyArray<string>, elements: SafetyPlatform['elements'], t_s: number) => new Map(terminals.map(terminal => [terminal, elements.status(terminal as never, t_s)]))
+
 /** A node over its compiled rows, its platform's levels, final elements and measurement. */
 // spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
 // spec: safety/shutdown-hierarchy.md#latching-first-out-and-reset
@@ -159,7 +173,7 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
   const warnings = new Map<string, SafetyNodeRecord['warnings'][number]>()
   const ownLbs = new Set(node.rows.flatMap(({ row }) => [...row.effects.filter(e => e.scdTemplate === 'LB').map(e => e.scdTag), ...(row.initiatorType === 'shutdown-level' ? [row.initiatorTag] : [])]))
   const statusTerminals = node.rows.flatMap(({ binding }) => binding.kind === 'status' ? [binding.terminal] : [])
-  let previousStatus = new Map(statusTerminals.map(terminal => [terminal, elements.status(terminal, platform.armed_s)]))
+  let previousStatus = statusMap(statusTerminals, elements, platform.armed_s)
   const pressedTags = new Map(node.rows.filter(({ binding }) => binding.kind === 'pushbutton').map(({ row }) => [row.causeId, row.initiatorTag]))
   const presses = arming.commands.filter(command => pressedTags.has(command.causeId)).map(command => ({ ...command, read: false }))
   for (const { row, warning, binding } of node.rows) if (warning !== undefined && binding.kind === 'indication') warnings.set(row.causeId, { causeId: row.causeId, label: warning, evaluated: binding.label!, tripped: false })
@@ -197,7 +211,17 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
         latch(included, 'LB', t_s, lb.firstOut, lb.tag)
       }
       fire(node.rows.filter(row => row.binding.kind === 'level' && rowTripped(row, read)), t_s)
-      previousStatus = new Map(statusTerminals.map(terminal => [terminal, elements.status(terminal, t_s)]))
+      previousStatus = statusMap(statusTerminals, elements, t_s)
+    },
+    saveState: () => ({ latches: [...latches], pending, demanded: [...demanded], warnings: [...warnings], previousStatus, read: presses.map(p => p.read) }),
+    loadState: s => {
+      latches.clear(); demanded.clear(); warnings.clear()
+      for (const [k, v] of s.latches) latches.set(k, v)
+      for (const [k, v] of s.demanded) demanded.set(k, v)
+      for (const [k, v] of s.warnings) warnings.set(k, v)
+      pending.splice(0, pending.length, ...s.pending)
+      previousStatus = s.previousStatus
+      presses.forEach((p, k) => { p.read = s.read[k]! })
     },
     record: () => {
       const modelled = elements.records()
@@ -244,6 +268,8 @@ export const createPlatformSafety = (template: PlatformTemplate, arming: SafetyA
       for (const node of nodes) node.scan(t_s)
     },
     records: () => nodes.map(node => node.record()),
+    saveState: () => ({ last, nodes: nodes.map(node => node.saveState()) }),
+    loadState: s => { last = s.last; nodes.forEach((node, k) => node.loadState(s.nodes[k]!)) },
   }
 }
 

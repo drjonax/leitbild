@@ -21,6 +21,9 @@ export interface Measurement {
   readonly sample: (t_s: number, truth: ProcessValues) => void
   /** The held indication of `tag`; a tag never bound, or read before the first sample, raises. */
   readonly read: (tag: string) => Indication
+  /** The held samples (saved states, testing only). */
+  readonly saveState: () => ReadonlyArray<Indication>
+  readonly loadState: (saved: ReadonlyArray<Indication>) => void
 }
 
 const vesselKey = /^(op01-s-hp-separator|op01-s-mp-separator|op01-s-hub-inlet)#(oilBayLevel|interfaceLevel|level)(AlarmLow|Normal|AlarmHigh)_m$/
@@ -61,5 +64,7 @@ export const createMeasurement = (bindings: ReadonlyArray<TagBinding>): Measurem
       if (indication === undefined) throw new Error(bound.has(tag) ? `${tag} is read before its first sample` : `unsupported: no measurement bound to ${tag}`)
       return indication
     },
+    saveState: () => [...held.values()],
+    loadState: saved => { held.clear(); for (const i of saved) held.set(i.tag, i) },
   }
 }

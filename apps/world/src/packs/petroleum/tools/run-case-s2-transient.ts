@@ -14,7 +14,7 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { cpuUsage } from 'node:process'
 import type { CaseReceipt } from '../gates/receipt.ts'
 import type { Rc47PointInput } from '../kernel/case/rc47.ts'
-import { rc14Arming, rc14Band, rc14Cap, rc14EndRule, rc14KeyNames, rc14KeysOver, rc14Points, runRc14Point, type Rc14Point, type Rc14PointRun, type Rc14TraceSink } from '../kernel/case/rc14.ts'
+import { rc14Arming, rc14Band, rc14Cap, rc14EndRule, rc14KeyNames, rc14KeysOver, rc14Points, runRc14Point, type Rc14Point, type Rc14PointRun, type Rc14Testing, type Rc14TraceSink } from '../kernel/case/rc14.ts'
 import { rc53Arming, runRc53, type Rc53Run } from '../kernel/case/rc53.ts'
 import type { CaseKeyResult } from '../kernel/case/keys.ts'
 import type { SafetyArming } from '../kernel/logic/safety-node.ts'
@@ -55,10 +55,10 @@ export const traceSidecar = (path: string): ((pointId: string) => Rc14TraceSink)
 
 /** The case's entry: RC-53 at rf1; RC-14 with the ruled cap (D2-67), the owner's end rule with the ruled band (D2-68)
  * and, given `traceOut`, the trace sidecar. */
-export const transientCase = (caseId: TransientCaseId, options: { readonly traceOut?: string | undefined } = {}): TransientCase => {
+export const transientCase = (caseId: TransientCaseId, options: { readonly traceOut?: string | undefined; readonly testing?: Rc14Testing | undefined } = {}): TransientCase => {
   if (caseId === 'RC-53') return { caseId, points: ['rf1'], runPoint: (input, _, cpu_s) => ({ ...runRc53(input, cpu_s), pointId: 'rf1' as const }) }
   const cap = rc14Cap(), rule = rc14EndRule(rc14Band()), sidecar = options.traceOut === undefined ? undefined : traceSidecar(options.traceOut)
-  return { caseId, points: rc14Points, runPoint: (input, pointId, cpu_s) => runRc14Point(input, pointId as Rc14Point, cpu_s, cap, rule, sidecar?.(pointId)) }
+  return { caseId, points: rc14Points, runPoint: (input, pointId, cpu_s) => runRc14Point(input, pointId as Rc14Point, cpu_s, cap, rule, sidecar?.(pointId), options.testing) }
 }
 
 const injections = (arming: SafetyArming) => [

@@ -30,7 +30,11 @@ export interface PlatformElements {
   /** Puts the elements back (step rejection, a read); the node latches and held samples are not in it, so a preserve
    * must not span a scan (SV-10). */
   readonly keep: () => () => void
+  /** Saved states (testing only): the travels, the heater and the instant, across a scan. */
+  readonly saveState: () => SavedElements
+  readonly loadState: (saved: SavedElements) => void
 }
+export interface SavedElements { readonly states: Map<string, OnOffState>; readonly trip: HeaterTrip; readonly now: number; readonly shut: Set<string> }
 
 /** The on/off elements `valveTags` (and the heater `heaterTag`, Silvia), all open and running at t = 0. The port answers
  * and takes demands only at the instant the platform is at (`now`); any other instant refuses (SV-03). */
@@ -71,6 +75,8 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
     at: t_s => { now = t_s; shut = new Set([...valves.values()].filter(v => onOffClosed(v, states.get(v.tag)!, t_s)).map(v => v.tag)) },
     now: () => now,
     valves: () => [...valves.values()].map(v => onOffRecord(v, states.get(v.tag)!)),
+    saveState: () => ({ states, trip, now, shut }),
+    loadState: s => { ({ states, trip, now, shut } = s) },
     keep: () => { const saved = { states: new Map(states), trip, now, shut: new Set(shut) }; return () => { ({ trip, now } = saved); states = new Map(saved.states); shut = new Set(saved.shut) } },
   }
 }

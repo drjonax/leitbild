@@ -9,7 +9,8 @@ import type { PlatformSubsystem, ProcessValues, SubsystemCheckpoint, SubsystemTr
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
 import { collectPresenceMismatches, createPresenceLog, createStateLog, type FlashState, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from '../properties/uv.ts'
 import { unsupported, UnsupportedError } from '../unsupported.ts'
-import type { F2AdvanceReport, F2Integrator, JacobianPattern } from './integrator-f2.ts'
+import type { F2AdvanceReport, F2Integrator, JacobianPattern, SavedIteration } from './integrator-f2.ts'
+import { loadTraces, saveTraces } from '../properties/traces.ts'
 import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
 import type { F2Connection } from './subsystem-f2-line.ts'
 import { fieldStream, type F2Platform, type F2Steady, type PatternBlock, type ProducerStep, type SegmentBalance } from './subsystem-f2.ts'
@@ -219,7 +220,13 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   /** interfaces-rc53: arm the safety nodes at the current scan instant (t = 0⁺, before the first advance; refused after
    * it): each part takes the nodes, failures and commands on its template, with truth from itself and the connections. */
   readonly arm: (arming: SafetyArming) => void
+  /** Testing only (owner, 28 Dec 2026): everything the run carries over the last completed scan, and a freshly started and
+   * armed field put at it. The parts' references are live: the caller serialises at once. The logs of states (`presence`,
+   * `loggedStates`) are not in it, and it is no `checkpoint` (RC-40). */
+  readonly saveState: () => SavedField
+  readonly loadState: (saved: SavedField) => void
 }
+export interface SavedField { readonly kind: 'petroleum.f2-test-state'; readonly pointId: string; readonly tableSha256: string; readonly time_s: number; readonly y: Float64Array; readonly parts: Readonly<Record<string, unknown>>; readonly traces: ReadonlyArray<Uint8Array | undefined>; readonly iteration: SavedIteration | undefined }
 export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined }
 
 const refuse = (what: string): never => unsupported('no case (templates/parameters-and-ports.md#what-crossing-a-port-means)', what)
@@ -321,6 +328,7 @@ export const createConnectedField = (
     substances,
     scale: () => { const out = new Float64Array(size); parts.forEach((part, k) => out.set(part.steady.scale(), offsets[k]!)); return out },
     donorSides: () => Int8Array.from(parts.flatMap(part => [...part.steady.donorSides()])),
+    linkDrops: () => parts.flatMap(part => part.steady.linkDrops?.() ?? []),
     endStops: x => parts.flatMap((part, k) => part.steady.endStops(slice(x, k))),
     phaseState: () => parts.flatMap(part => part.steady.phaseState()),
     steadyResidual: (x, u, r) => {
@@ -401,6 +409,19 @@ export const createConnectedField = (
     },
     truth: plantId => ({ time_s, ...get(plantId).truth() }),
     connection: itemId => (connections.find(c => c.itemId === itemId) ?? refuse(`no connection ${itemId} in this field`)).truth(),
+    saveState: () => ({
+      kind: 'petroleum.f2-test-state', pointId: options.pointId, tableSha256: properties.tableSha256, time_s: completed.t_s, y: completed.y,
+      parts: Object.fromEntries(parts.map(p => [p.id, (p.steady.saveState ?? refuse(`saving the state of ${p.id}`))()])), traces: saveTraces(substances), iteration: integrator.saveState(),
+    }),
+    loadState: saved => {
+      if (saved.kind !== 'petroleum.f2-test-state' || saved.pointId !== options.pointId || saved.tableSha256 !== properties.tableSha256 || saved.y.length !== size) refuse(`a saved state of ${saved.pointId} (table ${saved.tableSha256}, ${saved.y.length} states) in a field at ${options.pointId} (${properties.tableSha256}, ${size})`)
+      if (time_s !== 0 || stopped !== undefined) refuse(`loading a saved state at ${time_s} s, after the first advance`)
+      loadTraces(substances, saved.traces)
+      system.setState(saved.y)
+      for (const p of parts) (p.steady.loadState ?? refuse(`loading the state of ${p.id}`))(saved.parts[p.id] as never)
+      integrator.loadState(saved.iteration)
+      time_s = saved.time_s; completed = { t_s: time_s, y: system.state() }
+    },
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),
     subscribe: handler => { handlers.add(handler); return () => { handlers.delete(handler) } },
     watch: observer => { observers.add(observer); return () => { observers.delete(observer) } },

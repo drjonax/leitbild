@@ -22,7 +22,7 @@ import { referenceLookup } from '../gates/references.ts'
 import { judgeCase, type Fence } from '../gates/rules.ts'
 import { applyS2Rules } from '../gates/s2-rules.ts'
 
-const diagnostics = { bdf1Steps: 600, bdf2Steps: 600, newtonIterations: 100, maxNewtonIterationsPerStep: 3, worstContraction: 0.1, maxScaledResidual: 1e-10, residualEvaluations: 9000, jacobianBuilds: 2, jacobianReuses: 1198, refreshes: { newtonFailed: 1, rateDegraded: 1, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, predictorFallbacks: 0, phaseAppearance: [{ volumeId: 'C1', count: 1 }], minimumGasFraction: 0.2 }
+const diagnostics = { bdf1Steps: 600, bdf2Steps: 600, newtonIterations: 100, maxNewtonIterationsPerStep: 3, worstContraction: 0.1, maxScaledResidual: 1e-10, residualEvaluations: 9000, jacobianBuilds: 2, jacobianReuses: 1198, refreshes: { newtonFailed: 1, rateDegraded: 1, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, shortenedToZero: 0, predictorFallbacks: 0, phaseAppearance: [{ volumeId: 'C1', count: 1 }], minimumGasFraction: 0.2 }
 const loops = [{ loopTag: 'OP01.S.20LIC5001', inBand: true }]
 const steadiness = { label: 'lead criterion (W2-01)' as const, method: 'window' as const, scope: '20VA002', window_s: 60, start_s: 60, end_s: 120, cap_s: 3600, relativeChangeLimit: 1e-6, maxRelativeChange: 5e-7, loops: loops.map(l => ({ ...l, band: 0.0046, source: 'x' })), steady: true }
 const labels = { label: 'lead criterion (W2-01)' as const, boundaryLimited: true as const, labels: ['MP p held (W2-23)', 'held-drop (W-17)', 'reference-referenced (W-17, W2-26)'] }

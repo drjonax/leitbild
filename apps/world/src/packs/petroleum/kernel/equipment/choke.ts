@@ -6,6 +6,7 @@
 // search reads only the drops its caller needs (F_γ x_T for the gas cap, p_2 for HEM), and the freezing rule runs
 // on every throat state read. C_dA_t = C/√2 (W2-14, CR-39). Travel: one state h, the full-stroke rate limit; the
 // positioner state is cut (REL) and its time constant only sets the rate limit's linear zone. E-2 raises in RC-47.
+import { lowDropFlow } from './low-drop.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import type { PropertyFace } from '../properties/face.ts'
@@ -125,12 +126,13 @@ export const gammaXT = (gamma: number, xT: number): number => gamma / airGamma *
 export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number, hem: () => HemInlet, branch?: MultiphaseLaw): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
   const x = (inlet.inletPressure_Pa - downstream_Pa) / inlet.inletPressure_Pa
   if (!(x > 0)) return unsupported('plan-RC-13 (choke reverse flow)', `${choke.tag} drop ratio ${x}`)
-  const f = inherentCharacteristic(choke.characteristic, travel_fraction)
+  const f = inherentCharacteristic(choke.characteristic, travel_fraction), drop = inlet.inletPressure_Pa - downstream_Pa
   if (f === 0) return { massFlow_kg_per_s: 0, regime: 'shut' }
-  if ((branch ?? hy4Law(inlet.gasMassFraction)) === 'iec-gas-capped') return { massFlow_kg_per_s: iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, x, inlet.hemCriticalRatio_fraction), regime: 'iec-gas-capped' }
+  if ((branch ?? hy4Law(inlet.gasMassFraction)) === 'iec-gas-capped') return { massFlow_kg_per_s: lowDropFlow(drop, d => iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, d === drop ? x : d / inlet.inletPressure_Pa, inlet.hemCriticalRatio_fraction)), regime: 'iec-gas-capped' }
   const { ps, mixture } = hem()
-  const G = hemChokeFlux(ps, mixture, downstream_Pa)
-  return { massFlow_kg_per_s: choke.flowCoefficientMax_m2 * f / Math.SQRT2 * G.flux_kg_per_m2_s, regime: G.regime }
+  let regime: ChokeRegime = 'hy4-hem-subcritical'
+  const flux = lowDropFlow(drop, d => { const G = hemChokeFlux(ps, mixture, d === drop ? downstream_Pa : inlet.inletPressure_Pa - d); regime = G.regime; return G.flux_kg_per_m2_s })
+  return { massFlow_kg_per_s: choke.flowCoefficientMax_m2 * f / Math.SQRT2 * flux, regime }
 }
 
 /** dh/dt toward the demand at the full-stroke rate limit (linear zone of width τ_p/T); a stop reached raises (E-2). */
@@ -294,6 +296,8 @@ export const createLawMonitor = () => {
       Object.assign(r, { min: Math.min(r.min, gasMassFraction), max: Math.max(r.max, gasMassFraction), last: gasMassFraction })
     },
     report: (): ReadonlyArray<LawRecord> => [...records].map(([linkId, r]) => ({ linkId, minGasMassFraction: r.min, maxGasMassFraction: r.max, crossings: r.crossings, flagged: r.crossings.length > 0 })),
+    saveState: () => [...records],
+    loadState: (saved: ReadonlyArray<readonly [string, { min: number; max: number; last: number; crossings: Array<{ step: number; to: MultiphaseLaw }> }]>): void => { records.clear(); for (const [id, r] of saved) records.set(id, r) },
     /** The records as they stand; the returned function puts them back (a read of the field changes nothing). */
     keep: (): (() => void) => {
       const saved = [...records].map(([id, r]) => [id, { ...r, crossings: [...r.crossings] }] as const)

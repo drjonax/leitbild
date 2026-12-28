@@ -14,6 +14,7 @@ import type { PropertyFace } from '../properties/face.ts'
 import type { FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import { iecGasFlow, inherentCharacteristic } from './choke.ts'
+import { lowDropFlow } from './low-drop.ts'
 
 /** A valve as the travel and held-drop laws read it, from the vessel block's `valves[]` and the hot reference. */
 export interface HeldDropValve {
@@ -176,7 +177,7 @@ const elementCoefficient = (link: GasLink, element: string): { readonly C: numbe
 
 /** Mass flow of the upstream gas phase, kg/s, at the control valve's travel; 0 while the check is closed or the drop is
  * reversed behind a check. A series of more than one resistance has no x_T (raises, CR-39); so does a link without a check
- * at Δp ≤ 0 (reverse flow, plan-RC-13). */
+ * at Δp ≤ 0 (reverse flow, plan-RC-13). Below Δp_reg CR-50's cubic. */
 // spec: model/valves-and-actuators.md#gas-and-vapour-flow
 // spec: model/valves-and-actuators.md#check-valves
 export const gasLinkFlow = (link: GasLink, travel_fraction: number, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream_Pa: number, check?: DirectionOnlyState): number => {
@@ -190,5 +191,6 @@ export const gasLinkFlow = (link: GasLink, travel_fraction: number, upstream: { 
   const gas = upstream.state.phases.find(p => p.phase === 'gas')
   if (gas === undefined) return unsupported('a later case (no gas at a gas outlet)', link.linkId)
   const f = inherentCharacteristic(String(control.row.characteristic), travel_fraction)
-  return iecGasFlow(control.C * f, numberOf(control.row, 'pressureDropRatioFactor_fraction', link.elements[0]!), upstream.face.gasGammaAt(p1, T).gamma, p1, gas.massDensity_kg_per_m3, x)
+  const xT = numberOf(control.row, 'pressureDropRatioFactor_fraction', link.elements[0]!), gamma = upstream.face.gasGammaAt(p1, T).gamma
+  return lowDropFlow(p1 - downstream_Pa, drop => iecGasFlow(control.C * f, xT, gamma, p1, gas.massDensity_kg_per_m3, drop === p1 - downstream_Pa ? x : drop / p1))
 }

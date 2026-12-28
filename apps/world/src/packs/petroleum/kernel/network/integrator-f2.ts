@@ -7,6 +7,7 @@
 // counted, not located; E-2 detected at an accepted step's end raises (located in RC-53; the ledger is parked, REL).
 // Each accepted step is handed to the system (`accepted`): the F0 hold and the direction-only check update there
 // (interfaces §1, §4), and the field logs presence mismatches only at accepted states (D2-30).
+import { fractionToZero, type LinkDrop } from '../equipment/low-drop.ts'
 import type { TablePhase } from '../properties/table-reader.ts'
 import { assertAmounts, bringBack, createLeftOutLog, decideTraces, substanceSteps, type LeftOutRecord, type SubstanceSlice } from '../properties/traces.ts'
 import { ValidityEvent } from '../properties/validity.ts'
@@ -21,6 +22,9 @@ export interface JacobianPattern { readonly size: number; readonly columnStart: 
 export interface Colouring { readonly colourOf: Int32Array; readonly colours: number }
 
 /** What the implicit integrator needs beyond `KernelSystem`. */
+/** The solver's matrix at a scan (testing only). */
+export interface SavedIteration { readonly entries: Float64Array; readonly fresh: boolean }
+
 export interface ImplicitKernelSystem extends KernelSystem {
   readonly pattern: () => JacobianPattern
   /** The component moles in y, per inventory (traces.ts); a system without any has no phase split. */
@@ -31,6 +35,8 @@ export interface ImplicitKernelSystem extends KernelSystem {
   /** E-12 donor sides at y, two entries per line face (convective, drift), each +1 or -1; a change between accepted
    * steps is one counted crossing. */
   readonly donorSides: (y: Float64Array) => Int8Array
+  /** The links that may reverse, each with its pressure difference at the last derivative evaluation (CR-50). */
+  readonly linkDrops?: (() => ReadonlyArray<LinkDrop>) | undefined
   /** E-2: valves whose travel reached a stop at y (raised; located and applied in RC-53). */
   readonly endStops: (y: Float64Array) => ReadonlyArray<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }>
   /** An accepted step's end state (t, y), before the next step starts: the per-step hook (SE-04, NUM-02). */
@@ -73,6 +79,8 @@ export interface F2Diagnostics {
   /** Newton updates halved because the full update left a law's domain (a validity event or an `unsupported` at the
    * iterate, never at an accepted state, D2-33); the full update is always tried first. */
   readonly dampedIterates: number
+  /** Newton updates shortened because the full one carried a link from beyond Δp_reg to the other sign (CR-50). */
+  readonly shortenedToZero: number
   /** BDF2 steps whose extrapolated predictor left a law's domain and started from y instead (D2-33; fix-rc52 evidence). */
   readonly predictorFallbacks: number
   /** E-1: β sign changes per volume between accepted steps, counted, not located (a non-zero count in RC-47 is a finding). */
@@ -94,6 +102,10 @@ export interface F2Integrator {
   /** Parked (as F1, RC-40): raises. When built it must carry the reused iteration matrix (CDR, Events point 2). */
   readonly checkpoint: () => IntegratorState
   readonly restore: (saved: IntegratorState) => void
+  /** Saved states (testing only): the iteration matrix in use, on its pattern, and whether it is new. The history is
+   * discarded at every scan, so nothing else crosses one. */
+  readonly saveState: () => SavedIteration | undefined
+  readonly loadState: (saved: SavedIteration | undefined) => void
 }
 
 /** D2-33 (refining SE-03), one rule for every Newton of the F2 kernel (integrator, init-f2 damped Newton, line start):
@@ -177,6 +189,8 @@ export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: 
 
 /** The smallest fraction of a Newton update tried when the full one leaves a law's domain (numerical setting). */
 const minimumIterateDamping = 2 ** -10 // xbuild:literal numerical: iterate damping floor, not a plant value
+/** Secants towards zero difference within one update, and how near a secant's own length counts as landed (numerical). */
+const maxLandings = 8, landedWithin = 1e-6 // xbuild:literal numerical: not plant values
 /** Jacobian refreshes at the iterate within one step before Newton is declared failed (numerical setting). */
 const maxRefreshesPerStep = 8 // xbuild:literal numerical: refreshes per step, not a plant value
 const gridSlack = 1e-9 // xbuild:literal tolerance in scan periods for floating-point division, not a plant value (as integrator.ts)
@@ -192,16 +206,17 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
   if (!(scanPeriod_s > 0 && (stepsPerScan === 1 || stepsPerScan === 2) && newton.tolerance > 0 && Number.isInteger(newton.maxIterations) && newton.maxIterations >= 1 && newton.contractionLimit > 0 && newton.contractionLimit < 1)) throw new Error(`unsupported: F2 integrator options ${JSON.stringify(options)}`)
   const h = scanPeriod_s / stepsPerScan
   let cache: { system: ImplicitKernelSystem; colouring: Colouring; pattern: JacobianPattern; band: BandOrder; J?: Float64Array | undefined; lu: Map<number, BandMatrix>; fresh: boolean } | undefined
+  let loaded: SavedIteration | undefined
   const index = (t_s: number) => Math.floor(t_s / scanPeriod_s + gridSlack)
   return {
     id: 'f2-bdf2-scan', fidelity: 'F2', scanPeriod_s,
     advance: (system, from_s, to_s) => {
       if (system.events !== undefined) unsupported('case-RC-53', 'event location in f2-bdf2-scan (E-2)')
       const n = system.size
-      const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, predictorFallbacks: 0 }
+      const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, shortenedToZero: 0, predictorFallbacks: 0 }
       const appearance = new Map<string, number>(), phasesOf = new Map<string, string>()
       let minimumGasFraction = Number.POSITIVE_INFINITY
-      if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), fresh: false } }
+      if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), fresh: false }; if (loaded !== undefined) { const { columnStart, rows } = pattern, J = new Float64Array(n * n); if (rows.length !== loaded.entries.length) throw new Error(`unsupported: a saved iteration matrix of ${loaded.entries.length} entries on a pattern of ${rows.length}`); for (let j = 0; j < n; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) J[rows[k]! * n + j] = loaded.entries[k]!; cache.J = J; cache.fresh = loaded.fresh; loaded = undefined } }
       const c = cache
       const scale = system.scale(), substances = system.substances ?? [], leftOut = createLeftOutLog()
       const f = (t: number, y: Float64Array, dy: Float64Array) => { d.residualEvaluations++; system.derivative(t, y, dy) }
@@ -258,10 +273,17 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             solveBanded(lu, G)
             // The full update first; where its iterate leaves a law's domain, halve it (the iterate is not a state of
             // the run, D2-33). At the floor the iterate's own refusal stands and stops the run with its unit.
-            let lambda = 1
+            // A link carried from beyond Δp_reg to the other sign: the update is shortened so that it lands on zero (CR-50).
+            let lambda = 1, landings = 0
+            const dropsBefore = system.linkDrops?.() ?? []
             for (;;) {
               const trial = Float64Array.from(x, (v, i) => v - lambda * G[i]!)
-              try { f(t, trial, fy); x.set(trial); break } catch (error) {
+              try {
+                f(t, trial, fy)
+                const part = dropsBefore.length === 0 || landings === maxLandings ? undefined : fractionToZero(dropsBefore, system.linkDrops!())
+                if (part !== undefined && part < 1 - landedWithin) { lambda *= part; if (landings++ === 0) d.shortenedToZero++; continue }
+                x.set(trial); break
+              } catch (error) {
                 if (!isDomainRefusal(error) || lambda <= minimumIterateDamping) throw error
                 lambda /= 2; d.dampedIterates++
               }
@@ -313,6 +335,13 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       const phaseAppearance = [...appearance].map(([volumeId, count]) => ({ volumeId, count }))
       return { steps, restarts: scans, scans, diagnostics: { ...d, phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }
     },
+    saveState: () => {
+      if (cache?.J === undefined) return undefined
+      const { J, fresh, pattern: { size, columnStart, rows } } = cache, entries = new Float64Array(rows.length)
+      for (let j = 0; j < size; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) entries[k] = J[rows[k]! * size + j]!
+      return { entries, fresh }
+    },
+    loadState: saved => { cache = undefined; loaded = saved },
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 checkpoint'),
     restore: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 restore'),
   }

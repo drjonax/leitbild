@@ -48,7 +48,7 @@ const port = (modelled: ReadonlyArray<string>) => {
 /** A measurement double: each tag reads `values` as sampled at the last `sample`. */
 const measurement = (values: Map<string, number>): ArmableMeasurement => {
   let sampled_s = Number.NaN
-  return { arm: () => {}, sample: t_s => { sampled_s = t_s }, read: tag => ({ tag, variableId: `level.${tag}`, value: values.get(tag)!, sampled_s }) }
+  return { arm: () => {}, sample: t_s => { sampled_s = t_s }, read: tag => ({ tag, variableId: `level.${tag}`, value: values.get(tag)!, sampled_s }), saveState: () => [], loadState: () => {} }
 }
 const truth = ['pressure.OP01.S.20VA005', 'level.OP01.S.20VA005', 'interfaceLevel.OP01.S.20VA005', 'level.OP01.S.20VA002', 'interfaceLevel.OP01.S.20VA002', 'oilBayLevel.OP01.S.20VA002', 'pressure.OP01.C.rf1-multiphase-pipeline', 'pressure.OP01.CG.production-manifold']
 const fidelity: PartFidelity = { computes: (id: VariableId) => truth.includes(id), mpPressureHeld: true }

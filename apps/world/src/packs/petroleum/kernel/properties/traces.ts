@@ -38,6 +38,10 @@ const held = new WeakMap<object, LeftOut>()
 export const leftOutOf = (key: object): LeftOut | undefined => held.get(key)
 const total = (y: Float64Array, s: SubstanceSlice): number => { let n = 0; for (let i = 0; i < s.nc; i++) n += y[s.at + i]!; return n }
 
+/** A run's choice per inventory, to save and to put back (saved states, testing only). */
+export const saveTraces = (slices: ReadonlyArray<SubstanceSlice>): ReadonlyArray<LeftOut | undefined> => slices.map(s => held.get(s.key))
+export const loadTraces = (slices: ReadonlyArray<SubstanceSlice>, saved: ReadonlyArray<LeftOut | undefined>): void => slices.forEach((s, k) => { const out = saved[k]; if (out === undefined) held.delete(s.key); else held.set(s.key, out) })
+
 /** Whether the feed's salt, both ions together, is below the limit: then it needs no water phase to carry it. */
 // spec: model/phase-properties.md#online-phase-split
 export const saltIsTrace = (feed: Float64Array, ions: ReadonlyArray<number>): boolean => ions.reduce((sum, i) => sum + Math.abs(feed[i]!), 0) < limit * feed.reduce((sum, value) => sum + value, 0)

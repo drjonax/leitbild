@@ -1,6 +1,7 @@
 // F2 parts of the connected field (NUM, case-RC-47 join): what every F2 platform and connection gives the field beyond
 // its port interface (the steady solve's hooks, the pattern, the segment balance) and shared helpers. The Carl-Gustaf
 // platform is in subsystem-f2-cg.ts (split for RC-14).
+import type { LinkDrop } from '../equipment/low-drop.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
@@ -58,6 +59,8 @@ export interface F2Steady {
   readonly lawRecords: () => ReturnType<ReturnType<typeof createLawMonitor>['report']>
   /** E-12 donor sides at the last evaluation, two per line face (empty off the line). */
   readonly donorSides: () => Int8Array
+  /** The links that may reverse, each with its pressure difference at the last evaluation (CR-50; absent off the line). */
+  readonly linkDrops?: (() => ReadonlyArray<LinkDrop>) | undefined
   /** The gas states whose derived γ the case compares with NeqSim (D2-13): site, volume, p, T, gas composition, γ. */
   readonly gammaStates: () => ReadonlyArray<GammaState>
   /** D2-14 records of a platform with the direction-only element (20PV5001's openings over the run, the element's state). */
@@ -72,6 +75,10 @@ export interface F2Steady {
   /** Everything a part holds between evaluations (views, UV warm-start guesses, demands, held F0 and check, law
    * records); the returned function puts it back bit for bit (`ConnectedField.preserve`: a read changes no later step). */
   readonly keep: () => () => void
+  /** Saved states (testing only, field.ts `saveState`): all a part carries from one scan to the next beyond y and what its
+   * start gives again. `loadState` comes after `arm`, with the part's `setState` done. */
+  readonly saveState?: (() => unknown) | undefined
+  readonly loadState?: ((saved: never) => void) | undefined
   /** An accepted step's end (its last evaluation is at that state): discrete states held through a step update here
    * (Silvia: the F0 crossings' hold and the direction-only check, interfaces §1, §4; SE-04; armed, D2-66's MP hold
    * switch at the step's end `t_s`). */
