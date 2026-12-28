@@ -32,3 +32,24 @@ The owner's answer: salt below 1e-14 of a volume's moles, Na+ and Cl- together, 
 - Two states that differ by 4e-12 in the cell's content end after 27 and 26 rounds. The oil is 3.337e-8 and 3.296e-8 mol, and a bisection gives 3.337e-8 for both. The cell's pressure jumps 2.3e-6 Pa with it.
 - The momentum rows of the two faces beside the cell see that jump. The step's Newton goes back and forth between the two states: the residual is 2.1e-9 with alternating sign, against 1.6e-10. A new Jacobian doesn't help, because the function itself jumps.
 - Read in two repeats of the run with a print added, and by calculating the cell alone between the last two iterates. The print is not in the branch.
+
+## 28 Dec 2026: the phase split by the page's own rules
+
+Two repairs, both by the owner's order and both what the page says (*Online phase split*):
+- The split ends when the Newton decrement is below 1e-16 **and** every phase-fraction residual is below 1e-8 (`67fcd81`). The code lacked the second test. It replaces the test of `d034097` on each phase's own size.
+- Of several phases with a negative amount, the most negative leaves; at equal amounts gas, oil, aqueous (`449acac`). The code dropped the first in order. In 132 197 made-up splits the old order kept the wrong phases 1 073 times, the new one 88 times. What is left is a check the page has and the code lacks; it is on the list and not changed.
+
+**Results at 449acac, limit 1e-14** (`page-split-*.json`). All pack tests: 1 071 pass, none fail.
+- RC-03: moves only in the last digits. Level error 1.5e-4 m, settling 0.1 s, no alarm; inside.
+- RC-47 at rf1, RC-48 and RC-50: mass 1.05e-10 (3.4e-11 before; 1e-7 allowed), energy 6.1e-9 K (1.8e-9 before; 1e-6). Presence mismatches logged 11 (9 before), runtime states logged 412 (599). No pressure, temperature, flow or amount in the start states moves beyond the last digits.
+- **RC-14 at rf1 passes 288.45 s and stops at 478.2 s, before the trip.** `integrator-not-converged`; all five keys are absent. 2.4 computing seconds per simulated second.
+
+`comparison-d034097-*.json` are the runs with the replaced test. **For comparison only**: the code they ran on is no longer there. RC-14 stopped at 288.45 s in it.
+
+**The cause of the stop at 478.2 s: the flow law of one wide open valve is less exact than the time step demands.** Not repaired (the owner's order).
+- The step's Newton stops at a residual of 2.0e-10 to 2.1e-10, against 1.64e-10. It goes back and forth between two states, with eight new Jacobians. The phase split takes no part: the phases and their amounts are the same in both, to the last digits.
+- Only two rows are over: the energy of Carl-Gustaf's production manifold and of the line's first cell, equal and opposite. So it is the flow between them, through `13XV0010`.
+- The pressure drop there is 113.5 Pa at 52 bar. The law takes the flow from a difference in enthalpy (`hemFlux`), and over so small a drop that difference is lost in rounding: the flow (264 mol/s) scatters by up to 5e-8 mol/s, while the pressures move by a few of their last digits.
+- Shown by a sweep of 81 points across the two states: beside a smooth trend the residual scatters by up to 2.3e-10, and only 41 of the 81 points are inside 1.64e-10.
+- The drop has been 113 to 125 Pa since the start. *(Judged:)* the scatter has therefore been as large all the time, and each step so far got through because one of its iterates happened to land inside.
+- Read in two repeats of the run with prints added. The prints are not in the branch.

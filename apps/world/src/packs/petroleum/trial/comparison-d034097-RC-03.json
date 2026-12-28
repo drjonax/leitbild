@@ -1,0 +1,438 @@
+{
+  "case": "RC-03",
+  "pin": "2666bd54599c33d62b1465ccbc1668fef44e7e4f",
+  "leitbild": {
+    "commit": "d034097e065d6735752d081abacc31505e689035"
+  },
+  "fidelity": "F1",
+  "consumedPages": [
+    {
+      "page": "basis/design-basis.md",
+      "sha256": "b57dfb3f8ed5272b67709377252e3934791d5812d96d99ce661db31660e70552"
+    },
+    {
+      "page": "basis/fluid-characterisation.md",
+      "sha256": "de470d5b6f66dabb8948e2fe2eb6377a224a3a01a95be26a0ad8d81b6779bb92"
+    },
+    {
+      "page": "basis/production-profiles.md",
+      "sha256": "9a62e604fcf967dc7eeb6de42e12acc53d5dcedf431d0f1a738b8c0b8e04d1f8"
+    },
+    {
+      "page": "calc/loops-separation-tuning-s1/inputs.json",
+      "sha256": "255a1d84b6d822f498acf6e2e852f9846a95c66caf78c0d0dc46f9c5cc7be5d2"
+    },
+    {
+      "page": "calc/phase-properties-table-s1/table.json",
+      "sha256": "dae180844eb2aa7036fefa4b59020ef1e0e8a8ca6845edca2007a0fe24c07e37"
+    },
+    {
+      "page": "calc/rc03-reference-s1/inputs.json",
+      "sha256": "4c95f44cf1a9541e3b69186af5bde1f759f750ab1842952c6426b3a670102dc3"
+    },
+    {
+      "page": "connections/hub-inlet-and-slug-catcher.md",
+      "sha256": "513e37281fa1a183d538589cce5e39298ca1e900854e56ebb9eb706db3219a77"
+    },
+    {
+      "page": "connections/multiphase-pipeline.md",
+      "sha256": "3dc16d8efb1f75e7da6d34c199c5eb3419269c7bbe308e3906dcec225b4513f7"
+    },
+    {
+      "page": "control/icss-architecture.md",
+      "sha256": "d64d7a0ec94e16eca96ac967a7cfd1aab93e6f433e4cb016789851656fe8b4dd"
+    },
+    {
+      "page": "control/loops-separation.md",
+      "sha256": "68a6a8e4dcebdc398e5534ad1f6bcc75a802ace55b70b7421b99495455372f3d"
+    },
+    {
+      "page": "control/master-alarm-database.md",
+      "sha256": "8b84fa6a3b401d8df38e76de13fea37a905ebcd1826ca3c644dc436c67e41a64"
+    },
+    {
+      "page": "field/connection-items.md",
+      "sha256": "153bac6c7e9c12ab57109ece8b9e97d8e35977c253936277554e96a77959ac5d"
+    },
+    {
+      "page": "field/reference-configurations.md",
+      "sha256": "9e083b619ab96a3b17443f13dae4cc4424ff3dc81e6466664e7203a6f15334a3"
+    },
+    {
+      "page": "interfaces/control-location-state.md",
+      "sha256": "deccd23260f1408cef3c4f909098c30ac3ec78f1304fdcac1bd384c5efa6b1c6"
+    },
+    {
+      "page": "model/hot-reference.md",
+      "sha256": "426f7adce4985fb8fb55e50cf928eb0108f8acfe27b2e04fabd6329208e9f552"
+    },
+    {
+      "page": "model/phase-properties.md",
+      "sha256": "179cef160e8716d7fd6cf6c6bcca2f301b4486622f7929ae4e24e47a7a8e5278"
+    },
+    {
+      "page": "model/reference-cases.md",
+      "sha256": "329aa8970702bf8c2c11025b0a1f480ad90ba3b8ba80a014e7c80da21cfcb934"
+    },
+    {
+      "page": "systems/gas-compression/anti-surge.md",
+      "sha256": "873836ce3afd6522b54401f3580cb7eb5cd3e36d3a1fe13ff64f1429a84c98a9"
+    },
+    {
+      "page": "systems/gas-compression/scrubbers-and-coolers.md",
+      "sha256": "16ff78a6a7f8c742ee8839649e9c59733acc3a54f0306629d165b9499f87a17f"
+    },
+    {
+      "page": "systems/gas-compression/train-overview.md",
+      "sha256": "e4b482571e03d55914b55d68f98e2833540ab2a56678462d2975ef9c57ebc268"
+    },
+    {
+      "page": "systems/meg/regeneration-and-reclamation.md",
+      "sha256": "2c64a0633ccb2a4ae84da2d2cfac80f257612d71f33bbb007ef3351438e08592"
+    },
+    {
+      "page": "systems/separation/coalescer-and-stabilisation.md",
+      "sha256": "ad3ab0c3c8778f17560d1751bc0410d162bd3cf4b40e8857a07cad496de4c3c4"
+    },
+    {
+      "page": "systems/separation/hp-separator.md",
+      "sha256": "90dab6e9afb0a26bd526b4bf79f63cdf0ae56de4aa7c351be79324bbbdb38431"
+    },
+    {
+      "page": "systems/separation/train-overview.md",
+      "sha256": "f4bfd0e0941a12df76af5b3bac24addf6edba0c75314ec62fd62be7d80e9c7ed"
+    },
+    {
+      "page": "templates/parameters-and-ports.md",
+      "sha256": "39d59ebce453071390fca0d1818358c48bc19d66ce233658782254a72861f2b1"
+    }
+  ],
+  "commands": [],
+  "keys": [
+    {
+      "key": "rc03PeakLevelError_m",
+      "status": "measured",
+      "value": 0.0001456488786280019,
+      "elements": [
+        {
+          "element": "20LIC1001",
+          "error": 0.0001456488786280019
+        },
+        {
+          "element": "20LIC1002",
+          "error": 0.00001496559986224888
+        }
+      ]
+    },
+    {
+      "key": "rc03SettlingTimeError_s",
+      "status": "measured",
+      "value": 0.09999999999999432,
+      "elements": [
+        {
+          "element": "20LIC1001",
+          "error": 0.09999999999999432
+        },
+        {
+          "element": "20LIC1002",
+          "error": 0
+        }
+      ]
+    },
+    {
+      "key": "rc03AlarmLimitExcursionError_count",
+      "status": "measured",
+      "value": 0,
+      "elements": [
+        {
+          "element": "20VA001",
+          "error": 0
+        }
+      ]
+    }
+  ],
+  "perf": {
+    "simulated_s": 600,
+    "wall_s": 3.7740681689999995,
+    "cpu_s": 4.631728,
+    "scans": 6000,
+    "restarts": 6000
+  },
+  "waivers": [
+    {
+      "code": "fluid_not_covered",
+      "rule": "AR-11",
+      "plantId": "plant:rf1-carl-gustaf",
+      "scope": "instance",
+      "message": "fluid_not_covered: fluid FL-CG-A is not covered by property receipt receipt:phase-properties-table-s1",
+      "decision": "Owner, 11 Dec 2026 (D-19): S1 sends no stream into Carl-Gustaf, so FL-CG-A outside the S1 property table is waived for Carl-Gustaf only; run-scoped, removed when the S2 table covers FL-CG-A. Silvia keeps the full AR-11 check"
+    },
+    {
+      "code": "topology_outlet_unconnected",
+      "rule": "AR-01",
+      "plantId": "plant:rf1-carl-gustaf",
+      "scope": "field",
+      "message": "topology_outlet_unconnected: wellhead plant:rf1-carl-gustaf production outlet prod-out is not connected to a hub inlet",
+      "decision": "Owner, 9 Dec 2026: S1 has no connection items; the Silvia outlets end at boundaries (xbuild 2026-12-09-s1, W-04)"
+    },
+    {
+      "code": "no_control_path",
+      "rule": "AR-10",
+      "plantId": "plant:rf1-carl-gustaf",
+      "scope": "field",
+      "message": "no_control_path: platform plant:rf1-carl-gustaf has no communications path to a control location",
+      "decision": "Owner, 9 Dec 2026: Carl-Gustaf has no process until S2 (owner decision 1)"
+    }
+  ],
+  "traceRule": {
+    "limit": 1e-14,
+    "again": 1e-13,
+    "ruled": true
+  },
+  "diagnostics": {
+    "startResidual": [
+      0.00006610505069445297,
+      0.0008559579311937533,
+      0.012691867512732175,
+      0.005996172772599736,
+      0.007400842104112341,
+      0.002347096352792807,
+      0.004677778611755709,
+      0.0026457320399684396,
+      0.0033481127677811792,
+      0.02490583550437818,
+      0.015344526585035849,
+      0.011717798249727563,
+      0.00891490013896598,
+      0.009532667805226954,
+      0.007908417153251126,
+      0.007880615063154375,
+      0.0033246539625612775,
+      0.025596852638361867,
+      0,
+      0,
+      0.00045722303237982764,
+      0.00045722303237982764,
+      -0.01750817946344796,
+      0.000893587505058635,
+      0,
+      -0.11795560873351563,
+      0,
+      0,
+      0
+    ],
+    "gasBeta": 2.1614313120296633e-9,
+    "unbuiltScanMembers": [
+      "protection",
+      "monitoring",
+      "templates",
+      "kb-headers",
+      "sequences"
+    ],
+    "summaries": [
+      {
+        "variableId": "level.20VA001",
+        "max": 2.115435328200726,
+        "maxAt_s": 40,
+        "min": 2.0644215954973015,
+        "minAt_s": 150.1,
+        "crossings": {
+          "20VA001.levelAlarmLow_m": 0,
+          "20VA001.levelAlarmHigh_m": 0
+        },
+        "outsideEnvelope": false
+      },
+      {
+        "variableId": "oilBayLevel.20VA001",
+        "max": 1.684045648878628,
+        "maxAt_s": 50.5,
+        "min": 1.379989975873799,
+        "minAt_s": 600,
+        "lastOutsideBand_s": 200.9,
+        "crossings": {
+          "20VA001.oilBayLevelAlarmLow_m": 0,
+          "20VA001.oilBayLevelAlarmHigh_m": 0
+        },
+        "outsideEnvelope": false
+      },
+      {
+        "variableId": "interfaceLevel.20VA001",
+        "max": 1.0607149655998622,
+        "maxAt_s": 40,
+        "min": 1.0595911992857772,
+        "minAt_s": 344.90000000000003,
+        "crossings": {
+          "20VA001.interfaceLevelAlarmLow_m": 0,
+          "20VA001.interfaceLevelAlarmHigh_m": 0
+        },
+        "outsideEnvelope": false
+      }
+    ],
+    "platforms": [
+      {
+        "plantId": "plant:rf1-silvia",
+        "process": "s1-train",
+        "ports": 10
+      },
+      {
+        "plantId": "plant:rf1-carl-gustaf",
+        "process": "none",
+        "ports": 6
+      }
+    ],
+    "alarms": [
+      {
+        "alarmId": "OP01.S.ALM.20VA001-PAH",
+        "tag": "20PT1002",
+        "variableId": "pressure.20VA001",
+        "volumeId": "20VA001",
+        "unit": "Pa",
+        "direction": "high",
+        "active": false,
+        "limit": 4201325,
+        "priority": "urgent",
+        "phase": "normal"
+      },
+      {
+        "alarmId": "OP01.S.ALM.20VA001-LAL",
+        "tag": "20LT1003",
+        "variableId": "level.20VA001",
+        "volumeId": "20VA001",
+        "unit": "m",
+        "direction": "low",
+        "active": false,
+        "limit": 1.46,
+        "priority": "high",
+        "phase": "normal"
+      },
+      {
+        "alarmId": "OP01.S.ALM.20VA001-interface-LAL",
+        "tag": "20LT1002",
+        "variableId": "interfaceLevel.20VA001",
+        "volumeId": "20VA001",
+        "unit": "m",
+        "direction": "low",
+        "active": false,
+        "limit": 0.45,
+        "priority": "high",
+        "phase": "normal"
+      },
+      {
+        "alarmId": "OP01.S.ALM.20VA001-oil-bay-LAL",
+        "tag": "20LT1001",
+        "variableId": "oilBayLevel.20VA001",
+        "volumeId": "20VA001",
+        "unit": "m",
+        "direction": "low",
+        "active": false,
+        "limit": 0.9,
+        "priority": "high",
+        "phase": "normal"
+      },
+      {
+        "alarmId": "OP01.S.ALM.20VA001-LAH",
+        "tag": "20LT1003",
+        "variableId": "level.20VA001",
+        "volumeId": "20VA001",
+        "unit": "m",
+        "direction": "high",
+        "active": false,
+        "limit": 2.21,
+        "priority": "urgent",
+        "phase": "normal"
+      },
+      {
+        "alarmId": "OP01.S.ALM.20VA001-interface-LAH",
+        "tag": "20LT1002",
+        "variableId": "interfaceLevel.20VA001",
+        "volumeId": "20VA001",
+        "unit": "m",
+        "direction": "high",
+        "active": false,
+        "limit": 1.19,
+        "priority": "high",
+        "phase": "normal"
+      },
+      {
+        "alarmId": "OP01.S.ALM.20VA001-oil-bay-LAH",
+        "tag": "20LT1001",
+        "variableId": "oilBayLevel.20VA001",
+        "volumeId": "20VA001",
+        "unit": "m",
+        "direction": "high",
+        "active": false,
+        "limit": 1.85,
+        "priority": "urgent",
+        "phase": "normal"
+      }
+    ],
+    "events": [],
+    "convergence": {
+      "substeps": 2,
+      "keys": [
+        {
+          "key": "rc03PeakLevelError_m",
+          "status": "measured",
+          "value": 0.000025452749988108536,
+          "elements": [
+            {
+              "element": "20LIC1001",
+              "error": 0.000025452749988108536
+            },
+            {
+              "element": "20LIC1002",
+              "error": 0.000014799128241538284
+            }
+          ]
+        },
+        {
+          "key": "rc03SettlingTimeError_s",
+          "status": "measured",
+          "value": 0,
+          "elements": [
+            {
+              "element": "20LIC1001",
+              "error": 0
+            },
+            {
+              "element": "20LIC1002",
+              "error": 0
+            }
+          ]
+        },
+        {
+          "key": "rc03AlarmLimitExcursionError_count",
+          "status": "measured",
+          "value": 0,
+          "elements": [
+            {
+              "element": "20VA001",
+              "error": 0
+            }
+          ]
+        }
+      ],
+      "change": [
+        {
+          "key": "rc03PeakLevelError_m",
+          "change": -0.00012019612863989337
+        },
+        {
+          "key": "rc03SettlingTimeError_s",
+          "change": -0.09999999999999432
+        },
+        {
+          "key": "rc03AlarmLimitExcursionError_count",
+          "change": 0
+        }
+      ],
+      "perf": {
+        "wall_s": 4.5923055029999995,
+        "cpu_s": 4.803211,
+        "steps": 12000,
+        "restarts": 6000,
+        "scans": 6000
+      }
+    }
+  }
+}
