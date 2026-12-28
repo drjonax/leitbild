@@ -299,7 +299,7 @@
       "headings": []
     },
     "kernel/properties/traces.ts": {
-      "estimate": 150,
+      "estimate": 155,
       "keys": [
         "RC-14"
       ],

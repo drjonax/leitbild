@@ -94,7 +94,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     scale: () => Float64Array.from({ length: layout.size }, (_, i) => (i < nc ? scales.inflow_mol_per_s : i === nc ? scales.heatCapacity_W_per_K : 1 / chokes[travelAt.indexOf(i)]!.strokeTime_s)),
     blocks: [[0, nc + 1, 0, layout.size], ...travelAt.map(o => [o, o + 1, o, o + 1] as const)],
     ends: { [prodOut.portId]: [[0, nc + 1]] },
-    phaseState: () => (view === undefined ? [] : [{ volumeId: manifold.tag, phases: view.state.phases.map(p => p.phase), gasVolumeFraction: view.state.gasVolumeFraction, lineCell: false, temperature_K: view.state.temperature_K }]),
+    phaseState: () => (view === undefined ? [] : [{ volumeId: manifold.tag, phases: view.state.phases.map(p => p.phase), gasVolumeFraction: view.state.gasVolumeFraction, dry: !view.state.held.phases.some(p => p.phase === 'aqueous'), lineCell: false, temperature_K: view.state.temperature_K }]),
     balance: () => ({
       flows: points.map(p => ({ streamId: `${p.wellId}-wellhead`, from: 'outside' as const, to: 'cg-topsides' as const, flow: p.flow,
         heatCapacity_W_per_K: heatCapacityFlow(wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false), massOf(p.flow)) })),

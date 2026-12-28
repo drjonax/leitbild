@@ -243,7 +243,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     }),
     blocks: [[0, travelAt[0]!, 0, layout.size], ...travelAt.map(o => [o, o + 1, o, o + 1] as const)],
     ends: { [config.inletPortId]: [[0, inv2.offset]] },
-    phaseState: () => [v5, v2].flatMap(v => (v === undefined ? [] : [{ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, lineCell: false, temperature_K: v.state.temperature_K }])),
+    phaseState: () => [v5, v2].flatMap(v => (v === undefined ? [] : [{ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, dry: !v.state.held.phases.some(p => p.phase === 'aqueous'), lineCell: false, temperature_K: v.state.temperature_K }])),
     balance: () => {
       const o = last!, out = f0!, heatedAt = fieldStream('20HA5001-outlet', pointId)
       return {

@@ -37,7 +37,7 @@ export interface ImplicitKernelSystem extends KernelSystem {
   readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined
   /** The phases present and α^g per volume at the last derivative evaluation (E-1 counts, E-13's minimum over the
    * line cells). Added by NUM in case-RC-47: F2Diagnostics needs them and the system was the only source. */
-  readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<TablePhase>; readonly gasVolumeFraction: number; readonly lineCell: boolean }>
+  readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<TablePhase>; readonly gasVolumeFraction: number; readonly lineCell: boolean; /** No water phase in the held split. */ readonly dry?: boolean }>
 }
 
 /** No default (CDR Unresolved decisions 4 gives no source): plan-RC-47 names each value. */
@@ -286,7 +286,6 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           let next = step(t, y, prev)
           while (bringBack(substances, next) > 0) { leftOut.repeat(); c.J = undefined; next = step(t, y, prev) }
           assertAmounts(substances, next)
-          leftOut.add(substances, next)
           if (prev === undefined) d.bdf1Steps++; else d.bdf2Steps++
           steps++
           prev = y; y = next
@@ -294,7 +293,9 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           const sides = system.donorSides(y)
           sides.forEach((side, k) => { if (side !== donors[k]) { if (k % 2 === 0) d.donorSwitches.convective++; else d.donorSwitches.drift++ } })
           donors = sides
-          for (const v of system.phaseState()) {
+          const states = system.phaseState()
+          leftOut.add(substances, y, new Set(states.flatMap(v => (v.dry === true ? [v.volumeId] : []))))
+          for (const v of states) {
             const now = v.phases.join(',')
             const before = phasesOf.get(v.volumeId)
             if (before !== undefined && before !== now) appearance.set(v.volumeId, (appearance.get(v.volumeId) ?? 0) + 1)

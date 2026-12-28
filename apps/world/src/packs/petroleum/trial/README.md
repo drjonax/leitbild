@@ -15,3 +15,9 @@ RC-14 stopped at both points before the trip, so its keys are absent: `split-not
 **The third stop.** The last cell of the line dries out: at 36.0 s its water is 2.9e-4 of the moles and the split has just made the water phase absent. The cell still holds Na+ and Cl- of about 1e-25 of the moles, rounding noise around zero. When the noise is positive, the split finds an ion with no water phase to carry it and refuses (`split.ts`, `without`). The trace limit does not reach it, since the ions are kept out of that rule. The two earlier stops did not come back. Nothing is done about the third: which phase takes a trace of salt where there is no water is not in the approved words.
 
 **Not in the order, but needed:** the split's line search stalled at a converged point when a trace had a K-value of 1e13. Its bound on rounding error left out the error of t_i itself. The bound now covers it (`split.ts`); no stopping tolerance is changed.
+
+## 28 Dec 2026: salt where there is no water phase
+
+The owner's answer: salt below 1e-14 of a volume's moles, Na+ and Cl- together, is counted with the largest phase when the volume has no water phase, sign included, and logged (`traces.ts`, `node-split.ts`). Above the limit it still stops the run. The state saved at 36.0 s (`traces.saved.json`, `dryCell`) splits now, with the salt positive as well.
+
+**Why the last cell loses its water (read in the logged states of run e95fc68): it flows out.** The cell is the topsides spool above Silvia's riser, and the valve behind it has shut. Gas keeps rising into it and liquid runs back down the riser. Oil and water leave together: oil from 8.6e-2 of the moles to 1.6e-6, water in all phases from 9.7e-3 to 2.9e-4. The riser cells below fill up meanwhile. What stays is the water vapour that the gas holds. Evaporation takes only the last trace, about 1e-6 of the moles. The numerical method doesn't remove the water; it only makes the salt noise of about 1e-25.

@@ -153,7 +153,7 @@ export const createLineF2 = (config: {
     },
     blocks,
     ends: { from: [cell(0)], to: [cell(N - 1), [hv, hv + 1]] },
-    phaseState: () => views.map(v => ({ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, lineCell: true, temperature_K: v.state.temperature_K })),
+    phaseState: () => views.map(v => ({ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, dry: !v.state.held.phases.some(p => p.phase === 'aqueous'), lineCell: true, temperature_K: v.state.temperature_K })),
     balance: () => ({
       flows: [
         { streamId: `${links.from.valveTag}-link`, from: segments.from, to: segments.line, flow: last.from, heatCapacity_W_per_K: heatCapacityFlow(fromFace, last.fromState!, massOf(last.from)) },

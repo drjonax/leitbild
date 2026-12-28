@@ -5,7 +5,7 @@ import { familyOfVolume, type PropertyTable, type TableFamily, type TablePhase }
 import { splitOnline, type Split } from './split.ts'
 import { tableKSet, type StateKSet } from './k-table.ts'
 import { assertFreezingRule } from './freezing.ts'
-import { countWithLargest, tracesIn, type LeftOut } from './traces.ts'
+import { countWithLargest, saltIsTrace, tracesIn, type LeftOut } from './traces.ts'
 import { inVolume } from './validity.ts'
 import { unsupported } from '../unsupported.ts'
 
@@ -109,18 +109,18 @@ export const hotReferenceState = (outlets: ReadonlyArray<OutletStream>): { reado
 /** The online split of `feed` with a state's set, per phase and before any outlet takes it (an F1 inventory draws its
  * outlets by valve). An ion in the feed with no aqueous phase in the split (the cell holds none; a D-8-absent aqueous
  * phase stays in the split, D2-70) is refused as unbuilt (`UnsupportedError`: the page gives no carrier, and the cell is no validity event; a
- * trial iterate backtracks, D2-33); a state the freezing rule catches raises (freezing.ts). A substance below the trace
+ * trial iterate backtracks, D2-33), unless the salt is below the trace limit; a state the freezing rule catches raises (freezing.ts). A substance below the trace
  * limit is left out of the split and counted, sign included, with the phase that holds most moles (traces.ts): the ones
  * in `leftOut`, the time step's choice, or, without one, those below the limit in this feed; a negative amount of any
  * other (a trial iterate's) is counted the same way, never dropped. */
 // spec: model/phase-properties.md#online-phase-split
 export const splitPhases = (feed: Float64Array, kset: StateKSet, leftOut?: LeftOut): PhaseSplit => {
   const stray = kset.ions.find(c => feed[c]! > 0 && !kset.carried.has(c))
-  if (stray !== undefined) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', `component ${stray} has no K-value and no aqueous phase carries it in cell [${kset.cell.join(', ')}, ${kset.familyId}] (the cell holds no aqueous phase)`)
+  if (stray !== undefined && !saltIsTrace(feed, kset.ions)) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', `component ${stray} has no K-value and no aqueous phase carries it in cell [${kset.cell.join(', ')}, ${kset.familyId}] (the cell holds no aqueous phase)`)
   // Ions the feed does not carry leave the carried map: only an ion in the feed holds the aqueous phase in the split.
-  const carried = new Map([...kset.carried].filter(([c]) => feed[c]! > 0))
   const out = kset.phases.length === 1 ? [] : tracesIn(feed, kset.ions, leftOut)
   const inSplit = out.length === 0 ? feed : feed.map((n, i) => (out.includes(i) ? 0 : n))
+  const carried = new Map([...kset.carried].filter(([c]) => inSplit[c]! > 0))
   const split = { phases: kset.phases, ...(kset.phases.length === 1 ? whole(feed) : splitOnline(inSplit, { ...kset, carried })) }
   countWithLargest(split, feed, out, kset.ions)
   assertFreezingRule(feed, kset, split)

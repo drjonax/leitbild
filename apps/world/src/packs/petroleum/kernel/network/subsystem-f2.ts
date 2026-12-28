@@ -47,7 +47,7 @@ export interface F2Steady {
   /** The local states a neighbour across a port reads (a port volume's slice; a connection end's cell and valve). */
   readonly ends: Readonly<Record<string, ReadonlyArray<readonly [number, number]>>>
   /** Phases, α^g and T (RC-52's window scale NRT, and its MP T log) per volume at the last evaluation. */
-  readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<'gas' | 'oil' | 'aqueous'>; readonly gasVolumeFraction: number; readonly lineCell: boolean; readonly temperature_K?: number | undefined }>
+  readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<'gas' | 'oil' | 'aqueous'>; readonly gasVolumeFraction: number; readonly lineCell: boolean; readonly dry?: boolean; readonly temperature_K?: number | undefined }>
   readonly balance: () => SegmentBalance
   /** Valves whose travel sits at a stop at y (E-2, located in RC-53). */
   readonly endStops: (y: Float64Array) => ReadonlyArray<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }>

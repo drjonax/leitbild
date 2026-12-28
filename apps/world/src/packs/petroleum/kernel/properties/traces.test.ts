@@ -9,7 +9,7 @@ import { ValidityEvent } from './validity.ts'
 import saved from './traces.saved.json'
 
 const sum = (v: ArrayLike<number>) => Array.from(v).reduce((a, b) => a + b, 0)
-const ksetOf = (s: typeof saved.splits[number]): StateKSet => ({
+const ksetOf = (s: Pick<typeof saved.dryCell, 'feed' | 'ref' | 'ids' | 'K'> & { readonly carried: ReadonlyArray<ReadonlyArray<number>> }): StateKSet => ({
   phases: s.ids, outletIds: s.ids, reference: s.ref, K: s.K.map(row => Float64Array.from(row)), carried: new Map(s.carried as Array<[number, number]>), ions: [20, 21],
   temperature_K: 300, cell: [0, 0], familyId: 'saved', belowFreezingAqueousCorner: false, water: 17,
 } as unknown as StateKSet)
@@ -26,6 +26,36 @@ describe('the splits saved at the two stops', () => {
   for (const s of saved.splits) test(`${s.name}: the traces left out move no phase by more than 1e-10 of the feed`, () => {
     const feed = Float64Array.from(s.feed), whole = splitOnline(feed, { ...ksetOf(s), carried: new Map() }), split = splitPhases(feed, ksetOf(s))
     for (let j = 0; j < 3; j++) expect(Math.abs(Math.max(whole.amounts[j]!, 0) - Math.max(split.amounts[j]!, 0)) / sum(feed)).toBeLessThan(1e-10)
+  })
+})
+
+// RC-14 rf1's third stop: the line's last cell has just lost its water phase and holds salt of about 1e-25 of its moles.
+describe('salt where there is no water phase (owner, 28 Dec 2026)', () => {
+  const kset = ksetOf(saved.dryCell), n = sum(saved.dryCell.feed)
+  const withSalt = (na: number, cl: number) => { const feed = Float64Array.from(saved.dryCell.feed); feed[20] = na * n; feed[21] = cl * n; return feed }
+  const water = saved.dryCell.ids.indexOf('aqueous'), gas = saved.dryCell.ids.indexOf('gas')
+  for (const [name, na, cl] of [['as saved', -3.4e-26, -1.9e-25], ['positive', 3.4e-26, 1.9e-25], ['one of each', 3.4e-26, -1.9e-25], ['just below the limit', 4e-15, 5e-15]] as const) test(`${name}: with the largest phase, sign included`, () => {
+    const feed = withSalt(na, cl), split = splitPhases(feed, kset)
+    expect(split.amounts[water]!).toBeLessThanOrEqual(0)
+    for (const i of [20, 21]) { expect(split.moles[gas]![i]).toBe(feed[i]!); expect(sum(split.moles.map(m => m[i]!))).toBe(feed[i]!) }
+  })
+  test('above the limit it still refuses, both ions counted together', () => {
+    expect(() => splitPhases(withSalt(6e-15, 6e-15), kset)).toThrow('ion with no aqueous phase')
+    expect(() => splitPhases(withSalt(1e-9, 1e-9), kset)).toThrow('ion with no aqueous phase')
+  })
+  test('with a water phase a trace of salt stays in it, and moves no other phase', () => {
+    const fresh = withSalt(0, 0), wet = withSalt(1e-16, 1e-16); fresh[17] = 0.02 * n; wet[17] = 0.02 * n
+    const split = splitPhases(wet, kset), base = splitPhases(fresh, kset)
+    expect(base.amounts[water]!).toBeGreaterThan(0)
+    for (const i of [20, 21]) expect(split.moles[water]![i]).toBe(wet[i]!)
+    split.amounts.forEach((v, j) => { if (j !== water) expect(v).toBe(base.amounts[j]!) })
+  })
+  test('the log counts it in the dry volumes only', () => {
+    const y = withSalt(3e-26, 0), slice = { key: {}, volumeId: 'cell', at: 0, nc: 22 }, log = createLeftOutLog()
+    decideTraces([slice], y); log.add([slice], y); log.add([slice], y, new Set(['other']))
+    expect(log.report().substances.filter(s => s.component === 'Na+')).toEqual([])
+    log.add([slice], y, new Set(['cell']))
+    expect(log.report().substances.find(s => s.component === 'Na+')?.count).toBe(1)
   })
 })
 

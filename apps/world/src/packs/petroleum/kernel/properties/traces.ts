@@ -1,7 +1,8 @@
 // The lower limit of the phase split (NUM; RC-14 row 11, lead and OA 26 Dec 2026, words in petroKB rows-trial.md, not on
 // a page yet). A substance whose share of the volume's moles is below `limit` in size, whatever its sign, is left out of
 // the split; it stays in the balance, all of it, sign included, with the phase that holds most moles (node-split.ts).
-// Na+ and Cl- are not in the split and stay in the water phase. In a time integration the substances are chosen at the
+// Na+ and Cl- are not in the split and stay in the water phase; salt below the limit, both ions together, goes with the
+// largest phase where the volume has no water phase, and above it stops the run (owner, 28 Dec 2026). In a time integration the substances are chosen at the
 // start of each step and held through it (`decideTraces`); one whose share ends above `again` takes the step again with
 // it in (`bringBack`); an accepted share below −limit is not rounding: the run stops with an event (`assertAmounts`).
 // Where no step holds a choice (F0 streams, start guesses), the split chooses by the feed it is given.
@@ -37,25 +38,28 @@ const held = new WeakMap<object, LeftOut>()
 export const leftOutOf = (key: object): LeftOut | undefined => held.get(key)
 const total = (y: Float64Array, s: SubstanceSlice): number => { let n = 0; for (let i = 0; i < s.nc; i++) n += y[s.at + i]!; return n }
 
-/** The substances of `feed` that the split leaves out; of the ions only a negative amount, which no phase would count. */
+/** Whether the feed's salt, both ions together, is below the limit: then it needs no water phase to carry it. */
+// spec: model/phase-properties.md#online-phase-split
+export const saltIsTrace = (feed: Float64Array, ions: ReadonlyArray<number>): boolean => ions.reduce((sum, i) => sum + Math.abs(feed[i]!), 0) < limit * feed.reduce((sum, value) => sum + value, 0)
+/** The substances of `feed` that the split leaves out; of the ions a negative amount, and all of a trace of salt. */
 // spec: model/phase-properties.md#online-phase-split
 export const tracesIn = (feed: Float64Array, ions: ReadonlyArray<number>, leftOut: LeftOut | undefined): number[] => {
   const bar = leftOut === undefined ? limit * feed.reduce((sum, value) => sum + value, 0) : 0
-  const out: number[] = []
+  const out: number[] = [], salt = saltIsTrace(feed, ions)
   for (let i = 0; i < feed.length; i++) {
     const n = feed[i]!
-    if (n !== 0 && (n < 0 || (!ions.includes(i) && (leftOut === undefined ? n < bar : leftOut[i] === 1)))) out.push(i)
+    if (n !== 0 && (n < 0 || (ions.includes(i) ? salt : leftOut === undefined ? n < bar : leftOut[i] === 1))) out.push(i)
   }
   return out
 }
-/** Puts them back into the split of the rest, sign included: with the phase that holds most moles, a negative ion with the
- * water phase where that holds more than it takes. */
+/** Puts them back into the split of the rest, sign included: with the phase that holds most moles, an ion with the
+ * water phase where there is one (a negative ion where it holds more than that takes). */
 // spec: model/phase-properties.md#online-phase-split
 export const countWithLargest = (split: { readonly phases: ReadonlyArray<string>; readonly moles: ReadonlyArray<Float64Array>; readonly amounts: Float64Array }, feed: Float64Array, out: ReadonlyArray<number>, ions: ReadonlyArray<number>): void => {
   if (out.length === 0) return
   const most = split.amounts.reduce((best, n, j) => (n > split.amounts[best]! ? j : best), 0), water = split.phases.indexOf('aqueous')
   for (const i of out) {
-    const j = ions.includes(i) && water >= 0 && split.amounts[water]! > -feed[i]! ? water : most
+    const j = ions.includes(i) && water >= 0 && split.amounts[water]! > Math.max(0, -feed[i]!) ? water : most
     split.moles[j]![i]! += feed[i]!; split.amounts[j]! += feed[i]!
   }
 }
@@ -126,12 +130,13 @@ export const createLeftOutLog = () => {
   let repeated = 0
   return {
     repeat: (): void => { repeated++ },
-    add: (slices: ReadonlyArray<SubstanceSlice>, y: Float64Array): void => {
+    /** `dry`: the volumes whose split holds no water phase; only there is salt with another phase. */
+    add: (slices: ReadonlyArray<SubstanceSlice>, y: Float64Array, dry: ReadonlySet<string> = new Set()): void => {
       for (const s of slices) {
         const out = held.get(s.key), n = total(y, s)
         if (out === undefined) continue
         for (let i = 0; i < s.nc; i++) {
-          if (out[i] !== 1 || y[s.at + i] === 0) continue
+          if (!(out[i] === 1 || (ionSet().has(i) && dry.has(s.volumeId))) || y[s.at + i] === 0) continue
           const share = y[s.at + i]! / n, r = seen.get(i) ?? seen.set(i, { count: 0, largestShare: 0 }).get(i)!
           r.count++
           if (Math.abs(share) > Math.abs(r.largestShare)) r.largestShare = share
