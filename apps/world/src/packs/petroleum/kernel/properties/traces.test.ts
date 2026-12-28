@@ -115,7 +115,7 @@ describe('a phase that has almost run out (RC-14 rf1, the stop at 286.75 s)', ()
     return lo * total
   }
   const amount = (feed: ReadonlyArray<number>) => splitPhases(Float64Array.from(feed), kset, out).amounts[oil]!
-  test('both tests of the page's rule met: the small oil phase is right too', () => {
+  test('both tests of the page rule met: the small oil phase is right too', () => {
     for (const feed of c.feeds) { const right = byHalving(feed); expect(Math.abs(amount(feed) / right - 1)).toBeLessThan(1e-7); expect(right / sum(feed)).toBeLessThan(2e-11) }
   })
   test('it moves evenly between the two states the solver went back and forth between', () => {
