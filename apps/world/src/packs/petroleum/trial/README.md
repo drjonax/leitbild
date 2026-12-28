@@ -53,3 +53,26 @@ Two repairs, both by the owner's order and both what the page says (*Online phas
 - Shown by a sweep of 81 points across the two states: beside a smooth trend the residual scatters by up to 2.3e-10, and only 41 of the 81 points are inside 1.64e-10.
 - The drop has been 113 to 125 Pa since the start. *(Judged:)* the scatter has therefore been as large all the time, and each step so far got through because one of its iterates happened to land inside.
 - Read in two repeats of the run with prints added. The prints are not in the branch.
+
+## 28 Dec 2026, evening: the flow at a small pressure drop
+
+By the owner's order, and the last repair ordered here. HY-4's enthalpy difference is subtracted term by term, so that it keeps its digits at a small drop (`a13792d`; a type in a test, `f995baf`). The formula and its value stand. At 100 Pa, 1 kPa and 100 kPa the mean flow moves by 7e-12, 2e-12 and 3e-15 of itself; the old scatter was 1.1e-10, 1.1e-11 and 1.2e-13. The new scatter is about a fifth of it.
+
+**Results at f995baf, limit 1e-14** (`small-drop-*.json`). All pack tests: 1 076 pass, none fail, 120 skipped.
+- RC-03: identical. RC-47: mass 8.9e-11 (1e-7 allowed), energy 5.1e-9 K (1e-6); the largest physical change is 8.2e-10 of the value.
+- **RC-14 at rf1 passes 478.2 s, trips and shuts the wells, and stops at 2 373.45 s, 0.05 s after the last valve has closed.** The case is not passed: the peak pressure is absent.
+
+| Key at rf1 | Result | Allowed |
+| --- | --- | --- |
+| Time from trip to wells shut | 30.1 s, no error | 0.1 s |
+| Valves, shutdown levels, limits (three counts) | 0, 0, 0 | 0 |
+| Peak pressure in the line | **absent, maximum not confirmed** | 2 200 Pa on the item |
+
+- The last reading at `13PT0011`, at 2 373.4 s, is 6 612 803 Pa. The page's peak is 6 613 200. **For comparison only**: the case asks for ten scans after the last closure, and there is one.
+- The trip comes at 2 343.3 s, 2 338 s after `20XV5003` has closed. The page says about 2 157 s. Logged, not gated; the difference (8 %) is not explained.
+- 2 373 simulated seconds took 9 374 computing seconds (3.9 per second; 9 046 s by the clock), with other calculations running beside it. The time step's Newton rebuilt its Jacobian in 18 768 of 23 400 steps because it hadn't converged on the old one.
+
+**The cause of the stop: the page's flow law at zero pressure drop isn't built.** Not repaired (the owner's order: write down the cause and stop).
+- When the wells are shut, nothing flows into Carl-Gustaf's manifold any more. The pressures on each side of `13XV0010` become equal, and the solver asks for the flow at a drop of -5.0e-9 of the pressure, about -0.03 Pa.
+- The code's law takes only a positive drop. It says so and stops: `unsupported`, `plan-RC-13 (link reverse flow)`. It is a stop on purpose, planned for RC-13, not a failed iteration.
+- The page has the rule (*Low pressure drop and reverse flow*, CR-50): below 5 Pa an odd cubic takes over, and with the flow the other way the two states swap. It wasn't needed before, since no run had come this far.
