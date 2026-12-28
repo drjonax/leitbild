@@ -66,13 +66,21 @@ const boundAbsent = (feed: Float64Array, kset: KSet): number | undefined => {
   return undefined
 }
 
+const mostNegative = (amounts: Float64Array): number | undefined => {
+  let most: number | undefined
+  for (let j = 0; j < amounts.length; j++) if (amounts[j]! < (most === undefined ? 0 : amounts[most]!)) most = j
+  return most
+}
+
 /** The split with absent phases removed: a phase that fails the K-bound check, or whose amount comes out negative,
  * is absent, and the remaining phases are split again so that every mole of feed leaves by a present phase. */
 // spec: model/phase-properties.md#online-phase-split
 export const splitOnline = (feed: Float64Array, kset: KSet): Split => {
   const bound = boundAbsent(feed, kset)
   const split = bound === undefined ? splitFixed(feed, kset) : undefined
-  const absent = bound ?? [...split!.amounts.keys()].find(j => split!.amounts[j]! < 0)
+  // Of several negative amounts the most negative leaves, one phase a round; at equal amounts the first in the set's
+  // order, which is gas, oil, aqueous (k-table.ts).
+  const absent = bound ?? mostNegative(split!.amounts)
   if (absent === undefined) return split!
   const iterations = split?.iterations ?? 0
   if (kset.K.length === 2) {

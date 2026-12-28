@@ -124,3 +124,15 @@ describe('a phase that has almost run out (RC-14 rf1, the stop at 286.75 s)', ()
     expect(Math.max(...moves) - Math.min(...moves)).toBeLessThan(1e-2 * Math.abs(sum(moves) / moves.length))
   })
 })
+
+describe('which phase leaves when several amounts are negative (the page: the most negative, one a round)', () => {
+  const z = [0.4122117862162235, 0.8751324433251901, 0.5181717502503524]
+  const K = [[1, 1, 1], [3.851453764123137, 21.384843736123564, 0.2847324775601612], [5.573803737838614, 0.06921987609433038, 0.11958855713156014]]
+  test('gas −0.71 and water −2.6: water leaves, and gas and oil are what is there', () => {
+    const split = splitOnline(Float64Array.from(z), { outletIds: ['gas', 'oil', 'aqueous'], reference: 0, K: K.map(row => Float64Array.from(row)), carried: new Map() })
+    expect([...split.amounts].map(Math.sign)).toEqual([1, 1, -1])
+    // Σ x K of the phase that left is at most 1: dropping the gas first gave 1.09.
+    const x = split.moles[0]!.map(v => v / split.amounts[0]!)
+    expect(sum(x.map((v, i) => v * K[2]![i]!))).toBeLessThanOrEqual(1 + 1e-9)
+  })
+})
