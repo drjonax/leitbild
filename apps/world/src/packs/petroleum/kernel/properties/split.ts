@@ -29,7 +29,8 @@ const maxIterations = 256 // xbuild:literal bound on Newton steps; Newton on a c
 const fractionToBoundary = 0.99 // xbuild:literal fraction-to-boundary step rule (Nocedal and Wright, 2nd ed., section 16.6), not a plant value
 const armijo = 1e-4 // xbuild:literal line-search sufficient-decrease constant (Nocedal and Wright, 2nd ed., section 3.1)
 
-const settledStep = Math.sqrt(Number.EPSILON) // a step this small against the phase's own amount leaves an error of round-off size after it
+const decrementMax = 1e-16 // xbuild:literal spec: model/phase-properties.md#online-phase-split, the Newton decrement
+const residualMax = 1e-8 // xbuild:literal the same rule's second half: every phase-fraction residual Σ z (K − 1) / t
 
 const solveLinear = (H: number[][], g: number[]): number[] => {
   const n = g.length
@@ -157,35 +158,16 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
       }
     }
     const step = solveLinear(H, g)
-    // Each phase that is there must have settled against its own amount too, not only the whole content: the decrement
-    // below weighs a phase by its share, so one of 1e-11 was let through 1.2 % wrong, with 26 or 27 steps by chance, and
-    // the UV solve's pressure jumped with it (RC-14 rf1 at 286.75 s, the owner's yes of 28 December 2026). Settled: the
-    // step is at most √ε of the amount (the last step below then ends at round-off, Newton being quadratic), or what is
-    // left of the gradient is its own rounding. The reference is 1 − Σβ, so it can't be known closer than that sum's rounding.
-    const settled = (): boolean => {
-      let refBeta = 1, refStep = 0, refSize = 1
-      for (let a = 0; a < nf; a++) {
-        refBeta -= beta[a]!; refStep -= step[a]!; refSize += Math.abs(beta[a]!)
-        if (Math.max(beta[a]!, beta[a]! + step[a]!) <= 0 || Math.abs(step[a]!) <= settledStep * Math.abs(beta[a]!)) continue
-        let noise = 0
-        for (let m = 0; m < na; m++) {
-          const ti = t(beta, m), term = z[m]! * Math.abs(km1[a * na + m]!) / ti
-          let parts = 1
-          for (let b = 0; b < nf; b++) parts += Math.abs(beta[b]! * km1[b * na + m]!)
-          noise += term * ((na + 1) + (nf + 1) * parts / ti)
-        }
-        if (Math.abs(g[a]!) > noise * Number.EPSILON) return false
-      }
-      return Math.max(refBeta, refBeta + refStep) <= 0 || Math.abs(refStep) <= Math.max(settledStep * Math.abs(refBeta), (nf + 1) * refSize * Number.EPSILON)
-    }
     let slope = 0
     for (let a = 0; a < nf; a++) slope = slope + g[a]! * step[a]!
     const f0 = F(beta)
-    // Newton decrement: below rounding of F, the minimum is reached (Boyd and Vandenberghe, 9.5.1). The decrement
+    // The page's rule: converged when the Newton decrement is below 1e-16 and every phase-fraction residual (the gradient)
+    // is below 1e-8. The decrement alone weighs a phase by its share, and let an oil phase of 1e-11 through 1.2 % wrong
+    // (RC-14 rf1, the stop at 286.75 s). A split that does not reach both has no answer. The decrement
     // (about the squared step) stops the loop while the step itself can still be ~√ε, so the last full step is taken
     // (where it keeps every t_i > 0): β is then the round-off root, not wherever the count of steps stopped. Without it
     // β jumps by up to ~1e-8 when that count changes, and the UV solve's (p, T) with it (D2-32, the F2 step's Newton).
-    if (-slope <= Number.EPSILON * (1 + Math.abs(f0.value)) && settled()) {
+    if (-slope < decrementMax && g.every(residual => Math.abs(residual) < residualMax)) {
       const last = shifted(beta, 1, step)
       if (Number.isFinite(F(last).value)) beta = last
       break
