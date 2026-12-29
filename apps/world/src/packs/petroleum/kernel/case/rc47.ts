@@ -13,12 +13,13 @@ import { op01S2Gates } from '../../blocks/op01-s2-gates.ts'
 import { op01Rf1S2 } from '../../blocks/op01-rf1-s2.ts'
 import { op01TemplateParametersS2 } from '../../blocks/op01-template-parameters-s2.ts'
 import { hy4GasMassFractionSwitch, type StartBranchRecord } from '../equipment/choke.ts'
+import { setTrialDonorBlend, setTrialLowDropLimit } from '../equipment/low-drop.ts'
 import type { DirectionOnlySetting } from '../equipment/valve.ts'
 import type { F0BoundaryVolumeId } from '../inventory/f2-types.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { steadySolve, type DampedNewtonSettings, type SteadinessRecord, type StartResidual } from '../network/init-f2.ts'
 import type { ConnectedField } from '../network/field.ts'
-import type { F2AdvanceReport } from '../network/integrator-f2.ts'
+import { trialLongStepDefaults, type F2AdvanceReport } from '../network/integrator-f2.ts'
 import { massOf, type Segment, type SegmentBalance } from '../network/subsystem-f2.ts'
 import type { HeldHeatEntry } from '../network/train/boundary.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
@@ -91,12 +92,25 @@ export const elementLabels = (element: Segment | 'field', gasBranch: ReadonlySet
 export const runPointOf = (parameters: ReadonlyArray<Readonly<Record<string, number>> | undefined>, rf1 = op01Rf1S2.get('carlGustafInstance').parameters.producers_count): 'rf1' =>
   parameters.some(p => (p?.producers_count ?? rf1) !== rf1) ? unsupported('case-RC-48 to RC-50 in a Run', 'a connected field at a template range end (a Run builds RF-1 at rf1)') : 'rf1'
 
+/** TRIAL, off by default (tools/run-case.ts `--trial`): numerical settings in place of the plan's, for every F2 case built after.
+ * `newton` and `flash` multiply their limits, `step` is the longest step in calm stretches (s), `blend` and `lowDrop` the links'
+ * trial widths (Pa), `halfLine` 1 halves the seabed's and the risers' cells. */
+export type TrialF2Settings = Partial<Readonly<Record<'newton' | 'flash' | 'step' | 'blend' | 'lowDrop' | 'halfLine', number>>>
+let trial: TrialF2Settings = {}
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+export const setTrialF2Settings = (settings: TrialF2Settings): void => {
+  trial = settings
+  setTrialDonorBlend(settings.blend)
+  setTrialLowDropLimit(settings.lowDrop)
+}
+
 /** plan-RC-47 Settings: the line's cells, the integrator's Newton and the start's (and steady solve's) damped Newton. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
 export const rc47Settings = () => {
-  const cells = lineClosureInputs.cells, n = Object.values(cells).reduce((a, b) => a + b, 0)
+  const { cells: planned } = lineClosureInputs, half = (n: number) => Math.max(1, Math.round(n / (trial.halfLine === 1 ? 2 : 1))) // xbuild:literal trial
+  const cells = { ...planned, riserCarlGustaf: half(planned.riserCarlGustaf), seabed: half(planned.seabed), riserSilvia: half(planned.riserSilvia) }, n = Object.values(cells).reduce((a, b) => a + b, 0)
   const tolerance = (tenth * Math.min(...(['rc47FieldMassClosureTolerance_fraction', 'rc47FieldEnergyClosureTolerance_K', 'rc47SegmentMassClosureTolerance_fraction', 'rc47SegmentEnergyClosureTolerance_K'] as const).map(k => op01S2Gates.get(k)))) / (n + 1) // plan-RC-47 Settings: the tenth rule over the largest segment's inventories
-  const newton = { tolerance, maxIterations: 4, contractionLimit: 0.5 } // xbuild:literal numerical settings (plan-RC-47 Settings)
+  const newton = { tolerance: tolerance * (trial.newton ?? 1), maxIterations: 4, contractionLimit: 0.5 } // xbuild:literal numerical settings (plan-RC-47 Settings)
   const start = { ...newton, maxIterations: 50, minimumDamping_fraction: 2 ** -6, preIntegration_s: lineClosureInputs.steadyPreIntegration_s } // xbuild:literal numerical settings (plan-RC-47 Settings)
   return { cells, newton, start }
 }
@@ -107,7 +121,7 @@ export const connectedFieldAt = (input: Rc47PointInput, held: { readonly produce
   const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
   const options: ConnectedFieldOptions = {
     alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers, online: held.online, mpPressureHeld: held.mpPressureHeld,
-    integrator: { scanPeriod_s, stepsPerScan: 2, newton }, flash: { tolerance: flashTolerance, maxIterations: uvIterations },
+    integrator: { scanPeriod_s, stepsPerScan: 2, newton, ...(trial.step === undefined ? {} : { trialLongStep: { maximum_s: trial.step, ...trialLongStepDefaults } }) }, flash: { tolerance: flashTolerance * (trial.flash ?? 1), maxIterations: uvIterations },
   }
   return { field: fieldFromConnectedPlatforms(input.platforms, held.connections.map(c => connectionInstanceOf(c)), options), options }
 }

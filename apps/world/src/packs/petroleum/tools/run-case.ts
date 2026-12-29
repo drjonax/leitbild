@@ -37,7 +37,7 @@ import { loadPropertyTable, type PropertyTable } from '../kernel/properties/tabl
 import { setTraceLimit, traceRule } from '../kernel/properties/traces.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
-import { runRc47Point, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
+import { runRc47Point, setTrialF2Settings, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
 import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Stopped, rc47Tables, type RunRc47Point } from './run-case-rc47.ts'
 import { rangeEndCases, rangeEndOutcome } from './run-case-range-ends.ts'
 import { rc52Ends, rc52EndsNotRun, runRc52End, type Rc52EndRun } from '../kernel/case/rc52.ts'
@@ -267,6 +267,14 @@ const main = async () => {
   const dirty = git('status', '--porcelain', '--', new URL('../../../', import.meta.url).pathname) // apps/world/src
   if (dirty !== '' && !process.argv.includes('--scratch')) throw new Error(`refused: uncommitted pack code, a receipt names ${commit} (give --scratch for a run that is not pin-valid):\n${dirty}`)
   const option = (name: string) => (process.argv.includes(`--${name}`) ? arg(name) : undefined)
+  // TRIAL: `--trial newton=100,flash=10,step=1,blend=1000,lowDrop=100,halfLine=1` (rc47.ts), any of them, never pin-valid.
+  const trial = option('trial')
+  if (trial !== undefined) {
+    if (!process.argv.includes('--scratch')) throw new Error('refused: --trial needs --scratch; its receipt is never pin-valid')
+    const names = ['newton', 'flash', 'step', 'blend', 'lowDrop', 'halfLine'], given = trial.split(',').map(item => item.split('='))
+    if (given.some(([name, value]) => !names.includes(name!) || !(Number(value) > 0))) throw new Error(`unsupported: --trial ${trial}; it takes ${names.join(', ')}, each with a number above 0`)
+    setTrialF2Settings(Object.fromEntries(given.map(([name, value]) => [name, Number(value)])))
+  }
   // Row 11's sensitivity runs (1e-15, 1e-13): the split's lower limit, set before any field is built and written to the receipt.
   const traceLimit = option('trace-limit')
   if (traceLimit !== undefined) setTraceLimit(Number(traceLimit))
@@ -289,7 +297,7 @@ const main = async () => {
   console.log(JSON.stringify(caseReceiptSchema.passthrough().parse({
     case: caseId.replace(/-envelope$/, ''),
     pin: pins[0],
-    leitbild: { commit, ...(dirty === '' ? {} : { dirty: true as const }) },
+    leitbild: { commit, ...(dirty === '' && trial === undefined ? {} : { dirty: true as const }) },
     fidelity: receipt?.fidelity ?? runs[0]!.field.fidelity,
     consumedPages: [...pages].sort().map(([page, sha256]) => ({ page, sha256 })),
     commands: rc01Commands,
@@ -298,6 +306,7 @@ const main = async () => {
     perf: receipt?.perf ?? { simulated_s: total('simulated_s'), wall_s: total('wall_s'), cpu_s: total('cpu_s'), scans: total('scans'), restarts: total('restarts') },
     ...receipt?.fields,
     traceRule: { ...traceRule(), ruled: traceLimit === undefined },
+    ...(trial === undefined ? {} : { trial }),
     diagnostics,
   }), null, 2))
 }

@@ -79,6 +79,9 @@ export interface Bdf2Options {
   readonly trialLongStep?: { readonly maximum_s: number; readonly error_s: number; readonly calmScans: number } | undefined
 }
 
+/** TRIAL: a long step's error limit (s of the feed) and the scans without a change before one starts. */
+export const trialLongStepDefaults = { error_s: 0.05, calmScans: 10 } as const // xbuild:literal trial settings
+
 /** Convergence diagnostics for the receipt (`diagnostics.integrator`). */
 export interface F2Diagnostics {
   readonly bdf1Steps: number

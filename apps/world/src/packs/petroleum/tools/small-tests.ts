@@ -19,7 +19,7 @@
 //   --json <file>      the results as JSON;  --quiet  one line per test
 // Speed is simulated seconds per second of this process's CPU, for busy and calm stretches apart; the start isn't in it.
 import { setTrialDonorBlend, setTrialLowDropLimit } from '../kernel/equipment/low-drop.ts'
-import { createBdf2Integrator, type Bdf2Options, type F2AdvanceReport, type F2Integrator } from '../kernel/network/integrator-f2.ts'
+import { createBdf2Integrator, trialLongStepDefaults, type Bdf2Options, type F2AdvanceReport, type F2Integrator } from '../kernel/network/integrator-f2.ts'
 import { op01SHubInlet } from '../blocks/op01-s-hub-inlet.ts'
 import type { AbsentLayer } from '../kernel/network/field.ts'
 import { setTrialFreezingWarnings } from '../kernel/properties/freezing.ts'
@@ -115,7 +115,7 @@ export const runSmallTest = (name: string, options: SmallTestOptions): SmallTest
   setTrialFreezingWarnings(options.warnFreezing === true ? message => { frozen ??= { t_s: freezingAt(), message } } : undefined)
   const start0 = cpu()
   const plant = buildSmallPlant({ line: test.line, seabedCells: options.cells, riserCells: options.riserCells, newtonFactor: options.newton, flashFactor: options.flash, limits: test.limits, integrator: newton => {
-    const at = (scanPeriod_s: number) => createBdf2Integrator({ scanPeriod_s, stepsPerScan: options.steps, newton, trialRefreshLink: options.refreshLink, trialLongStep: options.step_s === undefined ? undefined : { maximum_s: options.step_s, error_s: options.stepError_s ?? 0.05, calmScans: 10 } } satisfies Bdf2Options)
+    const at = (scanPeriod_s: number) => createBdf2Integrator({ scanPeriod_s, stepsPerScan: options.steps, newton, trialRefreshLink: options.refreshLink, trialLongStep: options.step_s === undefined ? undefined : { maximum_s: options.step_s, ...trialLongStepDefaults, ...(options.stepError_s === undefined ? {} : { error_s: options.stepError_s }) } } satisfies Bdf2Options)
     const busy = at(options.scan_s)
     return options.calmStep_s === undefined ? busy : switching(busy, at(options.calmStep_s), () => kind === 'calm')
   } })
@@ -201,7 +201,7 @@ if (import.meta.main) {
   for (let i = 0; i < args.length; i++) { const a = args[i]!; if (!a.startsWith('--')) names.push(a); else if (!known.has(a)) throw new Error(`unknown option ${a}`); else given.set(a, flags.has(a) ? '' : args[++i]!) }
   if (given.has('--list')) { for (const [name, t] of Object.entries(tests)) console.log(`${name}: ${t.what}; shows ${t.shows}`); process.exit(0) }
   const number = (flag: string, otherwise: number) => { const v = given.has(flag) ? Number(given.get(flag)) : otherwise; if (!(v > 0)) throw new Error(`${flag} ${given.get(flag)}`); return v }
-  const options: SmallTestOptions = { newton: number('--newton', 1), cells: number('--cells', 3), riserCells: number('--riser-cells', 2), steps: number('--steps', 2) as 1 | 2, scan_s: number('--scan', 0.1), maxCpu_s: number('--max-cpu', 300), ...(given.has('--low-drop') ? { lowDrop_Pa: number('--low-drop', 1) } : {}), ...(given.has('--flash') ? { flash: number('--flash', 1) } : {}), ...(given.has('--step') ? { step_s: number('--step', 1), stepError_s: number('--step-error', 0.05) } : {}), ...(given.has('--warn-freezing') ? { warnFreezing: true } : {}), ...(given.has('--blend-donor') ? { blendDonor_Pa: number('--blend-donor', 1) } : {}), ...(given.has('--refresh-link') ? { refreshLink: true } : {}), ...(given.has('--calm-step') ? { calmStep_s: number('--calm-step', 1) } : {}) } // xbuild:literal the defaults of the tests
+  const options: SmallTestOptions = { newton: number('--newton', 1), cells: number('--cells', 3), riserCells: number('--riser-cells', 2), steps: number('--steps', 2) as 1 | 2, scan_s: number('--scan', 0.1), maxCpu_s: number('--max-cpu', 300), ...(given.has('--low-drop') ? { lowDrop_Pa: number('--low-drop', 1) } : {}), ...(given.has('--flash') ? { flash: number('--flash', 1) } : {}), ...(given.has('--step') ? { step_s: number('--step', 1), stepError_s: number('--step-error', trialLongStepDefaults.error_s) } : {}), ...(given.has('--warn-freezing') ? { warnFreezing: true } : {}), ...(given.has('--blend-donor') ? { blendDonor_Pa: number('--blend-donor', 1) } : {}), ...(given.has('--refresh-link') ? { refreshLink: true } : {}), ...(given.has('--calm-step') ? { calmStep_s: number('--calm-step', 1) } : {}) } // xbuild:literal the defaults of the tests
   const results = (names.length === 0 ? Object.keys(tests) : names).map(name => { const r = runSmallTest(name, options); console.log(describeResult(r, given.has('--quiet'))); return r })
   if (given.has('--json')) await Bun.write(given.get('--json')!, JSON.stringify(results, undefined, 1))
 }
