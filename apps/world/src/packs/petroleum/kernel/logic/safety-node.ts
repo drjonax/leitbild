@@ -213,6 +213,16 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
   const pressedTags = new Map(node.rows.filter(({ binding }) => binding.kind === 'pushbutton').map(({ row }) => [row.causeId, row.initiatorTag]))
   const presses: Array<CommandEvent & { read: boolean }> = arming.commands.filter(command => pressedTags.has(command.causeId)).map(command => ({ ...command, read: false }))
   const armedPresses = presses.length // the operator's later ones are read at the scan they are given at
+  /** The bits that can hold an element, from the node's rows: they never change, so each tag's are found once. */
+  const holdableBits = new Map<string, ReadonlyArray<string>>()
+  const holdable = (tag: string): ReadonlyArray<string> => {
+    const known = holdableBits.get(tag)
+    if (known !== undefined) return known
+    const bits = [...new Set(node.rows.flatMap(({ row, binding }) => row.effects.filter(e => e.scdTemplate !== 'LB' && demandable(e.action) && expand(e.finalElementTag).includes(tag))
+      .flatMap(e => (binding.kind === 'level' ? [binding.lbTag] : e.scdTemplate === 'SB' ? expand(e.scdTag) : []))))]
+    holdableBits.set(tag, bits)
+    return bits
+  }
   const effectsOn = (tag: string) => node.rows.flatMap(r => r.row.effects.filter(e => (e.scdTemplate === 'LB' || e.scdTemplate === 'SB') && expand(e.scdTag).includes(tag)).map(effect => ({ ...r, effect })))
   const causesOf = (tag: string) => effectsOn(tag).filter(r => r.binding.kind !== 'level' && r.warning === undefined)
   const received = (lbTag: string) => !own.has(lbTag) && platform.remote?.(lbTag) === true
@@ -268,8 +278,7 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
     },
     press: (hsTag, at_s) => { const causeId = [...pressedTags].find(([, tag]) => tag === hsTag)?.[0]; if (causeId !== undefined) presses.push({ causeId, at_s, read: false }); return causeId !== undefined },
     buttons: [...pressedTags.values()],
-    holding: tag => [...new Set(node.rows.flatMap(({ row, binding }) => row.effects.filter(e => e.scdTemplate !== 'LB' && demandable(e.action) && expand(e.finalElementTag).includes(tag))
-      .flatMap(e => (binding.kind === 'level' ? [binding.lbTag] : e.scdTemplate === 'SB' ? expand(e.scdTag) : []))))].filter(bit => latches.get(bit)?.latched === true),
+    holding: tag => holdable(tag).filter(bit => latches.get(bit)?.latched === true),
     saveState: () => ({ latches: [...latches], pending, demanded: [...demanded], warnings: [...warnings], previousStatus, read: presses.slice(0, armedPresses).map(p => p.read) }),
     loadState: s => {
       latches.clear(); demanded.clear(); warnings.clear()
