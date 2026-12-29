@@ -17,6 +17,7 @@ import { tripBindable, tripBindingOf } from '../measurement/injection.ts'
 import type { VariableId } from '../measurement/measurement.ts'
 import { detectorGroup, type GivenSignals } from './given-signals.ts'
 import { isBlowdownLb } from './levels.ts'
+import { oneOut, otherReadingOf, readingsTrip, type OtherReading, type TripReading } from './trip-pairs.ts'
 
 /** The logic nodes compiled in S2 (op01-icss#logicNodes, op01-icss-cg#logicNodes). ESD nodes compile as data: their
  * rows are pushbuttons not operated in any S2 case, so their LBs and ES SBs cannot latch (RC-14's must-not-latch). */
@@ -56,7 +57,8 @@ export type TripCondition = 'PAHH' | 'PALL' | 'LAHH' | 'LALL' | 'TAHH'
 
 /** How a row's initiator is read at a scan.
  * - `indication`: the held indication of `tag` (on `variableId`) this scan, failures applied (injection.ts); voting
- *   other than 1oo1 is evaluated on the one bound indication, labelled.
+ *   other than 1oo1 is evaluated on the one bound indication, labelled. `other`: the second reading of its pair
+ *   (trip-pairs.ts), each with a vote of its own (1oo2).
  * - `pushbutton`: true at the scans the case's command events name (momentary: the one scan), else not operated.
  * - `status`: a derived terminal (`<tag>.BCL`, an on-off valve's closed switch), read from the previous scan.
  * - `level`: a shutdown-level row: the LB's state latched this scan (levels.ts propagates inclusion first).
@@ -67,7 +69,7 @@ export type TripCondition = 'PAHH' | 'PALL' | 'LAHH' | 'LALL' | 'TAHH'
  * - `not-evaluated`: kept as data, never fires; reason and label go to the receipt. `boundaryLimited`: its variable is
  *   held at a boundary (D2-08); its end-state items are reported with the label, never counted as passed (D2-63). */
 export type InitiatorBinding =
-  | { readonly kind: 'indication'; readonly tag: string; readonly variableId: VariableId; readonly condition: TripCondition; readonly limit_si: number; readonly label?: 'MooN on one indication (no channel faults)' | undefined }
+  | { readonly kind: 'indication'; readonly tag: string; readonly variableId: VariableId; readonly condition: TripCondition; readonly limit_si: number; readonly other?: OtherReading | undefined; readonly label?: 'MooN on one indication (no channel faults)' | undefined }
   | { readonly kind: 'pushbutton'; readonly tag: string }
   | { readonly kind: 'status'; readonly terminal: string }
   | { readonly kind: 'level'; readonly lbTag: string }
@@ -156,6 +158,11 @@ const delayOf = (row: CeRow): number => {
   return delays.length > 1 ? unsupported('code-logic', `ce.ts: the ${delays.length} delays of ${row.causeId}`) : delays[0] ?? 0
 }
 
+const otherReading = ({ causeId, initiatorTag, condition = '' }: CeRow) => {
+  const other = otherReadingOf(causeId, initiatorTag, condition.endsWith('HH'))
+  return other === undefined ? {} : { other }
+}
+
 /** The S2 binding rule over a part's fidelity: a transmitter row reads its indication when its limit key binds a
  * variable the part's truth carries (MooN on the one indication, labelled), else it is F0; the MP PAHH under held MP p
  * is `MP p held (W2-23)`, boundary-limited (refused with MP p live: CR-43); equipment faults and the heater element
@@ -180,14 +187,14 @@ export const s2BindingOf = (fidelity: PartFidelity): BindingResolver => row => {
   if (condition === 'TAHH' && limit.startsWith('op01-s-hub-inlet#')) return { kind: 'not-evaluated', reason: `${tag}: no element temperature is computed (PH flash parked)`, label: 'heater element TSHH not evaluated (REL plan-rc53)' }
   if (stackS1Key.exec(limit)?.[1] === op01SMpSeparator.get('vesselTag')) {
     const live = `pressure.OP01.S.${op01SMpSeparator.get('vesselTag')}` as const // the separation as parts: the vessel's own gas volume
-    if (!fidelity.mpPressureHeld && fidelity.computes(live)) return { kind: 'indication', tag, variableId: live, condition: condition as TripCondition, limit_si: referenceValue(limit), label: row.voting === '1oo1' ? undefined : 'MooN on one indication (no channel faults)' }
+    if (!fidelity.mpPressureHeld && fidelity.computes(live)) return { kind: 'indication', tag, variableId: live, condition: condition as TripCondition, limit_si: referenceValue(limit), ...otherReading(row), label: row.voting === '1oo1' ? undefined : 'MooN on one indication (no channel faults)' }
     if (!fidelity.mpPressureHeld) return unsupported('code-logic', `ce.ts: ${row.causeId} with MP p live (the binding waits on CR-43)`)
     return { kind: 'not-evaluated', reason: `${limit}: MP p held at its set point (D2-40)`, label: 'MP p held (W2-23)', boundaryLimited: true }
   }
   const variableId = tripBindable(limit, true) ? tripBindingOf(tag, limit, true).variableId : undefined
   if (variableId === undefined || !fidelity.computes(variableId)) return { kind: 'not-evaluated', reason: `${limit}: ${variableId ?? 'no variable'} not in the part's truth (F0)`, label: 'F0 initiator not evaluated (Q2)' }
   const label = row.voting === '1oo1' ? undefined : 'MooN on one indication (no channel faults)' as const
-  return { kind: 'indication', tag, variableId, condition: condition as TripCondition, limit_si: referenceValue(limit), label }
+  return { kind: 'indication', tag, variableId, condition: condition as TripCondition, limit_si: referenceValue(limit), ...otherReading(row), label }
 }
 
 /** Compile a node: each row through `resolve`; refused (`unsupported`) if a row is on another node, or an effect's
@@ -211,13 +218,19 @@ export const compileNode = (nodeId: LogicNodeId, rows: ReadonlyArray<CeRow>, res
 export const conditionMet = (condition: TripCondition, value: number, limit: number): boolean =>
   condition.endsWith('HH') ? value >= limit : value <= limit
 
+const readingsOf = ({ tag, other, condition, limit_si }: Extract<InitiatorBinding, { kind: 'indication' }>, read: RowInputs): ReadonlyArray<TripReading> =>
+  [tag, ...(other === undefined ? [] : [other.tag])].map(at => (read.unavailable?.(at) === true ? 'lost' : conditionMet(condition, read.indication(at), limit_si) ? 'trips' : other !== undefined && read.beyondRange?.(at) === true ? 'beyond' : 'good'))
+/** One of the two readings of the row's trip is out. */
+// spec: safety/cause-and-effect.md#how-a-pair-acts
+export const oneReadingOut = ({ binding }: CompiledRow, read: RowInputs): boolean => binding.kind === 'indication' && oneOut(readingsOf(binding, read))
+
 /** Whether a row's initiator is in its trip state at this scan (`conditionMet` on an indication; a transmitter that has failed
  * is a trip demand), its delay not counted. `not-evaluated` never fires. */
 // spec: safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built
 export const rowTripped = (row: CompiledRow, read: RowInputs): boolean => {
   const binding = row.binding
   switch (binding.kind) {
-    case 'indication': return read.unavailable?.(binding.tag) === true || conditionMet(binding.condition, read.indication(binding.tag), binding.limit_si)
+    case 'indication': return readingsTrip(readingsOf(binding, read), binding.other?.bothBeyondTrips)
     case 'pushbutton': return read.pushbutton(binding.tag)
     case 'status': return read.previousStatus(binding.terminal)
     case 'level': return read.levelLatched(binding.lbTag)
@@ -243,6 +256,8 @@ export interface RowInputs {
   readonly received?: ((lbTag: string) => boolean) | undefined
   /** Whether a transmitter has no reading. */
   readonly unavailable?: ((tag: string) => boolean) | undefined
+  /** Whether a transmitter reads outside its range. */
+  readonly beyondRange?: ((tag: string) => boolean) | undefined
   readonly given?: GivenSignals | undefined
   /** An LB of any node of the platform, as it stands. */
   readonly latched?: ((lbTag: string) => boolean) | undefined

@@ -6,7 +6,7 @@
 // not zero): it returns where the value comes back past the limit. A warning whose record is `suppressed` while a level
 // or a low-low trip status stands is taken off the list for that time (TR-4, TR-5). Not built: `grouped` and `expected`
 // (they change how an alarm is shown, not when it comes in), shelving, out of service, and the alarms on the state of the
-// ICSS itself (voted pairs, inhibits).
+// ICSS itself but the pairs of trip readings (inhibits, a pair's 72 h, both its levels beyond the range).
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
@@ -24,6 +24,7 @@ import type { GivenSignals } from './given-signals.ts'
 import { liveAlarmsAtPin } from './inputs.ts'
 import type { LatchRecord, PlatformTemplate } from './levels.ts'
 import { expand } from './safety-node.ts'
+import { tripPairOf, tripPairs } from './trip-pairs.ts'
 import type { ValveConflict } from './valve-conflict.ts'
 
 /** What an alarm list reads at a scan: the platform's indications and its shutdown levels. */
@@ -82,6 +83,24 @@ const variableOf = (tag: string, limit: string): VariableId | undefined => {
   } catch { return undefined }
 }
 
+/** `bindings`, `tripLimit`: for a pair of trip readings, what they read and the limit of their trip. */
+interface Status { readonly tag: string; readonly on: (reads: AlarmReads) => boolean; readonly delay_s?: number; readonly bindings?: ReadonlyArray<TagBinding>; readonly tripLimit?: string }
+/** A pair of trip readings (op01-ce-s6b#votedPairs): one out (`oneOut`), or both with a signal and too far apart for the page's
+ * time (`apart`). A level reading beyond its range comes in as apart, for the page lets it wait for the other in the same way. */
+const pairStatusOf = (tag = ''): Status | undefined => {
+  const [, pairId, bit] = /\.VP\.(.+)\.(oneOut|apart)$/.exec(tag) ?? [], pair = tripPairs().find(p => p.pairId === pairId)
+  const causeId = pair?.causeRefs.map(ref => /^op01-ce(?:-s2)?#causes\[causeId=(.+)\]$/.exec(ref)?.[1]).find(id => id !== undefined)
+  const tripLimit = causeId === undefined ? undefined : ceRowOf(causeId).limit, variableId = tripLimit === undefined || !tripBindable(tripLimit, true) ? undefined : variableOf(pair!.firstTag, tripLimit)
+  if (pair === undefined || tripLimit === undefined || variableId === undefined) return undefined
+  const both = [pair.firstTag, pair.secondTag], out = (reads: AlarmReads) => both.map(reads.indication).filter(at => at.quality === 'unavailable' || (at.quality !== undefined && variableId.startsWith('pressure.'))).length > 0
+  const apart = (reads: AlarmReads) => { const [a, b] = both.map(reads.indication); return !out(reads) && Math.abs(a!.value - b!.value) > pair.deviationLimit_si }
+  return { tag, bindings: both.map(at => ({ tag: at, variableId })), tripLimit, ...(bit === 'oneOut' ? { on: out } : { on: apart, delay_s: pair.deviationDelay_s }) }
+}
+/** The other reading of the trip whose alarm this is: the alarm comes on either. */
+const otherTagOf = ({ tag, condition = '', candidateFrom }: AlarmRecord): string | undefined => {
+  const pair = trips.has(condition) ? tripPairOf(/causeId=([^\]]+)\]/.exec(String(candidateFrom))?.[1] ?? '') : undefined
+  return pair === undefined ? undefined : pair.firstTag === tag ? pair.secondTag : pair.firstTag
+}
 const conflictConditions = { travel: 'faultTravelConflict', feedback: 'faultFeedbackConflict' } as const
 /** Every on/off valve with a stroke, by its tag. */
 const onOffTags = new Set([...silviaOnOffTags(), ...op01CgTreesChokes.get('valves').flatMap(v => expand(`OP01.CG.${v.tag}`))])
@@ -96,8 +115,9 @@ const perWell = (record: AlarmRecord): ReadonlyArray<AlarmRecord> => {
 }
 /** What an alarm on a status reads: the first detector (`.A`) or a failed one (`.W`) of a fire and gas group, or a cause that
  * acts; undefined where the platform's nodes don't run the cause. A failed detector is not told of once the vote stands. */
-const statusOf = (record: AlarmRecord): { readonly tag: string; readonly on: (reads: AlarmReads) => boolean } | undefined => {
-  const { alarmId, tag, condition, candidateFrom } = record, kind = conflictOf(record)
+const statusOf = (record: AlarmRecord): Status | undefined => {
+  const { alarmId, tag, condition, candidateFrom } = record, kind = conflictOf(record), pair = pairStatusOf(tag)
+  if (pair !== undefined) return pair
   if (kind !== undefined) return { tag: `${tag}.${conflictConditions[kind]}`, on: ({ conflict }) => conflict?.(tag!).includes(kind) === true }
   if (!statuses.has(condition ?? '')) return undefined
   const [, group, bit] = /\.FG\.(.+)\.([AW])$/.exec(tag ?? '') ?? [], confirmed = `fg-${group}-confirmed`
@@ -113,12 +133,14 @@ const statuses: ReadonlySet<string> = new Set(['status-true', 'equipment-fault',
 // spec: control/master-alarm-database.md#selected-values
 export const f2AlarmRecords = (template: PlatformTemplate, separation = false): ReadonlyArray<AlarmRecord> => liveAlarmsAtPin().flatMap(perWell).filter(record => {
   const { tag, condition = '', limit, candidateFrom = '' } = record
-  if (statuses.has(condition) || conflictOf(record) !== undefined) return onPlatform(template, record.alarmId) && statusOf(record) !== undefined
+  const status = statuses.has(condition) || conflictOf(record) !== undefined ? statusOf(record) : undefined
+  const computed = (variableId: VariableId) => [...volumes[template], ...(separation && template === 'silvia' ? separationVolumes : [])].includes(volumeOf(variableId))
+  if (statuses.has(condition) || status !== undefined) return onPlatform(template, record.alarmId) && status !== undefined && (status.tripLimit === undefined || ((separation || !status.tripLimit.startsWith('op01-design-basis#')) && computed(status.bindings![0]!.variableId)))
   if (tag === undefined || !onPlatform(template, tag)) return false
   if (condition === 'shutdown') return levelLb.test(tag)
   if (limit === undefined || !(warnings.has(condition) || trips.has(condition) && (separation || !limit.startsWith('op01-design-basis#')) && /^op01-ce(-s2)?#causes\[/.test(String(candidateFrom)) && tripBindable(limit, separation))) return false
   const variableId = variableOf(tag, limit)
-  return variableId !== undefined && [...volumes[template], ...(separation && template === 'silvia' ? separationVolumes : [])].includes(volumeOf(variableId))
+  return variableId !== undefined && computed(variableId)
 })
 /** Every alarm id a connected field at F2 can carry, Carl-Gustaf's first. */
 // spec: control/master-alarm-database.md#selected-values
@@ -133,8 +155,8 @@ export const f2AlarmsOf = (alarmIds: ReadonlyArray<string>, template: PlatformTe
 
 const pointOf = (record: AlarmRecord): StatefulAlarmPoint => {
   const { alarmId, tag, condition, limit } = record
-  const status = statusOf(record)?.tag ?? (condition === 'shutdown' ? tag : undefined)
-  if (status !== undefined) return { alarmId, tag: status, variableId: `status.${status}`, direction: 'high', limit: 1, hysteresis: 0, phase: 'normal', since_s: undefined }
+  const told = statusOf(record), status = told?.tag ?? (condition === 'shutdown' ? tag : undefined)
+  if (status !== undefined) return { alarmId, tag: status, variableId: `status.${status}`, direction: 'high', limit: 1, hysteresis: 0, delay_s: told?.delay_s, phase: 'normal', since_s: undefined }
   const resolve = (ref: string) => ({ value: referenceValue(ref), variableId: variableOf(tag!, ref)! })
   if (warnings.has(condition!)) return maAlarm(record, resolve)
   const at = resolve(limit!)
@@ -157,16 +179,21 @@ const triggerOf = (reference: string): { readonly bindings: ReadonlyArray<TagBin
 export const createAlarmList = (records: ReadonlyArray<AlarmRecord>): AlarmList => {
   const entries = records.map(record => {
     const { expectedAfter: after } = record, triggers = after?.treatment === 'suppressed' ? [after.trigger].flat().map(triggerOf) : []
-    return { point: pointOf(record), level: record.condition === 'shutdown', status: statusOf(record), priority: record.priority ?? unsupported('a contract change', `alarm ${record.alarmId} without a priority`), triggers, firstOut: undefined as ReadonlyArray<string> | undefined }
+    return { point: pointOf(record), other: otherTagOf(record), level: record.condition === 'shutdown', status: statusOf(record), priority: record.priority ?? unsupported('a contract change', `alarm ${record.alarmId} without a priority`), triggers, firstOut: undefined as ReadonlyArray<string> | undefined }
   })
   const find = (alarmId: string) => entries.find(e => e.point.alarmId === alarmId)
+  /** Of a trip's two readings the one with a signal that is nearest to tripping. */
+  const ofPair = ({ point: { tag, direction }, other }: typeof entries[number], reads: AlarmReads): Indication => {
+    const at = reads.indication(tag), second = other === undefined ? undefined : reads.indication(other)
+    return second === undefined || second.quality === 'unavailable' || (at.quality !== 'unavailable' && !(direction === 'high' ? second.value > at.value : second.value < at.value)) ? at : second
+  }
   const told = (e: typeof entries[number], transition: AlarmTransition): AlarmTransition => (e.firstOut === undefined ? transition : { ...transition, firstOutCauseIds: e.firstOut })
   return {
-    bindings: entries.flatMap(e => [...(e.level || e.status !== undefined ? [] : [{ tag: e.point.tag, variableId: e.point.variableId }]), ...e.triggers.flatMap(t => t.bindings)]),
+    bindings: entries.flatMap(e => [...(e.level || e.status !== undefined ? e.status?.bindings ?? [] : [e.point.tag, ...(e.other === undefined ? [] : [e.other])].map(tag => ({ tag, variableId: e.point.variableId }))), ...e.triggers.flatMap(t => t.bindings)]),
     scan: (t_s, reads, causes) => entries.flatMap(e => {
       const { point } = e, latch = e.level ? reads.latch(point.tag) : undefined
       if (latch?.latched === true) e.firstOut = latch.firstOut
-      const at: Indication = e.level || e.status !== undefined ? { tag: point.tag, variableId: point.variableId, value: Number(e.status?.on(reads) ?? latch?.latched === true), sampled_s: t_s } : reads.indication(point.tag)
+      const at: Indication = e.level || e.status !== undefined ? { tag: point.tag, variableId: point.variableId, value: Number(e.status?.on(reads) ?? latch?.latched === true), sampled_s: t_s } : ofPair(e, reads)
       if (e.triggers.some(t => t.holds(reads))) {
         if (point.phase === 'suppressed' || !(point.phase.startsWith('active') || (point.direction === 'high' ? at.value >= point.limit : at.value <= point.limit))) return []
         Object.assign(point, { phase: 'suppressed', since_s: undefined, past_s: undefined, value: at.value })

@@ -429,12 +429,12 @@
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2)"
     },
     "kernel/logic/alarm-list.ts": {
-      "estimate": 130,
+      "estimate": 160,
       "headings": [
         "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
         "control/master-alarm-database.md#selected-values"
       ],
-      "reason": "new (operator lane, 29 Dec 2026, audit 17): the F2 platforms' alarms on the F1 engine; lead to confirm"
+      "reason": "new (operator lane, 29 Dec 2026, audit 17): the F2 platforms' alarms on the F1 engine; lead to confirm | TS's points, 29 Dec 2026: 130 to 160 proposed, lead to confirm"
     },
     "kernel/logic/position-loop.ts": {
       "estimate": 60,
@@ -446,7 +446,8 @@
     "kernel/logic/permissives.ts": {
       "estimate": 55,
       "headings": [
-        "control/icss-architecture.md#interlocks"
+        "control/icss-architecture.md#interlocks",
+        "safety/cause-and-effect.md#the-matrix"
       ],
       "reason": "new (operator lane, 29 Dec 2026, audit 18): the hub inlet's open permissives; lead to confirm"
     },
@@ -904,7 +905,7 @@
       "reason": "split of subsystem-f2.ts for RC-14 (valves lane, 2026-12-12-s2; plan-RC-14 FA row 'split first'): the Carl-Gustaf platform (about 120 moved) + producer source 0 at a closed master or wing, criticality log; lead to confirm | REL valves-rc53: 160 confirmed, headings trimmed to the part's"
     },
     "kernel/network/subsystem-f2-safety.ts": {
-      "estimate": 100,
+      "estimate": 110,
       "keys": [
         "rc53SifResponseExceedanceError_s",
         "rc53CheckError_count",
@@ -915,7 +916,7 @@
       "headings": [
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law"
       ],
-      "reason": "new (valves lane, 2026-12-12-s2): the platforms' FinalElementPort over the on/off elements and HX-6, and arming (shared by Silvia and Carl-Gustaf); lead to confirm | REL valves-rc53: 100 confirmed; rc14ShutdownLevelError_count (the CG PAHH binding raises OP01.CG.LB.PSD)"
+      "reason": "new (valves lane, 2026-12-12-s2): the platforms' FinalElementPort over the on/off elements and HX-6, and arming (shared by Silvia and Carl-Gustaf); lead to confirm | REL valves-rc53: 100 confirmed; rc14ShutdownLevelError_count (the CG PAHH binding raises OP01.CG.LB.PSD) | TS's points, 29 Dec 2026: 100 to 110 proposed, lead to confirm"
     },
     "kernel/network/sparse.ts": {
       "estimate": 120,
@@ -1030,7 +1031,8 @@
         "safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built",
         "safety/cause-and-effect.md#the-matrix",
         "safety/cause-and-effect.md#how-the-matrix-is-built",
-        "safety/cause-and-effect.md#what-the-s5-rows-hold"
+        "safety/cause-and-effect.md#what-the-s5-rows-hold",
+        "safety/cause-and-effect.md#how-a-pair-acts"
       ],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 140 (op01-ce has op01-ce-s2's row shape: S1 and CG rows are data) | REL logic-rc53: 155 (limitValue reads two fences; CeRow and NotEvaluatedLabel one field per line)"
     },
@@ -1052,7 +1054,7 @@
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 120 (level hierarchy and the shared end-state comparison)"
     },
     "kernel/equipment/on-off-valve.ts": {
-      "estimate": 110,
+      "estimate": 120,
       "keys": [
         "rc53SifResponseExceedanceError_s",
         "rc53CheckError_count",
@@ -1071,7 +1073,7 @@
         "safety/esd-and-blowdown.md#valve-data",
         "model/valves-and-actuators.md#failure-modes"
       ],
-      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel) | REL valves-rc53: 110 (the CG {nn} resolution; energise, fail-open and the opening ramp parked)"
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel) | REL valves-rc53: 110 (the CG {nn} resolution; energise, fail-open and the opening ramp parked) | TS's points, 29 Dec 2026: 110 to 120 proposed, lead to confirm"
     },
     "kernel/case/rc53.ts": {
       "estimate": 175,
@@ -1165,6 +1167,15 @@
         "control/scd-library.md#sbv--onoff-valve-pas-f417"
       ],
       "reason": "new (TS's points, 29 Dec 2026): the travel and feedback conflicts of the on/off valves; lead to confirm"
+    },
+    "kernel/logic/trip-pairs.ts": {
+      "estimate": 40,
+      "headings": [
+        "safety/cause-and-effect.md#the-pairs",
+        "safety/cause-and-effect.md#how-a-pair-acts",
+        "safety/cause-and-effect.md#both-readings-beyond-the-range-on-the-side-that-does-not-trip"
+      ],
+      "reason": "new (TS's points, 29 Dec 2026): the two readings of a trip and their vote; lead to confirm"
     }
   }
 }

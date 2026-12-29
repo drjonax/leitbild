@@ -20,7 +20,7 @@ export const rc03SurgeOn = ({ vessels, streams }: SeparationReference, from_s?: 
 
 /** Silvia alone, armed, at t = 0. `run(to_s)` scans to an instant; `each` sees every scan. */
 export const silviaAlone = (fieldLifePoint: string, separation: SeparationChoice = { mpSeparator: 'simple' }) => {
-  const platform = createSilviaParts({ plantId: 'silvia', ports: [], fieldLifePoint, separation, alarms: f2AlarmRecords('silvia', true).filter(record => !/\.20[A-Z]+5\d/.test(record.tag ?? '')) /* not the hub inlet's */}, { table: loadPropertyTableS2() })
+  const platform = createSilviaParts({ plantId: 'silvia', ports: [], fieldLifePoint, separation, alarms: f2AlarmRecords('silvia', true).filter(record => !/\.20[A-Z]+5\d|\.VP\.20VA005-/.test(record.tag ?? '')) /* not the hub inlet's */}, { table: loadPropertyTableS2() })
   platform.steady.started([], [])
   platform.steady.arm!({ ...healthyArming(), nodes: healthyArming().nodes.filter(id => id.startsWith('OP01.S.')) }, platform.values)
   const alarms: AlarmTransition[] = [], warnings: Array<{ t_s: number; reasonId: string; volumeId?: string | undefined; subject?: string | undefined }> = [], period_s = 0.1 // xbuild:literal the scan period

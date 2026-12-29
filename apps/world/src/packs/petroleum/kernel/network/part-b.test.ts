@@ -5,6 +5,7 @@ import { op01Scd } from '../../blocks/op01-scd.ts'
 import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SEsdSegments } from '../../blocks/op01-s-esd-segments.ts'
 import { ceRowOf } from '../logic/ce.ts'
+import { tripPairOf } from '../logic/trip-pairs.ts'
 import { createAlarmList, f2AlarmRecords } from '../logic/alarm-list.ts'
 import { liveAlarmsAtPin } from '../logic/inputs.ts'
 import type { SafetyArming } from '../logic/safety-node.ts'
@@ -36,12 +37,12 @@ const armed = () => {
 describe('valves', () => {
   test('a blowdown valve stands shut, opens by its area\'s button at the page\'s stroke, and shuts only by its own order after the reset', () => {
     const s = armed(), tag = '20XV1005', { strokeTimeOpen_s } = valveRow(tag)
-    expect(s.seen(tag)).toMatchObject({ travel_fraction: 0, feedback: 'closed', moving: false })
+    expect(s.seen(tag)).toMatchObject({ travel_fraction: 0, feedback: 'closed', moving: false }); expect(s.seen(tag)).not.toHaveProperty('flow')
     expect(s.send(button('fa-separation'), press)).toBe('ok')
     s.go(2); expect([s.latched().slice(0, 2), s.seen(tag)]).toMatchObject([[esd, bd], { command: 'open', moving: true, heldBy: [bd] }])
     s.go(strokeTimeOpen_s / scan / 2); expect(s.travel(tag)).toBeCloseTo(0.5, 6)
     expect(s.seen(tag)).toMatchObject({ feedback: 'between' })
-    s.go(strokeTimeOpen_s / scan / 2); expect(s.seen(tag)).toMatchObject({ travel_fraction: 1, feedback: 'open', moving: false })
+    s.go(strokeTimeOpen_s / scan / 2); expect(s.seen(tag)).toMatchObject({ travel_fraction: 1, feedback: 'open', moving: false, flow: 'not-calculated' })
     expect(opened.map(s.travel)).toEqual(opened.map(() => 1))
     expect([s.send(tag, close), s.send(bd, reset), s.send(esd, reset)]).toEqual(['held-by-shutdown', 'higher-level-latched', 'ok'])
     s.go(); expect(s.send(bd, reset)).toBe('ok')
@@ -126,14 +127,20 @@ describe('votes and delays', () => {
     expect(tripped()).toBe(false)
     cg.go(); expect(tripped()).toBe(true)
   })
-  test('a trip transmitter without a reading trips, one that votes is refused, and a loop without its reading holds its output', () => {
+  test('a trip whose two readings are both lost trips, one that votes is refused, and a loop without its reading holds its output', () => {
     const s = armed(), loop = '20LIC5001', out = () => s.loop(`OP01.S.${loop}`).output_fraction, tag = 'OP01.S.20LT5001'
     const trip = ceRowOf('20VA005-LALL').initiatorTag
     expect([s.fault({ tag: 'OP01.S.20PT5004', fault: 'unavailable' }), s.fault({ tag, fault: 'unavailable' })]).toEqual(['out-of-range', 'ok'])
     s.go(2); const held = out(); s.go(50); expect([out(), s.latched()]).toEqual([held, []])
-    s.fault({ tag: trip, fault: 'unavailable' }); s.go()
+    const other = tripPairOf('20VA005-LALL')!.secondTag
+    s.fault({ tag: trip, fault: 'unavailable' }); s.go(20)
+    expect([s.latched(), s.alarms()]).toEqual([[], ['20VA005-level.trip-reading-out']]) // voted out, the other trips alone
+    s.fault({ tag: other, fault: 'unavailable' }); s.go()
     const causes = s.part.truth().shutdowns!.flatMap(l => l.firstOut)
     expect(causes).toEqual(expect.arrayContaining(['20VA005-LALL', '20VA005-LAHH'])) // every cause it initiates
+    // A reset waits for both readings.
+    s.fault({ tag: other, remove: true }); s.go(300); expect(s.send(psd, reset)).toBe('cause-active')
+    s.fault({ tag: trip, remove: true }); s.go(2); expect(s.send(psd, reset)).toBe('ok')
   })
 })
 

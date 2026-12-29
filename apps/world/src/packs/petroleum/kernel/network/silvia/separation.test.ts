@@ -5,6 +5,10 @@ import { describe, expect, test } from 'bun:test'
 import { op01DesignBasis } from '../../../blocks/op01-design-basis.ts'
 import { op01SFlare } from '../../../blocks/op01-s-flare.ts'
 import { op01SReliefBlowdown } from '../../../blocks/op01-s-relief-blowdown.ts'
+import { ceRowOf } from '../../logic/ce.ts'
+import { tripPairOf } from '../../logic/trip-pairs.ts'
+import { drainValveRefusal, secondOilValveRefusal } from '../../logic/permissives.ts'
+import { op01CeS6b } from '../../../blocks/op01-ce-s6b.ts'
 import { f2AlarmRecords } from '../../logic/alarm-list.ts'
 import { loadPropertyTableS2 } from '../../properties/table-s2/adapter.ts'
 import { withWarnings } from '../../properties/validity.ts'
@@ -135,6 +139,20 @@ describe('Silvia alone, with her logic', () => {
     expect(Math.abs(read(silvia, hp) - 4_022_000)).toBeLessThan(100)
     expect(silvia.alarms).toEqual([])
   })
+  test('with one pressure reading frozen (RC-12) the other still trips; one that is lost is voted out with its alarm; the two far apart say so', () => {
+    const pair = tripPairOf('20VA001-PAHH')!, high = referenceValue('op01-design-basis#pressureStacks[volumeId=20VA001].tripHighPressure_Pa')
+    for (const [fault, alarm] of [['frozen', 'trip-readings-apart'], ['unavailable', 'trip-reading-out']] as const) {
+      const silvia = silviaAlone('plateau'); silvia.run(10)
+      for (const command of [{ tag: pair.firstTag, fault }, { tag: '20XV1004', fault: 'no-signal' }, { tag: '20PV1001', fault: 'stuck' }] as const) expect(silvia.platform.fault!(command).ok).toBe(true)
+      let tripped_s = 0
+      silvia.run(60, t_s => { if (tripped_s === 0 && silvia.platform.truth().shutdowns!.length > 0) { tripped_s = t_s; expect(read(silvia, hp)).toBeGreaterThanOrEqual(high) } })
+      const at = (id: string) => silvia.alarms.find(a => a.alarmId === `OP01.S.ALM.${id}` && a.active)?.at_s
+      expect(tripped_s).toBeGreaterThan(0); expect([at('PSD'), at('20VA001-PAHH')]).toEqual([tripped_s, tripped_s])
+      const told_s = at(`20VA001-pressure.${alarm}`)!
+      if (fault === 'unavailable') expect(told_s).toBeCloseTo(10 + step_s, 6) // at once
+      else { expect(told_s).toBeGreaterThan(tripped_s); expect(told_s).toBeLessThan(tripped_s + pair.deviationDelay_s) } // apart from a little before the trip, for the page's time
+    }
+  })
   test('a tripped machine takes nothing, and its separator goes to the flare below the trip limit', () => {
     const silvia = silviaAlone('plateau')
     silvia.run(1)
@@ -146,6 +164,17 @@ describe('Silvia alone, with her logic', () => {
     expect(flows['hp-flare']!.flow_kg_per_s.gas / plateau.streams['hp-gas']!.gas).toBeCloseTo(1, 2)
     expect(most).toBeLessThan(referenceValue('op01-design-basis#pressureStacks[volumeId=20VA001].tripHighPressure_Pa'))
     expect(silvia.platform.write('27KA001', { kind: 'drive', running: true })).toMatchObject({ ok: false, reasonId: 'not-built' })
+  })
+  test('ESD shuts the second oil valves and a PSD does not; one shut by itself stops its line', () => {
+    const second = ['OP01.S.20XV1006', 'OP01.S.20XV2006'], psd = silviaAlone('plateau'), esd = silviaAlone('plateau'), alone = silviaAlone('plateau')
+    const at = (silvia: typeof psd, tag: string) => silvia.platform.truth().valves!.find(v => v.tag === tag)!
+    for (const [silvia, cause] of [[psd, 'PSD-manual-silvia-cr'], [esd, 'ESD-manual-silvia-cr']] as const) { silvia.run(1); expect(silvia.platform.write(ceRowOf(cause).initiatorTag, { kind: 'press' }).ok).toBe(true); silvia.run(10) }
+    expect(second.map(tag => at(psd, tag).travel_fraction)).toEqual([1, 1]); expect(second.map(tag => at(esd, tag).travel_fraction)).toEqual([0, 0])
+    expect(at(esd, second[0]!).heldBy).toEqual(['OP01.S.LB.ESD'])
+    alone.run(1); alone.platform.write(second[0]!, { kind: 'valve', position: 'closed' }); alone.run(10)
+    expect(totalOf(alone.platform.separation.parts.streams()['hp-oil']!.flow_kg_per_s)).toBe(0); expect(read(alone, 'travel.20XV1001')).toBe(1)
+    expect(alone.platform.write(second[0]!, { kind: 'valve', position: 'open' }).ok).toBe(true)
+    alone.run(30); expect(totalOf(alone.platform.separation.parts.streams()['hp-oil']!.flow_kg_per_s)).toBeGreaterThan(0); expect(alone.alarms).toEqual([])
   })
   test('the pumps stop: no oil goes on, and the level loop holds its valve shut', () => {
     const silvia = silviaAlone('plateau')
@@ -183,6 +212,11 @@ describe('one part for another', () => {
   })
 })
 
+test('the oil valves\' and the drain valve\'s permissives', () => {
+  const release = op01CeS6b.get('openConditions').find(r => r.valveTag === 'OP01.S.20XV2006')!.releaseAbove_si
+  expect([release, release + 0.001].map(bay => secondOilValveRefusal('OP01.S.20XV2006', vessel => (vessel === '20VA002' ? bay : NaN)))).toEqual(['OP01.S.20LT2010', undefined])
+  expect([drainValveRefusal('OP01.S.43XV0001'), drainValveRefusal('20XV1001')]).toEqual(['OP01.S.43LT0001', undefined])
+})
 test('the alarm list has the separation’s own alarms only where the parts stand', () => {
   const ids = (separation: boolean) => f2AlarmRecords('silvia', separation).map(a => a.alarmId.replace('OP01.S.ALM.', ''))
   for (const id of ['20VA001-PAH', '20VA001-PAHH', '20VA002-PAHH', '20VA003-LAL', '20VA004-interface-LAL', '20PA001-FAL']) { expect(ids(true)).toContain(id); expect(ids(false)).not.toContain(id) }

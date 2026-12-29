@@ -2,11 +2,12 @@
 // signal's reading for every reader (loops, safety nodes, alarms, permissives); the truth is untouched and no alarm is
 // written. One fault per class and signal: a new one takes the old one's place, and bias and drift add. A signal
 // without a fault passes unchanged, bit for bit. An unavailable signal keeps its last value and says so (`quality`): a trip
-// on it acts, a loop on it holds its output. Not built: dropout (no refresh schedule to miss).
+// on it acts unless a second reading stands beside it, a loop on it holds its output. Not built: dropout (no refresh schedule to miss).
 import { op01InstrumentModel } from '../../blocks/op01-instrument-model.ts'
 import { op01Signals } from '../../blocks/op01-signals.ts'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
 import { one } from '../../blocks/reader.ts'
+import { tripPairs } from '../logic/trip-pairs.ts'
 import { unsupported } from '../unsupported.ts'
 import type { Indication, Measurement } from './measurement.ts'
 
@@ -32,8 +33,11 @@ export interface SignalFaults {
 
 const signature = (failureClass: SignalFaultClass) => one(op01InstrumentModel.get('failureSignatures') as ReadonlyArray<{ readonly failureClass: string; readonly parameters: Readonly<Record<string, unknown>> }>, s => s.failureClass === failureClass, `op01-instrument-model#failureSignatures[failureClass=${failureClass}]`).parameters
 const number = (failureClass: SignalFaultClass, key: string): number => { const v = signature(failureClass)[key]; return typeof v === 'number' ? v : unsupported('a contract change', `op01-instrument-model#failureSignatures ${failureClass}.${key}`) }
+/** A trip's second reading that stands in a later register block has the range of the first, as it has there (op01-signals-s5 and -s6b). */
 const spanOf = (tag: string): Span | undefined => {
   const row = ([...op01SignalsS2.get('signals'), ...op01Signals.get('signals')] as ReadonlyArray<Readonly<Record<string, unknown>>>).find(r => r.tagId === tag && r.kind === 'measurement')
+  const first = row === undefined ? tripPairs().find(pair => pair.secondTag === tag)?.firstTag : undefined
+  if (first !== undefined) return spanOf(first)
   return typeof row?.rangeLow_si === 'number' && typeof row.rangeHigh_si === 'number' ? { low: row.rangeLow_si, high: row.rangeHigh_si, accuracy: Number(row.accuracy_si ?? 0) } : undefined
 }
 const defaultSize = (fault: SignalFaultClass): number => (fault === 'frozen' || fault === 'unavailable' ? 0 : (signature(fault).signDefault === 'negative' ? -1 : 1) * number(fault, fault === 'bias' ? 'offset_fraction' : 'driftRate_fraction_per_s'))
