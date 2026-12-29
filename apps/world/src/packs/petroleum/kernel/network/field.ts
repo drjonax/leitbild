@@ -346,6 +346,9 @@ export const createConnectedField = (
     scale: () => { const out = new Float64Array(size); parts.forEach((part, k) => out.set(part.steady.scale(), offsets[k]!)); return out },
     donorSides: () => Int8Array.from(parts.flatMap(part => [...part.steady.donorSides()])),
     linkDrops: () => parts.flatMap(part => part.steady.linkDrops?.() ?? []),
+    linkVolumes: () => joined.flatMap(({ c, from, to }, j) => (c.steady.linkDrops === undefined ? [] : ([['from', from], ['to', to]] as const).map(([side, platform]) => [
+      ...platform.steady.ends[c[side].portId]!.map(([a, b]) => [offsets[platforms.indexOf(platform)]! + a, offsets[platforms.indexOf(platform)]! + b] as const),
+      ...c.steady.ends[side]!.map(([a, b]) => [offsets[platforms.length + j]! + a, offsets[platforms.length + j]! + b] as const)]))),
     endStops: x => parts.flatMap((part, k) => part.steady.endStops(slice(x, k))),
     phaseState: () => parts.flatMap(part => part.steady.phaseState()),
     steadyResidual: (x, u, r) => {

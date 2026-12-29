@@ -37,6 +37,8 @@ export interface ImplicitKernelSystem extends KernelSystem {
   readonly donorSides: (y: Float64Array) => Int8Array
   /** The links that may reverse, each with its pressure difference at the last derivative evaluation (CR-50). */
   readonly linkDrops?: (() => ReadonlyArray<LinkDrop>) | undefined
+  /** TRIAL (`trialRefreshLink`): the state ranges of the two volumes at each link of `linkDrops`, in its order. */
+  readonly linkVolumes?: (() => ReadonlyArray<ReadonlyArray<readonly [number, number]>>) | undefined
   /** E-2: valves whose travel reached a stop at y (raised; located and applied in RC-53). */
   readonly endStops: (y: Float64Array) => ReadonlyArray<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }>
   /** An accepted step's end state (t, y), before the next step starts: the per-step hook (SE-04, NUM-02). */
@@ -61,6 +63,9 @@ export interface Bdf2Options {
    * then BDF2). 4, the halving diagnostic, is parked with plan-RC-13 (REL). */
   readonly stepsPerScan: 1 | 2
   readonly newton: NewtonSettings
+  /** TRIAL, off by default (tools/small-tests.ts `--refresh-link`): where Newton is slow and its worst rows belong to the two
+   * volumes at one link, only those volumes' columns are formed again, once a step, before the whole Jacobian is. */
+  readonly trialRefreshLink?: boolean | undefined
 }
 
 /** Convergence diagnostics for the receipt (`diagnostics.integrator`). */
@@ -74,6 +79,8 @@ export interface F2Diagnostics {
   readonly residualEvaluations: number
   readonly jacobianBuilds: number
   readonly jacobianReuses: number
+  /** TRIAL: the rebuilds of one link's columns, beside `jacobianBuilds`. */
+  readonly linkRebuilds?: number | undefined
   readonly refreshes: { readonly newtonFailed: number; readonly rateDegraded: number; readonly event: number }
   readonly donorSwitches: { readonly convective: number; readonly drift: number }
   /** Newton updates halved because the full update left a law's domain (a validity event or an `unsupported` at the
@@ -115,9 +122,9 @@ export interface F2Integrator {
 // spec: model/computational-design-review.md#field-coupling-and-integrator
 export const isDomainRefusal = (error: unknown): error is ValidityEvent | UnsupportedError => error instanceof ValidityEvent || error instanceof UnsupportedError
 
-/** Columns coloured so that no two in a colour share a row (greedy, pattern order). */
+/** Columns coloured so that no two in a colour share a row (greedy, pattern order); a column not included gets none (−1). */
 // spec: model/computational-design-review.md#field-coupling-and-integrator
-export const colourColumns = (pattern: JacobianPattern): Colouring => {
+export const colourColumns = (pattern: JacobianPattern, include: (column: number) => boolean = () => true): Colouring => {
   const { size, columnStart, rows } = pattern
   const columnsOfRow: number[][] = Array.from({ length: rows.reduce((top, r) => Math.max(top, r + 1), size) }, () => [])
   for (let j = 0; j < size; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) columnsOfRow[rows[k]!]!.push(j)
@@ -125,6 +132,7 @@ export const colourColumns = (pattern: JacobianPattern): Colouring => {
   let colours = 0
   const taken = new Int32Array(size + 1).fill(-1)
   for (let j = 0; j < size; j++) {
+    if (!include(j)) continue
     for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) for (const other of columnsOfRow[rows[k]!]!) if (colourOf[other]! >= 0) taken[colourOf[other]!] = j
     let c = 0
     while (taken[c] === j) c++
@@ -198,6 +206,12 @@ export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: 
   return J
 }
 
+/** TRIAL (`trialRefreshLink`): the link whose two volumes hold every row of size a tenth of the worst or more. */
+const worstLink = (links: ReadonlyArray<ReadonlyArray<readonly [number, number]>>, sizeOf: (row: number) => number, n: number) => {
+  let worst = 0
+  for (let i = 0; i < n; i++) worst = Math.max(worst, sizeOf(i))
+  return links.find(link => { for (let i = 0; i < n; i++) if (sizeOf(i) >= worst / 10 && !link.some(([a, b]) => i >= a && i < b)) return false; return true }) // xbuild:literal numerical, trial
+}
 /** The smallest fraction of a Newton update tried when the full one leaves a law's domain (numerical setting). */
 const minimumIterateDamping = 2 ** -10 // xbuild:literal numerical: iterate damping floor, not a plant value
 /** Secants towards zero difference within one update, and how near a secant's own length counts as landed (numerical). */
@@ -216,7 +230,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
   const { scanPeriod_s, stepsPerScan, newton } = options
   if (!(scanPeriod_s > 0 && (stepsPerScan === 1 || stepsPerScan === 2) && newton.tolerance > 0 && Number.isInteger(newton.maxIterations) && newton.maxIterations >= 1 && newton.contractionLimit > 0 && newton.contractionLimit < 1)) throw new Error(`unsupported: F2 integrator options ${JSON.stringify(options)}`)
   const h = scanPeriod_s / stepsPerScan
-  let cache: { system: ImplicitKernelSystem; colouring: Colouring; pattern: JacobianPattern; band: BandOrder; J?: Float64Array | undefined; lu: Map<number, BandMatrix>; fresh: boolean } | undefined
+  let cache: { system: ImplicitKernelSystem; colouring: Colouring; pattern: JacobianPattern; band: BandOrder; J?: Float64Array | undefined; lu: Map<number, BandMatrix>; linkColourings: Map<string, Colouring>; fresh: boolean } | undefined
   let loaded: SavedIteration | undefined
   const index = (t_s: number) => Math.floor(t_s / scanPeriod_s + gridSlack)
   return {
@@ -225,9 +239,10 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       if (system.events !== undefined) unsupported('case-RC-53', 'event location in f2-bdf2-scan (E-2)')
       const n = system.size
       const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, shortenedToZero: 0, predictorFallbacks: 0 }
+      let linkRebuilds = 0
       const appearance = new Map<string, number>(), phasesOf = new Map<string, string>()
       let minimumGasFraction = Number.POSITIVE_INFINITY
-      if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), fresh: false }; if (loaded !== undefined) { const { columnStart, rows } = pattern, J = new Float64Array(n * n); if (rows.length !== loaded.entries.length) throw new Error(`unsupported: a saved iteration matrix of ${loaded.entries.length} entries on a pattern of ${rows.length}`); for (let j = 0; j < n; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) J[rows[k]! * n + j] = loaded.entries[k]!; cache.J = J; cache.fresh = loaded.fresh; loaded = undefined } }
+      if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), linkColourings: new Map(), fresh: false }; if (loaded !== undefined) { const { columnStart, rows } = pattern, J = new Float64Array(n * n); if (rows.length !== loaded.entries.length) throw new Error(`unsupported: a saved iteration matrix of ${loaded.entries.length} entries on a pattern of ${rows.length}`); for (let j = 0; j < n; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) J[rows[k]! * n + j] = loaded.entries[k]!; cache.J = J; cache.fresh = loaded.fresh; loaded = undefined } }
       const c = cache
       const scale = system.scale(), substances = system.substances ?? [], leftOut = createLeftOutLog()
       const f = (t: number, y: Float64Array, dy: Float64Array) => { d.residualEvaluations++; system.derivative(t, y, dy) }
@@ -238,6 +253,16 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         c.lu.clear()
         c.fresh = true
         d.jacobianBuilds++
+      }
+      // TRIAL: the columns of one link's volumes at (t, y), the rest of J kept.
+      const refreshLink = (t: number, y: Float64Array, link: ReadonlyArray<readonly [number, number]>) => {
+        const J = c.J!, key = JSON.stringify(link), within = (j: number) => link.some(([a, b]) => j >= a && j < b)
+        const colouring = c.linkColourings.get(key) ?? c.linkColourings.set(key, colourColumns(c.pattern, within)).get(key)!
+        const part = colouredJacobian(n, (x, out) => f(t, x, out), y, c.pattern, colouring, substanceSteps(substances, y, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), h * scale[j]!)), system.linkDrops)
+        for (let j = 0; j < n; j++) if (within(j)) for (let k = c.pattern.columnStart[j]!; k < c.pattern.columnStart[j + 1]!; k++) { const r = c.pattern.rows[k]!; J[r * n + j] = part[r * n + j]! }
+        c.lu.clear()
+        c.fresh = true
+        linkRebuilds++
       }
       const factored = (gamma: number): BandMatrix => {
         const known = c.lu.get(gamma)
@@ -257,7 +282,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         // The iterate carries over a refresh: a fresh Jacobian is formed at the current iterate (full Newton where the
         // simplified one stalls, as at a link with a small drop, where the flow goes as √Δp), up to a labelled cap.
         const x = yPrev === undefined ? Float64Array.from(y) : Float64Array.from(y, (v, i) => 2 * v - yPrev[i]!)
-        let refreshedHere = 0, fellBack = false
+        let refreshedHere = 0, fellBack = false, linkTried = false
         for (;;) {
           if (c.J === undefined) refresh(t, x)
           const lu = factored(method.gamma)
@@ -311,6 +336,9 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           }
           if (c.fresh && ++refreshedHere > maxRefreshesPerStep) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after ${maxRefreshesPerStep} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
           if (degraded) d.refreshes.rateDegraded++; else d.refreshes.newtonFailed++
+          // After an update G holds the update itself, so the step residual is formed again at the iterate.
+          const link = options.trialRefreshLink !== true || linkTried ? undefined : worstLink(system.linkVolumes?.() ?? [], i => Math.abs(x[i]! - base[i]! - method.gamma * h * fy[i]!) / scale[i]!, n)
+          if (link !== undefined) { linkTried = true; refreshLink(t, x, link); continue }
           c.J = undefined
         }
       }
@@ -352,7 +380,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         scans++
       }
       const phaseAppearance = [...appearance].map(([volumeId, count]) => ({ volumeId, count }))
-      return { steps, restarts: scans, scans, diagnostics: { ...d, phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }
+      return { steps, restarts: scans, scans, diagnostics: { ...d, ...(options.trialRefreshLink === true ? { linkRebuilds } : {}), phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }
     },
     saveState: () => {
       if (cache?.J === undefined) return undefined
