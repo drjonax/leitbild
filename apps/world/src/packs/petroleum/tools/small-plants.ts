@@ -59,7 +59,7 @@ export interface SmallPlantOptions {
   /** TRIAL: the UV and PS solves' limit as a multiple of RC-47's; they polish to round-off inside it either way. */
   readonly flashFactor?: number | undefined
   readonly limits: ReadonlyArray<TestLimit>
-  readonly integrator: (newton: { readonly tolerance: number; readonly maxIterations: number; readonly contractionLimit: number }) => F2Integrator
+  readonly integrator: (newton: { readonly tolerance: number; readonly strict?: number | undefined; readonly maxIterations: number; readonly contractionLimit: number }) => F2Integrator
 }
 
 export interface SmallPlant {
@@ -252,7 +252,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
 
   const points = options.limits.map(limit => ({ limit, point: { alarmId: limit.id, tag: limit.id, volumeId: slug, variableId: limit.variableId as VariableId, direction: limit.direction, limit: limit.limit, priority: 'test', active: false, since_s: undefined } satisfies AlarmPoint as AlarmPoint }))
   const field: ConnectedField = createConnectedField(line === undefined ? [hub.platform] : [source.platform, hub.platform], line === undefined ? [] : [line], {
-    integrator: options.integrator({ ...newton, tolerance }), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId, start: { ...start, tolerance, ...T.start },
+    integrator: options.integrator({ ...newton, tolerance, ...(options.newtonFactor > 1 ? { strict: newton.tolerance } : {}) }), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId, start: { ...start, tolerance, ...T.start },
   })
   const states = () => [...(line === undefined ? [] : [source.state()]), hub.state()]
   const plant: SmallPlant = {
