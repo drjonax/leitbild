@@ -262,7 +262,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           if (c.J === undefined) refresh(t, x)
           const lu = factored(method.gamma)
           let first = 0, previous = 0
-          let degraded = false, damped = false
+          let degraded = false, damped = false, overZero = false
           // D2-33: BDF2's extrapolated predictor is a trial iterate; outside a law's domain it falls back to y (accepted).
           try { f(t, x, fy) } catch (error) { if (yPrev === undefined || fellBack || !isDomainRefusal(error)) throw error; fellBack = true; d.predictorFallbacks++; x.set(y); f(t, x, fy) }
           for (let k = 0; k <= newton.maxIterations; k++) {
@@ -273,6 +273,10 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
               if (c.fresh) c.fresh = false; else d.jacobianReuses++
               return x
             }
+            // The last update carried a link over zero difference: the two slopes differ with the two volumes' fluids, and the
+            // slope is that of the side the iterate is on (CR-50). Kept from the other side, it sends the iterate back, and
+            // the refresh two updates later, on the first side again, never sees the second.
+            if (overZero) break
             if (k === 0) first = size; else d.worstContraction = Math.max(d.worstContraction, size / previous)
             previous = size
             // Slow convergence (D2-32): the mean contraction of the scaled step residual (the norm the tolerance tests)
@@ -303,6 +307,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             // Landed on zero: the slope there is the cubic's own, not the one beyond Δp_reg, so a Jacobian from the other
             // side sends the iterate back and the two cycle. The slope is taken at the side the iterate is on (CR-50).
             if (landings > 0) break // counted in shortenedToZero
+            overZero = dropsBefore.length > 0 && crossesZero(dropsBefore, system.linkDrops!())
           }
           if (c.fresh && ++refreshedHere > maxRefreshesPerStep) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after ${maxRefreshesPerStep} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
           if (degraded) d.refreshes.rateDegraded++; else d.refreshes.newtonFailed++

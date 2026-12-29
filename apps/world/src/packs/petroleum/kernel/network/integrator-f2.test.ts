@@ -175,6 +175,22 @@ describe('CR-50: a link carried from beyond Δp_reg lands on zero and takes the 
     expect(Math.abs((y[0]! - start) / (K * h) - (Math.sqrt(root) - Math.sqrt(y[0]!)))).toBeLessThan(1e-11)
   })
 
+  // Inside Δp_reg an update may carry the link over zero. The side it comes to has its own slope, here 50 against 1: with
+  // the first side's slope kept, the next update goes back, the refresh comes there, and the step never ends (the small
+  // tests flow-reverses and valve-shuts, at the line's departure link).
+  test('an update over zero inside Δp_reg takes the slope of the side it came to', () => {
+    const K = 1e5, h = 0.1
+    let y = Float64Array.of(-0.03), last = y[0]!
+    const { system } = chain([1], {
+      state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+      derivative: (_, x, dy) => { last = x[0]!; dy[0] = K * (1 - (last > 0 ? 50 * last : last)) },
+      scale: () => Float64Array.of(K), linkDrops: () => [{ drop_Pa: last, limit_Pa: 5 }],
+    })
+    const { diagnostics } = createBdf2Integrator({ scanPeriod_s: h, stepsPerScan: 1, newton }).advance(system, 0, h)
+    expect(y[0]!).toBeCloseTo(0.02, 5)
+    expect(diagnostics.jacobianBuilds).toBe(2)
+  })
+
   // The two sides' fluids give two slopes, here 1 and 3. The probe is 0.1 Pa and the iterate 0.03 Pa from zero (as in
   // RC-14 at 2 373.7 s): a probe over zero would mix them.
   test.each([[0.03, 1, 1], [-0.03, 3, 1], [0.03, 1, -1], [-0.03, 3, -1]] as const)('at %p Pa the probe stays on its side: slope %p', (at, slope, direction) => {
