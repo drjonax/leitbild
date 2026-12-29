@@ -423,7 +423,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       }
       if (long !== undefined) changed(from_s)
       for (let s = index(from_s) + 1; s <= index(to_s); s++) {
-        if (long !== undefined && calm.scans >= long.calmScans) {
+        if (long !== undefined && calm.scans >= long.calmScans && s < index(to_s)) {
           const covered = longStep(s - 1, index(to_s) - s + 1)
           h = shortStep_s
           if (covered > 0) {

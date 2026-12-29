@@ -239,15 +239,18 @@ describe('TRIAL trialLongStep: one step over several scans', () => {
       scale: () => Float64Array.of(1), scan: t => { scans.push(t); if (t > 5.25) tripped = true },
       discrete: () => ({ state: String(tripped), moving: false }), cut: (t, at) => { cuts.push([t, at[0]!]) },
     })
-    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, ...(long ? { trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10 } } : {}) }).advance(system, 0, 10)
-    return { y: y[0]!, scans, cuts, report }
+    const integrator = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, ...(long ? { trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10 } } : {}) })
+    // Called in uneven pieces, as a runner does: a piece that ends one scan after a long step costs no calm.
+    let steps = 0
+    for (const [from, to] of [[0, 1.1], [1.1, 4], [4, 10]] as const) steps += integrator.advance(system, from, to).steps
+    return { y: y[0]!, scans, cuts, steps }
   }
   test('the logic still scans every period, the step ends at the scan that changes something, and far fewer steps are taken', () => {
     const [fine, long] = [run(false), run(true)]
     expect(long.scans).toHaveLength(100)
     long.scans.forEach((t, k) => expect(t).toBeCloseTo(fine.scans[k]!, 9))
     expect(long.cuts.map(c => c[0].toFixed(1))).toEqual(['5.3'])
-    expect(long.report.steps).toBeLessThan(45)
+    expect(long.steps).toBeLessThan(45)
     expect(Math.abs(long.y - fine.y)).toBeLessThan(0.02)
   })
 })

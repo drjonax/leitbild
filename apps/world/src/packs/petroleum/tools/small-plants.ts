@@ -56,6 +56,8 @@ export interface SmallPlantOptions {
   readonly riserCells: number
   /** The Newton limit as a multiple of RC-47's. */
   readonly newtonFactor: number
+  /** TRIAL: the UV and PS solves' limit as a multiple of RC-47's; they polish to round-off inside it either way. */
+  readonly flashFactor?: number | undefined
   readonly limits: ReadonlyArray<TestLimit>
   readonly integrator: (newton: { readonly tolerance: number; readonly maxIterations: number; readonly contractionLimit: number }) => F2Integrator
 }
@@ -111,6 +113,7 @@ const phasesOf = (v: F2InventoryView | undefined): ReturnType<F2Steady['phaseSta
 export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
   const table = loadPropertyTableS2(), pointId = 'rf1', names = components(), nc = names.length, T = testValues
   const { newton, start } = rc47Settings(), tolerance = newton.tolerance * options.newtonFactor
+  const flash = { ...T.flash, tolerance: T.flash.tolerance * (options.flashFactor ?? 1) }
   const wellstream = fieldStream('cg-manifold-outlet', pointId), face5 = faceOf(table, slug), faceM = faceOf(table, manifold)
   const well = molesOf(wellstream.massFlow_kg_per_s, wellstream.moleFraction_mol_per_mol)
   const dry = molesOf(wellstream.massFlow_kg_per_s, names.map(name => (name === 'methane' ? T.dryGasMethane : name === 'ethane' ? 1 - T.dryGasMethane : 0)))
@@ -122,7 +125,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
   }
   // The full field's row scales: the Newton limit is a share of them, so it is the same amount here as in the cases. (On the
   // plant's own feed as the scale the limit falls below the rounding of the vessel's internal energy, and no step ends.)
-  const context: F2Context = { table, pointId, flash: T.flash, scales: f2Scales(table, pointId, op01Rf1S2.get('carlGustafInstance').parameters.producers_count, silviaFeedAt({ streamId: 'wells-inlet', fieldLifePoint: op01Rf1S2.get('silviaInstance').operatingPoint.fieldLifePoint }, pointId, table)) }
+  const context: F2Context = { table, pointId, flash, scales: f2Scales(table, pointId, op01Rf1S2.get('carlGustafInstance').parameters.producers_count, silviaFeedAt({ streamId: 'wells-inlet', fieldLifePoint: op01Rf1S2.get('silviaInstance').operatingPoint.fieldLifePoint }, pointId, table)) }
   const { scales } = context
   let share = 1, kind: 'well' | 'dry' = 'well', ventTravel = 0, blowTravel = 0, now_s = 0
   const feedFlow = (): InventoryFlow => ({ component_mol_per_s: feeds[kind].component_mol_per_s.map(v => share * v), enthalpy_W: share * feeds[kind].enthalpy_W })
@@ -135,7 +138,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     const layout = f2StateLayout([{ volumeId: manifold, kind: 'manifold', nc, volume_m3: T.sourceVolume_m3 }], [], []), inv = layout.inventories[0]!
     const vent = gasLink('test-vent', false)
     let y: Float64Array = new Float64Array(layout.size), view: F2InventoryView | undefined, guess = { pressure_Pa: NaN, temperature_K: NaN }, edge: InventoryFlow[] = []
-    const evaluate = (yy: Float64Array) => { y = yy; view = f2InventoryView(inv, yy, faceM, guess, T.flash); guess = { pressure_Pa: view.state.pressure_Pa, temperature_K: view.state.temperature_K } }
+    const evaluate = (yy: Float64Array) => { y = yy; view = f2InventoryView(inv, yy, faceM, guess, flash); guess = { pressure_Pa: view.state.pressure_Pa, temperature_K: view.state.temperature_K } }
     const startAt = (s: { pressure_Pa: number; temperature_K: number }, yy: Float64Array) => { f2InventoryStart(inv, faceM, { ...s, feed_mol_per_mol: wellstream.moleFraction_mol_per_mol }, yy); guess = { ...s } }
     const platform: F2Platform = {
       plantId: 'test-source', process: 'none', ports: [{ portId: 'out', kind: 'multiphase', usedInS1: false }], size: layout.size, ...f2Idle('test-source'),
@@ -167,7 +170,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     let check: DirectionOnlyState = { open: true, switches: 0, reverseBlocked: false }
     const evaluate = (yy: Float64Array) => {
       y = yy
-      view = f2InventoryView(inv, yy, face5, guess, T.flash, liquids => { const l = slugCatcherLevels(g5, liquids); return { level: l.level_m, interfaceLevel: l.interfaceLevel_m } })
+      view = f2InventoryView(inv, yy, face5, guess, flash, liquids => { const l = slugCatcherLevels(g5, liquids); return { level: l.level_m, interfaceLevel: l.interfaceLevel_m } })
       guess = { pressure_Pa: view.state.pressure_Pa, temperature_K: view.state.temperature_K }
     }
     const read = (id: string): number => (id === `pressure.${slug}` ? view!.state.pressure_Pa : id === `level.${slug}` ? view!.levels_m!.level : id === `interfaceLevel.${slug}` ? view!.levels_m!.interfaceLevel : unsupportedPort('test-hub', id))
