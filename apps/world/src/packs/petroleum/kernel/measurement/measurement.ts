@@ -2,22 +2,22 @@
 // the next (zero-order hold); lag and noise are cut (REL plan-2). Fixed binding: a tag is bound to the variable its
 // referencing key names (level, interface and oil-bay keys of 20VA001, 20VA002 and 20VA005; pressure stacks, S1 and
 // S2); any other key raises. F2 volume ids: OP01.S.20VA002 (op01-s-mp-separator's vessel at F2) and OP01.S.20VA005.
-// `travel.*` ids are parked to RC-04.
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import type { ProcessValues } from '../network/subsystem.ts'
 
 /** Truth variable ids on the read port (`ProcessValues.read`); `<volumeId>` is the kernel volume. */
-export type VariableId = `pressure.${string}` | `level.${string}` | `interfaceLevel.${string}` | `oilBayLevel.${string}`
+export type VariableId = `pressure.${string}` | `level.${string}` | `interfaceLevel.${string}` | `oilBayLevel.${string}` | `travel.${string}` | `status.${string}`
 
-/** `sampled_s`: the scan instant the value was sampled at. */
-export interface Indication { readonly tag: string; readonly variableId: VariableId; readonly value: number; readonly sampled_s: number }
+/** `sampled_s`: the scan instant the value was sampled at. `quality`: absent where the reading is good. */
+export interface Indication { readonly tag: string; readonly variableId: VariableId; readonly value: number; readonly sampled_s: number; readonly quality?: 'outside-hard-range' | undefined }
 
 export interface TagBinding { readonly tag: string; readonly variableId: VariableId }
 
 /** Sampled at every control-node scan before the loops; logic reads indications only, never truth. */
 export interface Measurement {
+  readonly has: (tag: string) => boolean
   readonly sample: (t_s: number, truth: ProcessValues) => void
   /** The held indication of `tag`; a tag never bound, or read before the first sample, raises. */
   readonly read: (tag: string) => Indication
@@ -58,6 +58,7 @@ export const createMeasurement = (bindings: ReadonlyArray<TagBinding>): Measurem
   }
   const held = new Map<string, Indication>()
   return {
+    has: tag => bound.has(tag),
     sample: (t_s, truth) => { for (const [tag, variableId] of bound) held.set(tag, { tag, variableId, value: truth.read(variableId), sampled_s: t_s }) },
     read: tag => {
       const indication = held.get(tag)

@@ -150,7 +150,9 @@ describe('Carl-Gustaf armed at rf1 (RC-14 field arming): a live 13PT0011 at ever
   test('PAHH latches at the scan the line reaches its trip (5.0 s), not before; every master and wing closed at 35.1 s; no source after; 13XV0010 stays open at the port', () => {
     expect(part.portVolume('prod-out').portValve).toEqual({ valveTag: 'OP01.CG.13XV0010', open: true, travel_fraction: 1 })
     expect(node.latches.find(l => l.tag === 'OP01.CG.LB.PSD')).toMatchObject({ at_s: 50 * scan, firstOut: ['cg-line-PAHH'] })
-    expect(Math.max(...part.steady.safety!().valves.filter(v => v.tag !== 'OP01.CG.13XV0010').map(v => v.closed_s!))).toBeCloseTo(351 * scan, 9)
+    const valves = part.steady.safety!().valves
+    expect(Math.max(...valves.filter(v => /\.13XV000[23]-P/.test(v.tag)).map(v => v.closed_s!))).toBeCloseTo(351 * scan, 9)
+    expect(valves.filter(v => /\.13XV0001-P/.test(v.tag)).map(v => v.closed_s)).toEqual([undefined, undefined, undefined, undefined]) // a PSD leaves the downhole valves open
     expect(part.steady.wells!()).toEqual([])
   })
   test('E-2 at a choke: put at 0 at a scan the producer is shut in; off the stop at a later one it flows from the curve again', () => {

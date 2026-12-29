@@ -194,7 +194,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const lineItem = input.connections.find(c => c.connectionKind === 'multiphase-pipeline')!.itemId, lineId = op01CMultiphasePipeline.get('pressureVolumeId'), manifold = 'OP01.CG.production-manifold', slug = 'OP01.S.20VA005'
   const line = stack(lineId), pah = Number(line.alarmHighPressure_Pa), pahh = Number(line.tripHighPressure_Pa)
   field.arm(rc14Arming())
-  const trees = () => cg.safety!().valves.filter(v => /-P\d+$/.test(v.tag)) // each producer's master and wing
+  const trees = () => cg.safety!().valves.filter(v => /\.13XV000[23]-P\d+$/.test(v.tag)) // xbuild:literal a tag pattern: each producer's master and wing
   const latchOf = (tag: string) => cg.safety!().nodes.concat(silvia.steady.safety!().nodes).flatMap(n => n.latches).find(l => l.tag === tag && l.latched)?.at_s
   const peaks = new Map<string, number>(), at = (k: string, p: number) => peaks.set(k, Math.max(peaks.get(k) ?? p, p))
   const crossed: { pah?: number; pahh?: number } = {}

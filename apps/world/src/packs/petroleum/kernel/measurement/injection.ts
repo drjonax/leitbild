@@ -42,6 +42,7 @@ export const withFailures = (measurement: Measurement): ArmableMeasurement => {
       byTag = new Map(failures.map(failure => [failure.tag, failure]))
       if (byTag.size !== failures.length) unsupported('code-logic', 'injection.ts: two failures on one tag')
     },
+    has: tag => measurement.has(tag),
     sample: (t_s, truth) => { measurement.sample(t_s, truth); for (const tag of byTag?.keys() ?? []) measurement.read(tag) },
     read: tag => {
       const indication = measurement.read(tag)

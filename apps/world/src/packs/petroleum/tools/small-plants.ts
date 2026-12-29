@@ -133,6 +133,9 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
   const note = (k: EventKind, what: string) => { events.push({ t_s: now_s, kind: k, what }) }
   const inventoryScale = (size: number, travels: ReadonlyArray<{ strokeTime_s: number }>) => Float64Array.from({ length: size }, (_, i) => (i < nc ? scales.inflow_mol_per_s : i === nc ? scales.heatCapacity_W_per_K : 1 / travels[i - nc - 1]!.strokeTime_s))
 
+  /** No operator in the small plants: their events are given in the test. */
+  const noWrite = (plantId: string) => ({ ok: false as const, reasonId: 'unknown-target' as const, message: `${plantId}: no operator write in a small plant` })
+
   // ---- the source ----
   const source = (() => {
     const layout = f2StateLayout([{ volumeId: manifold, kind: 'manifold', nc, volume_m3: T.sourceVolume_m3 }], [], []), inv = layout.inventories[0]!
@@ -141,7 +144,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     const evaluate = (yy: Float64Array) => { y = yy; view = f2InventoryView(inv, yy, faceM, guess, flash); guess = { pressure_Pa: view.state.pressure_Pa, temperature_K: view.state.temperature_K } }
     const startAt = (s: { pressure_Pa: number; temperature_K: number }, yy: Float64Array) => { f2InventoryStart(inv, faceM, { ...s, feed_mol_per_mol: wellstream.moleFraction_mol_per_mol }, yy); guess = { ...s } }
     const platform: F2Platform = {
-      plantId: 'test-source', process: 'none', ports: [{ portId: 'out', kind: 'multiphase', usedInS1: false }], size: layout.size, ...f2Idle('test-source'),
+      plantId: 'test-source', process: 'none', ports: [{ portId: 'out', kind: 'multiphase', usedInS1: false }], size: layout.size, ...f2Idle('test-source'), write: () => noWrite('test-source'),
       state: () => Float64Array.from(y), setState: yy => { y = Float64Array.from(yy) }, evaluate: (_, yy) => evaluate(yy), derivative: () => {}, scan: () => {},
       values: { read: id => (id === `pressure.${manifold}` && view !== undefined ? view.state.pressure_Pa : unsupportedPort('test-source', id)) },
       truth: () => ({ pressures_Pa: {}, values: [], loops: [], alarms: [] }),
@@ -184,7 +187,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
       gasDraw(relief, blowTravel, view!, table, T.flarePressure_Pa),
     ]
     const platform: F2Platform = {
-      plantId: 'test-hub', process: 'none', ports: [{ portId: 'in', kind: 'multiphase', usedInS1: false }], size: layout.size, ...f2Idle('test-hub'),
+      plantId: 'test-hub', process: 'none', ports: [{ portId: 'in', kind: 'multiphase', usedInS1: false }], size: layout.size, ...f2Idle('test-hub'), write: () => noWrite('test-hub'),
       state: () => Float64Array.from(y), setState: yy => { y = Float64Array.from(yy) }, evaluate: (_, yy) => evaluate(yy), derivative: () => {}, values: { read },
       scan: t_s => {
         now_s = t_s

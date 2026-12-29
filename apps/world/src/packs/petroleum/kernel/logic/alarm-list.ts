@@ -1,0 +1,143 @@
+// A platform's alarms at F2: the records of op01-alarms (all slices) that the equipment in F2 can raise, on the engine F1
+// runs (alarms.ts: AS-1 phases, AS-2 acknowledgement, AS-3 return). Three kinds, all read from what the operator's side
+// reads: a high or low warning and a trip's alarm on their transmitter's indication, a shutdown level's alarm (FO-6) on
+// its LB, with the level's first-out causes. A trip's record states no `hysteresis_si`, so none is applied (AP-8: absent,
+// not zero): it returns where the value comes back past the limit. A warning whose record is `suppressed` while a level
+// or a low-low trip status stands is taken off the list for that time (TR-4, TR-5). Not built: `grouped` and `expected`
+// (they change how an alarm is shown, not when it comes in), shelving, out of service, and the alarms on the state of the
+// ICSS itself (voted pairs, conflicts, inhibits).
+import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
+import { bindingOf, type Indication, type TagBinding, type VariableId } from '../measurement/measurement.ts'
+import { tripBindable, tripBindingOf } from '../measurement/injection.ts'
+import { referenceValue } from '../network/subsystem-f2-silvia-held.ts'
+import type { AlarmTruth } from '../network/subsystem.ts'
+import { quantityOf, volumeOf } from '../network/variables.ts'
+import { unsupported } from '../unsupported.ts'
+import { acknowledgeAlarm, maAlarm, stepAlarm, transitionOf, type AcknowledgeRefusalId, type AlarmPhase, type AlarmRecord, type AlarmTransition, type StatefulAlarmPoint } from './alarms.ts'
+import { ceRowOf, conditionMet, type TripCondition } from './ce.ts'
+import { liveAlarmsAtPin } from './inputs.ts'
+import type { LatchRecord, PlatformTemplate } from './levels.ts'
+
+/** What an alarm list reads at a scan: the platform's indications and its shutdown levels. */
+export interface AlarmReads {
+  readonly indication: (tag: string) => Indication
+  readonly latch: (lbTag: string) => LatchRecord | undefined
+}
+export type SavedAlarms = ReadonlyArray<{ readonly alarmId: string; readonly phase: AlarmPhase; readonly since_s?: number | undefined; readonly value?: number | undefined; readonly firstOut?: ReadonlyArray<string> | undefined }>
+export interface AlarmList {
+  /** The transmitters the list reads (the platform binds them on its one measurement). */
+  readonly bindings: ReadonlyArray<TagBinding>
+  /** One scan at `t_s`, after the platform's logic. `causes`: the command applied at this scan per variable (LB-13). */
+  readonly scan: (t_s: number, reads: AlarmReads, causes: ReadonlyMap<string, string>) => ReadonlyArray<AlarmTransition>
+  /** Why an alarm can't be acknowledged now; undefined where it can. */
+  readonly refusal: (alarmId: string) => { readonly reasonId: AcknowledgeRefusalId; readonly message: string } | undefined
+  readonly acknowledge: (alarmId: string, t_s: number, commandId?: string) => AlarmTransition | undefined
+  readonly truth: () => ReadonlyArray<AlarmTruth>
+  readonly saveState: () => SavedAlarms
+  /** An alarm the saved state doesn't name stays as it is (a state saved before the list had it). */
+  readonly loadState: (saved: SavedAlarms) => void
+}
+
+const volumes: Readonly<Record<PlatformTemplate, ReadonlyArray<string>>> = {
+  silvia: ['OP01.S.20VA005', 'OP01.S.20VA002'],
+  'carl-gustaf': ['OP01.CG.production-manifold', 'OP01.C.rf1-multiphase-pipeline'], // the line's transmitter is Carl-Gustaf's 13PT0011
+}
+const warnings: ReadonlySet<string> = new Set(['LAH', 'LAL', 'PAH', 'PAL'])
+const trips: ReadonlySet<string> = new Set(['PAHH', 'PALL', 'LAHH', 'LALL'])
+const levelLb = /\.LB\.(PSD|ESD|APS)$/
+const onPlatform = (template: PlatformTemplate, tag: string) => (template === 'carl-gustaf') === tag.startsWith('OP01.CG.')
+
+/** The F2 variable an alarm's limit is on; undefined where its limit is of another kind or volume. 20VA002's pressure
+ * stack carries the vessel's S1 id, its F2 volume the instance id. */
+const variableOf = (tag: string, limit: string): VariableId | undefined => {
+  try {
+    const { variableId } = tripBindable(limit) ? tripBindingOf(tag, limit) : bindingOf(tag, limit)
+    return variableId === `pressure.${op01SMpSeparator.get('vesselTag')}` ? `pressure.OP01.S.${op01SMpSeparator.get('vesselTag')}` : variableId
+  } catch { return undefined }
+}
+
+/** The alarm records of a platform's F2 equipment. A trip's alarm counts only where the safety nodes can run its cause
+ * (its row in op01-ce or op01-ce-s2, its limit bound), so that no alarm tells of an action that no node takes: 20VA002's
+ * PAHH is left out while its row is not evaluated (`MP p held (W2-23)`). */
+// spec: control/master-alarm-database.md#selected-values
+export const f2AlarmRecords = (template: PlatformTemplate): ReadonlyArray<AlarmRecord> => liveAlarmsAtPin().filter(record => {
+  const { tag, condition = '', limit, candidateFrom = '' } = record
+  if (tag === undefined || !onPlatform(template, tag)) return false
+  if (condition === 'shutdown') return levelLb.test(tag)
+  if (limit === undefined || !(warnings.has(condition) || trips.has(condition) && /^op01-ce(-s2)?#causes\[/.test(candidateFrom) && tripBindable(limit))) return false
+  const variableId = variableOf(tag, limit)
+  return variableId !== undefined && volumes[template].includes(volumeOf(variableId))
+})
+/** Every alarm id a connected field at F2 can carry, Carl-Gustaf's first. */
+// spec: control/master-alarm-database.md#selected-values
+export const f2AlarmIds = (): ReadonlyArray<string> => (['carl-gustaf', 'silvia'] as const).flatMap(template => f2AlarmRecords(template).map(record => record.alarmId))
+/** A platform's records among the chosen `alarmIds`; an id that no F2 platform can raise is refused. */
+// spec: control/master-alarm-database.md#selected-values
+export const f2AlarmsOf = (alarmIds: ReadonlyArray<string>, template: PlatformTemplate): ReadonlyArray<AlarmRecord> => {
+  const strange = alarmIds.filter(id => !f2AlarmIds().includes(id))
+  if (strange.length > 0) return unsupported('a later case', `alarms ${strange.join(', ')} at F2 (not on equipment in F2, or not evaluated there)`)
+  return f2AlarmRecords(template).filter(record => alarmIds.includes(record.alarmId))
+}
+
+const pointOf = (record: AlarmRecord): StatefulAlarmPoint => {
+  const { alarmId, tag, condition, limit } = record
+  if (condition === 'shutdown') return { alarmId, tag: tag!, variableId: `status.${tag!}`, direction: 'high', limit: 1, hysteresis: 0, phase: 'normal', since_s: undefined }
+  const resolve = (ref: string) => ({ value: referenceValue(ref), variableId: variableOf(tag!, ref)! })
+  if (warnings.has(condition!)) return maAlarm(record, resolve)
+  const at = resolve(limit!)
+  return { alarmId, tag: tag!, variableId: at.variableId, direction: condition!.endsWith('HH') ? 'high' : 'low', limit: at.value, hysteresis: 0, phase: 'normal', since_s: undefined }
+}
+
+/** When a trigger of a designed suppression holds: a level's C&E row while its LB is latched, or a transmitter's low-low
+ * status (`<tag>.BBLL`) while its indication is past the trip limit. */
+const triggerOf = (reference: string): { readonly bindings: ReadonlyArray<TagBinding>; readonly holds: (reads: AlarmReads) => boolean } => {
+  const causeId = /#causes\[causeId=([^\]]+)\]$/.exec(reference)?.[1], tag = /#signals\[tagId=(.+)\.BBLL\]$/.exec(reference)?.[1]
+  if (causeId !== undefined && ceRowOf(causeId).initiatorType === 'shutdown-level') { const lb = ceRowOf(causeId).initiatorTag; return { bindings: [], holds: reads => reads.latch(lb)?.latched === true } }
+  const trip = liveAlarmsAtPin().find(record => record.tag === tag && tag !== undefined && record.condition?.endsWith('LL') === true)
+  if (trip === undefined) return unsupported('a later case', `the suppression trigger ${reference}`)
+  const limit = referenceValue(trip.limit!)
+  return { bindings: [{ tag: tag!, variableId: variableOf(tag!, trip.limit!)! }], holds: reads => conditionMet(trip.condition as TripCondition, reads.indication(tag!).value, limit) }
+}
+
+/** The list of a platform's `records` (`f2AlarmRecords`, or a choice of them). */
+// spec: control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation
+export const createAlarmList = (records: ReadonlyArray<AlarmRecord>): AlarmList => {
+  const entries = records.map(record => {
+    const { expectedAfter: after } = record, triggers = after?.treatment === 'suppressed' ? [after.trigger].flat().map(triggerOf) : []
+    return { point: pointOf(record), level: record.condition === 'shutdown', priority: record.priority ?? unsupported('a contract change', `alarm ${record.alarmId} without a priority`), triggers, firstOut: undefined as ReadonlyArray<string> | undefined }
+  })
+  const find = (alarmId: string) => entries.find(e => e.point.alarmId === alarmId)
+  const told = (e: typeof entries[number], transition: AlarmTransition): AlarmTransition => (e.firstOut === undefined ? transition : { ...transition, firstOutCauseIds: e.firstOut })
+  return {
+    bindings: entries.flatMap(e => [...(e.level ? [] : [{ tag: e.point.tag, variableId: e.point.variableId }]), ...e.triggers.flatMap(t => t.bindings)]),
+    scan: (t_s, reads, causes) => entries.flatMap(e => {
+      const { point } = e, latch = e.level ? reads.latch(point.tag) : undefined
+      if (latch?.latched === true) e.firstOut = latch.firstOut
+      const at: Indication = e.level ? { tag: point.tag, variableId: point.variableId, value: latch?.latched === true ? 1 : 0, sampled_s: t_s } : reads.indication(point.tag)
+      if (e.triggers.some(t => t.holds(reads))) {
+        if (point.phase === 'suppressed' || !(point.phase.startsWith('active') || (point.direction === 'high' ? at.value >= point.limit : at.value <= point.limit))) return []
+        Object.assign(point, { phase: 'suppressed', since_s: undefined, value: at.value })
+        return [transitionOf(point, 'suppressed', t_s)]
+      }
+      // The treatment has ended: an alarm that still stands comes in on its own (TR-5).
+      if (point.phase === 'suppressed') point.phase = 'normal'
+      const transition = stepAlarm(point, at), causationId = causes.get(point.variableId)
+      if (transition === undefined) return []
+      const out = told(e, causationId === undefined ? transition : { ...transition, causationId })
+      if (e.level && !transition.active) e.firstOut = undefined
+      return [out]
+    }),
+    refusal: alarmId => {
+      const phase = find(alarmId)?.point.phase
+      if (phase === undefined) return { reasonId: 'unknown-alarm', message: `no alarm ${alarmId} on this platform` }
+      return phase.endsWith('Unacknowledged') ? undefined : { reasonId: 'not-unacknowledged', message: `${alarmId} is ${phase}` }
+    },
+    acknowledge: (alarmId, t_s, commandId) => {
+      const e = find(alarmId), done = e === undefined ? undefined : acknowledgeAlarm(e.point, t_s, commandId)
+      return done !== undefined && 'alarmId' in done ? told(e!, done) : undefined // the alarm moved on between the command and this scan
+    },
+    truth: () => entries.map(({ point, priority, firstOut }) => ({ alarmId: point.alarmId, tag: point.tag, variableId: point.variableId, volumeId: volumeOf(point.variableId), unit: quantityOf(point.variableId).unit, direction: point.direction, active: point.phase.startsWith('active'), since_s: point.since_s, limit: point.limit, priority, phase: point.phase, ...(firstOut === undefined ? {} : { firstOutCauseIds: firstOut }) })),
+    saveState: () => entries.map(({ point: { alarmId, phase, since_s, value }, firstOut }) => ({ alarmId, phase, since_s, value, firstOut })),
+    loadState: saved => { for (const s of saved) { const e = find(s.alarmId); if (e !== undefined) { Object.assign(e.point, { phase: s.phase, since_s: s.since_s, value: s.value }); e.firstOut = s.firstOut } } },
+  }
+}

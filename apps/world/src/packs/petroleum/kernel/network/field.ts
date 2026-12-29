@@ -9,11 +9,18 @@ import type { PlatformSubsystem, ProcessValues, SubsystemCheckpoint, SubsystemTr
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
 import { collectPresenceMismatches, createDroppedCount, createPresenceLog, createStateLog, type FlashState, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from '../properties/uv.ts'
 import { unsupported, UnsupportedError } from '../unsupported.ts'
+import { op01Ce } from '../../blocks/op01-ce.ts'
+import { op01CeCross } from '../../blocks/op01-ce-cross.ts'
+import { op01CeS2 } from '../../blocks/op01-ce-s2.ts'
+import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
+import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
+import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
+import { op01LoopsWells } from '../../blocks/op01-loops-wells.ts'
 import type { F2AdvanceReport, F2Integrator, JacobianPattern, SavedIteration } from './integrator-f2.ts'
 import { loadTraces, saveTraces } from '../properties/traces.ts'
 import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
 import type { F2Connection } from './subsystem-f2-line.ts'
-import { fieldStream, type F2Platform, type F2Steady, type PatternBlock, type ProducerStep, type SegmentBalance } from './subsystem-f2.ts'
+import { fieldStream, type F2Platform, type F2Steady, type HandValve, type PatternBlock, type ProducerStep, type SegmentBalance } from './subsystem-f2.ts'
 
 export interface PortConnection {
   readonly from: { readonly plantId: string; readonly portId: string }
@@ -229,13 +236,20 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   /** interfaces-rc53: arm the safety nodes at the current scan instant (t = 0⁺, before the first advance; refused after
    * it): each part takes the nodes, failures and commands on its template, with truth from itself and the connections. */
   readonly arm: (arming: SafetyArming) => void
-  /** Testing only (owner, 28 Dec 2026): everything the run carries over the last completed scan, and a freshly started and
-   * armed field put at it. The parts' references are live: the caller serialises at once. The logs of states (`presence`,
-   * `loggedStates`) are not in it, and it is no `checkpoint` (RC-40). */
+  /** The Run's save and restore (RC-45): the state at the last completed scan with what the field was built and armed as.
+   * `restore` puts a freshly built field at it, arming it first where the saved one was armed; the run then goes on as if
+   * it had never stopped. It refuses a field built otherwise. The logs of states (`presence`, `loggedStates`) start anew. */
+  readonly restorePoint: () => F2RestorePoint
+  readonly restore: (point: F2RestorePoint) => void
+  /** Its state alone, as the reference cases save it; the field it is loaded into is already armed alike. The parts'
+   * references are live: the caller serialises at once. */
   readonly saveState: () => SavedField
   readonly loadState: (saved: SavedField) => void
 }
 export interface SavedField { readonly kind: 'petroleum.f2-test-state'; readonly pointId: string; readonly tableSha256: string; readonly time_s: number; readonly y: Float64Array; readonly parts: Readonly<Record<string, unknown>>; readonly traces: ReadonlyArray<Uint8Array | undefined>; readonly iteration: SavedIteration | undefined }
+/** `inputs`: the block versions the logic was built from; a state saved under others isn't continued. */
+export interface F2RestorePoint { readonly kind: 'petroleum.f2-restore-point'; readonly version: 1; readonly inputs: string; readonly alarmIds: ReadonlyArray<string>; readonly arming: SafetyArming | undefined; readonly state: SavedField }
+const logicInputs = (): string => [op01Ce, op01CeS2, op01CeCross, op01LoopsHubInlet, op01LoopsSeparation, op01LoopsWells, op01DesignBasisS2].map(block => block.meta.blockSha256.slice(0, 16)).join(' ') // xbuild:literal a short form of each hash
 export interface AbsentLayer { readonly event: 'layer-absent'; readonly t_s: number; readonly volumeId: string; readonly phase: 'oil' | 'aqueous'; readonly reason: 'initialisation' | 'zero volume at the closed stop' }
 export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined; /** TRIAL (`trialLongStep`): the step last accepted ends here already. */ readonly cut?: ((t_s: number, y: Float64Array) => void) | undefined }
 
@@ -281,6 +295,7 @@ export const createConnectedField = (
   const each = <T>(v: Float64Array, k: number, n: (part: typeof parts[number]) => number, at: number[]) => v.subarray(at[k]!, at[k]! + n(parts[k]!))
   let y: Float64Array = new Float64Array(size)
   // The last right-hand side's instant, state and presence mismatches (logged only once the state is accepted, NUM-02).
+  const handlers = new Set<(event: F2FieldEvent) => void>()
   let last: { t_s: number; y?: Float64Array; mismatches: ReadonlyArray<PresenceMismatch>; states: ReadonlyArray<LoggedState> } = { t_s: 0, mismatches: [], states: [] }
   let starting = false, reading = false
   const observers = new Set<RunObserver>()
@@ -356,7 +371,7 @@ export const createConnectedField = (
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
     // The platforms' logic, then what comes to rest at this scan (E-2).
     scan: t_s => {
-      platforms.forEach(p => p.scan(t_s, () => {}))
+      for (const p of platforms) p.scan(t_s, transition => { for (const handler of handlers) handler({ kind: 'alarm', plantId: p.plantId, transition }) })
       const x = Float64Array.from(y)
       parts.forEach((part, k) => part.steady.rest?.(slice(x, k), k < platforms.length ? undefined : endsOf(k - platforms.length)))
       if (x.some((v, i) => v !== y[i])) system.setState(x)
@@ -407,15 +422,31 @@ export const createConnectedField = (
   applyOpenings(u0)
   system.evaluate(0, start.y0)
   derivative(0, start.y0, new Float64Array(size))
+  // A platform's truth composed live: its own values and, for a variable naming a connection item, that connection's
+  // `read` (SP-07: read at every scan's sample, so a line pressure step shows at the next scan), `pressure.<itemId>.arrival`
+  // its last cell, and `travel.<tag>` a valve of the connection.
+  const handOf = (p: F2Platform): ReadonlyArray<HandValve> => joined.flatMap(({ c, to }, j) => (to !== p ? [] : c.steady.openings.map(({ valveTag }, i): HandValve => {
+    const row = Array.from({ length: c.size }, (_, r) => r).find(r => c.steady.rowOwner(r) === `${valveTag}.h`)!
+    return { valveTag, itemId: c.itemId, travel: () => slice(y, platforms.length + j)[row]!, move: h => { const u = Float64Array.from(c.steady.openingGuess(options.pointId)); u[i] = h; c.steady.applyOpenings(u) } }
+  })))
+  const truthOf = (p: F2Platform): ProcessValues => { const hand = handOf(p); return { read: variableId => {
+    const c = connections.find(item => item.read !== undefined && variableId.endsWith(`.${item.itemId}`)), valve = hand.find(v => variableId === `travel.${v.valveTag}`)
+    if (valve !== undefined) return valve.travel()
+    // A latched level of the other platform, as its last scan left it (the link between the safety nodes).
+    if (variableId.startsWith('status.')) return Math.max(...platforms.map(at => at.values.read(variableId)))
+    if (variableId.startsWith('pressure.') && variableId.endsWith('.arrival')) return arrival(variableId.slice('pressure.'.length, -'.arrival'.length)).pressure_Pa
+    return c === undefined ? p.values.read(variableId) : c.read!(variableId)
+  } } }
+  for (const p of platforms) p.steady.observe?.(truthOf(p), handOf(p))
   parts.forEach(part => part.steady.started(start.openings, start.controllerOutputs))
   const { properties } = options
   let integrator = options.integrator
-  let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedOnce = false
-  const handlers = new Set<(event: F2FieldEvent) => void>()
+  let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedWith: SafetyArming | undefined
   const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
   const scan = system.scan
   const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); completed = { t_s, y: system.state() }; for (const o of observers) o.scan?.(t_s) } }
-  return {
+  const alarmIds = () => platforms.flatMap(p => p.truth().alarms.map(alarm => alarm.alarmId)).sort()
+  const field: ConnectedField = {
     subsystems: platforms, fidelity: 'F2', scanPeriod_s: integrator.scanPeriod_s, properties, start, system, parts, get,
     time_s: () => time_s,
     advance: to_s => {
@@ -464,26 +495,29 @@ export const createConnectedField = (
       integrator.loadState(saved.iteration)
       time_s = saved.time_s; completed = { t_s: time_s, y: system.state() }
     },
-    checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),
+    // A clone: the state's parts are live.
+    restorePoint: () => structuredClone({ kind: 'petroleum.f2-restore-point', version: 1, inputs: logicInputs(), alarmIds: alarmIds(), arming: armedWith, state: field.saveState() }),
+    restore: point => {
+      if (point.kind !== 'petroleum.f2-restore-point' || point.version !== 1) refuse(`a restore from a ${(point as { kind?: string }).kind ?? 'nameless'} state (a restore point of version 1 is needed)`)
+      if (point.inputs !== logicInputs()) refuse('a restore point saved with other shutdown, loop or limit blocks than this field')
+      if (JSON.stringify(point.alarmIds) !== JSON.stringify(alarmIds())) refuse(`a restore point with ${point.alarmIds.length} alarms in a field with ${alarmIds().length}, or with others`)
+      if (armedWith === undefined && point.arming !== undefined) field.arm(point.arming)
+      else if (JSON.stringify(point.arming) !== JSON.stringify(armedWith)) refuse('a restore point armed otherwise than this field')
+      field.loadState(structuredClone(point.state))
+    },
+    checkpoint: () => refuse('the F0 and F1 checkpoint on a connected field, which saves a restore point (`restorePoint`)'),
     subscribe: handler => { handlers.add(handler); return () => { handlers.delete(handler) } },
     watch: observer => { observers.add(observer); return () => { observers.delete(observer) } },
-    // §13: the whole arming to each part at t = 0⁺ (each takes its share, `armingOn`), with a truth composed live from
-    // the part's own values and, for a variable naming a connection item, that connection's `read` (SP-07: read at every
-    // scan's sample, so a line pressure step shows at the next scan). No y changes, so the integrator runs on.
+    // §13: the whole arming to each part at t = 0⁺ (each takes its share, `armingOn`), with its truth
+    // (`truthOf`). No y changes, so the integrator runs on.
     arm: arming => {
       if (stopped !== undefined) throw stopped
       if (time_s !== 0) refuse(`arming at ${time_s} s, after the first advance (interfaces §13: arm at t = 0⁺)`)
-      if (armedOnce) refuse('a field armed twice')
-      armedOnce = true
+      if (armedWith !== undefined) refuse('a field armed twice')
+      armedWith = arming
       const takers = platforms.filter(p => p.steady.arm !== undefined)
       if (takers.length === 0) refuse(`arming ${arming.nodes.join(', ')}: no part of this field takes an arming`)
-      for (const p of takers) {
-        const truth: ProcessValues = { read: variableId => {
-          const c = connections.find(item => item.read !== undefined && variableId.endsWith(`.${item.itemId}`))
-          return c === undefined ? p.values.read(variableId) : c.read!(variableId)
-        } }
-        p.steady.arm!(arming, truth)
-      }
+      for (const p of takers) p.steady.arm!(arming, truthOf(p))
     },
     restart: (step, next) => {
       if (stopped !== undefined) throw stopped
@@ -502,4 +536,5 @@ export const createConnectedField = (
       try { const all = parts.map(part => part.steady.balance()); return { flows: all.flatMap(b => b.flows), heats: all.flatMap(b => b.heats) } } finally { setSteady(false) }
     },
   }
+  return field
 }

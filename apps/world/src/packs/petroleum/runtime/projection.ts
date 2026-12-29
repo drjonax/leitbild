@@ -32,6 +32,7 @@ export const alarmSignal = (config: { readonly simulationRunId: SimulationRunId;
     alarmId: transition.alarmId, plantId, locationId: config.locationId, variableId: transition.variableId, unit: transition.unit,
     active: transition.active, value: transition.value, limit: transition.limit, time_s: transition.at_s,
     ...(transition.phase === undefined ? {} : { phase: transition.phase }),
+    ...(transition.firstOutCauseIds === undefined ? {} : { firstOutCauseIds: transition.firstOutCauseIds }),
   }, transition.causationId)
 }
 

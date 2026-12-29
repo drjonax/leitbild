@@ -123,6 +123,18 @@ describe('SE-01, SE-02: the field keeps its last completed scan; connections hol
   })
 })
 
+describe('alarm transitions of a connected field', () => {
+  test('each goes to every subscriber with its platform, at its scan', () => {
+    const [platforms, connections] = parts(), events: F2FieldEvent[] = []
+    const transition = { alarmId: 'a', variableId: 'pressure.A', unit: 'Pa', change: 'annunciated', at_s: 0.1, active: true, value: 1, limit: 1 } as const
+    const loud = { ...platforms[0]!, scan: (t_s: number, emit: (t: typeof transition) => void) => { if (t_s < 0.15) emit(transition) } }
+    const field = createConnectedField([loud, platforms[1]!], connections, options())
+    field.subscribe(e => { events.push(e) })
+    field.advance(0.3)
+    expect(events).toEqual([{ kind: 'alarm', plantId: 'A', transition }])
+  })
+})
+
 describe('NUM-02: presence mismatches are logged at accepted states only', () => {
   // Platform B's evaluation splits a methane-water feed with a D-8-absent aqueous phase the table holds present (D2-27)
   // at T = 300 K + n_B: every evaluated n_B is a distinct state, FD and Newton trials included.
@@ -301,5 +313,33 @@ describe('code-field-arm: ConnectedField.arm', () => {
     const cgPsd = a.cg.steady.safety!().nodes.find(n => n.nodeId === 'OP01.CG.NODE.PSD-1')!
     expect(cgPsd.latches.find(l => l.tag === 'OP01.CG.LB.PSD')).toMatchObject({ at_s: 6 * 0.1 })
     expect(new Set(a.elements.valves().map(v => v.closed_s))).toEqual(new Set([7 * 0.1 + 30]))
+  })
+})
+
+describe('restore of a connected field (RC-45)', () => {
+  const build = (alarmIds: ReadonlyArray<string> = []) => {
+    const parts = [platform('A', 'cg-topsides', true), platform('B', 'silvia-train', false)].map(p => Object.assign(p, {
+      steady: { ...p.steady, arm: () => {}, saveState: () => ({ u: p.u }), loadState: (s: unknown) => { p.u = (s as { u: number }).u } },
+      truth: () => ({ pressures_Pa: {}, values: [], loops: [], alarms: alarmIds.map(alarmId => ({ alarmId })) }),
+    }))
+    return { parts, field: createConnectedField(parts as never, [Object.assign(connection(), { steady: { ...connection().steady, saveState: () => undefined, loadState: () => {} } })], options()) }
+  }
+  test('a new field armed by the restore goes on from the saved instant to the same end', () => {
+    const a = build(), b = build()
+    a.field.arm(rc14Arming()); a.field.advance(0.3); a.parts[1]!.u *= 1.2; a.field.advance(0.6)
+    const point = a.field.restorePoint()
+    b.field.restore(point)
+    expect(b.field.time_s()).toBeCloseTo(0.6, 9)
+    for (const { field } of [a, b]) field.advance(2)
+    expect([...b.field.restorePoint().state.y]).toEqual([...a.field.restorePoint().state.y])
+    expect(b.field.restorePoint().arming).toEqual(rc14Arming())
+  })
+  test('refused: other alarms, another arming, other blocks, a file of another kind', () => {
+    const a = build(); a.field.arm(rc14Arming()); a.field.advance(0.2)
+    const point = a.field.restorePoint(), other = build(); other.field.arm(rc53Arming())
+    expect(outcome(() => build(['x']).field.restore(point))).toContain('0 alarms in a field with 2')
+    expect(outcome(() => other.field.restore(point))).toContain('armed otherwise')
+    expect(outcome(() => build().field.restore({ ...point, inputs: 'x' }))).toContain('other shutdown, loop or limit blocks')
+    expect(outcome(() => build().field.restore(point.state as never))).toContain('petroleum.f2-test-state')
   })
 })

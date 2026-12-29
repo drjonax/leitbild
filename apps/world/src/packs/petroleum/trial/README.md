@@ -96,3 +96,13 @@ Three repairs at `13XV0010`, all to follow the pages (`1185d99`); no formula or 
 - 2 375.5 simulated seconds took 9 056 s by the clock, 0.26 times real time, with other calculations beside it. The Jacobian was rebuilt in 18 768 of 23 400 steps.
 
 **After this run** the valve, choke and well rules came in (`407b16e`): 1 125 tests pass, none fail, 120 skipped. RC-03 is identical. RC-47 stays inside, with the manifold pressure up by at most 85 Pa. RC-14 has only been run from a state saved at 2 360 s with them, so the full run above does not cover that code.
+
+## 29 Dec 2026, morning: valves, small tests and the operator's side together
+
+`bff30bc` joins three lines of work: the valve, choke and well rules; the small tests with their repairs by the pages; and the operator's side (alarms, commands, shutdown buttons and resets, faults on demand, save and restore). All pack tests: 1 187 pass, none fail, 120 skipped. RC-03 is identical; RC-47 at rf1 is inside: mass 7.3e-12 (1e-7 allowed), energy 5.8e-10 K (1e-6).
+
+- **RC-14 has no full run on this code.** Before the operator's side came in (`a57b002`), it ran from a state saved at 2 360 s to its end rule, with the same peak.
+- **No small test runs to its end yet** (`tools/small-tests.ts`, limits in force): valve-shuts stops at 111 of 300 s, flow-reverses at 110 of 300, line-restarts at 16 of 900, pipe-dries-out at 59 of 1 200, vessel-blows-down at 402 of 900. Causes: the flow turning at `13XV0010`, a limit below the rounding there, the gas form at `20HV5001` that isn't built, and the page's freezing rule.
+- **A set point on `20LIC5001` stopped the field and no longer does** (`82e4575`): the phase split goes over to two doubles when one can't settle it, as the receipt's solver on the page does.
+- The runner's `--newton`, `--low-drop` and `--refresh-link` are trials, off by default.
+- New rows in `tools/budgets.json` are proposed, not confirmed.

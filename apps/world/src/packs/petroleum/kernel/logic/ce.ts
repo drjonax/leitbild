@@ -52,7 +52,7 @@ export type TripCondition = 'PAHH' | 'PALL' | 'LAHH' | 'LALL' | 'TAHH'
  * - `pushbutton`: true at the scans the case's command events name (momentary: the one scan), else not operated.
  * - `status`: a derived terminal (`<tag>.BCL`, an on-off valve's closed switch), read from the previous scan.
  * - `level`: a shutdown-level row: the LB's state latched this scan (levels.ts propagates inclusion first).
- * - `received`: a remote level over a link; in S2 only with an injected undetected failure (stuck at no demand).
+ * - `received`: a remote level over a link; with an injected undetected failure it is stuck at no demand.
  * - `not-evaluated`: kept as data, never fires; reason and label go to the receipt. `boundaryLimited`: its variable is
  *   held at a boundary (D2-08); its end-state items are reported with the label, never counted as passed (D2-63). */
 export type InitiatorBinding =
@@ -107,6 +107,9 @@ const limitValue = (limit: string): number => {
 // spec: safety/cause-and-effect.md#the-matrix
 export const ceRowsOf = (nodeId: LogicNodeId): ReadonlyArray<CeRow> =>
   ceBlocks.flat().filter(row => nodeOf(row) === nodeId)
+/** The row of a cause, from the same three blocks. */
+// spec: safety/cause-and-effect.md#the-matrix
+export const ceRowOf = (causeId: string): CeRow => one(ceBlocks.flat(), row => row.causeId === causeId, `C&E cause ${causeId}`)
 
 /** The S2 binding rule over a part's fidelity: a transmitter row reads its indication when its limit key binds a
  * variable the part's truth carries (MooN on the one indication, labelled), else it is F0; the MP PAHH under held MP p
@@ -157,7 +160,7 @@ export const conditionMet = (condition: TripCondition, value: number, limit: num
   condition.endsWith('HH') ? value >= limit : value <= limit
 
 /** Whether a row's initiator is in its trip state at this scan (`conditionMet` on an indication). `not-evaluated`
- * never fires; a `received` input exists only stuck at no demand (createPlatformSafety refuses a healthy one, D2-61). */
+ * never fires. */
 // spec: safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built
 export const rowTripped = (row: CompiledRow, read: RowInputs): boolean => {
   const binding = row.binding
@@ -166,7 +169,8 @@ export const rowTripped = (row: CompiledRow, read: RowInputs): boolean => {
     case 'pushbutton': return read.pushbutton(binding.tag)
     case 'status': return read.previousStatus(binding.terminal)
     case 'level': return read.levelLatched(binding.lbTag)
-    case 'received': case 'not-evaluated': return false
+    case 'received': return read.received?.(binding.lbTag) === true
+    case 'not-evaluated': return false
   }
 }
 
@@ -176,4 +180,6 @@ export interface RowInputs {
   readonly pushbutton: (tag: string) => boolean
   readonly previousStatus: (terminal: string) => boolean
   readonly levelLatched: (lbTag: string) => boolean
+  /** An LB of the other platform, as its link carries it; absent: no demand arrives. */
+  readonly received?: ((lbTag: string) => boolean) | undefined
 }
