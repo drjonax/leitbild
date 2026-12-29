@@ -4,7 +4,7 @@
 // reused across scan restarts and refreshed only when Newton fails, its contraction degrades, or an event
 // re-initialises the state (CDR, the requirement on the runtime). Restart rule at every scan and event: y kept, history
 // discarded, the first step after it is BDF1. Validity events stop the step (the field keeps its last scan). E-12 is
-// counted, not located; E-2 detected at an accepted step's end raises (located in RC-53; the ledger is parked, REL).
+// counted, not located; at E-2 the scan puts the travel at its stop, and the Jacobian is built anew.
 // Each accepted step is handed to the system (`accepted`): the F0 hold and the direction-only check update there
 // (interfaces §1, §4), and the field logs presence mismatches only at accepted states (D2-30).
 import { crossesZero, fractionToZero, type LinkDrop } from '../equipment/low-drop.ts'
@@ -39,7 +39,7 @@ export interface ImplicitKernelSystem extends KernelSystem {
   readonly linkDrops?: (() => ReadonlyArray<LinkDrop>) | undefined
   /** TRIAL (`trialRefreshLink`): the state ranges of the two volumes at each link of `linkDrops`, in its order. */
   readonly linkVolumes?: (() => ReadonlyArray<ReadonlyArray<readonly [number, number]>>) | undefined
-  /** E-2: valves whose travel reached a stop at y (raised; located and applied in RC-53). */
+  /** E-2: valves whose travel stands at a stop at y; a change at a scan refreshes the iteration matrix. */
   readonly endStops: (y: Float64Array) => ReadonlyArray<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }>
   /** An accepted step's end state (t, y), before the next step starts: the per-step hook (SE-04, NUM-02). */
   readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined
@@ -358,6 +358,8 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       }
       let y: Float64Array = Float64Array.from(system.state())
       let donors = system.donorSides(y)
+      const stopsAt = (x: Float64Array) => system.endStops(x).map(e => `${e.valveTag} ${e.stop}`).join()
+      let stopped = stopsAt(y)
       let scans = 0, steps = 0
       for (let s = index(from_s) + 1; s <= index(to_s); s++) {
         let prev: Float64Array | undefined // history discarded at every scan (restart rule): the first step is BDF1
@@ -385,13 +387,15 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             phasesOf.set(v.volumeId, now)
             if (v.lineCell) minimumGasFraction = Math.min(minimumGasFraction, v.gasVolumeFraction)
           }
-          const stops = system.endStops(y)
-          if (stops.length > 0) unsupported('case-RC-53', `E-2 location (${stops.map(e => `${e.valveTag} ${e.stop}`).join(', ')} at ${t} s)`)
         }
         system.setState(Float64Array.from(y))
         system.evaluate(s * scanPeriod_s, y)
         system.scan(s * scanPeriod_s)
         scans++
+        // E-2: the scan may have put a travel at its stop, or let it leave one. The history is discarded here anyway.
+        y = Float64Array.from(system.state())
+        const stops = stopsAt(y)
+        if (stops !== stopped) { stopped = stops; c.J = undefined; d.refreshes.event++ }
       }
       const phaseAppearance = [...appearance].map(([volumeId, count]) => ({ volumeId, count }))
       return { steps, restarts: scans, scans, diagnostics: { ...d, ...(options.trialRefreshLink === true ? { linkRebuilds } : {}), phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }

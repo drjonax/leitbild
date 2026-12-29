@@ -1,13 +1,14 @@
 // Carl-Gustaf production chokes and the multiphase law of the two-phase end links (FA, case-RC-47; interface by SE,
-// xbuild 2026-12-12-s2, plan-RC-47). One law (HY-4): at gas mass fraction >= 0.8 the IEC 60534 gas form on the
+// xbuild 2026-12-12-s2, plan-RC-47). One law (HY-4): at a high gas mass fraction the IEC 60534 gas form on the
 // homogeneous inlet density with x_s = min(x, x_cap), x_cap = min(F_γ x_T, 1 − p_t* / p_1) (OA Q24), γ the inlet gas
-// phase's derived γ (D2-13); below 0.8 HY-4 HEM. At a well choke (D2-22) HEM is the page's law, critical where G no
-// longer rises at p_2; at an end link it is subcritical only (critical raises, plan-RC-13). D2-21: every critical
-// search reads only the drops its caller needs (F_γ x_T for the gas cap, p_2 for HEM), and the freezing rule runs
+// phase's derived γ (D2-13); at a low one HY-4 HEM, critical where G no longer rises at p_2; between op01-hydraulics-s2's
+// two ends a blend of both (CR-42; the end links have HEM only so far). D2-21: every critical search reads only the
+// drops its caller needs (F_γ x_T for the gas cap, p_2 for HEM), and the freezing rule runs
 // on every throat state read. C_dA_t = C/√2 (W2-14, CR-39). Travel: one state h, the full-stroke rate limit; the
-// positioner state is cut (REL) and its time constant only sets the rate limit's linear zone. E-2 raises in RC-47.
+// positioner state is cut (REL) and its time constant only sets the rate limit's linear zone. E-2: travel rests at 0 or 1.
 import { lowDropFlow } from './low-drop.ts'
 import { one } from '../../blocks/reader.ts'
+import { op01HydraulicsS2 } from '../../blocks/op01-hydraulics-s2.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { splitPhases } from '../properties/node-split.ts'
@@ -15,19 +16,26 @@ import type { TablePhase } from '../properties/table-reader.ts'
 import type { FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 
-/** HY-4's two forms, switched at gas mass fraction 0.8. */
+/** HY-4's two forms. */
 export type MultiphaseLaw = 'iec-gas-capped' | 'hy4-hem-subcritical'
 
 /** Which flow form a point used; recorded per point (receipt diagnostics). */
-export type ChokeRegime = MultiphaseLaw | 'hy4-hem-critical' | 'shut'
+export type ChokeRegime = MultiphaseLaw | 'hy4-hem-critical' | 'hy4-blend' | 'shut'
 
-/** D2-15: HY-4's switch, typed once on the owner's word (as D-25); CR-42 asks for the block key and a band. */
-export const hy4GasMassFractionSwitch = 0.8 // xbuild:literal D2-15 owner ruling, model/hydraulics.md#hy-4-multiphase-choke (CR-42)
-/** HY-4's branch at a gas mass fraction. */
+/** The gas mass fraction from which the gas form counts: HEM alone below it. */
+export const hy4GasMassFractionSwitch: number = op01HydraulicsS2.get('chokeGasFormMinimumGasMassFraction_fraction')
+/** The gas form's share w of the flow at a gas mass fraction (CR-42): 0 below the band, 1 above it, and s²(3 − 2s)
+ * inside, so that neither the flow nor its slope steps where a stream enters or leaves the band. */
+// spec: model/hydraulics.md#hy-4-multiphase-choke
+export const gasFormShare = (gasMassFraction: number): number => {
+  const s = (gasMassFraction - hy4GasMassFractionSwitch) / (op01HydraulicsS2.get('chokeGasFormFullGasMassFraction_fraction') - hy4GasMassFractionSwitch)
+  return s <= 0 ? 0 : s >= 1 ? 1 : s * s * (3 - 2 * s) // xbuild:literal HY-4's blend, the page's formula
+}
+/** The form an end link takes at a gas mass fraction: it has no gas form yet, so it stops where that form would count. */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 export const hy4Law = (gasMassFraction: number): MultiphaseLaw => (gasMassFraction >= hy4GasMassFractionSwitch ? 'iec-gas-capped' : 'hy4-hem-subcritical')
 
-/** D2-31: during init's start integration only, each HY-4 link keeps the branch it has at t = 0, and its gas mass
+/** D2-31: during init's start integration only, each end link keeps the branch it has at t = 0, and its gas mass
  * fraction range there is recorded (with any excursion across 0.8). Outside it every link takes the real switch. */
 export interface StartBranchRecord { readonly linkId: string; readonly branch: MultiphaseLaw; readonly minimum: number; readonly maximum: number; readonly crossedSwitch: boolean }
 // spec: model/hydraulics.md#hy-4-multiphase-choke
@@ -81,10 +89,13 @@ export interface Choke {
   readonly positionerTimeConstant_s: number
 }
 
-/** f(h) of a characteristic; f(0) = 0 (the runtime rule for equal percentage). */
+/** A solver's iterate beside a valve resting at full travel is past it by rounding only (numerical). */
+const travelRounding = 1e-9 // xbuild:literal numerical: not a plant value
+/** f(h) of a characteristic; f(0) = 0 (the runtime rule for equal percentage). Rounding past full travel is full travel. */
 // spec: systems/wells/trees-and-chokes.md#equations-and-validity
 export const inherentCharacteristic = (characteristic: string, h: number): number => {
-  if (!(h >= 0 && h <= 1)) unsupported('case-RC-53 (E-2)', `travel ${h} outside [0, 1]`)
+  if (!(h >= 0 && h <= 1 + travelRounding)) unsupported('code-choke', `travel ${h} outside [0, 1]`)
+  if (h >= 1) return 1
   if (h === 0) return 0
   if (characteristic === 'equal-percentage') return equalPercentageRangeability ** (h - 1)
   if (characteristic === 'linear') return h
@@ -119,31 +130,42 @@ export const iecGasFlow = (C: number, xT: number, gamma: number, p1: number, rho
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 export const gammaXT = (gamma: number, xT: number): number => gamma / airGamma * xT
 
-/** Mass flow through the choke, kg/s, from the curve properties at the well's rate. Δp ≤ 0 raises. Below 0.8 HEM
- * (D2-22) on `hem`'s inlet at the same rate (read only on that branch). */
+/** Mass flow through the choke, kg/s, from the curve properties at the well's rate. Δp ≤ 0 raises. HEM (D2-22,
+ * on `hem`'s inlet at the same rate, read only where it counts) and the gas form, blended by `gasFormShare`. */
 // spec: systems/wells/trees-and-chokes.md#equations-and-validity
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number, hem: () => HemInlet, branch?: MultiphaseLaw): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
+export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCurveProps, downstream_Pa: number, hem: () => HemInlet): { readonly massFlow_kg_per_s: number; readonly regime: ChokeRegime } => {
   const x = (inlet.inletPressure_Pa - downstream_Pa) / inlet.inletPressure_Pa
   if (!(x > 0)) return unsupported('plan-RC-13 (choke reverse flow)', `${choke.tag} drop ratio ${x}`)
   const f = inherentCharacteristic(choke.characteristic, travel_fraction), drop = inlet.inletPressure_Pa - downstream_Pa
   if (f === 0) return { massFlow_kg_per_s: 0, regime: 'shut' }
-  if ((branch ?? hy4Law(inlet.gasMassFraction)) === 'iec-gas-capped') return { massFlow_kg_per_s: lowDropFlow(drop, d => iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, d === drop ? x : d / inlet.inletPressure_Pa, inlet.hemCriticalRatio_fraction)), regime: 'iec-gas-capped' }
+  const w = gasFormShare(inlet.gasMassFraction)
+  const gas = w === 0 ? 0 : lowDropFlow(drop, d => iecGasFlow(choke.flowCoefficientMax_m2 * f, choke.pressureDropRatioFactor_fraction, inlet.gamma, inlet.inletPressure_Pa, inlet.inletDensity_kg_per_m3, d === drop ? x : d / inlet.inletPressure_Pa, inlet.hemCriticalRatio_fraction))
+  if (w === 1) return { massFlow_kg_per_s: gas, regime: 'iec-gas-capped' }
   const { ps, mixture } = hem()
   let regime: ChokeRegime = 'hy4-hem-subcritical'
   const flux = lowDropFlow(drop, d => { const G = hemChokeFlux(ps, mixture, d === drop ? downstream_Pa : inlet.inletPressure_Pa - d); regime = G.regime; return G.flux_kg_per_m2_s })
-  return { massFlow_kg_per_s: choke.flowCoefficientMax_m2 * f / Math.SQRT2 * flux, regime }
+  const hemMass = choke.flowCoefficientMax_m2 * f / Math.SQRT2 * flux
+  return w === 0 ? { massFlow_kg_per_s: hemMass, regime } : { massFlow_kg_per_s: (1 - w) * hemMass + w * gas, regime: 'hy4-blend' }
 }
 
-/** dh/dt toward the demand at the full-stroke rate limit (linear zone of width τ_p/T); a stop reached raises (E-2). */
+/** dh/dt toward the demand at the full-stroke rate limit (linear zone of width τ_p/T); no motion past an end
+ * stop (E-2). */
 // spec: systems/wells/trees-and-chokes.md#dynamics-of-interest
+// spec: model/valves-and-actuators.md#validity-and-events
 export const chokeTravelDerivative = (choke: Choke, demand_fraction: number, travel_fraction: number): number => {
-  if (!(demand_fraction >= 0 && demand_fraction <= 1)) unsupported('case-RC-53 (E-2)', `demand ${demand_fraction} on ${choke.tag}`)
+  if (!(demand_fraction >= 0 && demand_fraction <= 1)) unsupported('code-choke', `demand ${demand_fraction} on ${choke.tag}`)
   const limit = 1 / choke.strokeTime_s
   const rate = Math.min(Math.max((demand_fraction - travel_fraction) / choke.positionerTimeConstant_s, -limit), limit)
-  if (travel_fraction < 0 || travel_fraction > 1 || (travel_fraction === 1 && rate > 0) || (travel_fraction === 0 && rate < 0)) return unsupported('case-RC-53', `E-2 location (${choke.tag} at ${travel_fraction})`)
-  return rate
+  return (travel_fraction >= 1 && rate > 0) || (travel_fraction <= 0 && rate < 0) ? 0 : rate
 }
+
+/** E-2, at a scan: where the travel stands from here on. A travel sent to an end stop is put at it once the stroke rate
+ * covers the rest within one scan. In the linear zone it would only come nearer and nearer, and an equal-percentage
+ * valve passes 2 % there. */
+// spec: model/valves-and-actuators.md#validity-and-events
+export const travelAtScan = (choke: Pick<Choke, 'strokeTime_s'>, demand_fraction: number, travel_fraction: number, scanPeriod_s: number): number =>
+  (demand_fraction === 0 || demand_fraction === 1) && Math.abs(demand_fraction - travel_fraction) <= scanPeriod_s / choke.strokeTime_s ? demand_fraction : travel_fraction
 
 /** A mixture as HY-4 reads it: component moles, mass, gas mass fraction, homogeneous density, h and total S. */
 export interface Mixture {
@@ -270,16 +292,12 @@ export const hemChokeFlux = (ps: PsFlash, inlet: Mixture, downstream_Pa: number)
   return { flux_kg_per_m2_s: hemFlux(ps, inlet, inlet.pressure_Pa * (1 - hemCriticalRatio(ps, inlet, x))), regime: 'hy4-hem-critical' }
 }
 
-/** Subcritical HEM mass flow at an end link, kg/s: C_dA_t = C/√2 (W2-14) times G(p_2). A drop where G no longer rises
- * at p_2 (critical: plan-RC-13) raises; the rise test decides, no search bound (D2-21, REL). */
+/** HEM mass flow at an end link, kg/s: C_dA_t = min(C/√2, `bore_m2`) (W2-14; the bore only where no element of the link
+ * has an x_T, *Series links* rule 3) times the flux at p_2, or at the throat pressure p_t* where that lies above p_2. */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number): number => {
-  const x = (inlet.pressure_Pa - downstream_Pa) / inlet.pressure_Pa
-  if (!(x > 0)) return unsupported('plan-RC-13 (link reverse flow)', `HEM drop ratio ${x}`)
-  const G2 = hemFlux(ps, inlet, downstream_Pa)
-  if (!rises(ps, inlet, downstream_Pa, G2)) return unsupported('plan-RC-13 (HEM critical at a link)', `G no longer rises at drop ratio ${x}`)
-  return C_m2 / Math.SQRT2 * G2
-}
+// spec: model/valves-and-actuators.md#series-links
+export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number, bore_m2 = Infinity): number =>
+  Math.min(C_m2 / Math.SQRT2, bore_m2) * hemChokeFlux(ps, inlet, downstream_Pa).flux_kg_per_m2_s
 
 /** D2-15 per link: min and max gas mass fraction and every crossing of 0.8 with its step; a crossing flags the run. */
 export interface LawRecord { readonly linkId: string; readonly minGasMassFraction: number; readonly maxGasMassFraction: number; readonly crossings: ReadonlyArray<{ readonly step: number; readonly to: MultiphaseLaw }>; readonly flagged: boolean }

@@ -37,7 +37,7 @@ const port = (modelled: ReadonlyArray<string>) => {
   const closedAt = (tag: string) => commanded.get(tag)!.at_s + stroke(tag)
   const elements: FinalElementPort = {
     models: tag => modelled.includes(tag),
-    demand: (tag, action, at_s) => { demands.push({ tag, at_s, scan_s: now }); if (!commanded.has(tag)) commanded.set(tag, { action, at_s }) },
+    demand: (tag, action, at_s) => { if (action === 'open') throw new Error(`no node opens ${tag}`); demands.push({ tag, at_s, scan_s: now }); if (!commanded.has(tag)) commanded.set(tag, { action, at_s }) },
     status: (terminal, t_s) => { const tag = terminal.replace(/\.BCL$/, ''); return commanded.has(tag) && closedAt(tag) <= t_s },
     records: () => [...commanded].map(([tag, { action, at_s }]): FinalElementRecord => tag.endsWith('20HA5001')
       ? { tag, action, commanded_s: at_s, element: 'heater' }

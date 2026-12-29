@@ -3,7 +3,7 @@
 // ratio (2/(γ+1))^(γ/(γ−1)) and small-drop limit C√(ρΔp) are closed forms. The PS flash is an ideal-gas test double.
 import { describe, expect, test } from 'bun:test'
 import type { FlashState } from '../properties/uv.ts'
-import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
+import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, gasFormShare, travelAtScan, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
 const noHem = (): never => { throw new Error('the gas form reads no HEM inlet') }
@@ -23,7 +23,10 @@ describe('choke flow (HY-4 gas branch, capped)', () => {
     ['travel: full stroke rate when far from the demand', () => chokeTravelDerivative(choke, 1, 0.2), 1 / 60],
     ['travel: linear zone near the demand', () => chokeTravelDerivative(choke, 0.3701, 0.37), 0.0001 / 0.1],
     ['travel: at rest on the demand', () => chokeTravelDerivative(choke, 0.37, 0.37), 0],
-    ['travel: a stop reached raises (E-2, RC-53)', () => outcome(() => chokeTravelDerivative(choke, 0, -1e-6)), 'unsupported'],
+    ['travel: at rest at each stop (E-2)', () => [chokeTravelDerivative(choke, 0, 0), chokeTravelDerivative(choke, 1, 1)], [0, 0]],
+    ['travel: off a stop at the stroke rate', () => [chokeTravelDerivative(choke, 1, 0), chokeTravelDerivative(choke, 0, 1)], [1 / 60, -1 / 60]],
+    ['a scan puts a closing travel at its stop within one scan of stroke (1/600), not before', () => [0.0016, 0.0017].map(h => travelAtScan(choke, 0, h, 0.1)), [0, 0.0017]],
+    ['a scan puts an opening travel at its stop; a demand between the stops is left alone', () => [travelAtScan(choke, 1, 0.999, 0.1), travelAtScan(choke, 0.0005, 0.001, 0.1)], [1, 0.001]],
     ['block row: C, x_T, stroke of 13HV0004-P01', () => { const c = chokeOf('OP01.CG.13HV0004-P01'); return [c.flowCoefficientMax_m2, c.pressureDropRatioFactor_fraction, c.strokeTime_s] }, [0.000408, 0.54, 60]],
     ['block row: a tag without a well number is refused', () => outcome(() => chokeOf('OP01.CG.13HV0004')), 'unsupported'],
   ]
@@ -55,7 +58,11 @@ describe('HEM (HY-4) against the ideal-gas nozzle', () => {
     const dp = p1 * 1e-5
     expect(hemFlow(ps, gasInlet, 0.01, p1 - dp) / (0.01 * Math.sqrt(gasInlet.density_kg_per_m3 * dp))).toBeCloseTo(1, 4)
   })
-  test('a link at or past the HEM maximum is refused (subcritical only, plan-RC-13)', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * (1 - critical - 1e-3)))).toBe('unsupported'))
+  test('a link past the HEM maximum: the critical flow C/√2 · G(p_t*), the same at every lower p_2, capped by the bore', () => {
+    const most = 0.01 / Math.SQRT2 * hemFlux(ps, gasInlet, p1 * (1 - critical))
+    for (const p2 of [1 - critical - 1e-3, 0.3, 0.05]) expect(hemFlow(ps, gasInlet, 0.01, p1 * p2) / most).toBeCloseTo(1, 12)
+    expect(hemFlow(ps, gasInlet, 0.01, p1 * 0.3, 0.001) / hemFlux(ps, gasInlet, p1 * (1 - critical))).toBeCloseTo(0.001, 12)
+  })
   test('D2-22 at a choke: subcritical G(p_2) below the maximum', () => expect(hemChokeFlux(ps, gasInlet, p1 * 0.8)).toEqual({ flux_kg_per_m2_s: hemFlux(ps, gasInlet, p1 * 0.8), regime: 'hy4-hem-subcritical' }))
   test('D2-22 at a choke: critical G(p_t*) past it, the search reading only drops up to p_2', () => {
     read.length = 0
@@ -93,9 +100,21 @@ describe('D2-31: HY-4 branch held through init’s start integration only', () =
     b.record('HV-link', 0.81)
     expect(b.report()).toEqual([])
   })
-  test('a held HEM branch at gas mass fraction 0.96 takes HEM; the switch takes the IEC gas form', () => {
-    const inletAt = { ...inlet, inletPressure_Pa: p1, gasMassFraction: 0.96 }
-    expect(chokeFlow(choke, 1, inletAt, p1 * 0.8, () => ({ ps, mixture: gasInlet }), 'hy4-hem-subcritical').regime).toBe('hy4-hem-subcritical')
-    expect(chokeFlow(choke, 1, inletAt, p1 * 0.8, () => ({ ps, mixture: gasInlet })).regime).toBe('iec-gas-capped')
+})
+
+describe('CR-42: HY-4 passes from HEM to the gas form over gas mass fractions 0.80 to 0.90', () => {
+  const flow = (gasMassFraction: number) => chokeFlow(choke, 1, { ...inlet, inletPressure_Pa: p1, gasMassFraction }, p1 * 0.8, () => ({ ps, mixture: gasInlet }))
+  const [hem, gas] = [flow(0.79), flow(0.96)]
+  test('the share: 0 at 0.80, 1/2 at 0.85, 1 at 0.90, flat at both ends', () => {
+    expect([0.5, 0.8, 0.9, 1].map(gasFormShare)).toEqual([0, 0, 1, 1])
+    expect(gasFormShare(0.85)).toBeCloseTo(0.5, 12)
+    expect([gasFormShare(0.8001) / 1e-4, (1 - gasFormShare(0.8999)) / 1e-4].every(slope => slope < 0.04)).toBe(true)
+  })
+  test('the flow: the two forms at the ends and their mean in the middle', () => {
+    expect([hem.regime, gas.regime, flow(0.85).regime]).toEqual(['hy4-hem-subcritical', 'iec-gas-capped', 'hy4-blend'])
+    expect(hem.massFlow_kg_per_s).not.toBeCloseTo(gas.massFlow_kg_per_s, 3)
+    expect(flow(0.8).massFlow_kg_per_s).toBe(hem.massFlow_kg_per_s)
+    expect(flow(0.9).massFlow_kg_per_s).toBe(gas.massFlow_kg_per_s)
+    expect(flow(0.85).massFlow_kg_per_s).toBeCloseTo((hem.massFlow_kg_per_s + gas.massFlow_kg_per_s) / 2, 9)
   })
 })

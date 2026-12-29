@@ -183,3 +183,16 @@ describe('CR-39, *Series links*, rule 3: which end link switches law', () => {
     expect(monitor.report()[0]!.crossings).toHaveLength(crossings)
   })
 })
+
+describe('CR-39, *Series links*, rule 3: the throat of a link without x_T is at most the line bore', () => {
+  const components = op01FluidBasis.get('components') as ReadonlyArray<string>, face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.CG.production-manifold')
+  const N = Float64Array.from(components, c => ({ methane: 0.8, propane: 0.1, 'n-pentane': 0.09, water: 0.01 })[c] ?? 0), settings = { tolerance: 1e-12, maxIterations: 40 }
+  const a = stateAtPT(face, N, 5.2e6, 290, false), b = { pressure_Pa: 5.1e6 } as FlashState
+  const flow = (C: number, xT?: number) => endLinkFlow(lineEndLink(geometry, 'from', 'V', { tag: 'L', characteristic: 'quick-opening', flowCoefficientMax_m2: C, pressureDropRatioFactor_fraction: xT }), { state: a, face, donor: 'vessel' }, b, 1, settings, () => 'hy4-hem-subcritical').flow.enthalpy_W
+  const throat = (C: number) => (C ** -2 + lineEndLink(geometry, 'from', 'V', { tag: 'L', characteristic: 'linear', flowCoefficientMax_m2: C }).pipeCoefficient_m2 ** -2) ** -0.5 / Math.SQRT2
+  test('13XV0010 fully open (C = 0.29 m2): the bore, not C/√2; a link with x_T keeps C/√2', () => {
+    expect(throat(0.29)).toBeGreaterThan(geometry.area_m2)
+    expect(flow(0.29) / flow(0.29, 0.54)).toBeCloseTo(geometry.area_m2 / throat(0.29), 12)
+  })
+  test('a throat smaller than the bore is C/√2', () => expect(flow(0.02)).toBe(flow(0.02, 0.54)))
+})

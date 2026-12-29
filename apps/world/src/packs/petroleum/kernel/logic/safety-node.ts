@@ -45,12 +45,12 @@ export interface SafetyArming {
 
 /** A platform's final elements as the node sees them. `demand` is called only from `scan(t)` with `at_s === t` (the
  * release scan), once per tag per node; the port keeps the first demand per tag and refuses a `trip` on an on-off valve
- * or a `close` on the heater (SP-05). `status(terminal, t_s)`: a derived terminal (`<tag>.BCL`) at `t_s`. A demanded
+ * or a `close` on the heater (SP-05). `open` is for a command; no node gives it, and who gives it checks the latches first. `status(terminal, t_s)`: a derived terminal (`<tag>.BCL`) at `t_s`. A demanded
  * tag the port does not model refuses, unless logic-only (`final element at F0 (logic only)`): an element of an S1 row
  * (op01-ce; Silvia's S1 elements at F0) or a `stop` or `abort-sequence`. */
 export interface FinalElementPort {
   readonly models: (tag: string) => boolean
-  readonly demand: (tag: string, action: 'close' | 'trip', at_s: number) => void
+  readonly demand: (tag: string, action: 'close' | 'open' | 'trip', at_s: number) => void
   readonly status: (terminal: string, t_s: number) => boolean
   readonly records: () => ReadonlyArray<FinalElementRecord>
 }

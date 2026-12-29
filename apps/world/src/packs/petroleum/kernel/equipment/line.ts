@@ -3,7 +3,7 @@
 // form of slip (HY-7 per face class, drift.ts; no-slip is refused), OE-15 valve end links by HY-4 (W2-15, CR-39),
 // OE-16 heat loss to sea for submerged cells, adiabatic above. Convective momentum flux neglected (OE-14). E-12 donor
 // sides are returned per face for counting, never located. E-13: a line cell without gas space is a validity event.
-// Face valves (20XV5004/5003/5005/5006) are open and add no loss in RC-47; a travel at a face raises (E-2, RC-53).
+// A valve inside the line (20XV5004) adds its loss to its face's friction; closed, the caller makes its face a wall.
 import type { LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import type { PropertyFace } from '../properties/face.ts'
@@ -50,6 +50,8 @@ export interface EndLink {
   readonly pressureDropRatioFactor_fraction?: number | undefined
   readonly pipeLength_m: number
   readonly pipeCoefficient_m2: number
+  /** The line bore's area, m2: the largest throat of a link without x_T (*Series links*, rule 3). */
+  readonly boreArea_m2: number
   /** C of the elements in series at full travel, m2. */
   readonly seriesCoefficient_m2: number
   readonly throatArea: 'C/sqrt2 (W2-14)'
@@ -116,7 +118,7 @@ export const lineEndLink = (geometry: LineGeometry, end: 'from' | 'to', volumeId
   const pipeCoefficient_m2 = geometry.area_m2 * Math.sqrt(2 / K)
   return {
     end, valveTag: valve.tag, volumeId, characteristic: valve.characteristic, valveCoefficientMax_m2: valve.flowCoefficientMax_m2, pressureDropRatioFactor_fraction: valve.pressureDropRatioFactor_fraction,
-    pipeLength_m, pipeCoefficient_m2, seriesCoefficient_m2: (valve.flowCoefficientMax_m2 ** -2 + pipeCoefficient_m2 ** -2) ** (-1 / 2), throatArea: 'C/sqrt2 (W2-14)',
+    pipeLength_m, pipeCoefficient_m2, boreArea_m2: geometry.area_m2, seriesCoefficient_m2: (valve.flowCoefficientMax_m2 ** -2 + pipeCoefficient_m2 ** -2) ** (-1 / 2), throatArea: 'C/sqrt2 (W2-14)',
   }
 }
 
@@ -180,16 +182,18 @@ export const faceFlux = (face: LineFace, geometry: LineGeometry, a: FlashState, 
 }
 
 /** OE-14 dW_f/dt, kg/s2: A[(p_c − p_c+1)/Δx_f − ρ̄ g sin θ − τ_f], τ_f from (a)'s HY-6 shear or HY-2 on the mixture
- * (viscosities of the table's mean state). A face valve's law is parked with RC-53 (E-2, REL). */
+ * (viscosities of the table's mean state). `valve_m2`: C f(h) of a valve at the face, whose loss W²/(ρ̄ C²) adds to the
+ * friction. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/hydraulics.md#hy-7-drift-closure-for-oe-14
-export const faceMomentumDerivative = (face: LineFace, geometry: LineGeometry, a: FlashState, b: FlashState, W_kg_per_s: number, drift: DriftTable): number => {
+export const faceMomentumDerivative = (face: LineFace, geometry: LineGeometry, a: FlashState, b: FlashState, W_kg_per_s: number, drift: DriftTable, valve_m2 = Infinity): number => {
   const A = geometry.area_m2
   const { meanDensity, j, liquidFraction } = faceState(face, a, b, W_kg_per_s, A)
   const { mean } = drift.inputs
   const tau = driftAtFace(drift, face.faceClass, face.sinTheta, liquidFraction, j).tau_Pa_per_m
     ?? homogeneousFriction(geometry.innerDiameter_m, geometry.wallRoughness_m, meanDensity, mean.liquidViscosity_Pa_s * liquidFraction + mean.gasViscosity_Pa_s * (1 - liquidFraction), j)
-  return A * ((a.pressure_Pa - b.pressure_Pa) / face.length_m - meanDensity * g * face.sinTheta - tau)
+  const valveLoss = W_kg_per_s * Math.abs(W_kg_per_s) / (meanDensity * valve_m2 ** 2 * face.length_m)
+  return A * ((a.pressure_Pa - b.pressure_Pa) / face.length_m - meanDensity * g * face.sinTheta - tau - valveLoss)
 }
 
 /** OE-16 heat loss of a cell to sea, W (positive out); 0 above the sea surface. */
@@ -203,26 +207,27 @@ export const cellHeatLoss = (geometry: LineGeometry, cell: LineCell, temperature
 export const switchesLaw = (link: Pick<EndLink, 'pressureDropRatioFactor_fraction'>): boolean => link.pressureDropRatioFactor_fraction !== undefined
 
 /** OE-15 link flow from `upstream` to `downstream` (mixture at in-situ fractions, no slip in a valve) by the law the
- * upstream gas mass fraction selects (HY-4); γ from the upstream face's `gasGammaAt` (D2-13). 0 at zero travel. The
+ * upstream gas mass fraction selects (HY-4); γ from the upstream face's `gasGammaAt` (D2-13). 0 at zero travel.
+ * `inSeries_m2`: C f(h) of an on/off valve in series with the link (20XV5003). The
  * gas form on a valve that has x_T needs that of the whole link (rule 1), which isn't built: it raises. Below Δp_reg the law is
  * CR-50's cubic; Δp < 0 raises (`endLinkFlowEitherWay` takes the flow from the side with the higher pressure). A line
  * cell upstream donates its held split, and the HEM throat of its draw reads the throat state's held split likewise
  * (D2-71, D2-72); a vessel upstream donates its reported phases. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor }, downstream: FlashState, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
+export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor }, downstream: FlashState, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined, inSeries_m2 = Infinity): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
   const draw = upstream.donor === 'line-cell' ? donated : (state: FlashState) => state
   const mix = mixtureOfState(upstream.face, draw(upstream.state))
   const [p1, p2] = [upstream.state.pressure_Pa, downstream.pressure_Pa]
   // D2-31: `branchOf` holds init's start-integration branch; else the real switch.
   const law: MultiphaseLaw = switchesLaw(link) ? branchOf?.(mix.gasMassFraction) ?? hy4Law(mix.gasMassFraction) : 'hy4-hem-subcritical'
   const f = inherentCharacteristic(link.characteristic, travel)
-  const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2) ** (-1 / 2)
+  const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2 + inSeries_m2 ** -2) ** (-1 / 2)
   let massFlow = 0
   if (C > 0 && p2 > p1) return unsupported('plan-RC-13 (link reverse flow)', `${link.valveTag} at Δp ${p1 - p2}`)
   // At and above Δp_reg the law reads p_2 itself, not p_1 less the drop, so that nothing there changes by a digit.
   const downstreamAt = (drop: number) => (drop === p1 - p2 ? p2 : p1 - drop)
-  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = lowDropFlow(p1 - p2, drop => hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut)), mix, C, downstreamAt(drop)))
+  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = lowDropFlow(p1 - p2, drop => hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut)), mix, C, downstreamAt(drop), switchesLaw(link) ? undefined : link.boreArea_m2))
   else if (C > 0) {
     if (link.pressureDropRatioFactor_fraction === undefined || Number.isFinite(link.pipeCoefficient_m2)) return unsupported('CR-39 (x_T of a link series)', `the gas form on ${link.valveTag} at gas mass fraction ${mix.gasMassFraction}`)
     const gamma = upstream.face.gasGammaAt(p1, upstream.state.temperature_K).gamma
@@ -241,8 +246,8 @@ export interface LinkSide { readonly state: FlashState; readonly face: PropertyF
  * `source` names it. At zero difference the flow is zero whichever side is asked. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/valves-and-actuators.md#low-pressure-drop-and-reverse-flow
-export const endLinkFlowEitherWay = (link: EndLink, a: LinkSide, b: LinkSide, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined): ReturnType<typeof endLinkFlow> & { readonly source: LinkSide } => {
-  if (a.state.pressure_Pa >= b.state.pressure_Pa) return { ...endLinkFlow(link, a, b.state, travel, settings, branchOf), source: a }
-  const back = endLinkFlow(link, b, a.state, travel, settings, branchOf)
+export const endLinkFlowEitherWay = (link: EndLink, a: LinkSide, b: LinkSide, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined, inSeries_m2 = Infinity): ReturnType<typeof endLinkFlow> & { readonly source: LinkSide } => {
+  if (a.state.pressure_Pa >= b.state.pressure_Pa) return { ...endLinkFlow(link, a, b.state, travel, settings, branchOf, inSeries_m2), source: a }
+  const back = endLinkFlow(link, b, a.state, travel, settings, branchOf, inSeries_m2)
   return { ...back, flow: { component_mol_per_s: back.flow.component_mol_per_s.map(v => -v), enthalpy_W: -back.flow.enthalpy_W }, source: b }
 }

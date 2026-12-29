@@ -76,3 +76,23 @@ By the owner's order, and the last repair ordered here. HY-4's enthalpy differen
 - When the wells are shut, nothing flows into Carl-Gustaf's manifold any more. The pressures on each side of `13XV0010` become equal, and the solver asks for the flow at a drop of -5.0e-9 of the pressure, about -0.03 Pa.
 - The code's law takes only a positive drop. It says so and stops: `unsupported`, `plan-RC-13 (link reverse flow)`. It is a stop on purpose, planned for RC-13, not a failed iteration.
 - The page has the rule (*Low pressure drop and reverse flow*, CR-50): below 5 Pa an odd cubic takes over, and with the flow the other way the two states swap. It wasn't needed before, since no run had come this far.
+
+## 29 Dec 2026: RC-14 at rf1 runs to its end
+
+Three repairs at `13XV0010`, all to follow the pages (`1185d99`); no formula or limit is changed: the page's flow law at zero and reverse flow (CR-50), the solver taking the slope on the side it has come to, and one flow law at every gas mass fraction for a link without x_T.
+
+**Results at 1185d99, limit 1e-14** (`zero-flow-*.json`). All pack tests: 1 101 pass, none fail, 120 skipped. RC-03 and RC-47 give the same results as before.
+
+**RC-14 at rf1, one full run from the start, reaches its end rule at 2 374.4 s.**
+
+| Key at rf1 | Result | Allowed |
+| --- | --- | --- |
+| Peak pressure in the line | 397 Pa from the reference | 2 200 Pa on the item (7 000 at the gate) |
+| Time from trip to wells shut | 30.1 s, no error | 0.1 s |
+| Valves, shutdown levels, limits (three counts) | 0, 0, 0 | 0 |
+
+- **The solver stopped 1.15 s after the end**, at 2 375.55 s (`integrator-not-converged`). The run goes on past the end rule because it steps to the end of its window. By the case's rule a stop after the peak is confirmed changes nothing, but a longer run would not have got further with this code. *(Judged, not traced:)* it is the same fault as in two small tests, the slope at `13XV0010` when the flow turns inside the 5 Pa range.
+- **The gate (`gates.ts`) shows three keys green and two absent.** The peak and the closing time are inside at rf1, but the gate still asks for RC-50 too. The owner has since limited RC-14 to rf1; the gate's reference list isn't changed yet.
+- 2 375.5 simulated seconds took 9 056 s by the clock, 0.26 times real time, with other calculations beside it. The Jacobian was rebuilt in 18 768 of 23 400 steps.
+
+**After this run** the valve, choke and well rules came in (`407b16e`): 1 125 tests pass, none fail, 120 skipped. RC-03 is identical. RC-47 stays inside, with the manifold pressure up by at most 85 Pa. RC-14 has only been run from a state saved at 2 360 s with them, so the full run above does not cover that code.

@@ -1,5 +1,5 @@
 // Boundary tests of the F2 final elements and arming (subsystem-f2-safety.ts), the armed Carl-Gustaf part, and the
-// closed arrival link (subsystem-f2-line.ts). Elements: Silvia's 20XV5001/5002/5003 and HX-6, Carl-Gustaf's per-well
+// closed arrival link (subsystem-f2-line.ts). Elements: Silvia's 20XV5001 to 5004 and HX-6, Carl-Gustaf's per-well
 // master and wing by instance tag; a demand at the scan the platform is at (SV-03), the first kept (SP-05), travel 0 read
 // at the scan instant and held, XGL as the derived status, the heater latched; `{nn}` is the node's to expand (SV-04);
 // every demanded tag modelled XOR logic-only (SV-05). Arming: one measurement for the loops and the nodes (SV-07); the
@@ -20,6 +20,7 @@ import type { ReceivedInputFailure, SafetyArming } from '../logic/safety-node.ts
 import { failHigh } from '../measurement/injection.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
+import type { PortVolumeState } from './field.ts'
 import type { ProcessValues } from './subsystem.ts'
 import { faceOf, fieldStream, heatCapacityFlow, molesOf } from './subsystem-f2.ts'
 import { createCarlGustafF2 } from './subsystem-f2-cg.ts'
@@ -28,7 +29,7 @@ import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
 const scan = 0.1
-const silviaTags = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003', 'OP01.S.20XV5007']
+const silviaTags = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003', 'OP01.S.20XV5004', 'OP01.S.20XV5007']
 const silvia = () => createPlatformElements(silviaTags, 'OP01.S.20HA5001', scan)
 const producers = (n: number) => Array.from({ length: n }, (_, k) => String(k + 1).padStart(2, '0')).flatMap(nn => [`OP01.CG.13XV0002-P${nn}`, `OP01.CG.13XV0003-P${nn}`])
 const received: ReceivedInputFailure = { failureId: 'hub-to-cg-shutdown-signal-failed', nodeId: 'OP01.CG.NODE.PSD-1', lbTag: 'OP01.S.LB.PSD', from_s: 0, label: 'hub-to-wellhead signal failed, undetected; leaf parked (D2-61)' }
@@ -47,6 +48,21 @@ describe('platform final elements', () => {
     e.at(21 * scan); expect([e.closed('OP01.S.20XV5001'), e.port.status('OP01.S.20XV5001.BCL', 21 * scan)]).toEqual([false, true])
     e.at(22 * scan); expect([e.closed('OP01.S.20XV5001'), e.closed('OP01.S.20XV5002')]).toEqual([true, false])
     expect(e.port.records().find(r => r.tag === 'OP01.S.20XV5001')).toMatchObject({ action: 'close', element: 'on-off', commanded_s: 0.2, closed_s: 2.2 })
+  })
+  test('20XV5003 turned round half way: closing at 1/5 per s, opening at 1/60 per s; travel and C f(h) are read at the scan', () => {
+    const e = silvia(), xv = 'OP01.S.20XV5003'
+    e.port.demand(xv, 'close', 0); e.at(2.5)
+    expect(e.travel(xv)).toBeCloseTo(0.5, 12)
+    expect(e.coefficient_m2(xv)).toBeCloseTo(0.29 * Math.SQRT1_2, 12)
+    e.port.demand(xv, 'open', 2.5); e.at(8.5)
+    expect([e.travel(xv), e.port.status(`${xv}.BCH`, 8.5)]).toEqual([expect.closeTo(0.6, 12), false])
+    e.at(32.5); expect([e.travel(xv), e.port.status(`${xv}.BCH`, 32.5), e.port.status(`${xv}.BCL`, 32.5)]).toEqual([1, true, false])
+  })
+  test('a state saved before an element was modelled loads; that element stays open', () => {
+    const old = createPlatformElements(['OP01.S.20XV5001'], undefined, scan), e = silvia()
+    old.port.demand('OP01.S.20XV5001', 'close', 0); old.at(5)
+    e.loadState(old.saveState())
+    expect([e.closed('OP01.S.20XV5001'), e.travel('OP01.S.20XV5004')]).toEqual([true, 1])
   })
   test('SP-05: a second close demand keeps the first command; the heater trip is kept from its first demand', () => {
     const e = silvia(), heater = { heaterTag: 'OP01.S.20HA5001', duty_W: 6.8e5 }
@@ -77,7 +93,7 @@ describe('platform final elements', () => {
     e.at(302 * scan); expect(tags.map(e.closed)).toEqual([false, true, false, true])
     expect(outcome(() => e.heaterTrip())).toBe('unsupported')
   })
-  test('SV-05: every tag the armed nodes can demand (but the HIPPS valves, F0 rows never fire, no S2 case latches ESD: 20XV5004 refuses there) is modelled on its platform XOR logic-only', () => {
+  test('SV-05: every tag the armed nodes can demand (but the HIPPS valves, F0 rows never fire, no S2 case latches ESD) is modelled on its platform XOR logic-only', () => {
     const s1 = new Set((op01Ce.get('causes') as unknown as ReadonlyArray<CeRow>).flatMap(row => row.effects.map(effect => effect.finalElementTag)))
     const count = op01Rf1S2.get('carlGustafInstance').parameters.producers_count
     const ports = { 'OP01.S.': silvia().port, 'OP01.CG.': createPlatformElements(producers(count), undefined, scan).port }
@@ -131,10 +147,30 @@ describe('Carl-Gustaf armed at rf1 (RC-14 field arming): a live 13PT0011 at ever
   part.steady.arm!(rc14, { read: id => (id === line ? pressure.now : part.values.read(id)) })
   for (let k = 1; k <= 352; k++) { if (k === 50) pressure.now = lineTrip; part.scan(k * scan, () => {}) }
   const node = part.steady.safety!().nodes.find(n => n.nodeId === 'OP01.CG.NODE.PSD-1')!
-  test('PAHH latches at the scan the line reaches its trip (5.0 s), not before; every master and wing closed at 35.1 s; no source after', () => {
+  test('PAHH latches at the scan the line reaches its trip (5.0 s), not before; every master and wing closed at 35.1 s; no source after; 13XV0010 stays open at the port', () => {
+    expect(part.portVolume('prod-out').portValve).toEqual({ valveTag: 'OP01.CG.13XV0010', open: true, travel_fraction: 1 })
     expect(node.latches.find(l => l.tag === 'OP01.CG.LB.PSD')).toMatchObject({ at_s: 50 * scan, firstOut: ['cg-line-PAHH'] })
-    expect(Math.max(...part.steady.safety!().valves.map(v => v.closed_s!))).toBeCloseTo(351 * scan, 9)
+    expect(Math.max(...part.steady.safety!().valves.filter(v => v.tag !== 'OP01.CG.13XV0010').map(v => v.closed_s!))).toBeCloseTo(351 * scan, 9)
     expect(part.steady.wells!()).toEqual([])
+  })
+  test('E-2 at a choke: put at 0 at a scan the producer is shut in; off the stop at a later one it flows from the curve again', () => {
+    const cg = createCarlGustafF2({ plantId: 'CG', ports: [{ portId: 'prod-out', kind: 'production', usedInS1: false }], producers: 2 }, { table, pointId: 'rf1', flash: { tolerance: 1e-14, maxIterations: 30 }, scales: { inflow_mol_per_s: 1, heatCapacity_W_per_K: 1 } })
+    const x = new Float64Array(cg.size), P01 = cg.size - 2, flowing = () => cg.steady.wells!().map(w => w.wellId)
+    const at = (travel: number) => { x[P01] = travel; cg.steady.rest!(x); cg.setState(x); cg.evaluate(0, x) }
+    cg.steady.startGuess('rf1', x); cg.setState(x); cg.evaluate(0, x)
+    cg.steady.applyOpenings(Float64Array.of(0, x[P01 + 1]!)); at(1e-3)
+    expect([x[P01], flowing()]).toEqual([0, ['OP01.CG.P02']])
+    cg.steady.applyOpenings(Float64Array.of(0.5, x[P01 + 1]!)); at(0.45)
+    expect(flowing()).toEqual(['OP01.CG.P01', 'OP01.CG.P02'])
+    const [first, second] = cg.steady.wells!()
+    expect(first!.rate_Sm3_per_s).toBeGreaterThan(second!.rate_Sm3_per_s) // at 0.45 against the start's opening
+  })
+  test('its trees opened again, every producer flows again', () => {
+    const before = part.steady.safety!().valves.filter(v => v.command === 'closed').length
+    const saved = part.steady.saveState!() as { elements: { states: Map<string, object> } }
+    part.steady.loadState!({ ...saved, elements: { ...saved.elements, states: new Map([...saved.elements.states].map(([tag]) => [tag, { travelAtCommand: 0, command: 'open', at_s: 352 * scan }])) } } as never)
+    part.scan(353 * scan, () => {})
+    expect([before, part.steady.wells!().length]).toEqual([8, 4])
   })
   test('armed twice refuses', () => expect(outcome(() => part.steady.arm!(rc14, part.values))).toBe('unsupported'))
 })
@@ -165,6 +201,33 @@ describe('the arrival link behind 20XV5003 at rf1', () => {
       const shut = run(to(p, false))
       expect([...shut.flows.to.component_mol_per_s, shut.flows.to.enthalpy_W].every(v => v === 0)).toBe(true)
     }
+    // 13XV0010 at the departure and 20XV5003 in series at the arrival throttle with their travel; shut, nothing passes.
+    const arrival = to(slugCatcher.pressure_Pa, true), total = (v: Float64Array) => Math.abs(v.reduce((a, b) => a + b, 0))
+    const valved = (ends: { from?: Partial<PortVolumeState>; to?: Partial<PortVolumeState> }) => { held(); const dy = new Float64Array(part.size), flows = part.derivative(0, y, { from: { ...from, ...ends.from }, to: { ...arrival, ...ends.to } }, dy); return { flows, dy } }
+    const at = (valveTag: string, open: boolean, travel_fraction: number, coefficient_m2: number) => ({ valveTag, open, travel_fraction, coefficient_m2 })
+    const departing = (travel: number) => total(valved({ from: { portValve: at('OP01.CG.13XV0010', travel > 0, travel, 1) } }).flows.from.component_mol_per_s)
+    expect(departing(1)).toBe(total(open.flows.from.component_mol_per_s))
+    expect(departing(0.001)).toBeLessThan(departing(1))
+    expect(departing(0)).toBe(0)
+    expect(total(valved({ to: { portValve: at('OP01.S.20XV5003', true, 0.01, 0.0005) } }).flows.to.component_mol_per_s)).toBeLessThan(total(open.flows.to.component_mol_per_s))
+    // 20XV5004 between the riser and the topsides spool (the last face): a loss when part open, a wall when shut.
+    const lineValve = (open: boolean, C: number) => ({ to: { lineValve: at('OP01.S.20XV5004', open, 0.5, C) } }), W = part.size - 2
+    const changed = (dy: Float64Array) => Array.from(dy).flatMap((v, i) => (Object.is(v, open.dy[i]) ? [] : [i]))
+    const partOpen = valved(lineValve(true, 0.05)).dy
+    expect(changed(partOpen)).toEqual([W])
+    expect(partOpen[W]!).toBeLessThan(open.dy[W]!)
+    expect(valved(lineValve(false, 0)).dy[W]).toBe(0)
+    const walled = Float64Array.from(y)
+    part.steady.rest!(walled, { from, to: { ...arrival, ...lineValve(false, 0).to } })
+    expect([walled[W], y[W]! > 0]).toEqual([0, true])
+    // E-2 at 20HV5001: a travel put at 0 at a scan passes nothing, also while it leaves the stop within the next one.
+    const resting = Float64Array.from(y), hv = part.size - 1
+    resting[hv] = 1e-3; part.steady.applyOpenings(Float64Array.of(0)); part.steady.rest!(resting); part.setState(resting)
+    expect(resting[hv]).toBe(0)
+    resting[hv] = 1e-3
+    expect(part.derivative(0, resting, { from, to: to(slugCatcher.pressure_Pa, true) }, new Float64Array(part.size)).to.enthalpy_W).toBe(0)
+    part.setState(resting)
+    expect(part.derivative(0, resting, { from, to: to(slugCatcher.pressure_Pa, true) }, new Float64Array(part.size)).to.component_mol_per_s[2]).toBeGreaterThan(0)
     part.evaluate(0, y)
     expect(part.read!('pressure.OP01.C.rf1-multiphase-pipeline')).toBe(part.truth().cells[0]!.pressure_Pa)
     expect(outcome(() => part.read!('pressure.OP01.S.20VA005'))).toBe('unsupported')
