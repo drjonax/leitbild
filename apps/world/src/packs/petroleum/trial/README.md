@@ -203,4 +203,15 @@ Gas through an empty oil bay of `20VA001` is 20.1 kg/s at the accumulated pressu
 
 **Speed on this machine, whole field:** 130 to 210 times real time in calm stretches; through the trip 8 times over the whole event and 2.5 in the slowest 10 s.
 
-**Open, not from part C:** after a PSD at rf1 the field's solver stops, on the simplified settings about 115 s after the button, on `fine` after 36 s, with or without the parts. The row that doesn't settle is the energy of Carl-Gustaf's shut-in production manifold. And a restored field isn't bit for bit the unbroken one in a calm stretch, since the integrator's count of calm scans isn't saved (differences around 1e-6).
+**Open, not from part C:** after a PSD at rf1 the field's solver stopped, and a restored field wasn't bit for bit the unbroken one in a calm stretch. Both are repaired, see below; at the `fine` settings the stop is left.
+
+## 29 Dec 2026: three repairs
+
+**The stop after a PSD.** The page rule behind it is D-8 (*Bookkeeping and presence*): a vessel gives no phase whose share is at or below 1e-6. After the PSD the oil share in Carl-Gustaf's shut-in manifold falls through it. Just there the flow through `13XV0010` jumped by 0.11 % (3.6989 to 3.6946 kg/s at a drop of 125 Pa, which the blend always has in both directions). When a step's end lay on the jump, Newton went to and fro between oil share 1.0006e-6 and 0.9934e-6, with the manifold's and the first cell's energy rows left at 3.4e-4 against the limit 3.1e-8. A new Jacobian couldn't help.
+- **The rule stands, but which phases are given is chosen at each step's start and held through it,** as the split's trace substances are. The choice is saved with the state..
+- **After it:** RESULTS1
+- **At `fine` the stop is another one and isn't repaired.** The manifold is wet (25 % liquid by mass) and the first cell dry, so the slope of the flow changes where it turns; Newton goes to and fro over zero (drops from -0.2 to +0.005 Pa). The blend of the simplified settings removes that.
+
+**Restore in a calm stretch.** The count of calm scans, the next step's length, the last long step's rate, what the logic stood at and the last distances to the limits are saved. `restore-check` also saves at 30 s in a run where nothing happens: bit for bit the same after 90 s, 12 long steps in each.
+
+**Relief valves:** two each on `20VA002` and `20VA003`, see the choices of part C above.
