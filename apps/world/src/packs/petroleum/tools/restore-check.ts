@@ -31,6 +31,7 @@ async function check(): Promise<void> {
   a.advance(before_s / 3) // xbuild:literal tool: a third of the way, half and the save
   done('a choke set point', cg.write('OP01.CG.13HIC0004-P02', { kind: 'set-point', value: 0.36 })) // xbuild:literal tool: a value in the loop's range
   done('a stuck valve', silvia.fault!({ tag: 'OP01.S.20XV5001', fault: 'stuck' }))
+  done('shore power lost, its delay to the ESD running at the save', silvia.fault!({ tag: 'OP01.S.80ESL1001', fault: 'given', size: 1 }))
   done('a wing valve closed', cg.write('OP01.CG.13XV0003-P01', { kind: 'valve', position: 'closed' }))
   a.advance(before_s * 2 / 3) // xbuild:literal tool: as above
   done('wellhead emergency shutdown button', cg.write('OP01.CG.HS.ESD-manual-command', { kind: 'press' }))

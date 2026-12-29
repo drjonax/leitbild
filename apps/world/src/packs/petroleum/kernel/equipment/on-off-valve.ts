@@ -53,7 +53,6 @@ const failActions: ReadonlyArray<FailAction> = ['fail-closed', 'fail-open', 'fai
 type ValveRow = Readonly<Record<string, unknown>>
 /** Silvia's rows with a stroke, the hub inlet's first; the check valves of op01-s-compression have none. */
 const silviaRows = (): ReadonlyArray<ValveRow> => ([op01SHubInlet.get('shutdownValves'), op01SEsdSegmentsS5.get('valves'), op01SEsdSegments.get('valves'), op01SCompression.get('valves')] as unknown as ReadonlyArray<ReadonlyArray<ValveRow>>).flat().filter(v => v.failAction !== undefined)
-/** Every on/off valve of Silvia that the pages give a stroke. */
 // spec: safety/esd-and-blowdown.md#valves
 export const silviaOnOffTags = (): ReadonlyArray<string> => silviaRows().map(v => String(v.tag))
 

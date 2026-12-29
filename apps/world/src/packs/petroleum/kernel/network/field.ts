@@ -12,10 +12,16 @@ import { unsupported, UnsupportedError } from '../unsupported.ts'
 import { op01Ce } from '../../blocks/op01-ce.ts'
 import { op01CeCross } from '../../blocks/op01-ce-cross.ts'
 import { op01CeS2 } from '../../blocks/op01-ce-s2.ts'
+import { op01CeS5 } from '../../blocks/op01-ce-s5.ts'
+import { op01CgPower } from '../../blocks/op01-cg-power.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
 import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { op01LoopsWells } from '../../blocks/op01-loops-wells.ts'
+import { op01FireAndGas } from '../../blocks/op01-fire-and-gas.ts'
+import { op01SCompression } from '../../blocks/op01-s-compression.ts'
+import { op01SEsdSegments } from '../../blocks/op01-s-esd-segments.ts'
+import { op01SEsdSegmentsS5 } from '../../blocks/op01-s-esd-segments-s5.ts'
 import type { F2AdvanceReport, F2Integrator, JacobianPattern, SavedIteration } from './integrator-f2.ts'
 import { loadTraces, saveTraces } from '../properties/traces.ts'
 import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
@@ -257,7 +263,7 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
 export interface SavedField { readonly kind: 'petroleum.f2-test-state'; readonly pointId: string; readonly tableSha256: string; readonly time_s: number; readonly y: Float64Array; readonly parts: Readonly<Record<string, unknown>>; readonly traces: ReadonlyArray<Uint8Array | undefined>; readonly iteration: SavedIteration | undefined }
 /** `inputs`: the block versions the logic was built from; a state saved under others isn't continued. */
 export interface F2RestorePoint { readonly kind: 'petroleum.f2-restore-point'; readonly version: 1; readonly inputs: string; readonly alarmIds: ReadonlyArray<string>; readonly arming: SafetyArming | undefined; readonly state: SavedField }
-const logicInputs = (): string => [op01Ce, op01CeS2, op01CeCross, op01LoopsHubInlet, op01LoopsSeparation, op01LoopsWells, op01DesignBasisS2].map(block => block.meta.blockSha256.slice(0, 16)).join(' ') // xbuild:literal a short form of each hash
+const logicInputs = (): string => [op01Ce, op01CeS2, op01CeS5, op01CeCross, op01CgPower, op01FireAndGas, op01SEsdSegments, op01SEsdSegmentsS5, op01SCompression, op01LoopsHubInlet, op01LoopsSeparation, op01LoopsWells, op01DesignBasisS2].map(block => block.meta.blockSha256.slice(0, 16)).join(' ') // xbuild:literal a short form of each hash
 export interface AbsentLayer { readonly event: 'layer-absent'; readonly t_s: number; readonly volumeId: string; readonly phase: 'oil' | 'aqueous'; readonly reason: 'initialisation' | 'zero volume at the closed stop' }
 export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined; /** TRIAL (`trialLongStep`): the step last accepted ends here already. */ readonly cut?: ((t_s: number, y: Float64Array) => void) | undefined }
 

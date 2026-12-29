@@ -1,6 +1,5 @@
 // Part B on Silvia alone, without the line and the integrator: blowdown valves, votes, delays, faults and resets.
 import { describe, expect, test } from 'bun:test'
-import { op01CeS5 } from '../../blocks/op01-ce-s5.ts'
 import { op01FireAndGas } from '../../blocks/op01-fire-and-gas.ts'
 import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SEsdSegments } from '../../blocks/op01-s-esd-segments.ts'
@@ -91,7 +90,7 @@ describe('votes and delays', () => {
     expect([s.latched(), s.alarms().sort()]).toEqual([[], ['FG-separation-gas.detector-fault', 'FG-separation-gas.first-detector']])
   })
   test('shore power lost: PSD at once, ESD after the page\'s delay unless the generator runs; the count starts anew', () => {
-    const delay = op01CeS5.get('causes').find(c => c.causeId === 'shore-power-lost-ESD')!.effects[0]!.delay_s! / scan
+    const delay = ceRowOf('shore-power-lost-ESD').effects[0]!.delay_s! / scan
     const s = armed()
     s.fault({ tag: shore, fault: 'given', size: 1 })
     s.go(); expect(s.latched()).toEqual(expect.arrayContaining([psd]))
@@ -102,7 +101,7 @@ describe('votes and delays', () => {
   })
   test('Carl-Gustaf\'s cable: both relays for the page\'s time shut its wells, one doesn\'t; a failed relay counts as tripped', () => {
     const cg = carlGustaf({ ...cgArming, received: [] }), tripped = () => cg.part.truth().shutdowns!.some(l => l.tag === 'OP01.CG.LB.PSD')
-    const delay = Number(op01CeS5.get('causes').find(c => c.causeId === 'cg-cable-lost')!.initiatorDelay_s) / scan
+    const delay = ceRowOf('cg-cable-lost').initiatorDelay_s! / scan
     cg.go(5); cg.part.fault!({ tag: 'OP01.CG.80ESL1001A', fault: 'given', size: 1 }); cg.go(50)
     expect(tripped()).toBe(false)
     cg.part.fault!({ tag: 'OP01.CG.80ESL1001B', fault: 'unavailable' }); cg.go(delay)
