@@ -180,7 +180,7 @@ export const s2BindingOf = (fidelity: PartFidelity): BindingResolver => row => {
     if (!fidelity.mpPressureHeld) return unsupported('code-logic', `ce.ts: ${row.causeId} with MP p live (the binding waits on CR-43)`)
     return { kind: 'not-evaluated', reason: `${limit}: MP p held at its set point (D2-40)`, label: 'MP p held (W2-23)', boundaryLimited: true }
   }
-  const variableId = tripBindable(limit) ? tripBindingOf(tag, limit).variableId : undefined
+  const variableId = tripBindable(limit, true) ? tripBindingOf(tag, limit, true).variableId : undefined
   if (variableId === undefined || !fidelity.computes(variableId)) return { kind: 'not-evaluated', reason: `${limit}: ${variableId ?? 'no variable'} not in the part's truth (F0)`, label: 'F0 initiator not evaluated (Q2)' }
   const label = row.voting === '1oo1' ? undefined : 'MooN on one indication (no channel faults)' as const
   return { kind: 'indication', tag, variableId, condition: condition as TripCondition, limit_si: referenceValue(limit), label }

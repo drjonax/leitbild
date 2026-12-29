@@ -32,6 +32,8 @@ export interface Measurement {
 
 const vesselKey = /^(op01-s-hp-separator|op01-s-mp-separator|op01-s-lp-separator|op01-s-coalescer-stabilisation|op01-s-hub-inlet)#(oilBayLevel|interfaceLevel|level)(AlarmLow|Normal|AlarmHigh)_m$/
 const stackKey = /^op01-design-basis(?:-s2)?#pressureStacks(?:S2)?\[volumeId=([^\]]+)\]\.[A-Za-z]+_Pa$/
+/** The vessels that only the separation as joined parts computes. */
+const partsOnly = /^op01-s-(lp-separator|coalescer-stabilisation)#/
 /** The kernel volume of each vessel block: 20VA001 at F1 (its S1 id), 20VA002 and 20VA005 at F2 (instance ids). */
 const vesselVolume: Readonly<Record<string, () => string>> = {
   'op01-s-hp-separator': () => op01SHpSeparator.get('vesselTag'),
@@ -43,10 +45,11 @@ const vesselVolume: Readonly<Record<string, () => string>> = {
 
 /** The variable a block reference names (`op01-s-hp-separator#oilBayLevelNormal_m` → `oilBayLevel.20VA001`,
  * `op01-design-basis#pressureStacks[volumeId=20VA001].<key>_Pa` → `pressure.20VA001`); any other raises `unsupported`.
+ * The third separator's and the coalescer's levels bind only with `separation`, where Silvia's separation stands as joined parts.
  * W-19: alarm tags (20LT1004–1006) and loop tags (20LT1001–1003) bind by their key, so both reach the same variable. */
 // spec: systems/separation/hp-separator.md#instrumentation-and-visibility
-export const bindingOf = (tag: string, reference: string): TagBinding => {
-  const vessel = vesselKey.exec(reference)
+export const bindingOf = (tag: string, reference: string, separation = false): TagBinding => {
+  const vessel = !separation && partsOnly.test(reference) ? null : vesselKey.exec(reference)
   if (vessel !== null) return { tag, variableId: `${vessel[2] as 'level'}.${vesselVolume[vessel[1]!]!()}` }
   const stack = stackKey.exec(reference)
   if (stack !== null) return { tag, variableId: `pressure.${stack[1]!}` }

@@ -51,8 +51,8 @@ const separationLoops = ['20PIC1001', '20LIC1001', '20LIC1002', '20PIC2001', '20
 const rowOf = (tag: string): Row => one([...op01LoopsHubInlet.get('loops'), ...op01LoopsSeparation.get('loops')] as ReadonlyArray<Row>, r => r.loopTag === tag, `loop row ${tag}`)
 /** The loop on the variable its set point names; the pumps' flow loop names none, and reads the duty pump's flow. */
 const loopOf = (tag: string): LevelLoop => {
-  const row = rowOf(tag), at = typeof row.setPointRef === 'string' ? bindingOf(tag, row.setPointRef).variableId : `volumeFlow.${pumps[0]}` as const
-  return levelLoop(row, at === `pressure.${op01SMpSeparator.get('vesselTag')}` ? `pressure.${mp}` : at)
+  const row = rowOf(tag), at = typeof row.setPointRef === 'string' ? bindingOf(tag, row.setPointRef, true).variableId : `volumeFlow.${pumps[0]}` as const
+  return levelLoop(row, at === `pressure.${op01SMpSeparator.get('vesselTag')}` ? `pressure.${mp}` : at, true)
 }
 const blocks = [op01DesignBasis, op01HotReference, op01SHpSeparator, op01SMpSeparator, op01SLpSeparator, op01SCoalescerStabilisation, op01SReliefBlowdown].map(block => block.meta.blockSha256.slice(0, 16)).join(' ') // xbuild:literal enough of a hash to tell versions apart
 

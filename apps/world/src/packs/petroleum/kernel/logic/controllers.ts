@@ -62,10 +62,11 @@ const error = (loop: LevelLoop, setPoint: number, indication: Indication): numbe
   return loop.action === 'direct' ? indication.value - setPoint : setPoint - indication.value
 }
 
-/** The loop element resolved; refused: a template other than CA, a nonzero derivative time. */
+/** The loop element resolved; refused: a template other than CA, a nonzero derivative time, and a leg to another loop
+ * unless `cascadeLegs` (the separation as joined parts, which give that leg's output on as a demand). */
 // spec: control/loops-separation.md#level-and-interface-loops
 // spec: control/loops-separation.md#selected-values
-export const levelLoop = (element: Readonly<Record<string, unknown>>, variableId: VariableId): LevelLoop => {
+export const levelLoop = (element: Readonly<Record<string, unknown>>, variableId: VariableId, cascadeLegs = false): LevelLoop => {
   const loopTag = String(element.loopTag)
   const need = <T>(key: string, ok: (v: unknown) => boolean): T => {
     if (!ok(element[key])) throw new Error(`unsupported: op01-loops-separation#loops[loopTag=${loopTag}].${key} is absent or not usable at F1`)
@@ -80,7 +81,7 @@ export const levelLoop = (element: Readonly<Record<string, unknown>>, variableId
   const legs: ReadonlyArray<SplitRangeLeg> = structure === 'single'
     ? manipulated.length === 1 ? [{ valveTag: manipulated[0]!, outputStart_fraction: outputLow, outputEnd_fraction: outputHigh }] : need('manipulatedTags', () => false)
     : need<ReadonlyArray<Record<string, unknown>>>('splitRange', Array.isArray).map(leg => {
-      const valveTag = leg.valveTag ?? leg.cascadeToLoopTag // a leg to a machine's own loop: its demand, as a valve's
+      const valveTag = leg.valveTag ?? (cascadeLegs ? leg.cascadeToLoopTag : undefined)
       if (typeof valveTag !== 'string' || !isNumber(leg.outputStart_fraction) || !isNumber(leg.outputEnd_fraction)) return need('splitRange', () => false)
       return { valveTag, outputStart_fraction: leg.outputStart_fraction as number, outputEnd_fraction: leg.outputEnd_fraction as number }
     })

@@ -66,7 +66,7 @@ const variableOf = (tag: string, limit: string): VariableId | undefined => {
   const [, item, unit] = /#\w+\[tag=([^\]]+)\]\.\w+?_(K|m3_per_s)$/.exec(limit) ?? []
   if (item !== undefined) return unit === 'K' ? `temperature.${item}` : `volumeFlow.${item}`
   try {
-    const { variableId } = tripBindable(limit) ? tripBindingOf(tag, limit) : bindingOf(tag, limit)
+    const { variableId } = tripBindable(limit, true) ? tripBindingOf(tag, limit, true) : bindingOf(tag, limit, true)
     return variableId === `pressure.${op01SMpSeparator.get('vesselTag')}` ? `pressure.OP01.S.${op01SMpSeparator.get('vesselTag')}` : variableId
   } catch { return undefined }
 }
@@ -91,7 +91,7 @@ export const f2AlarmRecords = (template: PlatformTemplate, separation = false): 
   if (statuses.has(condition)) return onPlatform(template, record.alarmId) && statusOf(record) !== undefined
   if (tag === undefined || !onPlatform(template, tag)) return false
   if (condition === 'shutdown') return levelLb.test(tag)
-  if (limit === undefined || !(warnings.has(condition) || trips.has(condition) && (separation || !limit.startsWith('op01-design-basis#')) && /^op01-ce(-s2)?#causes\[/.test(String(candidateFrom)) && tripBindable(limit))) return false
+  if (limit === undefined || !(warnings.has(condition) || trips.has(condition) && (separation || !limit.startsWith('op01-design-basis#')) && /^op01-ce(-s2)?#causes\[/.test(String(candidateFrom)) && tripBindable(limit, separation))) return false
   const variableId = variableOf(tag, limit)
   return variableId !== undefined && [...volumes[template], ...(separation && template === 'silvia' ? separationVolumes : [])].includes(volumeOf(variableId))
 })
