@@ -171,6 +171,12 @@ export const solveDense = (A: Float64Array, pivot: Int32Array, b: Float64Array):
   for (let i = n - 1; i >= 0; i--) { let s = b[i]!; for (let j = i + 1; j < n; j++) s -= A[i * n + j]! * b[j]!; b[i] = s / A[i * n + i]! }
 }
 
+/** Below this share of its step a probe reads the flash's own digits; such a one keeps its whole step. */
+const shortestProbe = 1e-3 // xbuild:literal numerical
+/** The least share of a probe that brings a link to zero difference, by the secant. */
+const shareToZero = (before: ReadonlyArray<LinkDrop>, after: ReadonlyArray<LinkDrop>): number =>
+  Math.min(1, ...before.map(({ drop_Pa: b }, k) => (b !== 0 && Math.sign(after[k]!.drop_Pa) === -Math.sign(b) ? b / (b - after[k]!.drop_Pa) : 1)))
+
 /** Dense ∂f/∂y (row-major, `rows` × n) by coloured forward differences: one evaluation per colour, entries only on
  * the pattern (row indices below `rows`); `stepOf(j)` is column j's increment; `drops` reads the links' differences at
  * the last evaluation. */
@@ -184,7 +190,8 @@ export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: 
     for (let j = 0; j < n; j++) if (colouring.colourOf[j] === colour) { step[j] = stepOf(j); yp[j] = y[j]! + step[j]! }
     // D2-33: a probe that leaves a law's domain is taken on the other side of y (a backward difference for its colour).
     // So is one that carries a link over zero difference: the two slopes differ with the two volumes' fluids, and the
-    // solver takes the slope of the side the iterate is on (CR-50). If both probes do, the forward one stands.
+    // solver takes the slope of the side the iterate is on (CR-50). Where no probe behind stays there either (it crosses
+    // too, or takes a substance below zero), the forward one goes half the way to zero.
     const turn = () => { for (let j = 0; j < n; j++) if (colouring.colourOf[j] === colour) { step[j] = -step[j]!; yp[j] = y[j]! + step[j]! } }
     let turned = false
     try { evaluate(yp, f1) } catch (error) {
@@ -195,7 +202,14 @@ export const colouredJacobian = (rows: number, evaluate: (y: Float64Array, out: 
       turn()
       let stays = false
       try { evaluate(yp, f1); stays = !crossesZero(drops0, drops()) } catch (error) { if (!isDomainRefusal(error)) throw error }
-      if (!stays) { turn(); evaluate(yp, f1) }
+      if (!stays) {
+        turn(); evaluate(yp, f1)
+        const part = shareToZero(drops0, drops()) / 2 // xbuild:literal numerical
+        if (part >= shortestProbe) {
+          for (let j = 0; j < n; j++) if (colouring.colourOf[j] === colour) { step[j] = step[j]! * part; yp[j] = y[j]! + step[j]! }
+          evaluate(yp, f1)
+        }
+      }
     }
     for (let j = 0; j < n; j++) {
       if (colouring.colourOf[j] !== colour) continue

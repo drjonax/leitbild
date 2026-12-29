@@ -198,4 +198,14 @@ describe('CR-50: a link carried from beyond Δp_reg lands on zero and takes the 
     const J = colouredJacobian(1, (x, out) => { last = x[0]!; out[0] = last > 0 ? last : 3 * last }, Float64Array.of(at), banded(1, 0), colourColumns(banded(1, 0)), () => 0.1 * direction, () => [{ drop_Pa: last, limit_Pa: 5 }])
     expect(J[0]).toBeCloseTo(slope, 12)
   })
+
+  // A substance the line's cell hardly holds cannot be probed downwards (flow-reverses stopped on it at 93.7 s).
+  test('where the probe behind leaves the domain, the forward one is shortened to stay on its side', () => {
+    let last = 0
+    const J = colouredJacobian(1, (x, out) => {
+      if (x[0]! < 0) throw new ValidityEvent('outside-table', 'below zero')
+      last = 0.03 - x[0]!; out[0] = last > 0 ? last : 3 * last
+    }, Float64Array.of(0), banded(1, 0), colourColumns(banded(1, 0)), () => 0.1, () => [{ drop_Pa: last, limit_Pa: 5 }])
+    expect(J[0]).toBeCloseTo(-1, 12)
+  })
 })
