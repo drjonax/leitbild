@@ -22,8 +22,11 @@ export interface JacobianPattern { readonly size: number; readonly columnStart: 
 export interface Colouring { readonly colourOf: Int32Array; readonly colours: number }
 
 /** What the implicit integrator needs beyond `KernelSystem`. */
-/** The solver's matrix at a scan (testing only). */
-export interface SavedIteration { readonly entries: Float64Array; readonly fresh: boolean }
+/** What a long step's choice reads: the scans since anything changed, the next step's scans, the last long step's rate,
+ * what the logic stood at, and the last distances to the limits. */
+interface Calm { scans: number; next: number; rate: Float64Array | undefined; state: string | undefined; distances: { readonly at: number; readonly values: ReadonlyArray<number> } | undefined }
+/** What the solver carries over a scan: its matrix (`entries` absent where the next step builds a new one) and the calm. */
+export interface SavedIteration { readonly entries: Float64Array | undefined; readonly fresh: boolean; /** Absent in an older state. */ readonly calm?: Calm | undefined }
 
 export interface ImplicitKernelSystem extends KernelSystem {
   readonly pattern: () => JacobianPattern
@@ -133,9 +136,9 @@ export interface F2Integrator {
   /** Parked (as F1, RC-40): raises. When built it must carry the reused iteration matrix (CDR, Events point 2). */
   readonly checkpoint: () => IntegratorState
   readonly restore: (saved: IntegratorState) => void
-  /** Saved states (testing only): the iteration matrix in use, on its pattern, and whether it is new. The history is
-   * discarded at every scan, so nothing else crosses one. */
-  readonly saveState: () => SavedIteration | undefined
+  /** The iteration matrix in use, on its pattern, whether it is new, and the calm stretch so far, so that a restored
+   * run takes the same steps. The history is discarded at every scan, so nothing else crosses one. */
+  readonly saveState: () => SavedIteration
   readonly loadState: (saved: SavedIteration | undefined) => void
 }
 
@@ -268,8 +271,8 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
   const { scanPeriod_s, stepsPerScan, newton } = options
   if (!(scanPeriod_s > 0 && (stepsPerScan === 1 || stepsPerScan === 2) && newton.tolerance > 0 && Number.isInteger(newton.maxIterations) && newton.maxIterations >= 1 && newton.contractionLimit > 0 && newton.contractionLimit < 1)) throw new Error(`unsupported: F2 integrator options ${JSON.stringify(options)}`)
   const shortStep_s = scanPeriod_s / stepsPerScan, long = options.trialLongStep
-  // TRIAL: the scans since anything changed, the next step's scans, the last long step's rate and what the logic stood at.
-  const calm = { scans: 0, next: 2, rate: undefined as Float64Array | undefined, state: undefined as string | undefined, distances: undefined as { readonly at: number; readonly values: ReadonlyArray<number> } | undefined } // xbuild:literal trial: the first long step spans two scans
+  const newCalm = (): Calm => ({ scans: 0, next: 2, rate: undefined, state: undefined, distances: undefined }) // xbuild:literal trial: the first long step spans two scans
+  const calm = newCalm()
   let cache: { system: ImplicitKernelSystem; colouring: Colouring; pattern: JacobianPattern; band: BandOrder; J?: Float64Array | undefined; lu: Map<number, BandMatrix>; linkColourings: Map<string, Colouring>; fresh: boolean } | undefined
   let loaded: SavedIteration | undefined
   const index = (t_s: number) => Math.floor(t_s / scanPeriod_s + gridSlack)
@@ -283,7 +286,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       const longSteps = { taken: 0, cut: 0, repeated: 0, nearLimit: 0 }
       const appearance = new Map<string, number>(), phasesOf = new Map<string, string>()
       let minimumGasFraction = Number.POSITIVE_INFINITY
-      if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), linkColourings: new Map(), fresh: false }; if (loaded !== undefined) { const { columnStart, rows } = pattern, J = new Float64Array(n * n); if (rows.length !== loaded.entries.length) throw new Error(`unsupported: a saved iteration matrix of ${loaded.entries.length} entries on a pattern of ${rows.length}`); for (let j = 0; j < n; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) J[rows[k]! * n + j] = loaded.entries[k]!; cache.J = J; cache.fresh = loaded.fresh; loaded = undefined } }
+      if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), linkColourings: new Map(), fresh: false }; if (loaded?.entries !== undefined) { const { columnStart, rows } = pattern, J = new Float64Array(n * n); if (rows.length !== loaded.entries.length) throw new Error(`unsupported: a saved iteration matrix of ${loaded.entries.length} entries on a pattern of ${rows.length}`); for (let j = 0; j < n; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) J[rows[k]! * n + j] = loaded.entries[k]!; cache.J = J; cache.fresh = loaded.fresh; loaded = undefined } }
       const c = cache
       const scale = system.scale(), substances = system.substances ?? [], leftOut = createLeftOutLog()
       const f = (t: number, y: Float64Array, dy: Float64Array) => { d.residualEvaluations++; system.derivative(t, y, dy) }
@@ -509,12 +512,13 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       return { steps, restarts: scans, scans, diagnostics: { ...d, ...(options.trialRefreshLink === true ? { linkRebuilds } : {}), ...(long === undefined ? {} : { longSteps }), phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }
     },
     saveState: () => {
-      if (cache?.J === undefined) return undefined
+      const saved = { ...calm, rate: calm.rate === undefined ? undefined : Float64Array.from(calm.rate) }
+      if (cache?.J === undefined) return { entries: loaded?.entries, fresh: loaded?.fresh ?? false, calm: saved }
       const { J, fresh, pattern: { size, columnStart, rows } } = cache, entries = new Float64Array(rows.length)
       for (let j = 0; j < size; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) entries[k] = J[rows[k]! * size + j]!
-      return { entries, fresh }
+      return { entries, fresh, calm: saved }
     },
-    loadState: saved => { cache = undefined; loaded = saved },
+    loadState: saved => { cache = undefined; loaded = saved; Object.assign(calm, saved?.calm ?? newCalm()) },
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 checkpoint'),
     restore: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 restore'),
   }

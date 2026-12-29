@@ -300,4 +300,16 @@ describe('TRIAL trialLongStep: one step over several scans', () => {
     expect(over([0.8])).toBeGreaterThan(0)
     expect(over([])).toBe(0)
   })
+  test('a new integrator with the saved calm takes the same steps to the same bits; without it, others', () => {
+    const run = (saving: 'none' | 'calm' | 'matrix') => {
+      const { system, y } = chain([0.01, 0.02], { discrete: () => ({ state: '', moving: false }) })
+      const make = () => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitWithin_s: 10 } }), first = make()
+      first.advance(system, 0, 3)
+      let next = first
+      if (saving !== 'none') { const saved = structuredClone(first.saveState()); next = make(); next.loadState(saving === 'calm' ? saved : { entries: saved.entries, fresh: saved.fresh }) }
+      return { taken: next.advance(system, 3, 8).diagnostics.longSteps!.taken, y: [...y()] }
+    }
+    expect(run('calm')).toEqual(run('none'))
+    expect(run('matrix').y).not.toEqual(run('none').y)
+  })
 })
