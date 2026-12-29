@@ -29,7 +29,7 @@ import { drawLayer, drawPhase, f2InventoryStart, f2InventoryView } from '../inve
 import { applyWrite, loopRow, rc47LoopTags, scanController, startController, validateWrite, valveDemands, type ControllerState } from '../logic/controllers.ts'
 import { createAlarmList } from '../logic/alarm-list.ts'
 import type { AlarmRecord } from '../logic/alarms.ts'
-import { inletChokeMinimumTravel, permissiveRefusal } from '../logic/permissives.ts'
+import { drainValveRefusal, inletChokeMinimumTravel, permissiveRefusal } from '../logic/permissives.ts'
 import { createMeasurement, type Measurement } from '../measurement/measurement.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
@@ -118,7 +118,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const operated = (tag: string): OperatorTarget | undefined => {
     const k = loops.findIndex(l => l.loopTag === tag), state = controllers?.[k]
     if (state !== undefined) return { validate: command => validateWrite(loops[k]!, command, state.externalSetPoint), apply: command => { applyWrite(loops[k]!, state, command, measurement.read(loops[k]!.controlledVariableTag)); return loops[k]!.variableId } }
-    if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? undefined : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId)))
+    if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? drainValveRefusal(valve) : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId)))
     return {
       validate: command => {
         if (command.kind !== 'opening') return refuseWrite('mode-not-allowed', `${tag} is set by hand; it takes no ${command.kind} command`)

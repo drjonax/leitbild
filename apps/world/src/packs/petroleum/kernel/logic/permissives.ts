@@ -2,7 +2,9 @@
 // operator's command to open 20XV5003, 20XV5004 or 20XV5007, or to open the inlet choke 20HV5001 past its minimum
 // travel, is passed on. Tested at each command on indications; no latch, no reset, and closing is never held back.
 import { op01IcssS5 } from '../../blocks/op01-icss-s5.ts'
+import { op01CeS6b } from '../../blocks/op01-ce-s6b.ts'
 import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline.ts'
+import { op01SFlareS5 } from '../../blocks/op01-s-flare-s5.ts'
 import { op01SHubInletS4 } from '../../blocks/op01-s-hub-inlet-s4.ts'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
 import { one } from '../../blocks/reader.ts'
@@ -42,6 +44,16 @@ export const permissiveRefusal = (interlockId: string, read: PermissiveRead, poi
   const failed = condition.all!.find(term => !holds(term, read, pointId))
   return failed === undefined ? undefined : (failed.tagId ?? failed.not!.tagId!)
 }
+/** The transmitter whose reading keeps a second oil valve shut (op01-ce-s6b#openConditions): the oil bay before it not above
+ * the page's release level. Both its transmitters read the same `oilBay_m` here; undefined for any other valve. */
+// spec: safety/cause-and-effect.md#the-matrix
+export const secondOilValveRefusal = (valveTag: string, oilBay_m: (vessel: string) => number): string | undefined => {
+  const row = op01CeS6b.get('openConditions').find(r => r.valveTag === valveTag), vessel = /causeId=(\w+)-oil-bay-/.exec(row?.causeRef ?? '')?.[1]
+  return row === undefined || vessel === undefined || oilBay_m(vessel) > row.releaseAbove_si ? undefined : row.readingTag
+}
+/** The flare drum's drain valve opens on the drum's level, which isn't calculated: a term without its reading is false. */
+// spec: control/icss-architecture.md#interlocks
+export const drainValveRefusal = (valveTag: string): string | undefined => (valveTag === op01SFlareS5.get('drainValve').tag ? rowOf('43XV0001-open').condition.all![0]!.tagId : undefined)
 /** The travel the inlet choke may always be sent to, or below. */
 // spec: control/icss-architecture.md#interlocks
 export const inletChokeMinimumTravel = (): number => op01SHubInletS4.get('inletChokeMinimumTravel_fraction')

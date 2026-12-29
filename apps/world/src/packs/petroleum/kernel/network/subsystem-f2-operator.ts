@@ -94,10 +94,11 @@ export const elementTarget = (elements: PlatformElements, tag: string, holding: 
   }
 }
 
-/** What the operator sees of a platform's on/off valves: travel, last order, limit switches, a fault, and the latched shutdowns that hold them. */
+/** What the operator sees of a platform's on/off valves: travel, last order, limit switches, a fault, the latched shutdowns that hold them, and that
+ * the flow through an open blowdown valve isn't calculated. */
 // spec: control/scd-library.md#precedence
 export const elementTruths = (elements: PlatformElements, holding: (tag: string) => ReadonlyArray<string>): ReadonlyArray<ValveTruth> =>
-  elements.valves().map(({ tag }) => ({ tag, travel_fraction: elements.travel(tag), command: elements.ordered(tag), ...(elements.feedback(tag) === undefined ? {} : { feedback: elements.feedback(tag) }), moving: elements.moving(tag), ...(elements.fault(tag) === undefined ? {} : { fault: elements.fault(tag) }), heldBy: holding(tag) }))
+  elements.valves().map(({ tag }) => ({ tag, travel_fraction: elements.travel(tag), command: elements.ordered(tag), ...(elements.feedback(tag) === undefined ? {} : { feedback: elements.feedback(tag) }), moving: elements.moving(tag), ...(elements.fault(tag) === undefined ? {} : { fault: elements.fault(tag) }), heldBy: holding(tag), ...(elements.openWithoutFlow(tag) ? { flow: 'not-calculated' as const } : {}) }))
 
 /** A latched level or single shutdown to reset, or a shutdown pushbutton, as the operator's target. A reset moves nothing.
  * Where the command

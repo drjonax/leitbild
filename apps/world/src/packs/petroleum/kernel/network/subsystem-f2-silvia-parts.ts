@@ -23,7 +23,7 @@ import { givenInputsOf } from '../logic/ce.ts'
 import { applyWrite, levelLoop, scanController, startController, trackingHolds, validateWrite, valveDemands, type ControllerState, type LevelLoop } from '../logic/controllers.ts'
 import { createGivenSignals } from '../logic/given-signals.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
-import { inletChokeMinimumTravel, permissiveRefusal } from '../logic/permissives.ts'
+import { drainValveRefusal, inletChokeMinimumTravel, permissiveRefusal, secondOilValveRefusal } from '../logic/permissives.ts'
 import type { PlatformSafety } from '../logic/safety-node.ts'
 import { bindingOf, createMeasurement, type Measurement, type VariableId } from '../measurement/measurement.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
@@ -105,7 +105,9 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
   const wells = (): PhaseValues => { const more = surge?.(now_s); return more === undefined ? own : { gas: own.gas + more.gas, oil: own.oil + more.oil, water: own.water + more.water } }
   const built = separationParts(reference, choice, table, { wells, hub: () => hubFlow, demand_fraction: demands.get(masters[0]!.legs[0]!.valveTag)! })
   for (const [tag] of valves) { const h = built.openings.get(tag) ?? 0; travels.set(tag, h); demands.set(tag, h) }
-  const joined = joinParts(built.parts, { has: id => signalOf(id) !== undefined, read: id => signalOf(id)! })
+  // The second shutdown valve of an oil line stands in the same line as the first: the parts read the less open of the two.
+  const secondIn: Readonly<Record<string, string>> = { 'travel.20XV1001': 'travel.OP01.S.20XV1006', 'travel.20XV2001': 'travel.OP01.S.20XV2006' }
+  const joined = joinParts(built.parts, { has: id => signalOf(id) !== undefined, read: id => Math.min(signalOf(id)!, ...(secondIn[id] === undefined ? [] : [signalOf(secondIn[id]!)!])) })
   const hub = field === undefined || inletPortId === undefined ? undefined : createHubInlet({ field, fieldLifePoint, inletPortId, elements, driven: tag => faults.demand(tag, demands.get(tag) ?? NaN), separator_Pa: () => joined.read(`pressure.${mp}`) })
   const psvs = reliefValves.map(v => ({ ...v, variableId: `pressure.${v.vessel === '20VA002' ? mp : v.vessel}` as VariableId, set_Pa: referenceValue(`op01-design-basis#pressureStacks[volumeId=${v.vessel}].psvSetPressure_Pa`) }))
 
@@ -136,6 +138,7 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
     if (!tag.endsWith('.BCH')) return inletChoke === undefined || measurement.read(tag).quality !== undefined ? undefined : measurement.read(tag).value
     return Number(elements.port.status(tag, elements.now()))
   }
+  const bay_m = (vessel: string) => joined.read(`oilBayLevel.${vessel === '20VA002' ? mp : vessel}`)
   const openPermissives: Readonly<Record<string, string>> = { [xvIn]: '20XV5003-restart', [xvLine]: '20XV5004-open', 'OP01.S.20XV5007': '20XV5007-open' }
   const drive = (tag: string): OperatorTarget => ({
     validate: command => {
@@ -150,7 +153,7 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
     const k = loops.findIndex(l => l.loopTag === tag), state = controllers?.[k]
     if (state !== undefined) return { validate: command => validateWrite(loops[k]!, command, state.externalSetPoint), apply: command => { applyWrite(loops[k]!, state, command, measurement.read(loops[k]!.controlledVariableTag)); return loops[k]!.variableId } }
     if ([...machines, ...pumps].some(m => m === tag)) return drive(tag)
-    if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? undefined : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId ?? '')))
+    if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? secondOilValveRefusal(valve, bay_m) ?? drainValveRefusal(valve) : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId ?? '')))
     return {
       validate: command => {
         if (command.kind !== 'opening') return refuseWrite('mode-not-allowed', `${tag} is set by hand; it takes no ${command.kind} command`)

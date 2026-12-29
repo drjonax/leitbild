@@ -1,15 +1,17 @@
 // Cause and effect rows compiled per logic node (IC; interface by SE, unit `interfaces-rc53`; plan-RC-53, plan-RC-14,
 // REL plan-rc53-rc13-rc14 and logic-rc53). One generic compile of the rows whose `logicNode` names the node: op01-ce
 // (S1, same row shape), op01-ce-s2, op01-ce-cross (compiled as data; its leaf is parked, D2-61) and the rows of op01-ce-s5
-// that the cases of group 1 need (`s5Causes`). No row-specific code. Every row gets an input binding or an explicit not-evaluated record with its reason, never dropped silently.
+// that the cases of group 1 need (`s5Causes`), and one of op01-ce-s6b. No row-specific code. Every row gets an input binding or an explicit not-evaluated record with its reason, never dropped silently.
 import { one } from '../../blocks/reader.ts'
 import { op01Ce } from '../../blocks/op01-ce.ts'
 import { op01CeCross } from '../../blocks/op01-ce-cross.ts'
 import { op01CeS2 } from '../../blocks/op01-ce-s2.ts'
 import { op01CeS5 } from '../../blocks/op01-ce-s5.ts'
+import { op01CeS6b } from '../../blocks/op01-ce-s6b.ts'
 import { op01CgPower } from '../../blocks/op01-cg-power.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import { referenceValue } from '../network/subsystem-f2-silvia-held.ts'
+import { silviaOnOffTags } from '../equipment/on-off-valve.ts'
 import { unsupported } from '../unsupported.ts'
 import { tripBindable, tripBindingOf } from '../measurement/injection.ts'
 import type { VariableId } from '../measurement/measurement.ts'
@@ -103,7 +105,9 @@ export type BindingResolver = (row: CeRow) => InitiatorBinding
 /** The causes of op01-ce-s5 that are in service: gas in the separation area, a blowdown valve that opens by itself, and
  * the loss of power on either platform. The other rows of that block act nowhere. */
 const s5Causes = /^(fg-separation-gas-confirmed|.*-open-no-blowdown|shore-power-lost(-ESD(-ups)?)?|cg-cable-lost)$/
-const ceBlocks = [op01Ce.get('causes'), op01CeS2.get('causes'), op01CeS5.get('causes').filter(row => s5Causes.test(row.causeId)), op01CeCross.get('causes')] as unknown as ReadonlyArray<ReadonlyArray<CeRow>>
+/** The ESD level's order to the second oil valves (op01-ce-s6b), without its two valves that are decided and not built. */
+const secondOilValves = op01CeS6b.get('causes').filter(row => row.causeId === 'lb-ESD-second-oil-valves').map(row => ({ ...row, effects: row.effects.filter(e => silviaOnOffTags().includes(e.finalElementTag)) }))
+const ceBlocks = [op01Ce.get('causes'), op01CeS2.get('causes'), op01CeS5.get('causes').filter(row => s5Causes.test(row.causeId)), op01CeCross.get('causes'), secondOilValves] as unknown as ReadonlyArray<ReadonlyArray<CeRow>>
 const nodeOf = (row: CeRow): string | undefined => /\[nodeId=([^\]]+)\]$/.exec(row.logicNode)?.[1]
 const effectTemplates = new Set(['LB', 'SB', 'SBV', 'SBE', 'KB'])
 const effectTerminals = new Set(['X', 'LSL', 'LSH'])

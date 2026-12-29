@@ -1,6 +1,6 @@
 // The on/off valve element (TS; interface by SE, xbuild 2026-12-12-s2, unit `interfaces-rc53`; owner Q-PLAN53-4 (a),
 // REL plan-rc53-rc13-rc14): the hub-inlet shutdown valves (op01-s-hub-inlet#shutdownValves, op01-s-esd-segments-s5),
-// Silvia's shutdown and blowdown valves (op01-s-esd-segments) and the compressors' isolation valves (op01-s-compression), the
+// Silvia's shutdown and blowdown valves (op01-s-esd-segments, -s6b), the flare drum's drain valve and the compressors' isolation valves (op01-s-compression), the
 // departing ESD valve and each producer's wing and master (op01-cg-trees-chokes#valves, per-well tags expanded). Travel
 // is a closed-form function of time from the last command (a ramp at the stroke rate towards the commanded end, from the
 // travel at the command), not a state of y. The process reads it at the last scan and holds it to the next: at travel 0
@@ -12,6 +12,8 @@ import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SEsdSegments } from '../../blocks/op01-s-esd-segments.ts'
 import { op01SEsdSegmentsS5 } from '../../blocks/op01-s-esd-segments-s5.ts'
+import { op01SEsdSegmentsS6b } from '../../blocks/op01-s-esd-segments-s6b.ts'
+import { op01SFlareS5 } from '../../blocks/op01-s-flare-s5.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { unsupported } from '../unsupported.ts'
 import { inherentCharacteristic } from './choke.ts'
@@ -27,7 +29,7 @@ export interface OnOffValve {
   readonly strokeTimeOpen_s: number
   readonly strokeTimeClose_s: number
   readonly failAction: FailAction
-  /** Shut in normal running: a blowdown valve. */
+  /** Shut in normal running: a blowdown valve, a drain valve. */
   readonly normallyShut?: true | undefined
   readonly characteristic: string
   /** Absent on 20XV5007's row: that valve adds no resistance while open. */
@@ -51,8 +53,12 @@ const gridSlack = 1e-9 // xbuild:literal numerical: relative float slack on grid
 const failActions: ReadonlyArray<FailAction> = ['fail-closed', 'fail-open', 'fail-in-place']
 
 type ValveRow = Readonly<Record<string, unknown>>
-/** Silvia's rows with a stroke, the hub inlet's first; the check valves of op01-s-compression have none. */
-const silviaRows = (): ReadonlyArray<ValveRow> => ([op01SHubInlet.get('shutdownValves'), op01SEsdSegmentsS5.get('valves'), op01SEsdSegments.get('valves'), op01SCompression.get('valves')] as unknown as ReadonlyArray<ReadonlyArray<ValveRow>>).flat().filter(v => v.failAction !== undefined)
+/** The second shutdown valves in the oil lines from 20VA001 and 20VA002. The block's 20XV1007 and 20XV5012 are decided and not
+ * built on the plant, and 27XV2007 stands on a system that isn't modelled. */
+const secondOilValves = new Set(['OP01.S.20XV1006', 'OP01.S.20XV2006'])
+/** Silvia's rows with a stroke, the hub inlet's first; the check valves of op01-s-compression have none. The flare drum's
+ * drain valve stands shut but while a batch is drained, as a blowdown valve but for a blowdown. */
+const silviaRows = (): ReadonlyArray<ValveRow> => ([op01SHubInlet.get('shutdownValves'), op01SEsdSegmentsS5.get('valves'), op01SEsdSegments.get('valves'), op01SCompression.get('valves'), op01SEsdSegmentsS6b.get('valves').filter(v => secondOilValves.has(v.tag)), [{ ...op01SFlareS5.get('drainValve'), service: 'drain' }]] as unknown as ReadonlyArray<ReadonlyArray<ValveRow>>).flat().filter(v => v.failAction !== undefined)
 // spec: safety/esd-and-blowdown.md#valves
 export const silviaOnOffTags = (): ReadonlyArray<string> => silviaRows().map(v => String(v.tag))
 
@@ -66,12 +72,12 @@ export const onOffValveOf = (tag: string): OnOffValve => {
   const nn = /^OP01\.CG\..*-P(\d{2})$/.exec(tag)?.[1]
   const cg = op01CgTreesChokes.get('valves').filter(v => v.valveClass === 'shutdown-final-element' && `OP01.CG.${nn === undefined ? v.tag : v.tag.replace('{nn}', nn)}` === tag)
   const rows = [...silviaRows().filter(v => v.tag === tag), ...cg] as ReadonlyArray<ValveRow>
-  if (rows.length !== 1) throw new Error(`unsupported: ${tag} is not one on/off valve of op01-s-hub-inlet#shutdownValves, op01-s-esd-segments(-s5)#valves, op01-s-compression#valves or op01-cg-trees-chokes#valves (found ${rows.length})`)
+  if (rows.length !== 1) throw new Error(`unsupported: ${tag} is not one on/off valve of op01-s-hub-inlet#shutdownValves, op01-s-esd-segments(-s5, -s6b)#valves, op01-s-compression#valves, op01-s-flare-s5#drainValve or op01-cg-trees-chokes#valves (found ${rows.length})`)
   const row = rows[0]!
   const stroke = (key: string): number => typeof row[key] === 'number' && row[key] > 0 ? row[key] : unsupported('code-on-off-valve', `${tag}.${key} (absent or not positive)`)
   const failAction = failActions.find(f => f === row.failAction) ?? unsupported('code-on-off-valve', `${tag}.failAction ${String(row.failAction)}`)
   const xgl = row.limitSwitchClosedTravel_fraction, xgh = row.limitSwitchOpenTravel_fraction, C = row.flowCoefficientMax_m2
-  return { tag, strokeTimeOpen_s: stroke('strokeTimeOpen_s'), strokeTimeClose_s: stroke('strokeTimeClose_s'), failAction, ...(row.service === 'blowdown' ? { normallyShut: true as const } : {}), characteristic: String(row.characteristic), limitSwitchOpenTravel_fraction: typeof xgh === 'number' ? xgh : undefined, flowCoefficientMax_m2: typeof C === 'number' ? C : undefined, limitSwitchClosedTravel_fraction: typeof xgl === 'number' ? xgl : undefined, label: onOffLabel }
+  return { tag, strokeTimeOpen_s: stroke('strokeTimeOpen_s'), strokeTimeClose_s: stroke('strokeTimeClose_s'), failAction, ...(row.service === 'blowdown' || row.service === 'drain' ? { normallyShut: true as const } : {}), characteristic: String(row.characteristic), limitSwitchOpenTravel_fraction: typeof xgh === 'number' ? xgh : undefined, flowCoefficientMax_m2: typeof C === 'number' ? C : undefined, limitSwitchClosedTravel_fraction: typeof xgl === 'number' ? xgl : undefined, label: onOffLabel }
 }
 
 /** The guard: each stroke time is a whole number of `scanPeriod_s` (within floating-point slack), else `unsupported`

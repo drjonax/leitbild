@@ -40,6 +40,8 @@ export interface PlatformElements {
    * follows its orders. The last order stands and is followed when the fault goes. */
   readonly fail: (tag: string, fault: ValveFault | undefined, at_s: number, travel_fraction?: number) => void
   readonly failAction: (tag: string) => FailAction | undefined
+  /** Open, and one that stands shut in normal running (blowdown, drain): the model has no flow through it. */
+  readonly openWithoutFlow: (tag: string) => boolean
   /** The last order to the valve, whatever a fault makes of it. */
   readonly ordered: (tag: string) => OnOffCommand
   /** The valves' conflicts that stand, not yet reset; found once a scan, after its orders (`supervise`). */
@@ -125,6 +127,7 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
       states.set(tag, fault === 'stuck' ? { travelAtCommand: travel(tag), command: 'held', at_s } : onOffCommand(valveOf(tag), states.get(tag)!, 'de-energise', at_s))
     },
     failAction: tag => valves.get(tag)?.failAction,
+    openWithoutFlow: tag => valveOf(tag).normallyShut === true && travel(tag) > 0,
     ordered: tag => faulted.get(tag) ?? states.get(tag)!.command,
     conflicts: tag => supervised.get(tag)?.raised ?? [],
     supervise: () => { for (const [tag, s] of supervised) supervised.set(tag, supervise(s, valves.get(tag)!, feedback(tag), now)) },
