@@ -116,3 +116,7 @@ Three repairs at `13XV0010`, all to follow the pages (`1185d99`); no formula or 
 **RC-14 at rf1, whole run** with `newton=100,flash=10,blend=1000,step=5,halfLine=1` (`trial-settings-RC-14-rf1.json`). **A trial: the settings aren't approved, and the receipt is never pin-valid.** All five keys are inside: peak 691 Pa from the reference, wells shut 30.1 s after the trip, three counts 0. Trip at 2 427.5 s (2 343.3 with the whole line). 2 460 s in 318 s by the clock.
 
 **The same with a faster flash** (`6ead52d`: flash and split on flat arrays, identical to the last bit). RC-14 on the candidate settings with a 500 Pa blend: all five keys inside, peak 605 Pa from the reference, trip at 2 427.6 s, 87 s by the clock (298 s with the old code in the same half hour). A trial in the same sense as above.
+
+**Long steps repaired** (`735ebd2`). They had lost alarms: the third crossing in valve-shuts, and in RC-14 two repeats of the high-high alarms after the wells had shut. There is now no long step where a value would reach an alarm or trip limit within 10 s at its present rate. RC-14 with its alarm list gives the same 69 entries in the same order with steps up to 5 s and with 0.1 s. A crossing as thin as 0.11 kPa can't be guaranteed at every setting.
+
+`trial-settings-RC-14-rf1.json` is now the whole run on `735ebd2` with `newton=100,flash=10,blend=500,step=5,halfLine=1`: all five keys inside, peak 605 Pa from the reference, trip at 2 427.6 s, 65 s by the clock. It replaces the first run with a 1 000 Pa blend. Still a trial.
