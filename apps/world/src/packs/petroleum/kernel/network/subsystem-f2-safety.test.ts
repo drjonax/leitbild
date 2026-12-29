@@ -153,6 +153,25 @@ describe('Carl-Gustaf armed at rf1 (RC-14 field arming): a live 13PT0011 at ever
     expect(Math.max(...part.steady.safety!().valves.filter(v => v.tag !== 'OP01.CG.13XV0010').map(v => v.closed_s!))).toBeCloseTo(351 * scan, 9)
     expect(part.steady.wells!()).toEqual([])
   })
+  test('E-2 at a choke: put at 0 at a scan the producer is shut in; off the stop at a later one it flows from the curve again', () => {
+    const cg = createCarlGustafF2({ plantId: 'CG', ports: [{ portId: 'prod-out', kind: 'production', usedInS1: false }], producers: 2 }, { table, pointId: 'rf1', flash: { tolerance: 1e-14, maxIterations: 30 }, scales: { inflow_mol_per_s: 1, heatCapacity_W_per_K: 1 } })
+    const x = new Float64Array(cg.size), P01 = cg.size - 2, flowing = () => cg.steady.wells!().map(w => w.wellId)
+    const at = (travel: number) => { x[P01] = travel; cg.steady.rest!(x); cg.setState(x); cg.evaluate(0, x) }
+    cg.steady.startGuess('rf1', x); cg.setState(x); cg.evaluate(0, x)
+    cg.steady.applyOpenings(Float64Array.of(0, x[P01 + 1]!)); at(1e-3)
+    expect([x[P01], flowing()]).toEqual([0, ['OP01.CG.P02']])
+    cg.steady.applyOpenings(Float64Array.of(0.5, x[P01 + 1]!)); at(0.45)
+    expect(flowing()).toEqual(['OP01.CG.P01', 'OP01.CG.P02'])
+    const [first, second] = cg.steady.wells!()
+    expect(first!.rate_Sm3_per_s).toBeGreaterThan(second!.rate_Sm3_per_s) // at 0.45 against the start's opening
+  })
+  test('its trees opened again, every producer flows again', () => {
+    const before = part.steady.safety!().valves.filter(v => v.command === 'closed').length
+    const saved = part.steady.saveState!() as { elements: { states: Map<string, object> } }
+    part.steady.loadState!({ ...saved, elements: { ...saved.elements, states: new Map([...saved.elements.states].map(([tag]) => [tag, { travelAtCommand: 0, command: 'open', at_s: 352 * scan }])) } } as never)
+    part.scan(353 * scan, () => {})
+    expect([before, part.steady.wells!().length]).toEqual([8, 4])
+  })
   test('armed twice refuses', () => expect(outcome(() => part.steady.arm!(rc14, part.values))).toBe('unsupported'))
 })
 
