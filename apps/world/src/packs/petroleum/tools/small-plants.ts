@@ -19,7 +19,7 @@ import { slugCatcherGeometry, slugCatcherLevels } from '../kernel/equipment/slug
 import { directionOnlyLabel, directionOnlySetting, directionOnlyUpdate, gasLinkFlow, heldDropLiquid, heldDropLiquidFlow, type DirectionOnlyState, type GasLink } from '../kernel/equipment/valve.ts'
 import { compartmentVolume } from '../kernel/equipment/vessel.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../kernel/inventory/f2-types.ts'
-import { drawPhase, f2InventoryStart, f2InventoryView } from '../kernel/inventory/inventory-f2.ts'
+import { drawLayer, drawPhase, f2InventoryStart, f2InventoryView } from '../kernel/inventory/inventory-f2.ts'
 import { evaluateAlarm, type AlarmPoint } from '../kernel/logic/alarms.ts'
 import { applyWrite, loopRow, scanController, startController, valveDemands, type ControllerState } from '../kernel/logic/controllers.ts'
 import type { Indication, VariableId } from '../kernel/measurement/measurement.ts'
@@ -172,12 +172,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     }
     const read = (id: string): number => (id === `pressure.${slug}` ? view!.state.pressure_Pa : id === `level.${slug}` ? view!.levels_m!.level : id === `interfaceLevel.${slug}` ? view!.levels_m!.interfaceLevel : unsupportedPort('test-hub', id))
     const indication = (id: VariableId): Indication => ({ tag: id, variableId: id, value: read(id), sampled_s: now_s })
-    const liquid = (tag: string, phase: 'oil' | 'aqueous', h: number): InventoryFlow => {
-      const p = view!.state.phases.find(q => q.phase === phase)
-      // An outlet that draws a lost layer is E-6: `drawPhase` says so.
-      if (p === undefined) return drawPhase(view!.state, phase, 1)
-      return drawPhase(view!.state, phase, heldDropLiquidFlow(heldDropLiquid(tag, T.liquidDrop_Pa), h, p.massDensity_kg_per_m3) * p.massDensity_kg_per_m3 / p.molarMass_kg_per_mol)
-    }
+    const liquid = (tag: string, phase: 'oil' | 'aqueous', h: number): InventoryFlow => drawLayer(view!, phase, h, density => heldDropLiquidFlow(heldDropLiquid(tag, T.liquidDrop_Pa), h, density))
     const none = (): InventoryFlow => ({ component_mol_per_s: new Float64Array(nc), enthalpy_W: 0 })
     const shut = (tag: OnOffTag) => elements.get(tag)!.shut
     const draws = (yy: Float64Array): InventoryFlow[] => [

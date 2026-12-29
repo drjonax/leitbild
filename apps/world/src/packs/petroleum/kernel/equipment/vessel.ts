@@ -5,7 +5,6 @@
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import { ValidityEvent } from '../properties/validity.ts'
-import { unsupported } from '../unsupported.ts'
 
 /** The two compartments of a weir vessel: the separation section (upstream of the weir) and the oil bay. */
 export type Compartment = 'separation' | 'oilBay' | 'shell'
@@ -89,12 +88,14 @@ export const compartmentVolume = (geometry: ShellGeometry & Partial<VesselGeomet
   }
 }
 
-/** h from V by safeguarded Newton with bisection; a volume outside [0, full] is a validity event. */
+/** h from V by safeguarded Newton with bisection; a volume outside [0, full] is a validity event. An empty compartment has
+ * its level at the bottom: a layer is lost (E-6) only where an outlet draws it (inventory-f2.ts `drawLayer`), else absent (E-14). */
 // spec: model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel
 export const compartmentLevel = (geometry: ShellGeometry & Partial<VesselGeometry>, compartment: Compartment, volume_m3: number): number => {
   const D = geometry.internalDiameter_m
   const full = compartmentVolume(geometry, compartment, D).volume_m3
-  if (!(volume_m3 > 0)) throw new ValidityEvent('layer-lost', `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} is not above 0`)
+  if (!(volume_m3 >= 0)) throw new ValidityEvent('layer-lost', `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} is negative`)
+  if (volume_m3 === 0) return 0
   if (!(volume_m3 < full)) throw new ValidityEvent('gas-space-lost', `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} fills the compartment (${full} m3)`)
   let lo = 0
   let hi = D
@@ -112,13 +113,15 @@ export const compartmentLevel = (geometry: ShellGeometry & Partial<VesselGeometr
   throw new Error(`level of ${geometry.vesselTag} ${compartment} at ${volume_m3} m3 did not converge`)
 }
 
-/** OE-06: the aqueous volume fills the boot first, h_I = −(H_b − V^a/A_b); past the boot (E-4, not located in RC-47)
- * raises. The boot's aqueous is not in the shell. */
+/** OE-06: the aqueous volume fills the boot first, h_I = −(H_b − V^a/A_b); past the boot (E-4) the rest lies on the
+ * separation section's bottom and h_I follows OE-05 there. An empty boot reads its bottom (E-14). E-4 is not located:
+ * the level is continuous there and only its slope changes. */
 // spec: model/operating-equations.md#oe-06-boot
-export const bootInterface = (geometry: ShellGeometry, boot: NonNullable<VesselGeometry['boot']>, aqueous_m3: number): { readonly interfaceLevel_m: number; readonly shellAqueous_m3: number } => {
+export const bootInterface = (geometry: ShellGeometry & Partial<VesselGeometry>, boot: NonNullable<VesselGeometry['boot']>, aqueous_m3: number): { readonly interfaceLevel_m: number; readonly shellAqueous_m3: number } => {
   const area = Math.PI * boot.internalDiameter_m ** 2 / 4 // xbuild:literal circle area
-  if (!(aqueous_m3 > 0)) throw new ValidityEvent('layer-lost', `aqueous volume ${aqueous_m3} m3 of ${geometry.vesselTag} is not above 0 (boot empty)`)
-  if (!(aqueous_m3 < area * boot.height_m)) return unsupported('a later case (E-4 location)', `the interface of ${geometry.vesselTag} leaving the boot (${aqueous_m3} m3 of ${area * boot.height_m})`)
+  if (!(aqueous_m3 >= 0)) throw new ValidityEvent('layer-lost', `aqueous volume ${aqueous_m3} m3 of ${geometry.vesselTag} is negative`)
+  const shellAqueous_m3 = aqueous_m3 - area * boot.height_m
+  if (shellAqueous_m3 > 0) return { interfaceLevel_m: compartmentLevel(geometry, 'separation', shellAqueous_m3), shellAqueous_m3 }
   return { interfaceLevel_m: -(boot.height_m - aqueous_m3 / area), shellAqueous_m3: 0 }
 }
 

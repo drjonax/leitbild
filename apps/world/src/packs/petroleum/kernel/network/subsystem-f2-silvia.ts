@@ -24,7 +24,7 @@ import { slugCatcherGeometry, slugCatcherLevels } from '../equipment/slug-catche
 import { directionOnlyLabel, directionOnlySetting, directionOnlyUpdate, gasLinkFlow, heldDropLiquid, heldDropLiquidFlow, type DirectionOnlyState, type GasLink } from '../equipment/valve.ts'
 import { compartmentVolume, vesselGeometry, vesselLevels } from '../equipment/vessel.ts'
 import { f2InventoryDerivative, f2StateLayout, type F0Boundary, type F0BoundaryCrossing, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
-import { drawPhase, f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
+import { drawLayer, drawPhase, f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
 import { loopRow, rc47LoopTags, scanController, startController, valveDemands, type ControllerState } from '../logic/controllers.ts'
 import { createMeasurement, type Measurement } from '../measurement/measurement.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
@@ -126,15 +126,11 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     guesses = [v5, v2].map(v => ({ pressure_Pa: v!.state.pressure_Pa, temperature_K: v!.state.temperature_K }))
   }
   const phaseOf = (v: F2InventoryView, phase: 'gas' | 'oil' | 'aqueous') => v.state.phases.find(p => p.phase === phase) ?? unsupportedPort(plantId, `${phase} in ${v.volumeId}`)
-  const liquid = (tag: string, v: F2InventoryView, phase: 'oil' | 'aqueous', h: number) => {
-    const at = phaseOf(v, phase)
-    const q = heldDropLiquidFlow(heldDropLiquid(tag, dropOf(tag, v.state.pressure_Pa)), h, at.massDensity_kg_per_m3)
-    return drawPhase(v.state, phase, (q * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
-  }
-  const referenced =(tag: string, v: F2InventoryView, h: number) => {
-    const ref = referenceOf(tag, v.volumeId, 'aqueous'), at = phaseOf(v, 'aqueous')
-    const q = ref.flow_m3_per_s * inherentCharacteristic(ref.characteristic, h) / inherentCharacteristic(ref.characteristic, ref.opening_fraction)
-    return drawPhase(v.state, 'aqueous', (q * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
+  const liquid = (tag: string, v: F2InventoryView, phase: 'oil' | 'aqueous', h: number) =>
+    drawLayer(v, phase, h, density => heldDropLiquidFlow(heldDropLiquid(tag, dropOf(tag, v.state.pressure_Pa)), h, density))
+  const referenced = (tag: string, v: F2InventoryView, h: number) => {
+    const ref = referenceOf(tag, v.volumeId, 'aqueous')
+    return drawLayer(v, 'aqueous', h, () => ref.flow_m3_per_s * inherentCharacteristic(ref.characteristic, h) / inherentCharacteristic(ref.characteristic, ref.opening_fraction))
   }
   const travel = (tag: string) => y[travelAt[valveTags.indexOf(tag)]!]!
   const outflows = () => {
@@ -197,8 +193,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     }
     last = o
     f2InventoryDerivative(inv5, [inflows.get(config.inletPortId) ?? unsupportedPort(plantId, config.inletPortId), o.pv, o.oil5, o.aq5], dy)
-    const v = phaseOf(v2!, 'oil').molarVolume_m3_per_mol
-    f2InventoryDerivative(inv2, [o.heated.flow, o.mpGas, o.oil2, o.water2, ...back], dy, weir_m3_per_s / v + o.oil2.component_mol_per_s.reduce((s, n) => s + n, 0))
+    const overWeir = weir_m3_per_s === 0 ? 0 : weir_m3_per_s / phaseOf(v2!, 'oil').molarVolume_m3_per_mol // no oil layer (E-14), no flow over the weir
+    f2InventoryDerivative(inv2, [o.heated.flow, o.mpGas, o.oil2, o.water2, ...back], dy, overWeir + o.oil2.component_mol_per_s.reduce((s, n) => s + n, 0))
     travels.forEach((t, k) => { dy[travelAt[k]!] = chokeTravelDerivative(t, demands.get(valveTags[k]!) ?? NaN, yy[travelAt[k]!]!) })
   }
   const silviaState = () => ({ drops: [...drops], guesses, demands, outputs, mpGas_mol_per_s, controllers, check, hold, lastRest, f0, run, condensateMax_m3_per_s: condensate.max_m3_per_s, elements: elements.saveState(), measurement: measurement.saveState(), safety: armed?.safety.saveState() })

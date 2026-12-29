@@ -36,7 +36,11 @@ export const f2InventoryView = (layout: F2InventoryLayout, y: Float64Array, face
   const volume = (phase: 'oil' | 'aqueous') => { const p = phaseOf(state, phase); return p === undefined ? 0 : p.at.moles * p.at.molarVolume_m3_per_mol }
   if (layout.kind === 'vessel') return { volumeId: layout.volumeId, kind: layout.kind, state, levels_m: levels({ oil_m3: volume('oil'), aqueous_m3: volume('aqueous') }) }
   const bay = y[offset + nc + 1]!
-  const oil = phaseOf(state, 'oil') ?? lost('oil', `in ${layout.volumeId} to hold the oil bay`)
+  const oil = phaseOf(state, 'oil')
+  if (oil === undefined) { // the oil layer absent (E-14): an empty bay, or a lost one
+    if (bay !== 0) lost('oil', `in ${layout.volumeId} to hold the oil bay`)
+    return { volumeId: layout.volumeId, kind: layout.kind, state, levels_m: levels({ oil_m3: 0, aqueous_m3: volume('aqueous'), oilBay_m3: 0 }) }
+  }
   if (!(bay >= 0 && bay <= oil.at.moles)) throw new ValidityEvent('layer-lost', `oil-bay moles ${bay} outside [0, ${oil.at.moles}], the oil phase (OE-07)`)
   const v = oil.at.molarVolume_m3_per_mol
   return { volumeId: layout.volumeId, kind: layout.kind, state, levels_m: levels({ oil_m3: (oil.at.moles - bay) * v, aqueous_m3: volume('aqueous'), oilBay_m3: bay * v }) }
@@ -52,6 +56,15 @@ export const drawPhase = (state: FlashState, phase: TablePhase, rate_mol_per_s: 
   const scale = rate_mol_per_s / p.at.moles
   return { component_mol_per_s: p.x.map(n => -n * scale), enthalpy_W: -rate_mol_per_s * p.at.molarEnthalpy_J_per_mol }
 }
+
+/** A vessel's liquid layer drawn through its outlet valve at `opening`: `flow_m3_per_s` of the layer's density. A layer that
+ * is absent gives no flow while the outlet is at its closed stop (E-14); an open outlet has lost it (E-6). */
+// spec: model/operating-equations.md#validity-limits
+export const drawLayer = (view: F2InventoryView, phase: 'oil' | 'aqueous', opening: number, flow_m3_per_s: (massDensity_kg_per_m3: number) => number): InventoryFlow => inVolume(view.volumeId, () => {
+  const at = view.state.phases.find(p => p.phase === phase)
+  if (at === undefined) return opening > 0 ? lost(phase, 'at an open outlet') : { component_mol_per_s: new Float64Array(view.state.held.split.moles[0]!.length), enthalpy_W: 0 }
+  return drawPhase(view.state, phase, (flow_m3_per_s(at.massDensity_kg_per_m3) * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
+})
 
 /** y0 of one inventory at (p, T) with feed composition z: a vessel holds `liquids` (oil and aqueous at the split's
  * phase compositions, gas filling the rest; a weir vessel's bay as bay_mol); a pipe cell holds `liquids` where given

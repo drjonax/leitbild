@@ -12,6 +12,7 @@
 // Speed is simulated seconds per second of this process's CPU, for busy and calm stretches apart; the start isn't in it.
 import { createBdf2Integrator, type Bdf2Options, type F2AdvanceReport, type F2Integrator } from '../kernel/network/integrator-f2.ts'
 import { op01SHubInlet } from '../blocks/op01-s-hub-inlet.ts'
+import type { AbsentLayer } from '../kernel/network/field.ts'
 import { molarMassesAtPin } from '../kernel/properties/molar-mass.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { UnsupportedError } from '../kernel/unsupported.ts'
@@ -83,7 +84,7 @@ export interface SmallTestResult {
   /** Largest over the run: what the plant holds against its start and all that crossed its edge. */
   readonly mass_fraction: number; readonly energy_K: number
   readonly work: Readonly<Record<Kind, Work>>; readonly states: number
-  readonly samples: ReadonlyArray<Readonly<Record<string, number>>>; readonly events: ReadonlyArray<PlantEvent>
+  readonly samples: ReadonlyArray<Readonly<Record<string, number>>>; readonly events: ReadonlyArray<PlantEvent>; readonly absentLayers: ReadonlyArray<AbsentLayer>; readonly droppedPhases: ReadonlyArray<string>
 }
 
 const cpu = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1e6 } // xbuild:literal microseconds
@@ -149,7 +150,7 @@ export const runSmallTest = (name: string, options: SmallTestOptions): SmallTest
     stop = { t_s: round(field.time_s(), 6), reason: error instanceof ValidityEvent ? error.reasonId : error instanceof TooSlow ? 'too-slow' : 'unsupported', message: error.message } // xbuild:literal report digits
     sample()
   }
-  return { test: name, what: test.what, shows: test.shows, options, finished: stop === undefined, stop, simulated_s: field.time_s(), end_s, start_cpu_s, mass_fraction, energy_K: energy_J / kelvin, work, states: field.system.size, samples, events: plant.events }
+  return { test: name, what: test.what, shows: test.shows, options, finished: stop === undefined, stop, simulated_s: field.time_s(), end_s, start_cpu_s, mass_fraction, energy_K: energy_J / kelvin, work, states: field.system.size, samples, events: plant.events, absentLayers: field.absentLayers(), droppedPhases: field.droppedPhases() }
 }
 
 const speed = (w: Work) => (w.cpu_s > 0 ? round(w.simulated_s / w.cpu_s, 3) : NaN) // xbuild:literal report digits
@@ -160,6 +161,8 @@ export const describeResult = (r: SmallTestResult, quiet: boolean): string => {
   for (const k of ['busy', 'calm'] as const) { const w = r.work[k]; lines.push(`  ${k}: ${w.simulated_s} s in ${round(w.cpu_s, 3)} s, ${w.steps} steps, ${w.newtonIterations} Newton iterations, ${w.jacobianBuilds} Jacobians, ${w.evaluations} evaluations`) } // xbuild:literal report digits
   lines.push(`  start: ${round(r.start_cpu_s, 3)} s, ${r.states} states`) // xbuild:literal report digits
   for (const e of r.events) lines.push(`  ${e.t_s.toFixed(1).padStart(8)} s  ${e.kind.padEnd(7)}  ${e.what}`) // xbuild:literal report width
+  for (const a of r.absentLayers) lines.push(`  ${a.t_s.toFixed(1).padStart(8)} s  absent   ${a.phase} in ${a.volumeId} (${a.reason})`) // xbuild:literal report width
+  if (r.droppedPhases.length > 0) lines.push(`  INVALID RUN, phases dropped from the balance: ${r.droppedPhases.join(', ')}`)
   const keys = Object.keys(r.samples[0]!)
   lines.push(`  ${keys.join(' | ')}`, ...r.samples.map(s => `  ${keys.map(k => s[k]).join(' | ')}`))
   return lines.join('\n')

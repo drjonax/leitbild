@@ -74,12 +74,12 @@ describe('20VA001 inventory at plateau', () => {
     expect(dy[layout.nc]!).toBeCloseTo((view.weirFlow_m3_per_s - oil) / view.molarVolume_m3_per_mol.oil, 9)
   })
 
-  test('refusals: reverse draw, a vessel without a weir, an empty oil bay (E-6)', () => {
+  test('refusals: reverse draw, a vessel without a weir, an oil bay drawn past empty (E-6)', () => {
     const dy = new Float64Array(layout.nc + 1)
     expect(() => inventoryDerivative(layout, view, new Float64Array(layout.nc), [{ phase: 'oil', flow_m3_per_s: -1 }], dy)).toThrow('unsupported')
     expect(() => inventoryView({ ...layout, partition: false }, y, face, table.layout.grid, geometry, held)).toThrow('unsupported')
     const dry = Float64Array.from(y)
-    dry[layout.nc] = 0 // an empty oil bay: the oil outlet's layer is lost
+    dry[layout.nc] = -1e-9 // drawn past empty: the oil outlet's layer is lost
     let reason = 'none'
     try { inventoryView(layout, dry, face, table.layout.grid, geometry, held) } catch (error) { reason = error instanceof ValidityEvent ? `${error.reasonId} at ${error.volumeId}` : String(error) }
     expect(reason).toBe('layer-lost at 20VA001')

@@ -200,6 +200,9 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   /** Run validity (CDR): each phase, with its volume, that the split gave at an accepted state and the balance lacked.
    * Its length is the count; above 0 no gate key may be read from the run. */
   readonly droppedPhases: () => ReadonlyArray<string>
+  /** E-14 `layer-absent`, logged: a vessel's liquid layer absent at the start or gone at an accepted step. A layer whose
+   * outlet still drew is E-6 instead, raised before the step is accepted. */
+  readonly absentLayers: () => ReadonlyArray<AbsentLayer>
   /** Q-LOGSCOPE interim (a): every state of the last accepted evaluation kept in `loggedStates`, marked `sampledAt_s`. */
   readonly sampleLoggedStates: (t_s: number) => void
   /** A read of the running field (a query): `read` runs, then every part's held state, warm-start guesses included,
@@ -230,6 +233,7 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   readonly loadState: (saved: SavedField) => void
 }
 export interface SavedField { readonly kind: 'petroleum.f2-test-state'; readonly pointId: string; readonly tableSha256: string; readonly time_s: number; readonly y: Float64Array; readonly parts: Readonly<Record<string, unknown>>; readonly traces: ReadonlyArray<Uint8Array | undefined>; readonly iteration: SavedIteration | undefined }
+export interface AbsentLayer { readonly event: 'layer-absent'; readonly t_s: number; readonly volumeId: string; readonly phase: 'oil' | 'aqueous'; readonly reason: 'initialisation' | 'zero volume at the closed stop' }
 export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined }
 
 const refuse = (what: string): never => unsupported('no case (templates/parameters-and-ports.md#what-crossing-a-port-means)', what)
@@ -278,6 +282,16 @@ export const createConnectedField = (
   let starting = false, reading = false
   const observers = new Set<RunObserver>()
   const presence = createPresenceLog(), stateLog = createStateLog(), dropped = createDroppedCount()
+  const vessels = new Set(parts.flatMap(part => (part.steady.inventories ?? []).flatMap(inv => (inv.kind === 'vessel' || inv.kind === 'weir-vessel' ? [inv.volumeId] : []))))
+  const absent: AbsentLayer[] = [], layersOf = new Map<string, ReadonlyArray<string>>()
+  const logAbsent = (t_s: number) => {
+    for (const v of parts.flatMap(part => part.steady.phaseState())) {
+      if (!vessels.has(v.volumeId)) continue
+      const before = layersOf.get(v.volumeId)
+      for (const phase of ['oil', 'aqueous'] as const) if (!v.phases.includes(phase) && (before === undefined || before.includes(phase))) absent.push({ event: 'layer-absent', t_s, volumeId: v.volumeId, phase, reason: before === undefined ? 'initialisation' : 'zero volume at the closed stop' })
+      layersOf.set(v.volumeId, v.phases)
+    }
+  }
   const derivative = (t_s: number, x: Float64Array, dy: Float64Array) => {
     last = { t_s, mismatches: [], states: [] }
     const { mismatches, states } = collectPresenceMismatches(() => rhs(t_s, x, dy))
@@ -315,7 +329,7 @@ export const createConnectedField = (
     accepted: (t_s, x) => {
       if (last.y === undefined || last.y.some((v, i) => v !== x[i])) derivative(t_s, x, new Float64Array(size))
       parts.forEach(part => part.steady.accepted?.(t_s))
-      if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s); dropped.add(last.states) }
+      if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s); dropped.add(last.states); logAbsent(t_s) }
       if (!starting) for (const o of observers) o.accepted?.(t_s, x)
     },
     // The log's evaluation is itself a read: every part's state and warm start are put back after it, so logging changes
@@ -405,6 +419,7 @@ export const createConnectedField = (
     presenceMismatches: () => presence.states(),
     loggedStates: () => stateLog.states(),
     droppedPhases: () => dropped.list(),
+    absentLayers: () => [...absent],
     sampleLoggedStates: t_s => stateLog.sample(t_s),
     preserve: read => {
       const saved = { y: Float64Array.from(y), last, reading }, restores = parts.map(part => part.steady.keep())
