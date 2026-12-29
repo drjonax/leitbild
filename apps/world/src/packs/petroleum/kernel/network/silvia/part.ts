@@ -4,6 +4,10 @@
 // connection's flow, from the two nozzles it joins. Every flow is in kg/s, positive from `from` to `to`.
 import { quantityOf } from '../variables.ts'
 
+/** A pressure or level that isn't the saved one after loading: another version of the part finds another from the same mass. */
+export interface LoadJump { readonly partId: string; readonly variableId: string; readonly unit: string; readonly saved: number; readonly loaded: number }
+const sameNumber = 1e-9 // xbuild:literal numerical: above the rounding of a value found again from its masses, relative
+
 /** A value that only a more detailed part has. It is said, never replaced by a number. */
 export const notCalculated = 'not calculated'
 export type Calculated<T> = T | typeof notCalculated
@@ -94,7 +98,9 @@ export interface JoinedParts {
   /** All mass in the parts, kg, boundaries' received less given included: constant to rounding. */
   readonly mass_kg: () => number
   readonly save: () => Readonly<Record<string, ReadonlyArray<SavedValue>>>
-  readonly load: (saved: Readonly<Record<string, ReadonlyArray<SavedValue>>>) => void
+  /** The masses decide, so a part of another version may stand at another pressure or level than the saved: each such jump
+   * goes to `log`, and none is refused for its size. */
+  readonly load: (saved: Readonly<Record<string, ReadonlyArray<SavedValue>>>, log: (jump: LoadJump) => void) => void
 }
 
 const once = (names: ReadonlyArray<string>, what: string): void => {
@@ -146,11 +152,17 @@ export const joinParts = (parts: ReadonlyArray<SilviaPart>, signal: { readonly h
     streams: () => flows(state()),
     mass_kg: () => parts.reduce((sum, part) => sum + part.massTags.reduce((n, tag) => n + read(tag), 0), 0),
     save: () => Object.fromEntries(parts.map(part => [part.partId, part.save()])),
-    load: saved => {
+    load: (saved, log) => {
       for (const part of parts) {
         const own = saved[part.partId]
         if (own === undefined) throw new Error(`unsupported: the saved state lacks the part ${part.partId}`)
         part.load(own)
+        for (const { variableId, unit, value } of own) {
+          const { quantity } = quantityOf(variableId)
+          if (value === notCalculated || !part.tags.gives.includes(variableId) || (quantity !== 'pressure' && quantity !== 'level')) continue
+          const loaded = part.value(part.state(), variableId)
+          if (!(Math.abs(loaded - value) <= sameNumber * Math.max(Math.abs(loaded), Math.abs(value)))) log({ partId: part.partId, variableId, unit, saved: value, loaded })
+        }
       }
     },
   }
