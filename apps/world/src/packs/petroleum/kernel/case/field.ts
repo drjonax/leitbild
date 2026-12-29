@@ -165,6 +165,8 @@ export interface ConnectedFieldOptions {
   readonly online?: ReadonlyArray<boolean> | undefined
   /** RC-52 (D2-40): 20VA002's p held in the run, the MP gas draw the unknown (`MP p held (W2-23)`); D2-17's held rate otherwise. */
   readonly mpPressureHeld?: true | undefined
+  /** The run goes on with a warning at the edges of `warnedReasons` (validity.ts); it stops there otherwise. */
+  readonly goOnWithWarnings?: boolean | undefined
 }
 
 /** NUM-03: a connection item (its references read to values, `fieldConnectionOf`) as the kernel's instance. The line's
@@ -219,5 +221,5 @@ export const fieldFromConnectedPlatforms = (platforms: ReadonlyArray<PlatformIns
   const hub = createSilviaF2({ plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, feed, mpPressureHeld: options.mpPressureHeld, alarms: f2AlarmsOf(options.alarmIds, 'silvia') }, context)
   const lineF2 = createLineF2({ itemId: item.itemId, from: { plantId: cg.plantId, portId: item.from.portIds[0]! }, to: { plantId: silvia.plantId, portId: item.to.portIds[0]! }, line, cells: options.cells,
     volumes: { from: 'OP01.CG.production-manifold', to: 'OP01.S.20VA005' }, segments: { from: 'cg-topsides', line: 'interfield-line', to: 'hub-inlet-train' } }, context)
-  return createConnectedField([carlGustaf, hub], [lineF2], { integrator: createBdf2Integrator(options.integrator), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId: options.pointId, start: options.start })
+  return createConnectedField([carlGustaf, hub], [lineF2], { integrator: createBdf2Integrator(options.integrator), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId: options.pointId, start: options.start, goOnWithWarnings: options.goOnWithWarnings })
 }

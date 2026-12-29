@@ -1,7 +1,7 @@
 // The small tests' runner on its shortest test, and the seeded fault that accepts the dropped-phase count (CDR, Run
 // validity): a run with one phase left out of one volume's balance on purpose reads 1, the same run without it 0.
 import { afterEach, describe, expect, test } from 'bun:test'
-import { rc47Settings } from '../kernel/case/rc47.ts'
+import { f2SettingsByName, rc47Settings } from '../kernel/case/rc47.ts'
 import { slugCatcherGeometry } from '../kernel/equipment/slug-catcher.ts'
 import { compartmentVolume } from '../kernel/equipment/vessel.ts'
 import { createBdf2Integrator } from '../kernel/network/integrator-f2.ts'
@@ -10,7 +10,7 @@ import { loadPropertyTableS2 } from '../kernel/properties/table-s2/adapter.ts'
 import { seedDroppedPhase, solveUV } from '../kernel/properties/uv.ts'
 import { buildSmallPlant, hubValves } from './small-plants.ts'
 
-const vessel = () => buildSmallPlant({ line: false, seabedCells: 1, riserCells: 1, newtonFactor: 1, limits: [], integrator: newton => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton: { ...rc47Settings().newton, ...newton } }) })
+const vessel = () => buildSmallPlant({ line: false, seabedCells: 1, riserCells: 1, newtonFactor: 1, limits: [], integrator: newton => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton: { ...rc47Settings(f2SettingsByName.fine).newton, ...newton } }) })
 afterEach(() => { seedDroppedPhase() })
 
 describe('phases dropped from the balance, counted on a slug catcher at the test feed', () => {

@@ -8,7 +8,7 @@ import type { LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { solvePS, type FlashSettings, type FlashState } from '../properties/uv.ts'
-import { ValidityEvent } from '../properties/validity.ts'
+import { warnOrStop } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
 import { lowDropFlow, trialDonorBlend_Pa } from './low-drop.ts'
 import { gammaXT, gasFormShare, hemChokeFlux, hemCriticalRatio, hemFlow, hy4Law, iecGasFlow, inherentCharacteristic, mixtureOfState, type MultiphaseLaw, type PsFlash } from './choke.ts'
@@ -159,7 +159,7 @@ const carried = (lump: PhaseLump, massFlow: number, into: { moles: Float64Array;
 }
 
 const faceState = (face: LineFace, a: FlashState, b: FlashState, W: number, area: number) => {
-  for (const [s, c] of [[a, face.from], [b, face.from + 1]] as const) if (!(s.gasVolumeFraction > 0)) throw new ValidityEvent('line-cell-liquid-full', `cell ${c + 1} has gas fraction ${s.gasVolumeFraction} (E-13)`)
+  for (const [s, c] of [[a, face.from], [b, face.from + 1]] as const) if (!(s.gasVolumeFraction > 0)) warnOrStop('line-cell-liquid-full', `cell ${c + 1}`, `cell ${c + 1} has gas fraction ${s.gasVolumeFraction} (E-13)`)
   const [la, lb] = [lumps(a), lumps(b)]
   const density = (l: { gas: PhaseLump; liquid: PhaseLump }) => (l.gas.mass + l.liquid.mass) / (l.gas.volume + l.liquid.volume)
   const meanDensity = (density(la) + density(lb)) / 2
@@ -178,8 +178,8 @@ export const faceFlux = (face: LineFace, geometry: LineGeometry, a: FlashState, 
   const nc = a.split.moles[0]!.length
   const gas = { moles: new Float64Array(nc), enthalpy: 0 }
   const liquid = { moles: new Float64Array(nc), enthalpy: 0 }
-  carried(up.gas, A * up.gas.mass / up.gas.volume * upAlpha * j, gas)
-  carried(gasSource.gas, A * gasSource.gas.mass / gasSource.gas.volume * J, gas)
+  if (up.gas.mass > 0) carried(up.gas, A * up.gas.mass / up.gas.volume * upAlpha * j, gas)
+  if (gasSource.gas.mass > 0) carried(gasSource.gas, A * gasSource.gas.mass / gasSource.gas.volume * J, gas)
   if (up.liquid.mass > 0) carried(up.liquid, A * up.liquid.mass / up.liquid.volume * (1 - upAlpha) * j, liquid)
   if (liquidSource.liquid.mass > 0) carried(liquidSource.liquid, -A * liquidSource.liquid.mass / liquidSource.liquid.volume * J, liquid)
   return {

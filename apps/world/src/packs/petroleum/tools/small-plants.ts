@@ -11,7 +11,7 @@ import { op01Rf1S2 } from '../blocks/op01-rf1-s2.ts'
 import { op01SHubInlet } from '../blocks/op01-s-hub-inlet.ts'
 import { op01SiteSeabed } from '../blocks/op01-site-seabed.ts'
 import { one } from '../blocks/reader.ts'
-import { rc47Settings } from '../kernel/case/rc47.ts'
+import { f2SettingsByName, rc47Settings } from '../kernel/case/rc47.ts'
 import { chokeTravelDerivative } from '../kernel/equipment/choke.ts'
 import type { LineParameters } from '../kernel/equipment/line.ts'
 import { onOffClosed, onOffCommand, onOffValveOf, type OnOffState } from '../kernel/equipment/on-off-valve.ts'
@@ -112,7 +112,7 @@ const phasesOf = (v: F2InventoryView | undefined): ReturnType<F2Steady['phaseSta
 
 export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
   const table = loadPropertyTableS2(), pointId = 'rf1', names = components(), nc = names.length, T = testValues
-  const { newton, start } = rc47Settings(), tolerance = newton.tolerance * options.newtonFactor
+  const { newton, start } = rc47Settings(f2SettingsByName.fine), tolerance = newton.tolerance * options.newtonFactor
   const flash = { ...T.flash, tolerance: T.flash.tolerance * (options.flashFactor ?? 1) }
   const wellstream = fieldStream('cg-manifold-outlet', pointId), face5 = faceOf(table, slug), faceM = faceOf(table, manifold)
   const well = molesOf(wellstream.massFlow_kg_per_s, wellstream.moleFraction_mol_per_mol)

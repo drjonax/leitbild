@@ -6,7 +6,7 @@ import type { PropertyFace } from '../properties/face.ts'
 import type { TablePhase } from '../properties/table-reader.ts'
 import { solveUV, stateAtPT, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import { leftOutOf } from '../properties/traces.ts'
-import { inVolume, ValidityEvent } from '../properties/validity.ts'
+import { goesOn, inVolume, ValidityEvent, warnOrStop } from '../properties/validity.ts'
 import type { F2InventoryLayout, F2InventoryView, InventoryFlow } from './f2-types.ts'
 
 /** Liquid volumes, m3, of a vessel: separation-side oil and aqueous, and the oil bay of a weir vessel. */
@@ -35,35 +35,43 @@ export const f2InventoryView = (layout: F2InventoryLayout, y: Float64Array, face
   if (levels === undefined) return { volumeId: layout.volumeId, kind: layout.kind, state }
   const volume = (phase: 'oil' | 'aqueous') => { const p = phaseOf(state, phase); return p === undefined ? 0 : p.at.moles * p.at.molarVolume_m3_per_mol }
   if (layout.kind === 'vessel') return { volumeId: layout.volumeId, kind: layout.kind, state, levels_m: levels({ oil_m3: volume('oil'), aqueous_m3: volume('aqueous') }) }
-  const bay = y[offset + nc + 1]!
+  let bay = y[offset + nc + 1]!
   const oil = phaseOf(state, 'oil')
   if (oil === undefined) { // the oil layer absent (E-14): an empty bay, or a lost one
-    if (bay !== 0) lost('oil', `in ${layout.volumeId} to hold the oil bay`)
+    if (bay !== 0) warnOrStop('layer-lost', 'oil', `no oil phase in ${layout.volumeId} to hold the oil bay (E-6)`)
     return { volumeId: layout.volumeId, kind: layout.kind, state, levels_m: levels({ oil_m3: 0, aqueous_m3: volume('aqueous'), oilBay_m3: 0 }) }
   }
-  if (!(bay >= 0 && bay <= oil.at.moles)) throw new ValidityEvent('layer-lost', `oil-bay moles ${bay} outside [0, ${oil.at.moles}], the oil phase (OE-07)`)
+  if (!(bay >= 0 && bay <= oil.at.moles)) { warnOrStop('layer-lost', 'oilBay', `oil-bay moles ${bay} outside [0, ${oil.at.moles}], the oil phase (OE-07)`); bay = Math.min(Math.max(bay, 0), oil.at.moles) }
   const v = oil.at.molarVolume_m3_per_mol
   return { volumeId: layout.volumeId, kind: layout.kind, state, levels_m: levels({ oil_m3: (oil.at.moles - bay) * v, aqueous_m3: volume('aqueous'), oilBay_m3: bay * v }) }
 })
 
+const none = (state: FlashState): InventoryFlow => ({ component_mol_per_s: new Float64Array(state.held.split.moles[0]!.length), enthalpy_W: 0 })
+/** Where the run goes on over a layer that runs empty, a draw takes at most what the layer holds in this time, s. */
+const emptying_s = 1 // xbuild:literal numerical: an outlet runs dry over about a second in place of within a step
+
 /** `rate_mol_per_s` of `phase` leaving the inventory: component moles at the phase's composition and its molar
- * enthalpy, both signed out (negative). An absent drawn phase is E-6 (liquid) or E-7 (gas). */
+ * enthalpy, both signed out (negative). An absent drawn phase is E-6 (liquid) or E-7 (gas); where the run goes on it gives
+ * nothing, and one that runs empty gives what it has. `held_mol`: what of the phase the outlet can reach (an oil bay's). */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 // spec: model/operating-equations.md#oe-02-energy-balance-per-volume
-export const drawPhase = (state: FlashState, phase: TablePhase, rate_mol_per_s: number): InventoryFlow => {
+export const drawPhase = (state: FlashState, phase: TablePhase, rate_mol_per_s: number, held_mol?: number): InventoryFlow => {
   if (!(rate_mol_per_s >= 0)) throw new Error(`unsupported: a ${phase} draw of ${rate_mol_per_s} mol/s; reverse flow is not a draw`)
-  const p = phaseOf(state, phase) ?? lost(phase, 'to draw')
-  const scale = rate_mol_per_s / p.at.moles
-  return { component_mol_per_s: p.x.map(n => -n * scale), enthalpy_W: -rate_mol_per_s * p.at.molarEnthalpy_J_per_mol }
+  const p = phaseOf(state, phase)
+  if (p === undefined) { warnOrStop(phase === 'gas' ? 'gas-space-lost' : 'layer-lost', phase, `no ${phase} phase to draw (${phase === 'gas' ? 'E-7' : 'E-6'})`); return none(state) }
+  const most = goesOn() ? Math.max(held_mol ?? p.at.moles, 0) / emptying_s : Infinity, rate = Math.min(rate_mol_per_s, most)
+  if (rate < rate_mol_per_s) warnOrStop(phase === 'gas' ? 'gas-space-lost' : 'layer-lost', phase, `${phase} runs empty: ${rate} mol/s drawn of ${rate_mol_per_s}`)
+  const scale = rate / p.at.moles
+  return { component_mol_per_s: p.x.map(n => -n * scale), enthalpy_W: -rate * p.at.molarEnthalpy_J_per_mol }
 }
 
 /** A vessel's liquid layer drawn through its outlet valve at `opening`: `flow_m3_per_s` of the layer's density. A layer that
  * is absent gives no flow while the outlet is at its closed stop (E-14); an open outlet has lost it (E-6). */
 // spec: model/operating-equations.md#validity-limits
-export const drawLayer = (view: F2InventoryView, phase: 'oil' | 'aqueous', opening: number, flow_m3_per_s: (massDensity_kg_per_m3: number) => number): InventoryFlow => inVolume(view.volumeId, () => {
+export const drawLayer = (view: F2InventoryView, phase: 'oil' | 'aqueous', opening: number, flow_m3_per_s: (massDensity_kg_per_m3: number) => number, held_mol?: number): InventoryFlow => inVolume(view.volumeId, () => {
   const at = view.state.phases.find(p => p.phase === phase)
-  if (at === undefined) return opening > 0 ? lost(phase, 'at an open outlet') : { component_mol_per_s: new Float64Array(view.state.held.split.moles[0]!.length), enthalpy_W: 0 }
-  return drawPhase(view.state, phase, (flow_m3_per_s(at.massDensity_kg_per_m3) * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
+  if (at === undefined) { if (opening > 0) warnOrStop('layer-lost', phase, `no ${phase} phase at an open outlet (E-6)`); return none(view.state) }
+  return drawPhase(view.state, phase, (flow_m3_per_s(at.massDensity_kg_per_m3) * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol, held_mol)
 })
 
 /** y0 of one inventory at (p, T) with feed composition z: a vessel holds `liquids` (oil and aqueous at the split's

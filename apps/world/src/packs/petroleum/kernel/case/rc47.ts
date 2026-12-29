@@ -92,22 +92,28 @@ export const elementLabels = (element: Segment | 'field', gasBranch: ReadonlySet
 export const runPointOf = (parameters: ReadonlyArray<Readonly<Record<string, number>> | undefined>, rf1 = op01Rf1S2.get('carlGustafInstance').parameters.producers_count): 'rf1' =>
   parameters.some(p => (p?.producers_count ?? rf1) !== rf1) ? unsupported('case-RC-48 to RC-50 in a Run', 'a connected field at a template range end (a Run builds RF-1 at rf1)') : 'rf1'
 
-/** TRIAL, off by default (tools/run-case.ts `--trial`): numerical settings in place of the plan's, for every F2 case built after.
- * `newton` and `flash` multiply their limits, `step` is the longest step in calm stretches (s), `blend` and `lowDrop` the links'
- * trial widths (Pa), `halfLine` 1 halves the seabed's and the risers' cells. */
-export type TrialF2Settings = Partial<Readonly<Record<'newton' | 'flash' | 'step' | 'blend' | 'lowDrop' | 'halfLine', number>>>
-let trial: TrialF2Settings = {}
+/** The numerical settings of the connected field. `newton` and `flash` multiply the plan's limits, `step` is the longest step in
+ * calm stretches (s), `blend` and `lowDrop` the links' widths (Pa), `halfLine` 1 halves the seabed's and the risers' cells,
+ * `warn` 1 goes on with a warning at an edge (validity.ts, `warnedReasons`) instead of stopping. */
+export type F2Settings = Partial<Readonly<Record<'newton' | 'flash' | 'step' | 'blend' | 'lowDrop' | 'halfLine' | 'warn', number>>>
+/** `simplified` is the default (owner, SL-223); `fine` is the plan's: the whole line, its limits, no blend, 0.1 s steps, a stop at every edge. */
+export const f2SettingsByName = {
+  simplified: { newton: 100, flash: 10, blend: 500, step: 5, halfLine: 1, warn: 1 }, // xbuild:literal numerical settings, owner SL-223
+  fine: {},
+} as const satisfies Readonly<Record<string, F2Settings>>
+export type F2SettingsName = keyof typeof f2SettingsByName
+let chosen: F2Settings = f2SettingsByName.simplified
+/** For every connected field built after it in this process. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
-export const setTrialF2Settings = (settings: TrialF2Settings): void => {
-  trial = settings
-  setTrialDonorBlend(settings.blend)
-  setTrialLowDropLimit(settings.lowDrop)
-}
+export const useF2Settings = (settings: F2SettingsName | F2Settings): void => { chosen = typeof settings === 'string' ? f2SettingsByName[settings] : settings }
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+export const f2SettingsInUse = (): { readonly name: F2SettingsName | 'other'; readonly settings: F2Settings } =>
+  ({ name: (Object.keys(f2SettingsByName) as F2SettingsName[]).find(k => f2SettingsByName[k] === chosen) ?? 'other', settings: chosen })
 
 /** plan-RC-47 Settings: the line's cells, the integrator's Newton and the start's (and steady solve's) damped Newton. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
-export const rc47Settings = () => {
-  const { cells: planned } = lineClosureInputs, half = (n: number) => Math.max(1, Math.round(n / (trial.halfLine === 1 ? 2 : 1))) // xbuild:literal trial
+export const rc47Settings = (trial: F2Settings = chosen) => {
+  const { cells: planned } = lineClosureInputs, half = (n: number) => Math.max(1, Math.round(n / (trial.halfLine === 1 ? 2 : 1))) // xbuild:literal numerical: half as many
   const cells = { ...planned, riserCarlGustaf: half(planned.riserCarlGustaf), seabed: half(planned.seabed), riserSilvia: half(planned.riserSilvia) }, n = Object.values(cells).reduce((a, b) => a + b, 0)
   const tolerance = (tenth * Math.min(...(['rc47FieldMassClosureTolerance_fraction', 'rc47FieldEnergyClosureTolerance_K', 'rc47SegmentMassClosureTolerance_fraction', 'rc47SegmentEnergyClosureTolerance_K'] as const).map(k => op01S2Gates.get(k)))) / (n + 1) // plan-RC-47 Settings: the tenth rule over the largest segment's inventories
   const newton = { tolerance: tolerance * (trial.newton ?? 1), ...(trial.newton === undefined ? {} : { strict: tolerance }), maxIterations: 4, contractionLimit: 0.5 } // xbuild:literal numerical settings (plan-RC-47 Settings)
@@ -117,10 +123,12 @@ export const rc47Settings = () => {
 /** The connected field at a point with plan-RC-47's numerical settings: the case's run and the Run's runtime build it alike. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
 export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item>; readonly online?: ReadonlyArray<boolean>; readonly mpPressureHeld?: true } = input) => {
-  const { cells, newton, start } = rc47Settings()
+  const trial = chosen, { cells, newton, start } = rc47Settings(trial)
+  setTrialDonorBlend(trial.blend)
+  setTrialLowDropLimit(trial.lowDrop)
   const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
   const options: ConnectedFieldOptions = {
-    alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers, online: held.online, mpPressureHeld: held.mpPressureHeld,
+    alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers, online: held.online, mpPressureHeld: held.mpPressureHeld, goOnWithWarnings: trial.warn === 1,
     integrator: { scanPeriod_s, stepsPerScan: 2, newton, ...(trial.step === undefined ? {} : { trialLongStep: { maximum_s: trial.step, ...trialLongStepDefaults } }) }, flash: { tolerance: flashTolerance * (trial.flash ?? 1), maxIterations: uvIterations },
   }
   return { field: fieldFromConnectedPlatforms(input.platforms, held.connections.map(c => connectionInstanceOf(c)), options), options }

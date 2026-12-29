@@ -3,7 +3,7 @@
 // stream), so the edge list is empty; S2 adds the interfield line as edges and inventories, not a new mechanism.
 import type { AlarmTransition } from '../logic/alarms.ts'
 import type { SafetyArming } from '../logic/safety-node.ts'
-import { ValidityEvent, type ValidityReasonId } from '../properties/validity.ts'
+import { inVolume, ValidityEvent, withWarnings, type ValidityReasonId, type ValidityWarning } from '../properties/validity.ts'
 import type { AdvanceReport, Integrator, IntegratorState, KernelSystem } from './integrator.ts'
 import type { PlatformSubsystem, ProcessValues, SubsystemCheckpoint, SubsystemTruth } from './subsystem.ts'
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
@@ -192,7 +192,10 @@ export interface ConnectionSubsystem {
 
 /** An F2 field's events: `FieldEvent`, plus a stop on a not-built refusal met mid-run (SE-01: published with its unit,
  * rethrown on every later advance, like a validity event). */
-export type F2FieldEvent = FieldEvent | { readonly kind: 'unsupported'; readonly t_s: number; readonly unit: string; readonly message: string }
+export type F2FieldEvent = FieldEvent | ({ readonly kind: 'warning' } & FieldWarning) | { readonly kind: 'unsupported'; readonly t_s: number; readonly unit: string; readonly message: string }
+
+/** An edge the run went on over (validity.ts, `warnedReasons`): when it was first met at an accepted state, and last. */
+export interface FieldWarning { readonly t_s: number; readonly last_s: number; readonly reasonId: ValidityReasonId; readonly volumeId?: string | undefined; readonly subject: string; readonly message: string }
 
 /** The F2 field: `Field` with the F2 integrator, its start, and the connections' truth. Checkpoint parked (RC-40).
  * NUM additions (case-RC-47): the steady system, each part's F2 hooks, and the segment balance at (y, openings). */
@@ -214,6 +217,8 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   /** E-14 `layer-absent`, logged: a vessel's liquid layer absent at the start or gone at an accepted step. A layer whose
    * outlet still drew is E-6 instead, raised before the step is accepted. */
   readonly absentLayers: () => ReadonlyArray<AbsentLayer>
+  /** The warnings of a run that goes on over edges, one entry for each edge and stretch; empty in a run that stops there. */
+  readonly warnings: () => ReadonlyArray<FieldWarning>
   /** Q-LOGSCOPE interim (a): every state of the last accepted evaluation kept in `loggedStates`, marked `sampledAt_s`. */
   readonly sampleLoggedStates: (t_s: number) => void
   /** A read of the running field (a query): `read` runs, then every part's held state, warm-start guesses included,
@@ -273,7 +278,7 @@ const patternOf = (size: number, blocks: ReadonlyArray<PatternBlock>): JacobianP
 export const createConnectedField = (
   platforms: ReadonlyArray<F2Platform>,
   connections: ReadonlyArray<F2Connection>,
-  options: { readonly integrator: F2Integrator; readonly properties: FieldProperties; readonly pointId: string; readonly start: DampedNewtonSettings; readonly edges?: ReadonlyArray<PortConnection> | undefined },
+  options: { readonly integrator: F2Integrator; readonly properties: FieldProperties; readonly pointId: string; readonly start: DampedNewtonSettings; readonly edges?: ReadonlyArray<PortConnection> | undefined; readonly goOnWithWarnings?: boolean | undefined },
 ): ConnectedField => {
   const used = new Set<string>()
   const endOf = (end: PortConnection['from'], itemId: string) => {
@@ -297,7 +302,7 @@ export const createConnectedField = (
   let y: Float64Array = new Float64Array(size)
   // The last right-hand side's instant, state and presence mismatches (logged only once the state is accepted, NUM-02).
   const handlers = new Set<(event: F2FieldEvent) => void>()
-  let last: { t_s: number; y?: Float64Array; mismatches: ReadonlyArray<PresenceMismatch>; states: ReadonlyArray<LoggedState> } = { t_s: 0, mismatches: [], states: [] }
+  let last: { t_s: number; y?: Float64Array; mismatches: ReadonlyArray<PresenceMismatch>; states: ReadonlyArray<LoggedState>; warned?: ReadonlyArray<ValidityWarning> } = { t_s: 0, mismatches: [], states: [] }
   let starting = false, reading = false
   const observers = new Set<RunObserver>()
   const presence = createPresenceLog(), stateLog = createStateLog(), dropped = createDroppedCount()
@@ -311,10 +316,24 @@ export const createConnectedField = (
       layersOf.set(v.volumeId, v.phases)
     }
   }
+  // Warnings in place of stops, from the end of the start on: a start at an edge is a wrong input.
+  let goesOn = false
+  const warnings: Array<{ -readonly [K in keyof FieldWarning]: FieldWarning[K] }> = [], sameStretch_s = 60 // xbuild:literal a warning that comes back within a minute is the same entry
+  const over = <T>(run: () => T, warned: (w: ValidityWarning) => void = () => {}): T => (goesOn ? withWarnings(warned, run) : run())
+  const logWarnings = (t_s: number, met: ReadonlyArray<ValidityWarning>) => {
+    for (const { reasonId, volumeId, subject, detail } of met) {
+      const known = warnings.findLast(w => w.reasonId === reasonId && w.volumeId === volumeId && w.subject === subject)
+      if (known !== undefined && t_s - known.last_s <= sameStretch_s) { known.last_s = t_s; continue }
+      const entry = { t_s, last_s: t_s, reasonId, volumeId, subject, message: detail }
+      warnings.push(entry)
+      for (const handler of handlers) handler({ kind: 'warning', ...entry })
+    }
+  }
   const derivative = (t_s: number, x: Float64Array, dy: Float64Array) => {
     last = { t_s, mismatches: [], states: [] }
-    const { mismatches, states } = collectPresenceMismatches(() => rhs(t_s, x, dy))
-    last = { t_s, y: Float64Array.from(x), mismatches, states }
+    const warned: ValidityWarning[] = []
+    const { mismatches, states } = collectPresenceMismatches(() => over(() => rhs(t_s, x, dy), w => { warned.push(w) }))
+    last = { t_s, y: Float64Array.from(x), mismatches, states, warned }
   }
   const endsOf = (j: number) => { const { c, from, to } = joined[j]!; return { from: from.portVolume(c.from.portId), to: to.portVolume(c.to.portId) } }
   const rhs = (t_s: number, x: Float64Array, dy: Float64Array) => {
@@ -323,7 +342,7 @@ export const createConnectedField = (
     const inflows = platforms.map(() => new Map<string, InventoryFlow>())
     joined.forEach(({ c, from, to }, j) => {
       const k = platforms.length + j
-      const flows = c.derivative(t_s, xs[k]!, endsOf(j), dys[k]!)
+      const flows = inVolume(c.itemId, () => c.derivative(t_s, xs[k]!, endsOf(j), dys[k]!))
       inflows[platforms.indexOf(from)]!.set(c.from.portId, flows.from)
       inflows[platforms.indexOf(to)]!.set(c.to.portId, flows.to)
     })
@@ -350,6 +369,7 @@ export const createConnectedField = (
       if (last.y === undefined || last.y.some((v, i) => v !== x[i])) derivative(t_s, x, new Float64Array(size))
       parts.forEach(part => part.steady.accepted?.(t_s))
       if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s); dropped.add(last.states); logAbsent(t_s) }
+      if (!starting) logWarnings(t_s, last.warned ?? [])
       if (!starting) for (const o of observers) o.accepted?.(t_s, x)
     },
     // TRIAL (the integrator's `trialLongStep`).
@@ -412,6 +432,12 @@ export const createConnectedField = (
       return pairs.map(([element, value, reference]) => ({ element, relativeError: value / reference - 1 }))
     },
   }
+  // Every evaluation outside `derivative` meets the same edges; only an accepted step's are logged.
+  const { evaluate, evaluateRead, setState, scan: scanAll, endStops } = system
+  Object.assign(system, {
+    evaluate: (t_s: number, x: Float64Array) => over(() => evaluate(t_s, x)), evaluateRead: (t_s: number, x: Float64Array) => over(() => evaluateRead!(t_s, x)),
+    setState: (x: Float64Array) => over(() => setState(x)), scan: (t_s: number) => over(() => scanAll(t_s)), endStops: (x: Float64Array) => over(() => endStops!(x)),
+  })
   const start = initF2(system, options.pointId, options.start)
   const u0 = Float64Array.from(start.openings, o => o.opening_fraction)
   system.setState(start.y0)
@@ -435,6 +461,7 @@ export const createConnectedField = (
   } } }
   for (const p of platforms) p.steady.observe?.(truthOf(p), handOf(p))
   parts.forEach(part => part.steady.started(start.openings, start.controllerOutputs))
+  goesOn = options.goOnWithWarnings === true
   const { properties } = options
   let integrator = options.integrator
   let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedWith: SafetyArming | undefined
@@ -470,6 +497,7 @@ export const createConnectedField = (
     loggedStates: () => stateLog.states(),
     droppedPhases: () => dropped.list(),
     absentLayers: () => [...absent],
+    warnings: () => warnings.map(w => ({ ...w })),
     sampleLoggedStates: t_s => stateLog.sample(t_s),
     preserve: read => {
       const saved = { y: Float64Array.from(y), last, reading }, restores = parts.map(part => part.steady.keep())

@@ -15,7 +15,7 @@
 // which the gate holds stale.
 // bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--trace-out <csv> (RC-14)] [--save-states <folder> [--save-every <s>]] [--from-state <file>] [--until <s>] (RC-14, saved states, testing only) [--trace-limit <share> (row 11's sensitivity runs)] [--scratch]
 import { rc14Testing } from './saved-states.ts'
-import { trialSettingsOf } from './trial-settings.ts'
+import { f2SettingsOf } from './trial-settings.ts'
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -38,7 +38,7 @@ import { loadPropertyTable, type PropertyTable } from '../kernel/properties/tabl
 import { setTraceLimit, traceRule } from '../kernel/properties/traces.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
-import { runRc47Point, setTrialF2Settings, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
+import { f2SettingsInUse, runRc47Point, useF2Settings, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
 import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Stopped, rc47Tables, type RunRc47Point } from './run-case-rc47.ts'
 import { rangeEndCases, rangeEndOutcome } from './run-case-range-ends.ts'
 import { rc52Ends, rc52EndsNotRun, runRc52End, type Rc52EndRun } from '../kernel/case/rc52.ts'
@@ -268,11 +268,11 @@ const main = async () => {
   const dirty = git('status', '--porcelain', '--', new URL('../../../', import.meta.url).pathname) // apps/world/src
   if (dirty !== '' && !process.argv.includes('--scratch')) throw new Error(`refused: uncommitted pack code, a receipt names ${commit} (give --scratch for a run that is not pin-valid):\n${dirty}`)
   const option = (name: string) => (process.argv.includes(`--${name}`) ? arg(name) : undefined)
-  const trial = option('trial')
-  if (trial !== undefined) {
-    if (!process.argv.includes('--scratch')) throw new Error('refused: --trial needs --scratch; its receipt is never pin-valid')
-    setTrialF2Settings(trialSettingsOf(trial))
-  }
+  // `--settings fine` takes the finer solver settings; other values than a name are a trial, whose receipt is never pin-valid.
+  const trial = option('settings')
+  if (trial !== undefined) useF2Settings(f2SettingsOf(trial))
+  const settings = f2SettingsInUse()
+  if (settings.name === 'other' && !process.argv.includes('--scratch')) throw new Error('refused: settings without a name need --scratch; their receipt is never pin-valid')
   // Row 11's sensitivity runs (1e-15, 1e-13): the split's lower limit, set before any field is built and written to the receipt.
   const traceLimit = option('trace-limit')
   if (traceLimit !== undefined) setTraceLimit(Number(traceLimit))
@@ -295,7 +295,7 @@ const main = async () => {
   console.log(JSON.stringify(caseReceiptSchema.passthrough().parse({
     case: caseId.replace(/-envelope$/, ''),
     pin: pins[0],
-    leitbild: { commit, ...(dirty === '' && trial === undefined ? {} : { dirty: true as const }) },
+    leitbild: { commit, ...(dirty === '' && settings.name !== 'other' ? {} : { dirty: true as const }) },
     fidelity: receipt?.fidelity ?? runs[0]!.field.fidelity,
     consumedPages: [...pages].sort().map(([page, sha256]) => ({ page, sha256 })),
     commands: rc01Commands,
@@ -304,7 +304,7 @@ const main = async () => {
     perf: receipt?.perf ?? { simulated_s: total('simulated_s'), wall_s: total('wall_s'), cpu_s: total('cpu_s'), scans: total('scans'), restarts: total('restarts') },
     ...receipt?.fields,
     traceRule: { ...traceRule(), ruled: traceLimit === undefined },
-    ...(trial === undefined ? {} : { trial }),
+    ...((receipt?.fidelity ?? runs[0]!.field.fidelity) === 'F2' ? { numericalSettings: settings } : {}),
     diagnostics,
   }), null, 2))
 }

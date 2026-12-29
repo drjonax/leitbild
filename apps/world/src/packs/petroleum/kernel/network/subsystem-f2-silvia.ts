@@ -172,8 +172,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const phaseOf = (v: F2InventoryView, phase: 'gas' | 'oil' | 'aqueous') => v.state.phases.find(p => p.phase === phase) ?? unsupportedPort(plantId, `${phase} in ${v.volumeId}`)
   /** A liquid valve's C f(h) with an on/off valve of `inSeries_m2` in its line, over that without. */
   const share = (tag: string, h: number, inSeries_m2: number) => seriesShare(Number(tank(tag).flowCoefficientMax_m2) * inherentCharacteristic(String(tank(tag).characteristic), h), inSeries_m2)
-  const liquid = (tag: string, v: F2InventoryView, phase: 'oil' | 'aqueous', h: number, inSeries_m2 = Infinity) =>
-    drawLayer(v, phase, h, density => heldDropLiquidFlow(heldDropLiquid(tag, dropOf(tag, v.state.pressure_Pa)), h, density) * share(tag, h, inSeries_m2))
+  const liquid = (tag: string, v: F2InventoryView, phase: 'oil' | 'aqueous', h: number, inSeries_m2 = Infinity, held_mol?: number) =>
+    drawLayer(v, phase, h, density => heldDropLiquidFlow(heldDropLiquid(tag, dropOf(tag, v.state.pressure_Pa)), h, density) * share(tag, h, inSeries_m2), held_mol)
   const referenced = (tag: string, v: F2InventoryView, h: number, inSeries_m2 = Infinity) => {
     const ref = referenceOf(tag, v.volumeId, 'aqueous')
     return drawLayer(v, 'aqueous', h, () => ref.flow_m3_per_s * inherentCharacteristic(ref.characteristic, h) / inherentCharacteristic(ref.characteristic, ref.opening_fraction) * share(tag, h, inSeries_m2))
@@ -181,13 +181,13 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const travel = (tag: string) => { const k = valveTags.indexOf(tag); return shut[k] === true ? 0 : y[travelAt[k]!]! }
   const outflows = () => {
     const [a, b] = [v5!, v2!]
-    const gas = gasLinkFlow(gasLink, travel('OP01.S.20PV5001'), { state: a.state, face: face5 }, p27, check)
+    const holdsGas = a.state.phases.some(p => p.phase === 'gas'), gas = holdsGas ? gasLinkFlow(gasLink, travel('OP01.S.20PV5001'), { state: a.state, face: face5 }, p27, check) : 0
     // 20XV5007 and, at the far end of the pipe, 20XV5009 in series with 20PV5001: with one closed the link carries nothing.
     // Open they add no loss: their rows have no flow coefficient.
-    const pv = elements.closed(xv7) || elements.closed(xv9) ? noFlow(nc) : drawPhase(a.state, 'gas', gas / phaseOf(a, 'gas').molarMass_kg_per_mol)
+    const pv = elements.closed(xv7) || elements.closed(xv9) ? noFlow(nc) : drawPhase(a.state, 'gas', holdsGas ? gas / phaseOf(a, 'gas').molarMass_kg_per_mol : 0)
     // 20XV5001 and 20XV5002 in series with 20LV5001 and 20LV5002: closed, the link carries nothing (no law evaluated).
     const oil5 = elements.closed(xv1) ? noFlow(nc) : liquid('OP01.S.20LV5001', a, 'oil', travel('OP01.S.20LV5001'), elements.coefficient_m2(xv1)), aq5 = elements.closed(xv2) ? noFlow(nc) : referenced('OP01.S.20LV5002', a, travel('OP01.S.20LV5002'), elements.coefficient_m2(xv2))
-    const oil2 = liquid('20LV2001', b, 'oil', travel('20LV2001')), water2 = referenced('20LV2002', b, travel('20LV2002'))
+    const oil2 = liquid('20LV2001', b, 'oil', travel('20LV2001'), Infinity, y[inv2.offset + nc + 1]!), water2 = referenced('20LV2002', b, travel('20LV2002'))
     const mpGas = drawPhase(b.state, 'gas', mpGas_mol_per_s)
     return { pv, oil5, aq5, oil2, water2, mpGas, heated: heaterOutlet(heaterAt(heater, elements.heaterTrip(), elements.now()), negate(oil5)) }
   }

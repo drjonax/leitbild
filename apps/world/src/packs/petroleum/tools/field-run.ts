@@ -2,12 +2,12 @@
 // the balance of each substance and of energy over the run, and every scan's readings, so that runs with other numerical
 // settings can be compared. A long run goes in parts: `--save` writes the end, `--from` goes on there.
 // Usage (from apps/world): bun run src/packs/petroleum/tools/field-run.ts --until <s> [--arming rc14|healthy]
-//   [--trial <settings>] [--from <file>] [--save <file>] [--out <json>] [--trace <csv>] [--act <t>:<tag>:<set-point|drift>:<value>]
+//   [--settings <name or values>] [--from <file>] [--save <file>] [--out <json>] [--trace <csv>] [--act <t>:<tag>:<set-point|drift>:<value>]
 import { readFileSync, writeFileSync } from 'node:fs'
 import { cpuUsage } from 'node:process'
 import { deserialize, serialize } from 'node:v8'
 import { rc14Arming } from '../kernel/case/rc14.ts'
-import { connectedFieldAt, setTrialF2Settings } from '../kernel/case/rc47.ts'
+import { connectedFieldAt, useF2Settings } from '../kernel/case/rc47.ts'
 import { f2AlarmIds } from '../kernel/logic/alarm-list.ts'
 import { healthyArming } from '../kernel/logic/safety-node.ts'
 import type { SavedField } from '../kernel/network/field.ts'
@@ -16,16 +16,16 @@ import { molarMassesAtPin } from '../kernel/properties/molar-mass.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { UnsupportedError } from '../kernel/unsupported.ts'
 import { compileRc47, rc47ScenarioPath } from './run-case-rc47.ts'
-import { trialSettingsOf } from './trial-settings.ts'
+import { f2SettingsOf } from './trial-settings.ts'
 
 interface Entry { readonly t_s: number; readonly kind: 'alarm' | 'shutdown' | 'valve' | 'command'; readonly what: string }
 interface Kept { readonly field: SavedField; readonly entries: Entry[]; readonly mol0: Float64Array; readonly J0: number; readonly mol: Float64Array; readonly J: number; readonly in_mol: Float64Array; readonly in_J: number; readonly ends: ReadonlyArray<readonly [string, string]>; readonly latched: ReadonlyArray<string>; readonly cpu_s: number }
 
 const arg = (name: string) => { const at = process.argv.indexOf(`--${name}`); return at < 0 ? undefined : process.argv[at + 1] }
 const cpu = () => { const { user, system } = cpuUsage(); return (user + system) / 1e6 } // xbuild:literal µs per s
-const until_s = Number(arg('until')), settings = trialSettingsOf(arg('trial') ?? 'newton=1')
+const until_s = Number(arg('until')), settings = f2SettingsOf(arg('settings') ?? 'simplified')
 if (!(until_s > 0)) throw new Error('--until <s> is required')
-setTrialF2Settings(settings)
+useF2Settings(settings)
 const input = await compileRc47(JSON.parse(readFileSync(rc47ScenarioPath, 'utf8')))
 const { field } = connectedFieldAt({ ...input, alarmIds: f2AlarmIds(), pointId: 'rf1' }, { connections: input.connections, mpPressureHeld: true })
 field.arm(arg('arming') === 'rc14' ? rc14Arming() : healthyArming())

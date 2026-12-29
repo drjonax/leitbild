@@ -53,14 +53,38 @@ export class ValidityEvent extends Error {
   }
 }
 
+/** The edges a run may go on over with a warning (owner, SL-223): freezing water, a line cell or vessel full of liquid, a layer
+ * run empty, no gas space, and in a weir vessel the liquid over the weir that comes before a full vessel. */
+export const warnedReasons = ['aqueous-freezing', 'line-cell-liquid-full', 'layer-lost', 'gas-space-lost', 'weir-not-free', 'water-over-weir'] as const satisfies ReadonlyArray<ValidityReasonId>
+export interface ValidityWarning { readonly reasonId: ValidityReasonId; readonly volumeId?: string | undefined; /** What in the volume: a phase, a compartment, a cell. */ readonly subject: string; readonly detail: string }
+let sink: ((warning: ValidityWarning) => void) | undefined, volumeNow: string | undefined
+/** Whether the evaluation under way goes on over an edge. */
+// spec: model/phase-properties.md#online-phase-split
+export const goesOn = (): boolean => sink !== undefined
+/** Runs `run` with warnings in place of stops at `warnedReasons`; without a `warned` they stop, whatever is outside. */
+// spec: model/phase-properties.md#online-phase-split
+export const withWarnings = <T>(warned: ((warning: ValidityWarning) => void) | undefined, run: () => T): T => {
+  const before = sink
+  sink = warned
+  try { return run() } finally { sink = before }
+}
+/** At an edge: raises the validity event, or warns where the run goes on. The caller then returns its value at the edge. */
+// spec: model/phase-properties.md#online-phase-split
+export const warnOrStop = (reasonId: typeof warnedReasons[number], subject: string, detail: string): void => {
+  if (sink === undefined) throw new ValidityEvent(reasonId, detail)
+  sink({ reasonId, volumeId: volumeNow, subject, detail })
+}
+
 // spec: model/phase-properties.md#online-phase-split
 /** Runs `evaluate` for a volume: a validity event it raises without a volume is raised again at `volumeId`. */
 export const inVolume = <T>(volumeId: string, evaluate: () => T): T => {
+  const outer = volumeNow
+  volumeNow = volumeId
   try {
     return evaluate()
   } catch (error) {
     if (error instanceof ValidityEvent && error.volumeId === undefined) throw error.located(volumeId)
     throw error
-  }
+  } finally { volumeNow = outer }
 }
 

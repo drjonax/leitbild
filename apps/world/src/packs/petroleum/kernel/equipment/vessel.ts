@@ -4,7 +4,7 @@
 // block (op01-s-hp-separator, op01-s-mp-separator); another head type is refused. Level is never a state.
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
-import { ValidityEvent } from '../properties/validity.ts'
+import { goesOn, warnOrStop } from '../properties/validity.ts'
 
 /** The two compartments of a weir vessel: the separation section (upstream of the weir) and the oil bay. */
 export type Compartment = 'separation' | 'oilBay' | 'shell'
@@ -94,9 +94,9 @@ export const compartmentVolume = (geometry: ShellGeometry & Partial<VesselGeomet
 export const compartmentLevel = (geometry: ShellGeometry & Partial<VesselGeometry>, compartment: Compartment, volume_m3: number): number => {
   const D = geometry.internalDiameter_m
   const full = compartmentVolume(geometry, compartment, D).volume_m3
-  if (!(volume_m3 >= 0)) throw new ValidityEvent('layer-lost', `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} is negative`)
+  if (!(volume_m3 >= 0)) { warnOrStop('layer-lost', compartment, `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} is negative`); return 0 }
   if (volume_m3 === 0) return 0
-  if (!(volume_m3 < full)) throw new ValidityEvent('gas-space-lost', `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} fills the compartment (${full} m3)`)
+  if (!(volume_m3 < full)) { warnOrStop('gas-space-lost', compartment, `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} fills the compartment (${full} m3)`); return D }
   let lo = 0
   let hi = D
   let h = D / 2
@@ -119,28 +119,30 @@ export const compartmentLevel = (geometry: ShellGeometry & Partial<VesselGeometr
 // spec: model/operating-equations.md#oe-06-boot
 export const bootInterface = (geometry: ShellGeometry & Partial<VesselGeometry>, boot: NonNullable<VesselGeometry['boot']>, aqueous_m3: number): { readonly interfaceLevel_m: number; readonly shellAqueous_m3: number } => {
   const area = Math.PI * boot.internalDiameter_m ** 2 / 4 // xbuild:literal circle area
-  if (!(aqueous_m3 >= 0)) throw new ValidityEvent('layer-lost', `aqueous volume ${aqueous_m3} m3 of ${geometry.vesselTag} is negative`)
+  if (!(aqueous_m3 >= 0)) { warnOrStop('layer-lost', 'aqueous', `aqueous volume ${aqueous_m3} m3 of ${geometry.vesselTag} is negative`); return { interfaceLevel_m: -boot.height_m, shellAqueous_m3: 0 } }
   const shellAqueous_m3 = aqueous_m3 - area * boot.height_m
   if (shellAqueous_m3 > 0) return { interfaceLevel_m: compartmentLevel(geometry, 'separation', shellAqueous_m3), shellAqueous_m3 }
   return { interfaceLevel_m: -(boot.height_m - aqueous_m3 / area), shellAqueous_m3: 0 }
 }
 
 /** Levels and weir overflow (m3/s of oil into the bay) from the liquid volumes. Raises a `ValidityEvent` for E-5
- * (`weir-not-free`, `water-over-weir`), E-6 (`layer-lost`) and E-7 at zero gas space (`gas-space-lost`). */
+ * (`weir-not-free`, `water-over-weir`), E-6 (`layer-lost`) and E-7 at zero gas space (`gas-space-lost`); where the run goes
+ * on over them the levels stay at the bottom or the top, and liquid over the weir levels out between its sides. */
 // spec: model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition
 // spec: model/operating-equations.md#validity-limits
 export const vesselLevels = (geometry: VesselGeometry, liquids: VesselLiquids): VesselLevels & { readonly weirFlow_m3_per_s: number } => {
-  if (!(liquids.separationOil_m3 >= 0)) throw new ValidityEvent('layer-lost', `separation-section oil volume ${liquids.separationOil_m3} m3 of ${geometry.vesselTag} is negative`)
+  if (!(liquids.separationOil_m3 >= 0)) warnOrStop('layer-lost', 'oil', `separation-section oil volume ${liquids.separationOil_m3} m3 of ${geometry.vesselTag} is negative`)
   const { interfaceLevel_m, shellAqueous_m3 } = geometry.boot === undefined
     ? { interfaceLevel_m: compartmentLevel(geometry, 'separation', liquids.separationAqueous_m3), shellAqueous_m3: liquids.separationAqueous_m3 }
     : bootInterface(geometry, geometry.boot, liquids.separationAqueous_m3)
   const level_m = compartmentLevel(geometry, 'separation', shellAqueous_m3 + liquids.separationOil_m3)
   const oilBayLevel_m = compartmentLevel(geometry, 'oilBay', liquids.oilBay_m3)
   const { weirHeight_m: hw, internalDiameter_m: D } = geometry
-  if (interfaceLevel_m >= hw) throw new ValidityEvent('water-over-weir', `interface ${interfaceLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
-  if (oilBayLevel_m >= hw) throw new ValidityEvent('weir-not-free', `oil bay ${oilBayLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
+  if (interfaceLevel_m >= hw) warnOrStop('water-over-weir', 'aqueous', `interface ${interfaceLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
+  if (oilBayLevel_m >= hw) warnOrStop('weir-not-free', 'oilBay', `oil bay ${oilBayLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
   const crest = 2 * Math.sqrt(hw * (D - hw))
-  const head = Math.max(level_m - hw, 0)
-  const weirFlow_m3_per_s = geometry.weirDischargeCoefficient_fraction * (2 / 3) * Math.sqrt(2 * standardGravity_m_per_s2) * crest * head ** 1.5 // xbuild:literal OE-07 sharp-crested weir, 2/3 and the 3/2 power
+  // Going on with the bay over the crest: the two sides level out, so the head is their difference and may turn.
+  const drop = Math.max(level_m, hw) - (goesOn() ? Math.max(oilBayLevel_m, hw) : hw), head = Math.abs(drop)
+  const weirFlow_m3_per_s = Math.sign(drop) * geometry.weirDischargeCoefficient_fraction * (2 / 3) * Math.sqrt(2 * standardGravity_m_per_s2) * crest * head ** 1.5 // xbuild:literal OE-07 sharp-crested weir, 2/3 and the 3/2 power
   return { level_m, interfaceLevel_m, oilBayLevel_m, weirFlow_m3_per_s }
 }
