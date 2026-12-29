@@ -407,7 +407,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             next = go()
             while (bringBack(substances, next) > 0) { leftOut.repeat(); c.J = undefined; next = go() }
             assertAmounts(substances, next)
-          } catch (error) { if (!isDomainRefusal(error)) throw error; longSteps.repeated++; c.J = undefined; calm.next = 2; calm.rate = undefined; continue } // xbuild:literal trial, as above
+          } catch (error) { if (!isDomainRefusal(error)) throw error; longSteps.repeated++; c.J = undefined; Object.assign(calm, { scans: 0, next: 2, rate: undefined }); return 0 } // xbuild:literal trial, as above
           const rate = Float64Array.from(next, (v, i) => (v - y[i]!) / h), before = calm.rate
           let error_s = 0
           if (before !== undefined) for (const q of substances) for (let i = q.at; i < q.at + q.nc; i++) error_s = Math.max(error_s, h / 2 * Math.abs(rate[i]! - before[i]!) / scale[i]!) // xbuild:literal BDF1's error, h²/2 y″
