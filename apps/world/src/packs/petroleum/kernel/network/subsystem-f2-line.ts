@@ -13,11 +13,12 @@ import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { chokeTravelDerivative, createLawMonitor, createStartBranches, travelAtScan } from '../equipment/choke.ts'
 import { bracketedRoot, buildDriftTable, type DriftTable } from '../equipment/drift.ts'
-import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, switchesLaw, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters, type LinkSide } from '../equipment/line.ts'
+import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, switchesLaw, undrawnPhases, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters, type LinkSide } from '../equipment/line.ts'
 import { lowDropLimit_Pa, type LinkDrop } from '../equipment/low-drop.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
+import type { TablePhase } from '../properties/table-reader.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { atValve, withWarnings } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
@@ -71,6 +72,8 @@ export const createLineF2 = (config: {
   let views: F2InventoryView[] = [], guesses = geometry.cells.map(() => ({ pressure_Pa: NaN, temperature_K: NaN }))
   let startManifold: FlashState | undefined, demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size), shut = false // 20HV5001 at rest shut at the last scan
   let last: { from: InventoryFlow; to: InventoryFlow; sources: readonly [LinkSide | undefined, LinkSide | undefined] | undefined; gmf: [number, number]; loss: number; closed?: boolean; closedFrom?: boolean; drops: ReadonlyArray<LinkDrop> } = { from: emptyFlow(nc), to: emptyFlow(nc), sources: undefined, gmf: [NaN, NaN], loss: 0, drops: [] }
+  // The two volumes at the last derivative, and the phases D-8 lets neither give in the current step, chosen at its start.
+  let endStates: readonly [FlashState, FlashState] | undefined, undrawn: readonly [ReadonlyArray<TablePhase>, ReadonlyArray<TablePhase>] | undefined
   const evaluate = (y: Float64Array) => {
     views = layout.inventories.map((inv, k) => f2InventoryView(inv, y, lineFace, guesses[k]!, flash))
     guesses = views.map(v => ({ pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K }))
@@ -91,6 +94,7 @@ export const createLineF2 = (config: {
   }
   const derivative: ConnectionSubsystem['derivative'] = (_, y, ends, dy) => {
     evaluate(y)
+    endStates = [ends.from.state, ends.to.state]
     const into: InventoryFlow[][] = views.map(() => [])
     geometry.faces.forEach((face, f) => {
       const [a, b] = [views[f]!.state, views[f + 1]!.state], W = y[layout.faces[f]!.offset]!
@@ -108,9 +112,9 @@ export const createLineF2 = (config: {
     const cellSide = (k: number): LinkSide => ({ state: views[k]!.state, face: lineFace, donor: 'line-cell' })
     // interfaces §12: a platform's port valve (13XV0010, 20XV5003) closed: zero flow at any Δp, no law evaluated.
     const closedFrom = ends.from.portValve?.open === false
-    const head = closedFrom ? noFlow : linkFlow(links.from, { state: ends.from.state, face: fromFace, donor: 'vessel' }, cellSide(0), ends.from.portValve?.travel_fraction ?? 1)
+    const head = closedFrom ? noFlow : linkFlow(links.from, { state: ends.from.state, face: fromFace, donor: 'vessel', undrawn: undrawn?.[0] }, cellSide(0), ends.from.portValve?.travel_fraction ?? 1)
     const closed = ends.to.portValve?.open === false || shut
-    const tail = closed ? noFlow : linkFlow(links.to, cellSide(N - 1), { state: ends.to.state, face: toFace, donor: 'vessel' }, y[hv]!, ends.to.portValve?.coefficient_m2)
+    const tail = closed ? noFlow : linkFlow(links.to, cellSide(N - 1), { state: ends.to.state, face: toFace, donor: 'vessel', undrawn: undrawn?.[1] }, y[hv]!, ends.to.portValve?.coefficient_m2)
     into[0]!.push(head.flow)
     into[N - 1]!.push(negate(tail.flow))
     layout.inventories.forEach((inv, k) => f2InventoryDerivative(inv, into[k]!, dy))
@@ -138,7 +142,7 @@ export const createLineF2 = (config: {
   const blocks: PatternBlock[] = [[hv, hv + 1, hv, hv + 1], [...cell(N - 1), hv, hv + 1]]
   geometry.cells.forEach((_, k) => { for (const j of [k - 1, k, k + 1]) if (j >= 0 && j < N) blocks.push([...cell(k), ...cell(j)]); for (const f of [k - 1, k]) if (f >= 0 && f < N - 1) blocks.push([...cell(k), faceAt(f), faceAt(f) + 1]) })
   geometry.faces.forEach((_, f) => { blocks.push([faceAt(f), faceAt(f) + 1, cell(f)[0], cell(f + 1)[1]], [faceAt(f), faceAt(f) + 1, faceAt(f), faceAt(f) + 1]) })
-  const lineState = () => ({ guesses, demand, donors, scans, gmf: last.gmf, closed: last.closed ?? false, closedFrom: last.closedFrom ?? false, monitor: monitor.saveState() })
+  const lineState = () => ({ guesses, demand, donors, scans, gmf: last.gmf, closed: last.closed ?? false, closedFrom: last.closedFrom ?? false, undrawn, monitor: monitor.saveState() })
   const steady: F2Steady = {
     inventories: layout.inventories,
     openings: [{ valveTag: 'OP01.S.20HV5001', target: { kind: 'pressure', volumeId: geometry.cells[N - 1]!.cellId, ref: `op01-field-hot-reference#fieldStreams[streamId=line-arrival,pointId=${pointId}].pressure_Pa` } }],
@@ -207,18 +211,19 @@ export const createLineF2 = (config: {
     },
     endStops: y => travelStops(['OP01.S.20HV5001'], [hv], y),
     started: () => {},
+    accepted: () => { undrawn = [undrawnPhases(endStates![0]), undrawnPhases(endStates![1])] },
     setSteady: () => {},
     lawRecords: () => monitor.report(),
     donorSides: () => Int8Array.from(donors),
     linkDrops: () => last.drops,
     gammaStates: () => [],
     keep: () => {
-      const saved = { views, guesses, demand, donors: Int8Array.from(donors), y0: Float64Array.from(y0), shut, last, scans, startManifold }, restoreMonitor = monitor.keep()
-      return () => { ({ views, guesses, demand, shut, last, scans, startManifold } = saved); donors = Int8Array.from(saved.donors); y0 = Float64Array.from(saved.y0); restoreMonitor() }
+      const saved = { views, guesses, demand, donors: Int8Array.from(donors), y0: Float64Array.from(y0), shut, last, scans, startManifold, endStates, undrawn }, restoreMonitor = monitor.keep()
+      return () => { ({ views, guesses, demand, shut, last, scans, startManifold, endStates, undrawn } = saved); donors = Int8Array.from(saved.donors); y0 = Float64Array.from(saved.y0); restoreMonitor() }
     },
     saveState: lineState,
     loadState: (s: ReturnType<typeof lineState>) => {
-      ;({ demand, donors, scans } = s)
+      ;({ demand, donors, scans, undrawn } = s)
       monitor.loadState(s.monitor)
       last = { ...last, gmf: s.gmf, closed: s.closed, closedFrom: s.closedFrom }
       guesses = s.guesses; evaluate(y0); guesses = s.guesses

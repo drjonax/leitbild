@@ -12,7 +12,7 @@ import { loadPropertyTableS2, s2PropertyFace } from '../properties/table-s2/adap
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { buildDriftTable, homogeneousFriction } from './drift.ts'
-import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, seriesXT, type LineParameters, switchesLaw } from './line.ts'
+import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, seriesXT, type LineParameters, switchesLaw, undrawnPhases } from './line.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':').slice(0, 2).join(':') } }
 const rf1: LineParameters = {
@@ -223,6 +223,21 @@ describe('CR-39, *Series links*, rules 1 and 4: the gas form of a choke with ele
     const mid = share(0.85), full = flow(mid, 4e6).kg_per_s, hem = flow(mid, 4e6, 'line-cell', 'hy4-hem-subcritical').kg_per_s
     expect(full).not.toBe(hem)
     expect(Math.abs(full / hem - 1)).toBeLessThan(0.1)
+  })
+})
+
+describe('a phase of a vessel at the D-8 threshold', () => {
+  const components = op01FluidBasis.get('components') as ReadonlyArray<string>, face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.C.rf1-multiphase-pipeline')
+  const settings = { tolerance: 1e-13, maxIterations: 40 }, link = lineEndLink(geometry, 'from', 'V', { tag: 'L', characteristic: 'quick-opening', flowCoefficientMax_m2: 0.29 })
+  const at = (pentane: number) => stateAtPT(face, Float64Array.from(components, c => ({ methane: 1 - pentane, 'n-pentane': pentane })[c] ?? 0), 5e6, 290, false)
+  let [lo, hi] = [0, 0.4]
+  for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (at(m).phases.some(p => p.phase === 'oil')) hi = m; else lo = m }
+  const flow = (pentane: number, undrawn?: ReadonlyArray<'oil'>) => endLinkFlow(link, { state: at(pentane), face, donor: 'vessel', undrawn }, { pressure_Pa: 5e6 - 125 } as FlashState, 1, settings).flow
+  test('held out of the draw through a step, the flow has no jump there; chosen at each iterate, it has', () => {
+    const step = (undrawn?: ReadonlyArray<'oil'>) => Math.abs(flow(hi, undrawn).component_mol_per_s[components.indexOf('n-pentane')]! / flow(lo, undrawn).component_mol_per_s[components.indexOf('n-pentane')]! - 1)
+    expect(undrawnPhases(at(lo))).toContain('oil'); expect(undrawnPhases(at(hi))).not.toContain('oil')
+    expect(step(['oil'])).toBeLessThan(1e-9)
+    expect(step()).toBeGreaterThan(1e-7)
   })
 })
 

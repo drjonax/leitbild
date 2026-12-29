@@ -7,6 +7,7 @@
 import type { LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import type { PropertyFace } from '../properties/face.ts'
+import type { TablePhase } from '../properties/table-reader.ts'
 import { solvePS, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import { warnOrStop } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
@@ -128,8 +129,17 @@ type PhaseLump = { readonly mass: number; readonly volume: number; readonly mole
  * the properties D2-70 evaluates); a vessel (the manifold behind the departure link) only its reported phases (D-8,
  * E-6/E-7). */
 export type LinkDonor = 'line-cell' | 'vessel'
-/** A line cell's state as it donates: its held split and phases in place of the reported ones. */
+/** A state with every phase it holds in place of the reported ones: how a line cell donates, and how a throat is read. */
 const donated = (state: FlashState): FlashState => ({ ...state, split: state.held.split, phases: state.held.phases })
+/** The phases D-8 lets no vessel draw (absent, though they hold moles). */
+// spec: model/phase-properties.md#bookkeeping-and-presence
+export const undrawnPhases = (state: FlashState): ReadonlyArray<TablePhase> => state.held.split.phases.filter(phase => !state.split.phases.includes(phase))
+/** A vessel's state as it donates: all but `undrawn`, D-8's choice at the step's start. Chosen anew at each iterate, the
+ * flow would jump where a phase crosses D-8's threshold, and a step that ends there would have no solution. */
+const drawnFrom = (state: FlashState, undrawn: ReadonlyArray<TablePhase> = undrawnPhases(state)): FlashState => {
+  const { split, phases } = state.held, kept = split.phases.flatMap((phase, j) => (undrawn.includes(phase) ? [] : [j]))
+  return { ...state, split: { ...split, phases: kept.map(j => split.phases[j]!), amounts: Float64Array.from(kept, j => split.amounts[j]!), moles: kept.map(j => split.moles[j]!) }, phases: phases.filter(p => !undrawn.includes(p.phase)) }
+}
 
 interface Lumps { readonly gas: PhaseLump; readonly liquid: PhaseLump }
 /** Kept per state: both faces of a cell read them, each for its flows and for its momentum. */
@@ -227,13 +237,13 @@ export const seriesXT = (xT: number, C_m2: number, link_m2: number, upstream_m2:
  * and 4). γ is from the upstream face's `gasGammaAt` (D2-13). 0 at zero travel. `inSeries_m2`: C f(h) of an on/off valve
  * in series with the link (20XV5003); it and the pipe are on the line's side, so upstream of the valve only where the line
  * supplies. Below Δp_reg both laws are CR-50's cubic; Δp < 0 raises (`endLinkFlowEitherWay` takes the flow from the side
- * with the higher pressure). A line cell upstream donates its held split, and the HEM throat of its draw reads the throat
- * state's held split likewise (D2-71, D2-72); a vessel upstream donates its reported phases. */
+ * with the higher pressure). A line cell upstream donates its held split (D2-71, D2-72), a vessel what D-8 lets it draw
+ * (`undrawn`). The HEM throat counts every phase of what was drawn: one left out below D-8 there would take its share of
+ * h_1 − h_t with it, and the flow would jump. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor }, downstream: FlashState, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined, inSeries_m2 = Infinity): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
-  const draw = upstream.donor === 'line-cell' ? donated : (state: FlashState) => state
-  const mix = mixtureOfState(upstream.face, draw(upstream.state))
+export const endLinkFlow = (link: EndLink, upstream: LinkSide, downstream: FlashState, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined, inSeries_m2 = Infinity): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
+  const mix = mixtureOfState(upstream.face, upstream.donor === 'line-cell' ? donated(upstream.state) : drawnFrom(upstream.state, upstream.undrawn))
   const [p1, p2] = [upstream.state.pressure_Pa, downstream.pressure_Pa]
   // D2-31: `branchOf` holds init's start-integration branch; else the real switch.
   const law: MultiphaseLaw = switchesLaw(link) ? branchOf?.(mix.gasMassFraction) ?? hy4Law(mix.gasMassFraction) : 'hy4-hem-subcritical'
@@ -256,7 +266,7 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
   // At and above Δp_reg the law reads p_2 itself, not p_1 less the drop, so that nothing there changes by a digit.
   const downstreamAt = (drop: number) => (drop === p1 - p2 ? p2 : p1 - drop)
   if (C > 0) {
-    const ps: PsFlash = (N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut))
+    const ps: PsFlash = (N, S, p, T) => donated(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut))
     const hem = w === 1 ? 0 : lowDropFlow(p1 - p2, drop => hemFlow(ps, mix, C, downstreamAt(drop), switchesLaw(link) ? undefined : link.boreArea_m2))
     massFlow = w === 0 ? hem : (1 - w) * hem + w * gasForm(ps)
   }
@@ -264,8 +274,9 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
   return { flow, law, gasMassFraction: mix.gasMassFraction }
 }
 
-/** One side of an end link: its live state, its face and how it donates. */
-export interface LinkSide { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor }
+/** One side of an end link: its live state, its face and how it donates; of a vessel, the phases not drawn in this step
+ * (absent: D-8 at the state itself). */
+export interface LinkSide { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor; readonly undrawn?: ReadonlyArray<TablePhase> | undefined }
 
 /** The simplified settings (`blend`, rc47.ts): within ±`width` the link carries two streams at once, `a`'s fluid at the drop
  * (width + d)²/(4 width) and `b`'s back at (width − d)²/(4 width). The two drops differ by d and meet the one-way law at
