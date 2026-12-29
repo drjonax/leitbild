@@ -104,7 +104,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   let measurement: Measurement = faults.on(createMeasurement(bindings))
   // interfaces-rc53: every shutdown, blowdown and isolation valve and HX-6 as final elements; no node scans before `arm`.
   const [xv1, xv2, xv3, xv4, xv5, xv6, xv7, xv9] = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003', 'OP01.S.20XV5004', 'OP01.S.20XV5005', 'OP01.S.20XV5006', 'OP01.S.20XV5007', 'OP01.S.20XV5009'] as const // those the process here flows through
-  const elements = createPlatformElements(silviaOnOffTags(), heater.heaterTag, scanPeriod_s)
+  const elements = createPlatformElements([...new Set([xv1, xv2, xv3, xv4, xv5, xv6, xv7, xv9, ...silviaOnOffTags()])], heater.heaterTag, scanPeriod_s)
   let truth: ProcessValues | undefined, inletChoke: HandValve | undefined // both from the field, at the start
   const holding = (tag: string) => armed?.safety.holding(tag) ?? []
   /** What a permissive reads: the transmitters, a valve's open limit switch, a loop in auto (`BA`). */

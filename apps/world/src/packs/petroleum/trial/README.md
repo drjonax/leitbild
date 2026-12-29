@@ -142,3 +142,24 @@ The owner chose them in SL-226. `simplified` and `fine` are named in `kernel/cas
 - **What still stops the run at either setting:** a state outside the property table (E-8), a solver that doesn't converge, a negative amount, a value that isn't a number, and everything not built.
 - **One warning per edge and stretch.** An edge is the reason, the volume, the valve if it is in a throat, and the phase or compartment. The same edge again within 60 s is the same entry; another edge is its own entry at once.
 - **Gas blow-by is missing.** A level valve on an empty layer passes nothing. The gas that would follow the liquid out belongs to part C.
+
+## 29 Dec 2026: valves, blowdown, votes and delays (part B)
+
+Every valve of Silvia that the pages give a stroke now travels: position, two limit switches, and one fault (`stuck`, `no-signal`, `stops-short` of a travel). Blowdown valves stand shut and open on their area's LB. Of `op01-ce-s5` these causes act: confirmed gas in the separation area, a blowdown valve that opens by itself, loss of shore power (PSD, ESD after the delays), and Carl-Gustaf's cable. Signals the model doesn't calculate (gas detectors, undervoltage, a drive's fault contact, the emergency generator) are given by a case or the instructor as the fault `given`.
+
+**The chain of RC-07 on the whole field** (`part-b-chain.test.ts`): ESD and blowdown in one scan, 3.5 s after the second detector's gas (8.3 s allowed); Carl-Gustaf's PSD 0.1 s later; the 26 valves shut within their limits, the last (`20XV5004`) after 45.1 s; the four blowdown valves open after 18.1 s.
+
+**What part B leaves out, and what the operator therefore can't see:**
+- No flow through a blowdown valve and no gas blow-by: a blowdown shows valves and alarms, no falling pressure.
+- The other rows of `op01-ce-s5` and all of `op01-ce-s6b`: fire, gas in other areas, cooling, instrument air and drains trip nothing.
+- No beam detectors, inhibits, blind groups or stopped logic nodes: their alarms never come in.
+- No single channel of a voted transmitter: the loss of one of the HIPPS's three can't be shown.
+- `43XV0001` has no stroke on its page: its order is logged and no position is shown.
+
+**Choices where the pages lack a rule:**
+- A vote's confirmation and every other delay start anew when the cause goes, if only for one scan.
+- The fire and gas node and the ESD node act in the same scan. The page's time allows one scan for each.
+- A valve that stops short does so from the side it is on, follows its orders on that side, and has no alarm of its own.
+- A failed input makes its term of a derived cause true: with shore power lost, a dead signal from the generator counts as no generator.
+- The vent request before a compressor start isn't built and counts as never given, so a blowdown valve opened by hand gives the PSD.
+- `20PA001-FAL` watches the flow of pump A (`volumeFlow.20PA001A`), which its limit is read from.
