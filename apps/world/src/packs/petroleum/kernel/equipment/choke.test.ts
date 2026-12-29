@@ -55,7 +55,11 @@ describe('HEM (HY-4) against the ideal-gas nozzle', () => {
     const dp = p1 * 1e-5
     expect(hemFlow(ps, gasInlet, 0.01, p1 - dp) / (0.01 * Math.sqrt(gasInlet.density_kg_per_m3 * dp))).toBeCloseTo(1, 4)
   })
-  test('a link at or past the HEM maximum is refused (subcritical only, plan-RC-13)', () => expect(outcome(() => hemFlow(ps, gasInlet, 0.01, p1 * (1 - critical - 1e-3)))).toBe('unsupported'))
+  test('a link past the HEM maximum: the critical flow C/√2 · G(p_t*), the same at every lower p_2, capped by the bore', () => {
+    const most = 0.01 / Math.SQRT2 * hemFlux(ps, gasInlet, p1 * (1 - critical))
+    for (const p2 of [1 - critical - 1e-3, 0.3, 0.05]) expect(hemFlow(ps, gasInlet, 0.01, p1 * p2) / most).toBeCloseTo(1, 12)
+    expect(hemFlow(ps, gasInlet, 0.01, p1 * 0.3, 0.001) / hemFlux(ps, gasInlet, p1 * (1 - critical))).toBeCloseTo(0.001, 12)
+  })
   test('D2-22 at a choke: subcritical G(p_2) below the maximum', () => expect(hemChokeFlux(ps, gasInlet, p1 * 0.8)).toEqual({ flux_kg_per_m2_s: hemFlux(ps, gasInlet, p1 * 0.8), regime: 'hy4-hem-subcritical' }))
   test('D2-22 at a choke: critical G(p_t*) past it, the search reading only drops up to p_2', () => {
     read.length = 0

@@ -4,7 +4,7 @@
 // momentum (equipment/line.ts, HY-7 by drift.ts), OE-16 heat loss, and the two OE-15 end links against the live port
 // volumes the field passes in: what the line returns is the flow into each platform, never a pressure or a rate set
 // at a platform edge. The (a) drift table is built once, at the point. The end links search no HEM critical ratio
-// (D2-21): hemFlow tests subcriticality at the throat state it reads, so no state past the link's drop is read. D2-15
+// (D2-21): hemFlow tests criticality at the throat state it reads, and searches only drops up to the link's own. D2-15
 // records the links' gas mass fractions at accepted states only (D2-33).
 import { lineClosureInputs, type LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import { one } from '../../blocks/reader.ts'

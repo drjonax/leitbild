@@ -1,8 +1,8 @@
 // Carl-Gustaf production chokes and the multiphase law of the two-phase end links (FA, case-RC-47; interface by SE,
 // xbuild 2026-12-12-s2, plan-RC-47). One law (HY-4): at gas mass fraction >= 0.8 the IEC 60534 gas form on the
 // homogeneous inlet density with x_s = min(x, x_cap), x_cap = min(F_γ x_T, 1 − p_t* / p_1) (OA Q24), γ the inlet gas
-// phase's derived γ (D2-13); below 0.8 HY-4 HEM. At a well choke (D2-22) HEM is the page's law, critical where G no
-// longer rises at p_2; at an end link it is subcritical only (critical raises, plan-RC-13). D2-21: every critical
+// phase's derived γ (D2-13); below 0.8 HY-4 HEM, at a well choke and at an end link critical where G no longer rises at
+// p_2. D2-21: every critical
 // search reads only the drops its caller needs (F_γ x_T for the gas cap, p_2 for HEM), and the freezing rule runs
 // on every throat state read. C_dA_t = C/√2 (W2-14, CR-39). Travel: one state h, the full-stroke rate limit; the
 // positioner state is cut (REL) and its time constant only sets the rate limit's linear zone. E-2 raises in RC-47.
@@ -270,18 +270,12 @@ export const hemChokeFlux = (ps: PsFlash, inlet: Mixture, downstream_Pa: number)
   return { flux_kg_per_m2_s: hemFlux(ps, inlet, inlet.pressure_Pa * (1 - hemCriticalRatio(ps, inlet, x))), regime: 'hy4-hem-critical' }
 }
 
-/** Subcritical HEM mass flow at an end link, kg/s: C_dA_t = min(C/√2, `bore_m2`) (W2-14; the bore only where no element
- * of the link has an x_T, *Series links* rule 3) times G(p_2). A drop where G no longer rises at p_2 (critical:
- * plan-RC-13) raises; the rise test decides, no search bound (D2-21, REL). */
+/** HEM mass flow at an end link, kg/s: C_dA_t = min(C/√2, `bore_m2`) (W2-14; the bore only where no element of the link
+ * has an x_T, *Series links* rule 3) times the flux at p_2, or at the throat pressure p_t* where that lies above p_2. */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 // spec: model/valves-and-actuators.md#series-links
-export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number, bore_m2 = Infinity): number => {
-  const x = (inlet.pressure_Pa - downstream_Pa) / inlet.pressure_Pa
-  if (!(x > 0)) return unsupported('plan-RC-13 (link reverse flow)', `HEM drop ratio ${x}`)
-  const G2 = hemFlux(ps, inlet, downstream_Pa)
-  if (!rises(ps, inlet, downstream_Pa, G2)) return unsupported('plan-RC-13 (HEM critical at a link)', `G no longer rises at drop ratio ${x}`)
-  return Math.min(C_m2 / Math.SQRT2, bore_m2) * G2
-}
+export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number, bore_m2 = Infinity): number =>
+  Math.min(C_m2 / Math.SQRT2, bore_m2) * hemChokeFlux(ps, inlet, downstream_Pa).flux_kg_per_m2_s
 
 /** D2-15 per link: min and max gas mass fraction and every crossing of 0.8 with its step; a crossing flags the run. */
 export interface LawRecord { readonly linkId: string; readonly minGasMassFraction: number; readonly maxGasMassFraction: number; readonly crossings: ReadonlyArray<{ readonly step: number; readonly to: MultiphaseLaw }>; readonly flagged: boolean }
