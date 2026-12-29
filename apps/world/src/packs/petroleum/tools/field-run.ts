@@ -2,7 +2,9 @@
 // the balance of each substance and of energy over the run, and every scan's readings, so that runs with other numerical
 // settings can be compared. A long run goes in parts: `--save` writes the end, `--from` goes on there.
 // Usage (from apps/world): bun run src/packs/petroleum/tools/field-run.ts --until <s> [--arming rc14|healthy]
-//   [--settings <name or values>] [--from <file>] [--save <file>] [--out <json>] [--trace <csv>] [--act <t>:<tag>:<set-point|drift>:<value>]
+//   [--settings <name or values>] [--from <file>] [--save <file>] [--out <json>] [--trace <csv>] [--act <t>:<tag>:<what>:<value>,…]
+//   [--separation simple|detailed]: Silvia's separation as joined parts, with 20VA002 in that version. `what`: set-point, stop, surge (RC-03's),
+//   or a fault (drift, frozen, stuck, no-signal).
 import { readFileSync, writeFileSync } from 'node:fs'
 import { cpuUsage } from 'node:process'
 import { deserialize, serialize } from 'node:v8'
@@ -11,6 +13,8 @@ import { connectedFieldAt, useF2Settings } from '../kernel/case/rc47.ts'
 import { f2AlarmIds } from '../kernel/logic/alarm-list.ts'
 import { healthyArming } from '../kernel/logic/safety-node.ts'
 import type { SavedField } from '../kernel/network/field.ts'
+import { rc03SurgeOn } from './separation-run.ts'
+import type { SilviaPartsPlatform } from '../kernel/network/subsystem-f2-silvia-parts.ts'
 import { components, massOf } from '../kernel/network/subsystem-f2.ts'
 import { molarMassesAtPin } from '../kernel/properties/molar-mass.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
@@ -26,8 +30,9 @@ const cpu = () => { const { user, system } = cpuUsage(); return (user + system) 
 const until_s = Number(arg('until')), settings = f2SettingsOf(arg('settings') ?? 'simplified')
 if (!(until_s > 0)) throw new Error('--until <s> is required')
 useF2Settings(settings)
+const mpSeparator = arg('separation'), separation = mpSeparator === 'simple' || mpSeparator === 'detailed' ? { mpSeparator } as const : undefined
 const input = await compileRc47(JSON.parse(readFileSync(rc47ScenarioPath, 'utf8')))
-const { field } = connectedFieldAt({ ...input, alarmIds: f2AlarmIds(), pointId: 'rf1' }, { connections: input.connections, mpPressureHeld: true })
+const { field } = connectedFieldAt({ ...input, alarmIds: f2AlarmIds(separation !== undefined), pointId: 'rf1' }, { connections: input.connections, mpPressureHeld: true, separation })
 field.arm(arg('arming') === 'rc14' ? rc14Arming() : healthyArming())
 const from = arg('from'), kept = from === undefined ? undefined : deserialize(readFileSync(from)) as Kept
 if (kept !== undefined) field.loadState(kept.field)
@@ -103,21 +108,25 @@ field.watch({
   },
 })
 
-const act = arg('act')?.split(':'), from_s = field.time_s(), cpu0 = cpu()
-if (act !== undefined) {
-  const [at, tag, what, value] = act as [string, string, string, string], part = field.subsystems.find(p => p.process === 'silvia-hub-f2')!
-  field.advance(Number(at))
-  const done = what === 'drift' ? part.fault!({ tag, fault: 'drift', size: Number(value) }) : part.write(tag, { kind: 'set-point', value: Number(value) })
-  note(field.time_s(), 'command', `${tag} ${what} ${value} ${done.ok ? 'taken' : done.message}`)
-}
+const acts = arg('act')?.split(',').map(a => a.split(':')) ?? [], from_s = field.time_s(), cpu0 = cpu()
+const parts = (field.subsystems.find(p => p.process === 'silvia-hub-f2') as Partial<SilviaPartsPlatform>).separation?.parts
+/** What stands in the vessels, and what all parts hold together: the received less the given counted, constant but for what the slug catcher hands over. */
+const held = () => ({ vessels_kg: Object.values(parts!.save()).flat().filter(v => /Mass\.(OP01\.S\.)?20VA/.test(v.variableId)).reduce((s, v) => s + Number(v.value), 0), all_kg: parts!.mass_kg() }), held0 = parts === undefined ? undefined : held()
 let stop: string | undefined
-const reports = []
+const reports: Array<ReturnType<typeof field.advance>> = []
+for (const act of acts) {
+  const [at, tag, what, value] = act as [string, string, string, string | undefined], part = field.subsystems.find(p => p.process === 'silvia-hub-f2')!
+  while (field.time_s() < Number(at) - 1e-6) reports.push(field.advance(Math.min(Number(at), field.time_s() + 60))) // xbuild:literal tool: a report a minute
+  if (what === 'surge') { const silvia = part as SilviaPartsPlatform; silvia.separation.surge(rc03SurgeOn(silvia.separation.reference, field.time_s()).at); note(field.time_s(), 'command', "RC-03's surge"); continue }
+  const done = what === 'set-point' ? part.write(tag, { kind: 'set-point', value: Number(value) }) : what === 'stop' ? part.write(tag, { kind: 'drive', running: false }) : part.fault!({ tag, fault: what as 'drift', ...(value === undefined ? {} : { size: Number(value) }) })
+  note(field.time_s(), 'command', `${tag} ${what} ${value ?? ''} ${done.ok ? 'taken' : done.message}`)
+}
 try { while (field.time_s() < until_s - 1e-6) reports.push(field.advance(Math.min(until_s, (Math.floor(field.time_s() / 60 + 1e-9) + 1) * 60))) } // xbuild:literal tool: a report a minute
 catch (error) { if (!(error instanceof ValidityEvent || error instanceof UnsupportedError)) throw error; stop = `${field.time_s().toFixed(1)} s: ${error.message}` } // xbuild:literal digits shown
 const cpu_s = cpu() - cpu0 + (kept?.cpu_s ?? 0), end = contents(field.system.state()), names = components()
 const substances = names.map((name, i) => ({ name, content_mol: mol0[i]!, in_mol: in_mol[i]!, error_mol: end.mol[i]! - mol0[i]! - now.mol[i]! }))
 const kg = (f: (i: number) => number) => names.reduce((s, _, i) => s + f(i) * M[i]!, 0)
-const longSteps = reports.reduce((a, r) => { const l = (r as { diagnostics: { longSteps?: Record<string, number> } }).diagnostics.longSteps ?? {}; for (const [k, v] of Object.entries(l)) a[k] = (a[k] ?? 0) + v; return a }, {} as Record<string, number>)
+const longSteps = reports.reduce((a, r) => { const l = (r as unknown as { diagnostics: { longSteps?: Record<string, number> } }).diagnostics.longSteps ?? {}; for (const [k, v] of Object.entries(l)) a[k] = (a[k] ?? 0) + v; return a }, {} as Record<string, number>)
 const result = {
   settings, from_s, to_s: field.time_s(), stop, cpu_s, partCpu_s: cpu() - cpu0, longSteps, entries, line: { mass_kg: lineMass(), start_kg: lineStart_kg, in_kg: lineIn[0], out_kg: lineIn[1], each: lineAt }, warnings: field.warnings(),
   balance: {
@@ -130,5 +139,6 @@ if (arg('trace') !== undefined) writeFileSync(arg('trace')!, `${traced.join('\n'
 if (arg('save') !== undefined) writeFileSync(arg('save')!, serialize({ field: field.saveState(), entries, mol0, J0, mol: now.mol, J: now.J, in_mol, in_J, ends: [...ends], latched: [...latched], cpu_s, lineIn, lineAt } satisfies Kept))
 console.log(`${from_s} to ${field.time_s().toFixed(1)} s in ${(cpu() - cpu0).toFixed(1)} s${stop === undefined ? '' : `; STOPPED ${stop}`}; long steps ${JSON.stringify(longSteps)}`) // xbuild:literal digits shown
 console.log(`mass error ${result.balance.error_kg.toExponential(2)} kg of ${result.balance.content_kg.toFixed(0)} kg; energy error ${result.balance.error_J.toExponential(2)} J`) // xbuild:literal digits shown
+if (held0 !== undefined) { const end = held(); console.log(`the parts: mass error ${(Math.abs(end.all_kg - held0.all_kg) / held0.vessels_kg).toExponential(2)} of ${held0.vessels_kg.toFixed(0)} kg in the vessels; heat not measured (held temperatures)`) } // xbuild:literal digits shown
 for (const w of field.warnings()) console.log(`${w.t_s.toFixed(1).padStart(8)} s  warning   ${w.reasonId} at ${w.place ?? w.volumeId}, ${w.subject}, to ${w.last_s.toFixed(1)} s: ${w.message}`) // xbuild:literal report width
 for (const e of entries) console.log(`${e.t_s.toFixed(1).padStart(8)} s  ${e.kind.padEnd(8)}  ${e.what}`) // xbuild:literal report width

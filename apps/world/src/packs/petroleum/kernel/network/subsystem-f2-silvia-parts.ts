@@ -32,7 +32,7 @@ import { unsupported } from '../unsupported.ts'
 import { controlValveOf } from './silvia/flow-laws.ts'
 import { createHubInlet, hubValveFailAction, hubValves } from './silvia/hub-inlet.ts'
 import { joinParts, type JoinedParts, type LoadJump, type PhaseValues } from './silvia/part.ts'
-import { separationReference, type SeparationPoint } from './silvia/reference.ts'
+import { separationReference, type SeparationPoint, type SeparationReference } from './silvia/reference.ts'
 import { machines, pumps, reliefValves, separationParts, type SeparationChoice } from './silvia/separation.ts'
 import { totalOf } from './silvia/simple-vessel.ts'
 import { createFaultSide } from './subsystem-f2-faults.ts'
@@ -64,11 +64,10 @@ export interface SilviaPartsConfig {
   readonly fieldLifePoint: string
   readonly separation: SeparationChoice
   readonly alarms?: ReadonlyArray<AlarmRecord> | undefined
-  /** Liquid or gas her own wells send besides their steady flow, kg/s (RC-03's surge). */
-  readonly surge?: ((t_s: number) => PhaseValues) | undefined
 }
 export interface SilviaPartsPlatform extends F2Platform {
-  readonly separation: { readonly parts: JoinedParts; readonly choice: SeparationChoice; /** Where the last load found another pressure or level than the saved. */ readonly jumps: () => ReadonlyArray<LoadJump> }
+  readonly separation: { readonly parts: JoinedParts; readonly choice: SeparationChoice; /** Where the last load found another pressure or level than the saved. */ readonly jumps: () => ReadonlyArray<LoadJump>; readonly reference: SeparationReference
+    /** What her own wells send besides their steady flow, kg/s (RC-03's surge, a trial's input; not saved). */ readonly surge: (at: (t_s: number) => PhaseValues) => void }
 }
 
 /** Silvia at `context.pointId` in a field, or alone. */
@@ -101,9 +100,9 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
   }
   const masters = loops.filter(l => l.legs[0]!.valveTag.includes('PIC')), masterOutput = (l: LevelLoop) => Number(one(op01HotReference.get('equipment') as ReadonlyArray<Row>, e => e.tag === l.loopTag && e.fieldLifePoint === fieldLifePoint, `the output of ${l.loopTag} at ${fieldLifePoint}`).controllerOutput_fraction)
   for (const l of masters) for (const d of valveDemands(l, masterOutput(l))) demands.set(d.valveTag, d.demand_fraction)
-  let hubFlow: PhaseValues = { gas: 0, oil: 0, water: 0 }, now_s = 0
   const own = reference.streams.wells!, hot = reference.streams['hub-condensate']!, hotTotal = totalOf(hot)
-  const wells = (): PhaseValues => { const more = config.surge?.(now_s); return more === undefined ? own : { gas: own.gas + more.gas, oil: own.oil + more.oil, water: own.water + more.water } }
+  let hubFlow = hot, now_s = 0, surge: ((t_s: number) => PhaseValues) | undefined
+  const wells = (): PhaseValues => { const more = surge?.(now_s); return more === undefined ? own : { gas: own.gas + more.gas, oil: own.oil + more.oil, water: own.water + more.water } }
   const built = separationParts(reference, choice, table, { wells, hub: () => hubFlow, demand_fraction: demands.get(masters[0]!.legs[0]!.valveTag)! })
   for (const [tag] of valves) { const h = built.openings.get(tag) ?? 0; travels.set(tag, h); demands.set(tag, h) }
   const joined = joinParts(built.parts, { has: id => signalOf(id) !== undefined, read: id => signalOf(id)! })
@@ -167,7 +166,8 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
     return runs === undefined ? undefined : (runs === 1) === (bit === 'BCH')
   }
 
-  /** One step of 0.1 s of the parts to `t_s` (RK4), with the travels as they stood at the last scan; then the travels and the
+  /** One step of 0.1 s of the parts to `t_s` (RK4; called where a warning is taken, which also finds each vessel's new state for
+   * every later read), with the travels as they stood at the last scan; then the travels and the
    * relief valves for the next. */
   const n = joined.size, work = Array.from({ length: 5 }, () => new Float64Array(n)) as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array] // xbuild:literal RK4's four slopes and a state
   const advance = (t_s: number) => {
@@ -212,8 +212,8 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
       if ((s.safety === undefined) !== (armed === undefined)) unsupported('no case', `a state of ${plantId} ${s.safety === undefined ? 'without' : 'with'} shutdown logic in a field ${armed === undefined ? 'without' : 'with'} it`)
       if (s.blocks !== blocks) unsupported('no case', `a state of ${plantId}'s separation saved under other values from the pages`)
       ;({ now_s } = s); [demands, travels, relieving, stopped] = [new Map(s.demands), new Map(s.travels), new Set(s.relieving), new Set(s.stopped)]
-      jumps = []; joined.load(s.saved, jump => { jumps.push(jump) })
-      if (JSON.stringify(s.choice) === JSON.stringify(choice)) { joined.setState(s.y); jumps = [] } // the same parts go on from the same state, to the last bit
+      jumps = []; withWarnings(() => { joined.load(s.saved, jump => { jumps.push(jump) }); for (const v of psvs) joined.read(v.variableId) })
+      if (JSON.stringify(s.choice) === JSON.stringify(choice)) { joined.setState(s.y); withWarnings(() => { for (const v of psvs) joined.read(v.variableId) }); jumps = [] } // the same parts go on from the same state, to the last bit
       controllers?.forEach((c, k) => Object.assign(c, s.controllers![k]))
       elements.loadState(s.elements); faults.loadState(s.faults); ({ sent, chokeFaulted } = s.inletChoke)
       measurement.loadState(s.measurement); operator.loadState(s.operator)
@@ -242,7 +242,7 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
   const portValve = (valveTag: string) => ({ valveTag, open: !elements.closed(valveTag), coefficient_m2: elements.coefficient_m2(valveTag) }), inlet = [xvIn, hipps1, hipps2]
   return {
     plantId, process: 'silvia-hub-f2', ports: config.ports, size: hub?.size ?? 0, steady, values,
-    separation: { parts: joined, choice, jumps: () => jumps },
+    separation: { parts: joined, choice, jumps: () => jumps, reference, surge: at => { surge = at } },
     state: () => Float64Array.from(hub?.state() ?? []), setState: yy => hub?.setState(yy),
     evaluate: (_, yy) => hub?.evaluate(yy),
     derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },
