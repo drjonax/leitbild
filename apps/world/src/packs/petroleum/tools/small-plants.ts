@@ -27,6 +27,7 @@ import { createConnectedField, type ConnectedField } from '../kernel/network/fie
 import type { F2Integrator } from '../kernel/network/integrator-f2.ts'
 import { createLineF2 } from '../kernel/network/subsystem-f2-line.ts'
 import { referenceValue, silviaFeedAt } from '../kernel/network/subsystem-f2-silvia-held.ts'
+import { molarMassesAtPin } from '../kernel/properties/molar-mass.ts'
 import { components, f2Idle, f2Scales, faceOf, fieldStream, heatCapacityFlow, massOf, molesOf, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from '../kernel/network/subsystem-f2.ts'
 import { stateAtPT, type FlashState } from '../kernel/properties/uv.ts'
 import { loadPropertyTableS2 } from '../kernel/properties/table-s2/adapter.ts'
@@ -255,6 +256,8 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     integrator: options.integrator({ ...newton, tolerance, ...(options.newtonFactor > 1 ? { strict: newton.tolerance } : {}) }), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId, start: { ...start, tolerance, ...T.start },
   })
   const states = () => [...(line === undefined ? [] : [source.state()]), hub.state()]
+  const M = molarMassesAtPin(), linkMass = (k: 0 | 1) => massOf(line!.steady.balance().flows[k]!.flow) // the end links', as the last derivative has them
+  const lineMass = () => { const y = line!.state(); return line!.steady.inventories!.reduce((s, inv) => s + M.reduce((m, Mi, i) => m + Mi * y[inv.offset + i]!, 0), 0) }
   const plant: SmallPlant = {
     field, events, note,
     feed: (s, d = false) => { share = s; kind = d ? 'dry' : 'well'; note('command', `feed ${s}${d ? ' (dry gas)' : ''}`) },
@@ -280,7 +283,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     read: () => {
       const v = hub.state(), truth = line?.truth(), cells = truth?.cells ?? []
       return {
-        ...(line === undefined ? {} : { sourcePressure_bar: source.state().pressure_Pa / 1e5, sourceGas: source.state().gasVolumeFraction, lineInPressure_bar: cells[0]!.pressure_Pa / 1e5, lineOutPressure_bar: cells.at(-1)!.pressure_Pa / 1e5, lineLiquidMax: Math.max(...cells.map(c => 1 - c.gasVolumeFraction)), lineLiquidMin: Math.min(...cells.map(c => 1 - c.gasVolumeFraction)), flowIn_kg_per_s: truth!.faces[0]!.massFlow_kg_per_s, flowOut_kg_per_s: truth!.faces.at(-1)!.massFlow_kg_per_s }), // xbuild:literal Pa per bar
+        ...(line === undefined ? {} : { sourcePressure_bar: source.state().pressure_Pa / 1e5, sourceGas: source.state().gasVolumeFraction, lineInPressure_bar: cells[0]!.pressure_Pa / 1e5, lineOutPressure_bar: cells.at(-1)!.pressure_Pa / 1e5, lineLiquidMax: Math.max(...cells.map(c => 1 - c.gasVolumeFraction)), lineLiquidMin: Math.min(...cells.map(c => 1 - c.gasVolumeFraction)), flowIn_kg_per_s: linkMass(0), flowOut_kg_per_s: linkMass(1), firstFace_kg_per_s: truth!.faces[0]!.massFlow_kg_per_s, lastFace_kg_per_s: truth!.faces.at(-1)!.massFlow_kg_per_s, lineMass_kg: lineMass() }), // xbuild:literal Pa per bar
         hubPressure_bar: v.pressure_Pa / 1e5, hubTemperature_K: v.temperature_K, hubLevel_m: hub.read(`level.${slug}`), hubInterface_m: hub.read(`interfaceLevel.${slug}`), // xbuild:literal Pa per bar
       }
     },

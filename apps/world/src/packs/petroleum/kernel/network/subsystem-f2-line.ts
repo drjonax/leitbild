@@ -75,6 +75,16 @@ export const createLineF2 = (config: {
     guesses = views.map(v => ({ pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K }))
   }
   // The two end cells: 13PT0011's and 20PT5003's (interfaces §13).
+  let wall = false // the line's own valve shut at the last derivative
+  /** The mass that crosses a face, kg/s: gas and liquid, each from the cell that gives it and with the slip between them.
+   * The state W is the volume flux times the plain mean density of the two cells, so where their liquid content differs
+   * the two differ, in a steady line too. */
+  // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
+  const carriedMass = (f: number): number => {
+    if (f === valveFace && wall) return 0
+    const flux = faceFlux(geometry.faces[f]!, geometry, views[f]!.state, views[f + 1]!.state, y0[layout.faces[f]!.offset]!, drift)
+    return massOf(flux.gas) + massOf(flux.liquid)
+  }
   const evaluateRead = (y: Float64Array) => {
     for (const k of [0, N - 1]) { const v = f2InventoryView(layout.inventories[k]!, y, lineFace, guesses[k]!, flash); views[k] = v; guesses[k] = { pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K } }
   }
@@ -84,6 +94,7 @@ export const createLineF2 = (config: {
     geometry.faces.forEach((face, f) => {
       const [a, b] = [views[f]!.state, views[f + 1]!.state], W = y[layout.faces[f]!.offset]!
       const valve = f === valveFace ? ends.to.lineValve : undefined
+      if (f === valveFace) wall = valve?.open === false
       if (valve?.open === false) { dy[layout.faces[f]!.offset] = 0; return } // a wall: W = 0 (`rest`) and held
       const flux = faceFlux(face, geometry, a, b, W, drift)
       for (const part of [flux.gas, flux.liquid]) { into[f + 1]!.push(part); into[f]!.push(negate(part)) }
@@ -228,7 +239,7 @@ export const createLineF2 = (config: {
     },
     truth: () => ({
       cells: views.map(v => ({ cellId: v.volumeId, pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K, gasVolumeFraction: v.state.gasVolumeFraction })),
-      faces: layout.faces.map(f => ({ faceId: f.faceId, massFlow_kg_per_s: y0[f.offset]! })),
+      get faces() { return layout.faces.map((face, f) => ({ faceId: face.faceId, massFlow_kg_per_s: carriedMass(f) })) }, // only for who reads it: it costs a law at every face
     }),
     // interfaces §13: 13PT0011's binding, the first cell from the `from` end (Q-PLAN14-2 (a)).
     read: variableId => (variableId === `pressure.${line.itemId}` && views[0] !== undefined ? views[0].state.pressure_Pa : unsupported('a later case', `${variableId} on ${config.itemId} (or a read before its first evaluation)`)),
