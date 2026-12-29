@@ -270,4 +270,19 @@ describe('TRIAL trialLongStep: one step over several scans', () => {
     // As near, but so slow that the limit is 15 s or more away: long steps.
     expect(at([99.75], 0.0001, [5, 10]).length).toBeLessThan(10)
   })
+  test('a step that a loose limit ends with a nearly absent substance below zero is solved again to the strict one', () => {
+    // The second of two substances, 1e-6 of 1000 mol, decays at 40 1/s: BDF2 starts from an extrapolation below zero,
+    // which the loose limit takes as solved.
+    const run = (strict?: number) => {
+      let y = Float64Array.of(1000, 1e-6)
+      const { system } = chain([1, 1], {
+        state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) }, derivative: (_, x, dy) => { dy[0] = 0; dy[1] = -40 * x[1]! },
+        substances: [{ key: {}, volumeId: 'v', at: 0, nc: 2 }],
+      })
+      createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton: { ...newton, tolerance: 3.3e-5, ...(strict === undefined ? {} : { strict }) } }).advance(system, 0, 0.1)
+      return y[1]!
+    }
+    expect(() => run()).toThrow('negative-amount')
+    expect(run(1e-12)).toBeGreaterThan(0)
+  })
 })

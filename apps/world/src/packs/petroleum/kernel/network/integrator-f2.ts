@@ -60,6 +60,9 @@ export interface ImplicitKernelSystem extends KernelSystem {
 /** No default (CDR Unresolved decisions 4 gives no source): plan-RC-47 names each value. */
 export interface NewtonSettings {
   readonly tolerance: number
+  /** TRIAL (`newton=100`): the limit before it was loosened. A step whose loose solution takes a nearly absent substance
+   * below zero is solved again to this one before it is judged. */
+  readonly strict?: number | undefined
   readonly maxIterations: number
   /** Mean contraction (r_k / r_0)^(1/k) of the scaled step residual over one Jacobian's iterates (k ≥ 2) above which
    * the Jacobian is refreshed at the iterate (D2-32: on slow convergence, not on a rhythm). */
@@ -314,6 +317,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         return A
       }
       // One step from y (history yPrev for BDF2) to t; returns y_{n+1}.
+      let reached = newton.tolerance // TRIAL: `newton.strict` while a step is solved again
       const step = (t: number, y: Float64Array, yPrev: Float64Array | undefined, predictor?: Float64Array, refreshes = maxRefreshesPerStep): Float64Array => {
         const method = yPrev === undefined ? bdf1 : bdf2
         const base = Float64Array.from(y, (v, i) => method.history[0] * v + (yPrev === undefined ? 0 : method.history[1] * yPrev[i]!))
@@ -332,7 +336,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           for (let k = 0; k <= newton.maxIterations; k++) {
             let size = 0
             for (let i = 0; i < n; i++) { G[i] = x[i]! - base[i]! - method.gamma * h * fy[i]!; size = Math.max(size, Math.abs(G[i]!) / (method.gamma * h * scale[i]!)) }
-            if (size <= newton.tolerance) {
+            if (size <= reached) {
               d.newtonIterations += k; d.maxNewtonIterationsPerStep = Math.max(d.maxNewtonIterationsPerStep, k); d.maxScaledResidual = Math.max(d.maxScaledResidual, size)
               if (c.fresh) c.fresh = false; else d.jacobianReuses++
               return x
@@ -373,7 +377,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             if (landings > 0) break // counted in shortenedToZero
             overZero = dropsBefore.length > 0 && crossesZero(dropsBefore, system.linkDrops!())
           }
-          if (c.fresh && ++refreshedHere > refreshes) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after ${refreshes} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
+          if (c.fresh && ++refreshedHere > refreshes) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${reached} at t = ${t} s after ${refreshes} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
           if (degraded) d.refreshes.rateDegraded++; else d.refreshes.newtonFailed++
           // After an update G holds the update itself, so the step residual is formed again at the iterate.
           const link = options.trialRefreshLink !== true || linkTried ? undefined : worstLink(system.linkVolumes?.() ?? [], i => Math.abs(x[i]! - base[i]! - method.gamma * h * fy[i]!) / scale[i]!, n)
@@ -463,9 +467,18 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           // The split's substances are chosen here, at the step's start, and held through it; a left-out one that ends
           // above the bar comes in and the same step is done again from y (at most once per substance and volume).
           decideTraces(substances, y)
-          let next = step(t, y, prev)
-          while (bringBack(substances, next) > 0) { leftOut.repeat(); c.J = undefined; next = step(t, y, prev) }
-          assertAmounts(substances, next)
+          const solve = () => {
+            let end = step(t, y, prev)
+            while (bringBack(substances, end) > 0) { leftOut.repeat(); c.J = undefined; end = step(t, y, prev) }
+            assertAmounts(substances, end)
+            return end
+          }
+          let next: Float64Array
+          try { next = solve() } catch (error) {
+            if (newton.strict === undefined || !(error instanceof ValidityEvent && error.reasonId === 'negative-amount')) throw error
+            reached = newton.strict; c.J = undefined
+            try { next = solve() } finally { reached = newton.tolerance }
+          }
           if (prev === undefined) d.bdf1Steps++; else d.bdf2Steps++
           steps++
           prev = y; y = next
