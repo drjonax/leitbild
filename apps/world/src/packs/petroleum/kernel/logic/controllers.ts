@@ -2,7 +2,7 @@
 // scan, `action`, split range, modes auto and manual with bumpless switching both ways, a bumpless start from the hot
 // reference's `controllerOutput_fraction`. Loops: 20LIC1001, 20LIC1002 (F1-RC03); RC-47 adds the rows 20PIC5001,
 // 20LIC5001, 20LIC5002 (op01-loops-hub-inlet) and 20LIC2001, 20LIC2002 (op01-loops-separation). Not built: 20PIC2001
-// (no F2 actuator), 20TIC5001 (cut, REL). `trackingTriggers` refused until its source exists. Set-point writes: RC-04.
+// (no F2 actuator), 20TIC5001 (cut, REL). `trackingTriggers` refused until its source exists.
 import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
 import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { bindingOf, type Indication, type VariableId } from '../measurement/measurement.ts'
@@ -112,10 +112,11 @@ export const valveDemands = (loop: LevelLoop, output: number): ReadonlyArray<{ r
   loop.legs.map(leg => ({ valveTag: leg.valveTag, demand_fraction: clamp((output - leg.outputStart_fraction) / (leg.outputEnd_fraction - leg.outputStart_fraction)) }))
 
 /** Validates a write at `write` time (refusals `mode-not-allowed`, `out-of-range`); the subsystem queues it and calls
- * `applyWrite` at the next scan. A `set-point` write to a level loop is refused (parked to RC-04). */
+ * `applyWrite` at the next scan. A set point is taken in every mode, inside the loop's range. */
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
 export const validateWrite = (loop: LevelLoop, command: WriteCommand): WriteResult => {
-  if (command.kind !== 'mode') return refuse('mode-not-allowed', `${loop.loopTag}: a set-point write to a level loop is not built (RC-04)`)
+  if (command.kind === 'set-point') return command.value >= loop.setPointRangeLow_si && command.value <= loop.setPointRangeHigh_si ? { ok: true } : refuse('out-of-range', `${loop.loopTag} set point ${command.value} is outside its range ${loop.setPointRangeLow_si}–${loop.setPointRangeHigh_si}`)
+  if (command.kind !== 'mode') return refuse('mode-not-allowed', `${loop.loopTag} is a loop; it takes no ${command.kind} command`)
   if (!loop.modes.includes(command.mode)) return refuse('mode-not-allowed', `${loop.loopTag} has no mode ${command.mode}`)
   // Cascade acts on the external set point XR, which only SYS-03 writes (CR-112); without that sequence XR has no value.
   if (command.mode === 'cascade') return refuse('mode-not-allowed', `${loop.loopTag}: cascade needs the external set point XR, written by SYS-03 only, which is not built`)
@@ -125,11 +126,13 @@ export const validateWrite = (loop: LevelLoop, command: WriteCommand): WriteResu
   return { ok: true }
 }
 
-/** Applies a validated mode write, bumpless: manual takes `output` (or holds), auto re-seeds the integral. */
+/** Applies a validated write. A mode change is bumpless: manual takes `output` (or holds), auto re-seeds the integral. A
+ * new set point acts through the law at this scan. */
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
 export const applyWrite = (loop: LevelLoop, state: ControllerState, command: WriteCommand, indication: Indication): void => {
   const result = validateWrite(loop, command)
-  if (!result.ok || command.kind !== 'mode') throw new Error(`unsupported: ${loop.loopTag} write applied unvalidated: ${result.ok ? command.kind : result.message}`)
+  if (!result.ok || (command.kind !== 'mode' && command.kind !== 'set-point')) throw new Error(`unsupported: ${loop.loopTag} write applied unvalidated: ${result.ok ? command.kind : result.message}`)
+  if (command.kind === 'set-point') { state.setPoint = command.value; return }
   state.mode = command.mode
   if (command.output !== undefined) state.output = command.output
   state.integral = state.output - loop.proportionalGain_si * error(loop, state.setPoint, indication)

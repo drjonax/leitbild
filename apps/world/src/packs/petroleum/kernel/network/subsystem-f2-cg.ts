@@ -15,13 +15,15 @@ import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
 import { createAlarmList } from '../logic/alarm-list.ts'
 import type { AlarmRecord } from '../logic/alarms.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
+import { applyPosition, positionLoopOf, scanPosition, validatePosition, type PositionState } from '../logic/position-loop.ts'
 import type { PlatformSafety } from '../logic/safety-node.ts'
 import { createMeasurement, type Measurement } from '../measurement/measurement.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import type { ProcessValues, SubnetworkPort } from './subsystem.ts'
+import { variableValue } from './variables.ts'
 import { components, f2Idle, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, openingRoot, portStateOf, travelStops, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from './subsystem-f2.ts'
-import { createOperatorSide } from './subsystem-f2-operator.ts'
+import { createOperatorSide, elementTarget, elementTruths, type OperatorTarget } from './subsystem-f2-operator.ts'
 import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
 
 /** Carl-Gustaf at F2: `producers` wells `OP01.CG.P<nn>` on the manifold, each resolved at the point by `wellAtPoint`
@@ -56,7 +58,18 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   const isolation = wells.map(w => ['master', 'wing'].map(service => `OP01.CG.${treeTag(service).replace('{nn}', w.wellId.slice(-2))}`))
   const scanPeriod_s = controlNodeScanPeriodAtPin(), esdv = `OP01.CG.${treeTag('departing-esdv')}`, elements = createPlatformElements([...isolation.flat(), esdv], undefined, scanPeriod_s)
   const flowing = () => online.filter(k => shut[k] !== true && !isolation[k]!.some(tag => elements.closed(tag)))
-  const alarms = createAlarmList(config.alarms ?? []), operator = createOperatorSide(alarms)
+  const alarms = createAlarmList(config.alarms ?? []), operator = createOperatorSide(plantId, alarms, tag => operated(tag))
+  // The choke loops: each holds its start's opening until the operator sends its first command (a run without one keeps
+  // the solved travel, bit for bit).
+  const chokeLoops = wells.map(w => positionLoopOf(w.wellId))
+  let chokeStates = new Map<number, PositionState>()
+  const chokeState = (k: number): PositionState => chokeStates.get(k) ?? { mode: 'auto', setPoint: demands[k]!, output: demands[k]! }
+  const holding = (tag: string) => armed?.safety.holding(tag) ?? []
+  const operated = (tag: string): OperatorTarget | undefined => {
+    const k = chokeLoops.findIndex(l => l.loopTag === tag)
+    if (k < 0) return elementTarget(elements, tag, holding)
+    return { validate: command => validatePosition(chokeLoops[k]!, command), apply: command => { const s = { ...chokeState(k) }; applyPosition(s, command); chokeStates.set(k, s); return undefined } }
+  }
   // The transmitters: read from the truth the field gives at the start (`observe`; the line's pressure is not this part's).
   let measurement: Measurement = createMeasurement(alarms.bindings), truth: ProcessValues | undefined
   let armed: { readonly safety: PlatformSafety } | undefined
@@ -95,7 +108,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     f2InventoryDerivative(inventory, [...points.map(p => p.flow), link], dy)
     chokes.forEach((c, k) => { dy[travelAt[k]!] = chokeTravelDerivative(c, demands[k]!, y[travelAt[k]!]!) })
   }
-  const cgState = () => ({ online, demands, margins, scans, guess, monitor: monitor.saveState(), elements: elements.saveState(), operator: operator.saveState(), armed: armed === undefined ? undefined : { measurement: measurement.saveState(), safety: armed.safety.saveState() } })
+  const cgState = () => ({ online, demands, margins, chokeLoops: chokeStates, scans, guess, monitor: monitor.saveState(), elements: elements.saveState(), operator: operator.saveState(), armed: armed === undefined ? undefined : { measurement: measurement.saveState(), safety: armed.safety.saveState() } })
   const steady: F2Steady = {
     inventories: [inventory],
     openings: steered.map(k => ({ valveTag: wells[k]!.chokeTag, target: { kind: 'well-rate', wellId: wells[k]!.wellId, ref: 'op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s' } })),
@@ -132,6 +145,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       monitor.loadState(s.monitor); elements.loadState(s.elements)
       active = flowing()
       if (s.armed !== undefined) { measurement.loadState(s.armed.measurement); armed!.safety.loadState(s.armed.safety) }
+      chokeStates = new Map(s.chokeLoops ?? [])
       if (s.operator !== undefined) operator.loadState(s.operator) // absent in a state saved before the operator's side
       guess = s.guess; evaluate(held); guess = s.guess
     },
@@ -139,7 +153,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     // are identical on one curve, so P01's solved rf1 travel passes the plateau rate while the chokes stay critical).
     step: (s, y) => {
       const next = onLine(s.online)
-      for (const k of next) if (!active.includes(k)) { y[travelAt[k]!] = y[travelAt[0]!]!; demands[k] = demands[0]! }
+      for (const k of next) if (!active.includes(k)) { y[travelAt[k]!] = y[travelAt[0]!]!; demands[k] = demands[0]!; chokeStates.delete(k) }
       online = next
       active = flowing()
     },
@@ -176,12 +190,18 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       if (truth !== undefined) measurement.sample(t_s, truth)
       operator.take(t_s, emit)
       armed?.safety.scan(t_s)
+      for (const [k, s] of chokeStates) demands[k] = scanPosition(chokeLoops[k]!, s, scanPeriod_s)
       follow()
       operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag) }, emit)
     },
     values: { read: variableId => (variableId === `pressure.${manifold.tag}` && view !== undefined ? view.state.pressure_Pa : unsupportedPort(plantId, variableId)) },
-    truth: () => ({ pressures_Pa: view === undefined ? {} : { [manifold.tag]: view.state.pressure_Pa }, values: [], loops: [], alarms: alarms.truth() }),
-    ...f2Idle(plantId), acknowledge: operator.acknowledge,
+    truth: () => ({ pressures_Pa: view === undefined ? {} : { [manifold.tag]: view.state.pressure_Pa }, 
+      values: view === undefined ? [] : [variableValue(`pressure.${manifold.tag}`, view.state.pressure_Pa)],
+      loops: chokeLoops.map((l, k) => ({ loopTag: l.loopTag, variableId: `travel.${l.valveTag}` as const, volumeId: l.valveTag, unit: '1', rangeLow: l.setPointRangeLow_si, rangeHigh: l.setPointRangeHigh_si, setPoint: chokeState(k).setPoint, mode: chokeState(k).mode, output_fraction: chokeState(k).output })),
+      valves: [...chokes.map((c, k) => ({ tag: c.tag, travel_fraction: held[travelAt[k]!]! })), ...elementTruths(elements, holding)],
+      alarms: alarms.truth(),
+    }),
+    ...f2Idle(plantId), write: operator.write, acknowledge: operator.acknowledge,
   }
   /** The inlet gas mass fraction at the producer's point, linear in rate between the curve's points (as its other props). */
   function gasMassFractionAt(p: WellPoint): number { return curveAt(curve, p.rate_Sm3_per_s).gasMassFraction }

@@ -2,14 +2,13 @@
 // the next (zero-order hold); lag and noise are cut (REL plan-2). Fixed binding: a tag is bound to the variable its
 // referencing key names (level, interface and oil-bay keys of 20VA001, 20VA002 and 20VA005; pressure stacks, S1 and
 // S2); any other key raises. F2 volume ids: OP01.S.20VA002 (op01-s-mp-separator's vessel at F2) and OP01.S.20VA005.
-// `travel.*` ids are parked to RC-04.
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import type { ProcessValues } from '../network/subsystem.ts'
 
 /** Truth variable ids on the read port (`ProcessValues.read`); `<volumeId>` is the kernel volume. */
-export type VariableId = `pressure.${string}` | `level.${string}` | `interfaceLevel.${string}` | `oilBayLevel.${string}` | `status.${string}`
+export type VariableId = `pressure.${string}` | `level.${string}` | `interfaceLevel.${string}` | `oilBayLevel.${string}` | `travel.${string}` | `status.${string}`
 
 /** `sampled_s`: the scan instant the value was sampled at. */
 export interface Indication { readonly tag: string; readonly variableId: VariableId; readonly value: number; readonly sampled_s: number }

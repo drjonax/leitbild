@@ -83,7 +83,8 @@ describe('writes: modes bumpless both ways, refusals', () => {
     expect(state.output).toBeCloseTo(0.000591525, 8) // only the integral step Kc·Ts/Ti·e moves it
   })
   const refusals: ReadonlyArray<{ name: string; command: Parameters<typeof validateWrite>[1]; reasonId: string }> = [
-    { name: 'level set point (parked, RC-04)', command: { kind: 'set-point', value: 1.4 }, reasonId: 'mode-not-allowed' },
+    { name: 'a set point outside the loop\'s range', command: { kind: 'set-point', value: 99 }, reasonId: 'out-of-range' },
+    { name: 'a valve command', command: { kind: 'valve', position: 'open' }, reasonId: 'mode-not-allowed' },
     { name: 'output with auto', command: { kind: 'mode', mode: 'auto', output: 0.2 }, reasonId: 'mode-not-allowed' },
     { name: 'output above 1', command: { kind: 'mode', mode: 'manual', output: 1.5 }, reasonId: 'out-of-range' },
     { name: 'output NaN', command: { kind: 'mode', mode: 'manual', output: Number.NaN }, reasonId: 'out-of-range' },

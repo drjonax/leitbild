@@ -153,7 +153,7 @@ export const createF1TrainSubsystem = (config: F1TrainConfig): F1TrainSubsystem 
       const loop = loops.find(item => item.loopTag === target)
       const hold = holds.find(item => item.loopTag === target)
       if (loop === undefined && hold === undefined) return refuse('unknown-target', `no loop ${target} on ${config.plantId}`)
-      const result = loop !== undefined ? validateWrite(loop, command) : refuse('mode-not-allowed', `${target} is a pressure hold at F1-RC03; it takes no ${command.kind} write (its set point is parked to RC-05)`)
+      const result = loop !== undefined ? (command.kind === 'set-point' ? refuse('mode-not-allowed', `${loop.loopTag}: a level set-point write is not built at F1 (RC-04)`) : validateWrite(loop, command)) : refuse('mode-not-allowed', `${target} is a pressure hold at F1-RC03; it takes no ${command.kind} write (its set point is parked to RC-05)`)
       if (result.ok) queued.push({ target, command })
       return result
     },

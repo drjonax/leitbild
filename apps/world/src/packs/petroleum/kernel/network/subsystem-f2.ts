@@ -92,8 +92,8 @@ export interface F2Steady {
   /** RC-52's end log (D2-42): each producer on line, its rate and target, choke regime and manifold-to-wellhead pressure ratio. */
   readonly wells?: (() => ReadonlyArray<{ readonly wellId: string; readonly rate_Sm3_per_s: number; readonly target_Sm3_per_s: number; readonly regime: string; readonly pressureRatio_fraction: number }>) | undefined
   /** The truth this platform's transmitters read (its own values and the connections'), given once at the start: `scan`
-   * samples it, armed or not. */
-  readonly observe?: ((truth: ProcessValues) => void) | undefined
+   * samples it, armed or not. `hand`: the valves of a connection that this platform's operator sets by hand. */
+  readonly observe?: ((truth: ProcessValues, hand: ReadonlyArray<HandValve>) => void) | undefined
   /** interfaces-rc53: arm this part's safety nodes (`createPlatformSafety`) with `truth` (its own values and the
    * connections' `read`); its scan then runs them after the measurement sample. Records: nodes and on/off valves. */
   readonly arm?: ((arming: SafetyArming, truth: ProcessValues) => void) | undefined
@@ -102,6 +102,9 @@ export interface F2Steady {
    * first scan at which it was ≤ 0 (lost: flagged, W2-39 evidence). */
   readonly criticality?: (() => ReadonlyArray<{ readonly wellId: string; readonly minimum_fraction: number; readonly lost_s?: number | undefined }>) | undefined
 }
+/** A valve inside a connection, operated from the platform at its `to` end (the inlet choke 20HV5001 is the line's tail):
+ * its travel at the last scan, and `move`, the opening it is sent to from this scan on. */
+export interface HandValve { readonly valveTag: string; readonly itemId: string; readonly travel: () => number; readonly move: (opening_fraction: number) => void }
 /** RC-52 (D2-42, OQ-52-3 (a)): the producer slots on line from the step on, an instantaneous change at t = 0⁺. */
 export interface ProducerStep { readonly kind: 'producers'; readonly online: ReadonlyArray<boolean> }
 export interface ValveRecords {
@@ -199,10 +202,8 @@ export const openingRoot = (excess: (h: number) => number, what: string): number
 }
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const portStateOf = (plantId: string, portId: string, view: F2InventoryView): PortVolumeState => ({ plantId, portId, volumeId: view.volumeId, state: view.state })
-const unbuiltWrite = (plantId: string) => ({ ok: false as const, reasonId: 'unknown-target' as const, message: `${plantId}: no operator write is built at F2 in RC-47` })
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const f2Idle = (plantId: string) => ({
-  write: () => unbuiltWrite(plantId),
   checkpoint: () => { throw new Error('unsupported: the F2 checkpoint is built in RC-40 (with the reused iteration matrix)') },
 })
 

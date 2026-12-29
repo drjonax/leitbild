@@ -26,9 +26,10 @@ import { directionOnlyLabel, directionOnlySetting, directionOnlyUpdate, gasLinkF
 import { compartmentVolume, vesselGeometry, vesselLevels } from '../equipment/vessel.ts'
 import { f2InventoryDerivative, f2StateLayout, type F0Boundary, type F0BoundaryCrossing, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { drawPhase, f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
-import { loopRow, rc47LoopTags, scanController, startController, valveDemands, type ControllerState } from '../logic/controllers.ts'
+import { applyWrite, loopRow, rc47LoopTags, scanController, startController, validateWrite, valveDemands, type ControllerState } from '../logic/controllers.ts'
 import { createAlarmList } from '../logic/alarm-list.ts'
 import type { AlarmRecord } from '../logic/alarms.ts'
+import { inletChokeMinimumTravel, permissiveRefusal } from '../logic/permissives.ts'
 import { createMeasurement, type Measurement } from '../measurement/measurement.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
@@ -36,10 +37,11 @@ import { recordPresenceMismatches, replayPresenceMismatches, stateAtPT, type Fla
 import { unsupported } from '../unsupported.ts'
 import { trainInputsAt } from './inputs.ts'
 import type { ProcessValues, SubnetworkPort } from './subsystem.ts'
+import { variableValue } from './variables.ts'
 import { solveF0WithBoundaries, type F0Solution, type TrainEntry } from './train/boundary.ts'
 import { assembleTrain, gasRoute } from './train/topology.ts'
-import { components, f2Idle, streamFaceOf, molesOf, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, negate, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from './subsystem-f2.ts'
-import { createOperatorSide } from './subsystem-f2-operator.ts'
+import { components, f2Idle, streamFaceOf, molesOf, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, negate, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady, type HandValve } from './subsystem-f2.ts'
+import { createOperatorSide, elementTarget, elementTruths, refuseWrite, type OperatorTarget } from './subsystem-f2-operator.ts'
 import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
 import { directionOnlyHoldLabel, heldPressureDraw, heldPressureRate, heldStateAt, mpHoldNext, referenceValue, silviaFeedAt, type MpHoldMode, type MpHoldSwitch } from './subsystem-f2-silvia-held.ts'
 import type { PlatformSafety } from '../logic/safety-node.ts'
@@ -80,12 +82,38 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const setPoints = loops.map(l => referenceValue(String(loopElement(l.loopTag).setPointRef)))
   const scanPeriod_s = controlNodeScanPeriodAtPin()
   const mpSetPoint = referenceValue(String(loopElement('20PIC2001').setPointRef))
-  const alarms = createAlarmList(config.alarms ?? []), operator = createOperatorSide(alarms)
-  const bindings = [...loops.map(l => ({ tag: l.controlledVariableTag, variableId: l.variableId })), ...alarms.bindings]
+  const alarms = createAlarmList(config.alarms ?? []), operator = createOperatorSide(plantId, alarms, tag => operated(tag))
+  let bindings = [...loops.map(l => ({ tag: l.controlledVariableTag, variableId: l.variableId })), ...alarms.bindings]
   let measurement: Measurement = createMeasurement(bindings)
   // interfaces-rc53: the hub-inlet shutdown valves and HX-6 as final elements; no node scans before `arm`.
   const [xv1, xv2, xv3, xv4, xv7] = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003', 'OP01.S.20XV5004', 'OP01.S.20XV5007'] as const
   const elements = createPlatformElements([xv1, xv2, xv3, xv4, xv7], heater.heaterTag, scanPeriod_s)
+  let truth: ProcessValues | undefined, inletChoke: HandValve | undefined // both from the field, at the start
+  const holding = (tag: string) => armed?.safety.holding(tag) ?? []
+  /** What a permissive reads: the transmitters, a valve's open limit switch, a loop in auto (`BA`). A valve this part
+   * doesn't model (the HIPPS pair, 20XV5009) is open here, and seen open unless a latched trip holds it. */
+  const permissiveRead = (tag: string): number | undefined => {
+    if (tag.endsWith('.BA')) return Number(controllers?.[loops.findIndex(l => `${l.loopTag}.BA` === tag)]?.mode === 'auto')
+    if (!tag.endsWith('.BCH')) return inletChoke === undefined ? undefined : measurement.read(tag).value
+    const valve = tag.slice(0, -'.BCH'.length)
+    return Number(elements.port.models(valve) ? elements.port.status(tag, elements.now()) : holding(valve).length === 0)
+  }
+  const openPermissives: Readonly<Record<string, string>> = { [xv3]: '20XV5003-restart', [xv4]: '20XV5004-open', [xv7]: '20XV5007-open' }
+  /** What takes the operator's commands: the five loops, the on/off valves and the heater, and the inlet choke by hand. */
+  const operated = (tag: string): OperatorTarget | undefined => {
+    const k = loops.findIndex(l => l.loopTag === tag), state = controllers?.[k]
+    if (state !== undefined) return { validate: command => validateWrite(loops[k]!, command), apply: command => { applyWrite(loops[k]!, state, command, measurement.read(loops[k]!.controlledVariableTag)); return loops[k]!.variableId } }
+    if (tag !== inletChoke?.valveTag) return elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? undefined : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId)))
+    return {
+      validate: command => {
+        if (command.kind !== 'opening') return refuseWrite('mode-not-allowed', `${tag} is set by hand; it takes no ${command.kind} command`)
+        if (!(command.value >= 0 && command.value <= 1)) return refuseWrite('out-of-range', `${tag} opening ${command.value} is outside 0–1`)
+        const term = command.value <= inletChokeMinimumTravel() ? undefined : permissiveRefusal('20HV5001-ramp', permissiveRead, pointId)
+        return term === undefined ? { ok: true } : refuseWrite('ramp-permissive-false', `${tag} may not open past its minimum travel: ${term} is not where its permissive needs it`)
+      },
+      apply: command => { if (command.kind === 'opening') inletChoke!.move(command.value); return undefined },
+    }
+  }
   let armed: { readonly truth: ProcessValues; readonly safety: PlatformSafety } | undefined
   const condensate = { valveTag: 'OP01.S.20LV5001', label: 'held-drop (W-17)' as const, capacity_m3_per_s: op01SHubInlet.get('liquidOutletCapacity_m3_per_s'), max_m3_per_s: 0 }
   // The F0 train at Silvia's point, its recycles at this point's rates where the field hot reference states them.
@@ -180,6 +208,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const values = {
     read: (id: string): number => {
       const [kind, volumeId] = [id.slice(0, id.indexOf('.')), id.slice(id.indexOf('.') + 1)]
+      if (kind === 'travel') return travel(volumeId)
       const v = volumeId === slug ? v5 : volumeId === mp ? v2 : undefined
       if (v === undefined) return unsupportedPort(plantId, id)
       if (kind === 'pressure') return v.state.pressure_Pa
@@ -271,7 +300,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     endStops: yy => travelStops(valveTags, travelAt, yy),
     started: () => {
       for (const [tag, v] of [['OP01.S.20LV5001', v5], ['20LV2001', v2]] as const) drops.set(tag, dropOf(tag, v!.state.pressure_Pa))
-      measurement.sample(0, values)
+      measurement.sample(0, truth ?? values)
       controllers = loops.map((l, k) => startController(l, setPoints[k]!, outputs[k]!, measurement.read(l.controlledVariableTag)))
       f0 = solveF0(outflows())
     },
@@ -300,13 +329,19 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     donorSides: () => new Int8Array(0),
     gammaStates: () => [gasGamma('20PV5001 inlet', face5, v5!.state), gasGamma('MP gas link (s2s3-mp-sep, 20XV2004, 20NRV2001) inlet', face2, v2!.state)],
     valveRecords: () => ({ opening: { valveTag: 'OP01.S.20PV5001', runMin: run.min, runMax: run.max, now: travel('OP01.S.20PV5001') }, directionOnly: { valveTag: 'OP01.S.20NRV5001', label: directionOnlyLabel, setting: directionOnlySetting, ...check }, mpGas_mol_per_s, heldDrops: Object.fromEntries(drops), f0HeatLog: f0?.heldTemperatureLog ?? [], ...(armed === undefined ? {} : { condensateOutlet: { ...condensate }, mpHold: { label: directionOnlyHoldLabel, boundaryLimited: true as const, setPoint_Pa: mpSetPoint, ...hold, switches: [...hold.switches], pahh: mpPahhWhileFloating } }) }),
+    observe: (from, hand) => {
+      truth = from; inletChoke = hand[0]
+      if (inletChoke === undefined) return
+      bindings = [...bindings, { tag: 'OP01.S.20ZT5001', variableId: `travel.${inletChoke.valveTag}` }, { tag: 'OP01.S.20ZT5004', variableId: 'travel.OP01.S.20PV5001' }, { tag: 'OP01.S.20PT5003', variableId: `pressure.${inletChoke.itemId}.arrival` }]
+      measurement = createMeasurement(bindings)
+    },
     // interfaces §13: D2-40's form only (RC-53 and RC-14 run with MP p held; the MP gas link waits for CR-43).
-    arm: (arming, truth) => {
+    arm: (arming, live) => {
       if (config.mpPressureHeld !== true) unsupported('CR-43 (the MP gas link)', `arming ${plantId} without MP p held (D2-40)`)
       if (armed !== undefined) unsupported('a later case', `${plantId} armed twice`)
       const at = armPlatform('silvia', arming, elements, bindings, { computes: v => [slug, mp].some(id => v.endsWith(`.${id}`)), mpPressureHeld: true }, scanPeriod_s)
       measurement = at.measurement
-      armed = { truth, safety: at.safety }
+      armed = { truth: live, safety: at.safety }
     },
     safety: () => ({ nodes: armed?.safety.records() ?? [], valves: elements.valves() }),
   }
@@ -320,6 +355,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     hold = { ...hold, mode: next.mode, switches: [...hold.switches, { t_s, direction: next.mode === 'floating' ? 'held-to-floating' : 'floating-to-held', pressure_Pa: p, rate_mol_per_s: next.rate_mol_per_s! }] }
     mpGas_mol_per_s = next.mode === 'floating' ? 0 : next.rate_mol_per_s!
   }
+  const shown = (['pressure', 'level', 'interfaceLevel'] as const).flatMap(kind => [slug, mp].map(id => `${kind}.${id}` as const)).concat(`oilBayLevel.${mp}` as never)
   const portValve = (valveTag: string) => ({ valveTag, open: !elements.closed(valveTag), coefficient_m2: elements.coefficient_m2(valveTag) })
   const boundary: F0Boundary = { volumeIds: [mp, 'OP01.S.27VG001'], crossings: (): ReadonlyArray<F0BoundaryCrossing> => f0?.crossings ?? [] }
   return {
@@ -333,7 +369,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       // The elements at this scan, then the operator's commands, then the nodes on this scan's indications (their demands
       // released at it).
       elements.at(t_s)
-      measurement.sample(t_s, armed?.truth ?? values)
+      measurement.sample(t_s, armed?.truth ?? truth ?? values)
       operator.take(t_s, emit)
       if (armed !== undefined) {
         armed.safety.scan(t_s)
@@ -345,8 +381,14 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       const h = travel('OP01.S.20PV5001')
       run.min = Math.min(run.min, h); run.max = Math.max(run.max, h)
     },
-    truth: () => ({ pressures_Pa: v5 === undefined ? ({} as Readonly<Record<string, number>>) : { [slug]: v5.state.pressure_Pa, [mp]: v2!.state.pressure_Pa }, values: [], loops: [], alarms: alarms.truth() }),
-    ...f2Idle(plantId), acknowledge: operator.acknowledge,
+    truth: () => ({ pressures_Pa: v5 === undefined ? ({} as Readonly<Record<string, number>>) : { [slug]: v5.state.pressure_Pa, [mp]: v2!.state.pressure_Pa }, 
+      values: v5 === undefined ? [] : shown.map(id => variableValue(id, values.read(id))),
+      loops: loops.map((l, k) => ({ loopTag: l.loopTag, variableId: l.variableId, volumeId: l.variableId.slice(l.variableId.indexOf('.') + 1), unit: String(loopElement(l.loopTag).unit), rangeLow: l.setPointRangeLow_si, rangeHigh: l.setPointRangeHigh_si, setPoint: controllers?.[k]?.setPoint ?? setPoints[k]!, mode: controllers?.[k]?.mode ?? 'auto', output_fraction: outputs[k]! })),
+      valves: [...valveTags.map(tag => ({ tag, travel_fraction: travel(tag) })), ...(inletChoke === undefined ? [] : [{ tag: inletChoke.valveTag, travel_fraction: inletChoke.travel() }]), ...elementTruths(elements, holding)],
+      drives: [{ tag: heater.heaterTag, running: elements.heaterTrip().trippedAt_s === undefined, heldBy: holding(heater.heaterTag) }],
+      alarms: alarms.truth(),
+    }),
+    ...f2Idle(plantId), write: operator.write, acknowledge: operator.acknowledge,
   }
 }
 /** D2-66: whether the 20VA002 PAHH row reads the floating p. It does not: the row binds 20PT2002 by an S1 stack key

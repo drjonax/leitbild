@@ -1,5 +1,5 @@
-// The petroleum commands: a loop's set point in the loop's own unit, a level loop's mode (with a manual output), and an
-// alarm's acknowledgement (AS-2, F1), each through the kernel's validated, queued write path with the issuing command's
+// The petroleum commands: a loop's set point in the loop's own unit, a loop's mode (with a manual output), an on/off
+// valve open or closed, a hand-set valve's opening and a drive on or off (F2), and an alarm's acknowledgement (AS-2), each through the kernel's validated, queued write path with the issuing command's
 // id. A refused write is answered with its reason id; nothing is clamped. Where a command may come from (the location in
 // command) is checked in unit 6 (D-10), not here.
 import { z } from 'zod'
@@ -7,7 +7,7 @@ import { commandResultSchema, objectIdSchema } from '../../../core/model/index.t
 import { defineSimulationCommandCapability } from '../../../simulation/capabilities.ts'
 import type { Field } from '../kernel/network/field.ts'
 import type { PlatformSubsystem, WriteResult } from '../kernel/network/subsystem.ts'
-import { acknowledgeAlarmCommandId, setLoopModeCommandId, setLoopSetPointCommandId } from './ids.ts'
+import { acknowledgeAlarmCommandId, setDriveCommandId, setOpeningCommandId, setValveCommandId, setLoopModeCommandId, setLoopSetPointCommandId } from './ids.ts'
 
 /** The platform object (op01-reference-configurations#rf1Instances plantId). */
 const objectId = objectIdSchema
@@ -20,6 +20,10 @@ export const setLoopSetPointInputSchema = z.object({
 }).strict()
 /** `output` (fraction of the controller's range) only with `manual`; both transfers are bumpless. */
 export const setLoopModeInputSchema = z.object({ objectId, loopTag: z.string().min(1), mode: z.enum(['auto', 'manual']), output: z.number().finite().optional() }).strict()
+/** F2: an on/off valve, a valve set by hand (fraction of travel) and a drive, by the tags platform-state lists. */
+export const setValveInputSchema = z.object({ objectId, tag: z.string().min(1), position: z.enum(['open', 'closed']) }).strict()
+export const setOpeningInputSchema = z.object({ objectId, tag: z.string().min(1), value: z.number().finite() }).strict()
+export const setDriveInputSchema = z.object({ objectId, tag: z.string().min(1), running: z.boolean() }).strict()
 /** An alarm by its op01-alarms id, as `world.petroleum.platform-state` lists it (`alarms[].alarmId`). */
 export const acknowledgeAlarmInputSchema = z.object({ objectId, alarmId: z.string().min(1) }).strict()
 
@@ -31,9 +35,12 @@ const capability = (id: string, title: string, description: string, input: z.Zod
   },
 })
 export const setLoopSetPointCapability = capability(setLoopSetPointCommandId, 'Set a loop set point', 'Writes a platform loop set point in the loop\'s unit (platform-state `loops[].unit`). The write is validated against the loop\'s set-point range and applied at the next control-node scan; a value outside the range is refused with reason id `out-of-range`, never clamped.', setLoopSetPointInputSchema, true)
-export const setLoopModeCapability = capability(setLoopModeCommandId, 'Set a loop mode', 'Puts a level loop in auto or manual (F1 only); a manual output is a fraction 0 to 1 of the controller output. Applied at the next control-node scan, bumpless; refused with the kernel\'s reason id (`mode-not-allowed`, `out-of-range`, `unknown-target`).', setLoopModeInputSchema, true)
-export const acknowledgeAlarmCapability = capability(acknowledgeAlarmCommandId, 'Acknowledge an alarm', 'Acknowledges an unacknowledged alarm (F1; AS-2) at the next control-node scan; refused with `not-unacknowledged` or `unknown-alarm`.', acknowledgeAlarmInputSchema, false)
-export const petroleumCommandCapabilities = [setLoopSetPointCapability, setLoopModeCapability, acknowledgeAlarmCapability]
+export const setLoopModeCapability = capability(setLoopModeCommandId, 'Set a loop mode', 'Puts a control loop in auto or manual (F1 and F2); a manual output is a fraction 0 to 1 of the controller output. Applied at the next control-node scan, bumpless; refused with the kernel\'s reason id (`mode-not-allowed`, `out-of-range`, `unknown-target`).', setLoopModeInputSchema, true)
+export const setValveCapability = capability(setValveCommandId, 'Open or close a valve', 'Sends an on/off valve open or closed (F2) at the next control-node scan. Closing always passes; opening is refused with `held-by-shutdown` while a latched shutdown holds the valve, and with `open-permissive-false` where its permissive is not met.', setValveInputSchema, true)
+export const setOpeningCapability = capability(setOpeningCommandId, 'Set a valve opening', 'Sends a hand-set valve (F2: the inlet choke) to an opening, a fraction 0 to 1 of its travel, at the next control-node scan; refused with `out-of-range` or `ramp-permissive-false`.', setOpeningInputSchema, true)
+export const setDriveCapability = capability(setDriveCommandId, 'Start or stop a drive', 'Starts or stops a drive (F2: the condensate heater) at the next control-node scan; a start is refused with `held-by-shutdown` while a latched trip holds it.', setDriveInputSchema, true)
+export const acknowledgeAlarmCapability = capability(acknowledgeAlarmCommandId, 'Acknowledge an alarm', 'Acknowledges an unacknowledged alarm (F1 and F2; AS-2) at the next control-node scan; refused with `not-unacknowledged` or `unknown-alarm`.', acknowledgeAlarmInputSchema, false)
+export const petroleumCommandCapabilities = [setLoopSetPointCapability, setLoopModeCapability, setValveCapability, setOpeningCapability, setDriveCapability, acknowledgeAlarmCapability]
 
 const writer = <S extends z.ZodType<{ objectId: string }>>(schema: S, apply: (subsystem: PlatformSubsystem, input: z.output<S>, commandId: string) => WriteResult) => (field: Pick<Field, 'subsystems'>, payload: unknown, commandId: string): WriteResult => {
   const parsed = schema.safeParse(payload)
@@ -50,6 +57,9 @@ const writer = <S extends z.ZodType<{ objectId: string }>>(schema: S, apply: (su
 export const petroleumWrites: Readonly<Record<string, (field: Pick<Field, 'subsystems'>, payload: unknown, commandId: string) => WriteResult>> = {
   [setLoopSetPointCommandId]: writer(setLoopSetPointInputSchema, (s, input, commandId) => s.write(input.loopTag, { kind: 'set-point', value: input.value, commandId })),
   [setLoopModeCommandId]: writer(setLoopModeInputSchema, (s, { loopTag, mode, output }, commandId) => s.write(loopTag, { kind: 'mode', mode, ...(output === undefined ? {} : { output }), commandId })),
+  [setValveCommandId]: writer(setValveInputSchema, (s, input, commandId) => s.write(input.tag, { kind: 'valve', position: input.position, commandId })),
+  [setOpeningCommandId]: writer(setOpeningInputSchema, (s, input, commandId) => s.write(input.tag, { kind: 'opening', value: input.value, commandId })),
+  [setDriveCommandId]: writer(setDriveInputSchema, (s, input, commandId) => s.write(input.tag, { kind: 'drive', running: input.running, commandId })),
   [acknowledgeAlarmCommandId]: writer(acknowledgeAlarmInputSchema, (s, input, commandId) => s.acknowledge?.(input.alarmId, commandId)
     ?? (s.process === 'none' ? { ok: false, reasonId: 'no-process', message: `${s.plantId} has no process in this stage` } : { ok: false, reasonId: 'acknowledgement-not-built', message: `${s.plantId} runs at F0, whose alarms have no acknowledgement (AS-2 is F1)` })),
 }

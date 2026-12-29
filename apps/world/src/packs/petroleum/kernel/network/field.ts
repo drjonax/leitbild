@@ -13,7 +13,7 @@ import type { F2AdvanceReport, F2Integrator, JacobianPattern, SavedIteration } f
 import { loadTraces, saveTraces } from '../properties/traces.ts'
 import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
 import type { F2Connection } from './subsystem-f2-line.ts'
-import { fieldStream, type F2Platform, type F2Steady, type PatternBlock, type ProducerStep, type SegmentBalance } from './subsystem-f2.ts'
+import { fieldStream, type F2Platform, type F2Steady, type HandValve, type PatternBlock, type ProducerStep, type SegmentBalance } from './subsystem-f2.ts'
 
 export interface PortConnection {
   readonly from: { readonly plantId: string; readonly portId: string }
@@ -378,17 +378,24 @@ export const createConnectedField = (
   applyOpenings(u0)
   system.evaluate(0, start.y0)
   derivative(0, start.y0, new Float64Array(size))
+  // A platform's truth composed live: its own values and, for a variable naming a connection item, that connection's
+  // `read` (SP-07: read at every scan's sample, so a line pressure step shows at the next scan), `pressure.<itemId>.arrival`
+  // its last cell, and `travel.<tag>` a valve of the connection.
+  const handOf = (p: F2Platform): ReadonlyArray<HandValve> => joined.flatMap(({ c, to }, j) => (to !== p ? [] : c.steady.openings.map(({ valveTag }, i): HandValve => {
+    const row = Array.from({ length: c.size }, (_, r) => r).find(r => c.steady.rowOwner(r) === `${valveTag}.h`)!
+    return { valveTag, itemId: c.itemId, travel: () => slice(y, platforms.length + j)[row]!, move: h => { const u = Float64Array.from(c.steady.openingGuess(options.pointId)); u[i] = h; c.steady.applyOpenings(u) } }
+  })))
+  const truthOf = (p: F2Platform): ProcessValues => { const hand = handOf(p); return { read: variableId => {
+    const c = connections.find(item => item.read !== undefined && variableId.endsWith(`.${item.itemId}`)), valve = hand.find(v => variableId === `travel.${v.valveTag}`)
+    if (valve !== undefined) return valve.travel()
+    if (variableId.startsWith('pressure.') && variableId.endsWith('.arrival')) return arrival(variableId.slice('pressure.'.length, -'.arrival'.length)).pressure_Pa
+    return c === undefined ? p.values.read(variableId) : c.read!(variableId)
+  } } }
+  for (const p of platforms) p.steady.observe?.(truthOf(p), handOf(p))
   parts.forEach(part => part.steady.started(start.openings, start.controllerOutputs))
   const { properties } = options
   let integrator = options.integrator
   let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedOnce = false
-  // A platform's truth composed live: its own values and, for a variable naming a connection item, that connection's
-  // `read` (SP-07: read at every scan's sample, so a line pressure step shows at the next scan).
-  const truthOf = (p: F2Platform): ProcessValues => ({ read: variableId => {
-    const c = connections.find(item => item.read !== undefined && variableId.endsWith(`.${item.itemId}`))
-    return c === undefined ? p.values.read(variableId) : c.read!(variableId)
-  } })
-  for (const p of platforms) p.steady.observe?.(truthOf(p))
   const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
   const scan = system.scan
   const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); completed = { t_s, y: system.state() }; for (const o of observers) o.scan?.(t_s) } }

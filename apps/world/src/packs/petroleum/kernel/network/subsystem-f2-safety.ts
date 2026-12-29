@@ -26,6 +26,9 @@ export interface PlatformElements {
   readonly travel: (tag: string) => number
   readonly coefficient_m2: (tag: string) => number
   readonly heaterTrip: () => HeaterTrip
+  readonly isHeater: (tag: string) => boolean
+  /** The operator's start or stop of the heater; a trip that stands is the caller's to check. */
+  readonly runHeater: (running: boolean, at_s: number) => void
   /** The scan instant the platform is scanning (before its safety nodes release their demands at it). */
   readonly at: (t_s: number) => void
   readonly now: () => number
@@ -80,6 +83,8 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
     travel,
     coefficient_m2: tag => onOffCoefficient(valveOf(tag), travel(tag)),
     heaterTrip: () => (heaterTag === undefined ? unsupported('a later case', 'a heater on this platform') : trip),
+    isHeater: tag => tag === heaterTag,
+    runHeater: (running, at_s) => { atNow('a command to the heater', at_s); trip = running ? { heaterTag: trip.heaterTag } : trip.trippedAt_s === undefined ? { ...trip, trippedAt_s: at_s } : trip },
     at: t_s => { now = t_s },
     now: () => now,
     valves: () => [...valves.values()].map(v => onOffRecord(v, states.get(v.tag)!)),

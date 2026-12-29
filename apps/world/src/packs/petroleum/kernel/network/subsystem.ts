@@ -25,12 +25,17 @@ export interface ProcessValues {
   readonly read: (variableId: string) => number
 }
 /** A write, queued and applied at the next control-node scan; `commandId` names the Run command that issued it (LB-13).
- * `set-point`: in the loop's unit (pressure loops; level loops parked to RC-04). `mode` (F1 CA loops): `output` only
- * with manual; bumpless both ways. */
+ * `set-point`: in the loop's unit. `mode` (F1 and F2 CA loops): `output` only with manual; bumpless both ways. */
 export type WriteCommand =
   | { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
   | { readonly kind: 'mode'; readonly mode: 'auto' | 'manual' | 'cascade'; readonly output?: number | undefined; readonly commandId?: string | undefined }
-export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed'
+  /** F2: an on/off valve; a valve set by hand, to a fraction of travel; a drive (the condensate heater) on or off. */
+  | { readonly kind: 'valve'; readonly position: 'open' | 'closed'; readonly commandId?: string | undefined }
+  | { readonly kind: 'opening'; readonly value: number; readonly commandId?: string | undefined }
+  | { readonly kind: 'drive'; readonly running: boolean; readonly commandId?: string | undefined }
+/** `held-by-shutdown`: a latched level or single shutdown holds the element. The two `…-permissive-false`: the refusal
+ * reasons of op01-icss-s5#interlocks. */
+export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed' | 'held-by-shutdown' | 'open-permissive-false' | 'ramp-permissive-false'
 /** The runtime's own refusals (runtime/commands.ts, runtime/adapter.ts). */
 export type RuntimeRefusalId = 'invalid-command' | 'unknown-platform' | 'acknowledgement-not-built' | 'unknown-command' | 'kernel-advance-failed'
 /** Every reason id a petroleum command can be refused with (LB-23): the kernel's writes and acknowledgements, the
@@ -38,7 +43,9 @@ export type RuntimeRefusalId = 'invalid-command' | 'unknown-platform' | 'acknowl
 export type PetroleumRefusalId = WriteRefusalId | AcknowledgeRefusalId | RuntimeRefusalId | ValidityReasonId
 export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: PetroleumRefusalId; readonly message: string }
 /** `variableId`: the variable the loop controls; `unit` its unit (a set point is in it). */
-export interface LoopTruth { readonly loopTag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number }
+export interface LoopTruth { readonly loopTag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number; readonly mode?: string | undefined; readonly output_fraction?: number | undefined }
+/** F2: a valve as the platform holds it: its travel, the last order to an on/off valve, and the latched shutdowns that hold it. */
+export interface ValveTruth { readonly tag: string; readonly travel_fraction: number; readonly command?: string | undefined; readonly heldBy?: ReadonlyArray<string> | undefined }
 /** `variableId`: the variable the alarm watches; `limit` is in its `unit` (`quantityOf`, HF-14). */
 export interface AlarmTruth {
   readonly alarmId: string; readonly tag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly direction: 'high' | 'low'
@@ -57,6 +64,8 @@ export interface SubsystemTruth {
   readonly loops: ReadonlyArray<LoopTruth>
   readonly alarms: ReadonlyArray<AlarmTruth>
   readonly flows?: NetworkFlows | undefined
+  readonly valves?: ReadonlyArray<ValveTruth> | undefined
+  readonly drives?: ReadonlyArray<{ readonly tag: string; readonly running: boolean; readonly heldBy: ReadonlyArray<string> }> | undefined
 }
 /** A subnetwork's part of the field checkpoint: its inventories (F0: held pressures) and its logic. */
 export interface SubsystemCheckpoint {

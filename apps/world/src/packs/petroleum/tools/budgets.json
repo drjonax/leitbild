@@ -432,6 +432,20 @@
       ],
       "reason": "new (operator lane, 29 Dec 2026, audit 17): the F2 platforms' alarms on the F1 engine; lead to confirm"
     },
+    "kernel/logic/position-loop.ts": {
+      "estimate": 60,
+      "headings": [
+        "control/loops-wells.md#choke-loop"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 18): the choke loops of Carl-Gustaf; lead to confirm"
+    },
+    "kernel/logic/permissives.ts": {
+      "estimate": 55,
+      "headings": [
+        "control/icss-architecture.md#interlocks"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 18): the hub inlet's open permissives; lead to confirm"
+    },
     "kernel/network/subsystem-f2-operator.ts": {
       "estimate": 150,
       "headings": [
