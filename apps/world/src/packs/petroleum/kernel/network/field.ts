@@ -323,7 +323,13 @@ export const createConnectedField = (
       try { system.steadyResidual(x, u, new Float64Array(size + openings.length)); presence.add(last.mismatches); stateLog.add(last.states) } finally { restores.forEach(r => r()); y = saved.y; last = saved.last }
     },
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
-    scan: t_s => platforms.forEach(p => p.scan(t_s, () => {})),
+    // The platforms' logic, then each part's travels that reach a stop at this scan (E-2).
+    scan: t_s => {
+      platforms.forEach(p => p.scan(t_s, () => {}))
+      const x = Float64Array.from(y)
+      parts.forEach((part, k) => part.steady.rest?.(slice(x, k)))
+      if (x.some((v, i) => v !== y[i])) system.setState(x)
+    },
     pattern: () => pattern,
     substances,
     scale: () => { const out = new Float64Array(size); parts.forEach((part, k) => out.set(part.steady.scale(), offsets[k]!)); return out },

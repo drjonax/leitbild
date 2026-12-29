@@ -165,6 +165,14 @@ describe('the arrival link behind 20XV5003 at rf1', () => {
       const shut = run(to(p, false))
       expect([...shut.flows.to.component_mol_per_s, shut.flows.to.enthalpy_W].every(v => v === 0)).toBe(true)
     }
+    // E-2 at 20HV5001: a travel put at 0 at a scan passes nothing, also while it leaves the stop within the next one.
+    const resting = Float64Array.from(y), hv = part.size - 1
+    resting[hv] = 1e-3; part.steady.applyOpenings(Float64Array.of(0)); part.steady.rest!(resting); part.setState(resting)
+    expect(resting[hv]).toBe(0)
+    resting[hv] = 1e-3
+    expect(part.derivative(0, resting, { from, to: to(slugCatcher.pressure_Pa, true) }, new Float64Array(part.size)).to.enthalpy_W).toBe(0)
+    part.setState(resting)
+    expect(part.derivative(0, resting, { from, to: to(slugCatcher.pressure_Pa, true) }, new Float64Array(part.size)).to.component_mol_per_s[2]).toBeGreaterThan(0)
     part.evaluate(0, y)
     expect(part.read!('pressure.OP01.C.rf1-multiphase-pipeline')).toBe(part.truth().cells[0]!.pressure_Pa)
     expect(outcome(() => part.read!('pressure.OP01.S.20VA005'))).toBe('unsupported')

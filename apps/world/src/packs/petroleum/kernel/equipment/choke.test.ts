@@ -3,7 +3,7 @@
 // ratio (2/(γ+1))^(γ/(γ−1)) and small-drop limit C√(ρΔp) are closed forms. The PS flash is an ideal-gas test double.
 import { describe, expect, test } from 'bun:test'
 import type { FlashState } from '../properties/uv.ts'
-import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
+import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, travelAtScan, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
 const noHem = (): never => { throw new Error('the gas form reads no HEM inlet') }
@@ -23,7 +23,10 @@ describe('choke flow (HY-4 gas branch, capped)', () => {
     ['travel: full stroke rate when far from the demand', () => chokeTravelDerivative(choke, 1, 0.2), 1 / 60],
     ['travel: linear zone near the demand', () => chokeTravelDerivative(choke, 0.3701, 0.37), 0.0001 / 0.1],
     ['travel: at rest on the demand', () => chokeTravelDerivative(choke, 0.37, 0.37), 0],
-    ['travel: a stop reached raises (E-2, RC-53)', () => outcome(() => chokeTravelDerivative(choke, 0, -1e-6)), 'unsupported'],
+    ['travel: at rest at each stop (E-2)', () => [chokeTravelDerivative(choke, 0, 0), chokeTravelDerivative(choke, 1, 1)], [0, 0]],
+    ['travel: off a stop at the stroke rate', () => [chokeTravelDerivative(choke, 1, 0), chokeTravelDerivative(choke, 0, 1)], [1 / 60, -1 / 60]],
+    ['a scan puts a closing travel at its stop within one scan of stroke (1/600), not before', () => [0.0016, 0.0017].map(h => travelAtScan(choke, 0, h, 0.1)), [0, 0.0017]],
+    ['a scan puts an opening travel at its stop; a demand between the stops is left alone', () => [travelAtScan(choke, 1, 0.999, 0.1), travelAtScan(choke, 0.0005, 0.001, 0.1)], [1, 0.001]],
     ['block row: C, x_T, stroke of 13HV0004-P01', () => { const c = chokeOf('OP01.CG.13HV0004-P01'); return [c.flowCoefficientMax_m2, c.pressureDropRatioFactor_fraction, c.strokeTime_s] }, [0.000408, 0.54, 60]],
     ['block row: a tag without a well number is refused', () => outcome(() => chokeOf('OP01.CG.13HV0004')), 'unsupported'],
   ]

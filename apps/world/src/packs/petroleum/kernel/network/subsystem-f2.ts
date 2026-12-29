@@ -50,7 +50,10 @@ export interface F2Steady {
   /** Phases, α^g and T (RC-52's window scale NRT, and its MP T log) per volume at the last evaluation. */
   readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<'gas' | 'oil' | 'aqueous'>; readonly gasVolumeFraction: number; readonly lineCell: boolean; readonly dry?: boolean; readonly temperature_K?: number | undefined }>
   readonly balance: () => SegmentBalance
-  /** Valves whose travel sits at a stop at y (E-2, located in RC-53). */
+  /** At a scan, on the part's local y: puts a travel at the stop it reaches (E-2, `travelAtScan`). A valve at rest shut
+   * passes nothing until the next scan at which it has left the stop. */
+  readonly rest?: ((y: Float64Array) => void) | undefined
+  /** Valves whose travel sits at a stop at y (E-2). */
   readonly endStops: (y: Float64Array) => ReadonlyArray<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }>
   /** After the start: held drops frozen, controllers started bumpless from the solved openings. */
   readonly started: (openings: ReadonlyArray<{ readonly valveTag: string; readonly opening_fraction: number }>, controllerOutputs: ReadonlyArray<{ readonly loopTag: string; readonly output_fraction: number }>) => void

@@ -18,7 +18,7 @@ import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
-import { chokeTravelDerivative, inherentCharacteristic } from '../equipment/choke.ts'
+import { chokeTravelDerivative, inherentCharacteristic, travelAtScan } from '../equipment/choke.ts'
 import { heaterAt, heaterOf, heaterOutlet } from '../equipment/heater.ts'
 import { slugCatcherGeometry, slugCatcherLevels } from '../equipment/slug-catcher.ts'
 import { directionOnlyLabel, directionOnlySetting, directionOnlyUpdate, gasLinkFlow, heldDropLiquid, heldDropLiquidFlow, type DirectionOnlyState, type GasLink } from '../equipment/valve.ts'
@@ -113,6 +113,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   let demands = new Map<string, number>(), outputs = new Float64Array(loops.length), mpGas_mol_per_s = NaN, controllers: ControllerState[] | undefined
   let check: DirectionOnlyState = { open: true, switches: 0, reverseBlocked: false }, steadyMode = false, f0: F0Solution | undefined, last: ReturnType<typeof outflows> | undefined
   const run = { min: Infinity, max: -Infinity }
+  let shut: ReadonlyArray<boolean> = [] // the control valves at rest shut at the last scan
   // D2-66 (armed only): the hold's mode, its switches, the highest p while floating, the last evaluation's rest of 20VA002.
   let hold: { mode: MpHoldMode; switches: ReadonlyArray<MpHoldSwitch>; floatingMax_Pa?: number | undefined } = { mode: 'held', switches: [] }, lastRest: InventoryFlow | undefined
   const evaluate = (yy: Float64Array) => {
@@ -136,7 +137,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     const q = ref.flow_m3_per_s * inherentCharacteristic(ref.characteristic, h) / inherentCharacteristic(ref.characteristic, ref.opening_fraction)
     return drawPhase(v.state, 'aqueous', (q * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol)
   }
-  const travel = (tag: string) => y[travelAt[valveTags.indexOf(tag)]!]!
+  const travel = (tag: string) => { const k = valveTags.indexOf(tag); return shut[k] === true ? 0 : y[travelAt[k]!]! }
   const outflows = () => {
     const [a, b] = [v5!, v2!]
     const gas = gasLinkFlow(gasLink, travel('OP01.S.20PV5001'), { state: a.state, face: face5 }, p27, check)
@@ -259,6 +260,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
         heats: [{ segment: 'hub-inlet-train' as const, label: 'HX-6 duty', W: o.heated.duty_W }, ...out.heldTemperatureHeat_W.map(q => ({ segment: 'silvia-train' as const, label: `f0HeldTemperatureHeat_W ${q.nodeId}`, W: q.W }))],
       }
     },
+    rest: yy => { travels.forEach((t, k) => { yy[travelAt[k]!] = travelAtScan(t, demands.get(valveTags[k]!) ?? NaN, yy[travelAt[k]!]!, scanPeriod_s) }) },
     endStops: yy => travelStops(valveTags, travelAt, yy),
     started: () => {
       for (const [tag, v] of [['OP01.S.20LV5001', v5], ['20LV2001', v2]] as const) drops.set(tag, dropOf(tag, v!.state.pressure_Pa))
@@ -268,8 +270,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     },
     setSteady: on => { steadyMode = on },
     keep: () => {
-      const restoreElements = elements.keep(), saved = { v5, v2, weir_m3_per_s, y: Float64Array.from(y), guesses, demands: new Map(demands), outputs: Float64Array.from(outputs), mpGas_mol_per_s, check, steadyMode, f0, last, run: { ...run }, hold, lastRest }
-      return () => { ({ v5, v2, weir_m3_per_s, guesses, mpGas_mol_per_s, check, steadyMode, f0, last, hold, lastRest } = saved); y = Float64Array.from(saved.y); demands = new Map(saved.demands); outputs = Float64Array.from(saved.outputs); Object.assign(run, saved.run); restoreElements() }
+      const restoreElements = elements.keep(), saved = { v5, v2, weir_m3_per_s, y: Float64Array.from(y), guesses, demands: new Map(demands), outputs: Float64Array.from(outputs), mpGas_mol_per_s, check, steadyMode, f0, last, run: { ...run }, hold, lastRest, shut }
+      return () => { ({ v5, v2, weir_m3_per_s, guesses, mpGas_mol_per_s, check, steadyMode, f0, last, hold, lastRest, shut } = saved); y = Float64Array.from(saved.y); demands = new Map(saved.demands); outputs = Float64Array.from(saved.outputs); Object.assign(run, saved.run); restoreElements() }
     },
     saveState: silviaState,
     loadState: (s: ReturnType<typeof silviaState>) => {
@@ -313,7 +315,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const boundary: F0Boundary = { volumeIds: [mp, 'OP01.S.27VG001'], crossings: (): ReadonlyArray<F0BoundaryCrossing> => f0?.crossings ?? [] }
   return {
     plantId, process: 'silvia-hub-f2' /* the train beyond 20VA002 stays F0 */, ports: config.ports, size: layout.size, steady, f0Boundary: boundary, values,
-    state: () => Float64Array.from(y), setState: yy => { y = Float64Array.from(yy) },
+    state: () => Float64Array.from(y), setState: yy => { y = Float64Array.from(yy); shut = travelAt.map(o => yy[o] === 0) },
     evaluate: (_, yy) => evaluate(yy),
     derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },
     portVolume: portId => (portId === config.inletPortId && v5 !== undefined ? { ...portStateOf(plantId, portId, v5), portValve: { valveTag: xv3, open: !elements.closed(xv3) } } : unsupportedPort(plantId, portId)),

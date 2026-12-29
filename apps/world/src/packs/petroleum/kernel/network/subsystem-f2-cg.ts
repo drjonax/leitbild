@@ -8,7 +8,7 @@
 // D2-54).
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01ProductionProfilesCg } from '../../blocks/op01-production-profiles-cg.ts'
-import { chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, gammaXT } from '../equipment/choke.ts'
+import { chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, gammaXT, travelAtScan } from '../equipment/choke.ts'
 import { curveAt, wellAtPoint, wellChokeFlow, wellCurve, wellPoint, type WellPoint } from '../equipment/well.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
@@ -101,6 +101,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
         heatCapacity_W_per_K: heatCapacityFlow(wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false), massOf(p.flow)) })),
       heats: [],
     }),
+    rest: y => { chokes.forEach((c, k) => { y[travelAt[k]!] = travelAtScan(c, demands[k]!, y[travelAt[k]!]!, scanPeriod_s) }) },
     endStops: y => travelStops(chokes.map(c => c.tag), travelAt, y),
     started: () => {},
     setSteady: () => {},

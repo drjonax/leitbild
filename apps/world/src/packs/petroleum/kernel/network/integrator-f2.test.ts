@@ -1,10 +1,12 @@
 // The F2 integrator at its boundary: colouring of a banded pattern, and the BDF1-then-BDF2 recurrence per scan on a
 // linear stiff chain (hand case: y' = −λ y gives y₁ = y₀/(1 + λh), y₂ = (4/3 y₁ − 1/3 y₀)/(1 + 2/3 λh)), Jacobian
-// reuse across scans, the E-1 and E-12 counts, and the refusals (Newton failing after a refresh, E-2 in RC-47).
+// reuse across scans, the E-1 and E-12 counts, E-2 at a valve's stops, and the refusal (Newton failing after a refresh).
 import { describe, expect, test } from 'bun:test'
+import { chokeTravelDerivative, travelAtScan, type Choke } from '../equipment/choke.ts'
 import { lowDropFlow } from '../equipment/low-drop.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { UnsupportedError } from '../unsupported.ts'
+import { travelStops } from './subsystem-f2.ts'
 import { colourColumns, colouredJacobian, createBdf2Integrator, type ImplicitKernelSystem, type JacobianPattern } from './integrator-f2.ts'
 
 const banded = (size: number, half: number): JacobianPattern => {
@@ -99,11 +101,27 @@ describe('createBdf2Integrator', () => {
   })
 
   test.each([
-    ['E-2 at a valve stop', { endStops: () => [{ valveTag: '20LV5001', stop: 'closed' as const }] }, 'case-RC-53'],
     ['an event function', { events: () => new Float64Array(1) }, 'event location'],
   ])('%s is refused in RC-47', (_, extra, message) => {
     const { system } = chain([1], extra)
     expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.1)).toThrow(message)
+  })
+
+  test('E-2: a valve shuts, rests at 0 and opens again; the Jacobian is new at each change, the run goes on', () => {
+    const choke = { tag: 'V', strokeTime_s: 60, positionerTimeConstant_s: 0.1 } as Choke
+    let y = Float64Array.of(0.01), demand = 0
+    const { system } = chain([1], {
+      state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+      derivative: (_, x, dy) => { dy[0] = chokeTravelDerivative(choke, demand, x[0]!) }, endStops: x => travelStops(['V'], [0], x),
+      scan: () => { y[0] = travelAtScan(choke, demand, y[0]!, 0.1) },
+    })
+    const run = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton })
+    const shutting = run.advance(system, 0, 2)
+    expect([y[0], shutting.diagnostics.refreshes.event]).toEqual([0, 1])
+    demand = 1
+    const opening = run.advance(system, 2, 3)
+    expect(y[0]).toBeCloseTo(1 / 60, 12)
+    expect(opening.diagnostics.refreshes.event).toBe(1)
   })
 
   test('checkpoint is parked', () => {

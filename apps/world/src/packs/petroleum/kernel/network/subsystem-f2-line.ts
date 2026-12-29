@@ -10,12 +10,13 @@ import { lineClosureInputs, type LineClosureInputs } from '../../blocks/line-clo
 import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
-import { chokeTravelDerivative, createLawMonitor, createStartBranches } from '../equipment/choke.ts'
+import { chokeTravelDerivative, createLawMonitor, createStartBranches, travelAtScan } from '../equipment/choke.ts'
 import { bracketedRoot, buildDriftTable, type DriftTable } from '../equipment/drift.ts'
 import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, switchesLaw, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters, type LinkSide } from '../equipment/line.ts'
 import { lowDropLimit_Pa, type LinkDrop } from '../equipment/low-drop.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
+import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
@@ -59,10 +60,11 @@ export const createLineF2 = (config: {
     from: lineEndLink(geometry, 'from', volumes.from, valveOf(`OP01.CG.${String(esdv.tag)}`, esdv)),
     to: lineEndLink(geometry, 'to', volumes.to, valveOf('OP01.S.20HV5001', hvRow)),
   }
+  const scanPeriod_s = controlNodeScanPeriodAtPin()
   const hvTravel = travelValve('OP01.S.20HV5001', hvRow), monitor = createLawMonitor(), branches = createStartBranches()
   const target = arrival.pressure_Pa
   let views: F2InventoryView[] = [], guesses = geometry.cells.map(() => ({ pressure_Pa: NaN, temperature_K: NaN }))
-  let startManifold: FlashState | undefined, demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size)
+  let startManifold: FlashState | undefined, demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size), shut = false // 20HV5001 at rest shut at the last scan
   let last: { from: InventoryFlow; to: InventoryFlow; sources: readonly [LinkSide, LinkSide | undefined] | undefined; gmf: [number, number]; loss: number; closed?: boolean; drops: ReadonlyArray<LinkDrop> } = { from: emptyFlow(nc), to: emptyFlow(nc), sources: undefined, gmf: [NaN, NaN], loss: 0, drops: [] }
   const evaluate = (y: Float64Array) => {
     views = layout.inventories.map((inv, k) => f2InventoryView(inv, y, lineFace, guesses[k]!, flash))
@@ -84,7 +86,7 @@ export const createLineF2 = (config: {
     const cellSide = (k: number): LinkSide => ({ state: views[k]!.state, face: lineFace, donor: 'line-cell' })
     const head = linkFlow(links.from, { state: ends.from.state, face: fromFace, donor: 'vessel' }, cellSide(0), 1)
     // interfaces §12: the platform's port valve (20XV5003) closed: zero flow at any Δp, no law evaluated.
-    const closed = ends.to.portValve?.open === false
+    const closed = ends.to.portValve?.open === false || shut
     const tail = closed ? { flow: emptyFlow(nc), gasMassFraction: NaN, source: undefined } : linkFlow(links.to, cellSide(N - 1), { state: ends.to.state, face: toFace, donor: 'vessel' }, y[hv]!)
     into[0]!.push(head.flow)
     into[N - 1]!.push(negate(tail.flow))
@@ -174,6 +176,7 @@ export const createLineF2 = (config: {
       ],
       heats: [{ segment: segments.line, label: 'OE-16 heat loss to sea', W: -last.loss }],
     }),
+    rest: y => { y[hv] = travelAtScan(hvTravel, demand, y[hv]!, scanPeriod_s) },
     endStops: y => travelStops(['OP01.S.20HV5001'], [hv], y),
     started: () => {},
     setSteady: () => {},
@@ -182,8 +185,8 @@ export const createLineF2 = (config: {
     linkDrops: () => last.drops,
     gammaStates: () => [],
     keep: () => {
-      const saved = { views, guesses, demand, donors: Int8Array.from(donors), y0: Float64Array.from(y0), last, scans, startManifold }, restoreMonitor = monitor.keep()
-      return () => { ({ views, guesses, demand, last, scans, startManifold } = saved); donors = Int8Array.from(saved.donors); y0 = Float64Array.from(saved.y0); restoreMonitor() }
+      const saved = { views, guesses, demand, donors: Int8Array.from(donors), y0: Float64Array.from(y0), shut, last, scans, startManifold }, restoreMonitor = monitor.keep()
+      return () => { ({ views, guesses, demand, shut, last, scans, startManifold } = saved); donors = Int8Array.from(saved.donors); y0 = Float64Array.from(saved.y0); restoreMonitor() }
     },
     saveState: lineState,
     loadState: (s: ReturnType<typeof lineState>) => {
@@ -198,7 +201,7 @@ export const createLineF2 = (config: {
   }
   return {
     itemId: config.itemId, connectionKind: 'multiphase-pipeline', from: config.from, to: config.to, size: layout.size, steady,
-    state: () => Float64Array.from(y0), setState: y => { y0 = Float64Array.from(y) },
+    state: () => Float64Array.from(y0), setState: y => { y0 = Float64Array.from(y); shut = y[hv] === 0 },
     derivative,
     evaluate: (_, y) => {
       evaluate(y)

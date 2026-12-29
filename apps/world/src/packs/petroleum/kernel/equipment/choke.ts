@@ -5,7 +5,7 @@
 // p_2. D2-21: every critical
 // search reads only the drops its caller needs (F_γ x_T for the gas cap, p_2 for HEM), and the freezing rule runs
 // on every throat state read. C_dA_t = C/√2 (W2-14, CR-39). Travel: one state h, the full-stroke rate limit; the
-// positioner state is cut (REL) and its time constant only sets the rate limit's linear zone. E-2 raises in RC-47.
+// positioner state is cut (REL) and its time constant only sets the rate limit's linear zone. E-2: travel rests at 0 or 1.
 import { lowDropFlow } from './low-drop.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
@@ -81,10 +81,13 @@ export interface Choke {
   readonly positionerTimeConstant_s: number
 }
 
-/** f(h) of a characteristic; f(0) = 0 (the runtime rule for equal percentage). */
+/** A solver's iterate beside a valve resting at full travel is past it by rounding only (numerical). */
+const travelRounding = 1e-9 // xbuild:literal numerical: not a plant value
+/** f(h) of a characteristic; f(0) = 0 (the runtime rule for equal percentage). Rounding past full travel is full travel. */
 // spec: systems/wells/trees-and-chokes.md#equations-and-validity
 export const inherentCharacteristic = (characteristic: string, h: number): number => {
-  if (!(h >= 0 && h <= 1)) unsupported('case-RC-53 (E-2)', `travel ${h} outside [0, 1]`)
+  if (!(h >= 0 && h <= 1 + travelRounding)) unsupported('code-choke', `travel ${h} outside [0, 1]`)
+  if (h >= 1) return 1
   if (h === 0) return 0
   if (characteristic === 'equal-percentage') return equalPercentageRangeability ** (h - 1)
   if (characteristic === 'linear') return h
@@ -135,15 +138,23 @@ export const chokeFlow = (choke: Choke, travel_fraction: number, inlet: ChokeCur
   return { massFlow_kg_per_s: choke.flowCoefficientMax_m2 * f / Math.SQRT2 * flux, regime }
 }
 
-/** dh/dt toward the demand at the full-stroke rate limit (linear zone of width τ_p/T); a stop reached raises (E-2). */
+/** dh/dt toward the demand at the full-stroke rate limit (linear zone of width τ_p/T); no motion past an end
+ * stop (E-2). */
 // spec: systems/wells/trees-and-chokes.md#dynamics-of-interest
+// spec: model/valves-and-actuators.md#validity-and-events
 export const chokeTravelDerivative = (choke: Choke, demand_fraction: number, travel_fraction: number): number => {
-  if (!(demand_fraction >= 0 && demand_fraction <= 1)) unsupported('case-RC-53 (E-2)', `demand ${demand_fraction} on ${choke.tag}`)
+  if (!(demand_fraction >= 0 && demand_fraction <= 1)) unsupported('code-choke', `demand ${demand_fraction} on ${choke.tag}`)
   const limit = 1 / choke.strokeTime_s
   const rate = Math.min(Math.max((demand_fraction - travel_fraction) / choke.positionerTimeConstant_s, -limit), limit)
-  if (travel_fraction < 0 || travel_fraction > 1 || (travel_fraction === 1 && rate > 0) || (travel_fraction === 0 && rate < 0)) return unsupported('case-RC-53', `E-2 location (${choke.tag} at ${travel_fraction})`)
-  return rate
+  return (travel_fraction >= 1 && rate > 0) || (travel_fraction <= 0 && rate < 0) ? 0 : rate
 }
+
+/** E-2, at a scan: where the travel stands from here on. A travel sent to an end stop is put at it once the stroke rate
+ * covers the rest within one scan. In the linear zone it would only come nearer and nearer, and an equal-percentage
+ * valve passes 2 % there. */
+// spec: model/valves-and-actuators.md#validity-and-events
+export const travelAtScan = (choke: Pick<Choke, 'strokeTime_s'>, demand_fraction: number, travel_fraction: number, scanPeriod_s: number): number =>
+  (demand_fraction === 0 || demand_fraction === 1) && Math.abs(demand_fraction - travel_fraction) <= scanPeriod_s / choke.strokeTime_s ? demand_fraction : travel_fraction
 
 /** A mixture as HY-4 reads it: component moles, mass, gas mass fraction, homogeneous density, h and total S. */
 export interface Mixture {
