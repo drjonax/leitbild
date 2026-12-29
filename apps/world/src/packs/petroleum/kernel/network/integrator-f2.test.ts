@@ -227,3 +227,28 @@ describe('CR-50: a link carried from beyond Δp_reg lands on zero and takes the 
     expect(J[0]).toBeCloseTo(-1, 12)
   })
 })
+
+describe('TRIAL trialLongStep: one step over several scans', () => {
+  // y' = −0.01 y, and from the scan at 5.3 s on (a trip) y' = −1.
+  const run = (long: boolean) => {
+    let y = Float64Array.of(100), tripped = false
+    const scans: number[] = [], cuts: Array<readonly [number, number]> = []
+    const { system } = chain([1], {
+      state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+      derivative: (_, x, dy) => { dy[0] = tripped ? -1 : -0.01 * x[0]! },
+      scale: () => Float64Array.of(1), scan: t => { scans.push(t); if (t > 5.25) tripped = true },
+      discrete: () => ({ state: String(tripped), moving: false }), cut: (t, at) => { cuts.push([t, at[0]!]) },
+    })
+    const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, ...(long ? { trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10 } } : {}) }).advance(system, 0, 10)
+    return { y: y[0]!, scans, cuts, report }
+  }
+  test('the logic still scans every period, the step ends at the scan that changes something, and far fewer steps are taken', () => {
+    const [fine, long] = [run(false), run(true)]
+    expect(long.scans).toHaveLength(100)
+    long.scans.forEach((t, k) => expect(t).toBeCloseTo(fine.scans[k]!, 9))
+    expect(long.cuts.map(c => c[0].toFixed(1))).toEqual(['5.3'])
+    expect(long.report.steps).toBeLessThan(45)
+    expect(Math.abs(long.y - fine.y)).toBeLessThan(0.02)
+  })
+})
+

@@ -43,6 +43,11 @@ export interface ImplicitKernelSystem extends KernelSystem {
   readonly endStops: (y: Float64Array) => ReadonlyArray<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }>
   /** An accepted step's end state (t, y), before the next step starts: the per-step hook (SE-04, NUM-02). */
   readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined
+  /** TRIAL (`trialLongStep`): what the logic and the on/off valves stand at after a scan; a changed `state` ends a long step
+   * there, and none starts while an on/off valve strokes (`moving`). */
+  readonly discrete?: ((t_s: number) => { readonly state: string; readonly moving: boolean }) | undefined
+  /** TRIAL (`trialLongStep`): the step last accepted holds only to (t, y), the scan at which something changed. */
+  readonly cut?: ((t_s: number, y: Float64Array) => void) | undefined
   /** The phases present and α^g per volume at the last derivative evaluation (E-1 counts, E-13's minimum over the
    * line cells). Added by NUM in case-RC-47: F2Diagnostics needs them and the system was the only source. */
   readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<TablePhase>; readonly gasVolumeFraction: number; readonly lineCell: boolean; /** No water phase in the held split. */ readonly dry?: boolean }>
@@ -66,6 +71,12 @@ export interface Bdf2Options {
   /** TRIAL, off by default (tools/small-tests.ts `--refresh-link`): where Newton is slow and its worst rows belong to the two
    * volumes at one link, only those volumes' columns are formed again, once a step, before the whole Jacobian is. */
   readonly trialRefreshLink?: boolean | undefined
+  /** TRIAL, off by default (tools/small-tests.ts `--step`): in calm stretches one BDF1 step over several scans, up to
+   * `maximum_s`. It has one rate, so the state at each scan inside it lies on the line between its ends and holds the
+   * step's own balance; the logic scans there every period as always, and the step ends at the first scan that changes
+   * anything (alarm, trip, command, valve). A step doubles after a good one. It is halved where Newton fails, or where the
+   * change of an inventory's rate over it, times half the step, is above `error_s` seconds of the feed. */
+  readonly trialLongStep?: { readonly maximum_s: number; readonly error_s: number; readonly calmScans: number } | undefined
 }
 
 /** Convergence diagnostics for the receipt (`diagnostics.integrator`). */
@@ -81,6 +92,8 @@ export interface F2Diagnostics {
   readonly jacobianReuses: number
   /** TRIAL: the rebuilds of one link's columns, beside `jacobianBuilds`. */
   readonly linkRebuilds?: number | undefined
+  /** TRIAL: the long steps taken, those ended at a scan inside them, and those done again shorter. */
+  readonly longSteps?: { readonly taken: number; readonly cut: number; readonly repeated: number } | undefined
   readonly refreshes: { readonly newtonFailed: number; readonly rateDegraded: number; readonly event: number }
   readonly donorSwitches: { readonly convective: number; readonly drift: number }
   /** Newton updates halved because the full update left a law's domain (a validity event or an `unsupported` at the
@@ -243,7 +256,9 @@ const bdf2 = { history: [4 / 3, -1 / 3], gamma: 2 / 3 } as const // xbuild:liter
 export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
   const { scanPeriod_s, stepsPerScan, newton } = options
   if (!(scanPeriod_s > 0 && (stepsPerScan === 1 || stepsPerScan === 2) && newton.tolerance > 0 && Number.isInteger(newton.maxIterations) && newton.maxIterations >= 1 && newton.contractionLimit > 0 && newton.contractionLimit < 1)) throw new Error(`unsupported: F2 integrator options ${JSON.stringify(options)}`)
-  const h = scanPeriod_s / stepsPerScan
+  const shortStep_s = scanPeriod_s / stepsPerScan, long = options.trialLongStep
+  // TRIAL: the scans since anything changed, the next step's scans, the last long step's rate and what the logic stood at.
+  const calm = { scans: 0, next: 2, rate: undefined as Float64Array | undefined, state: undefined as string | undefined } // xbuild:literal trial: the first long step spans two scans
   let cache: { system: ImplicitKernelSystem; colouring: Colouring; pattern: JacobianPattern; band: BandOrder; J?: Float64Array | undefined; lu: Map<number, BandMatrix>; linkColourings: Map<string, Colouring>; fresh: boolean } | undefined
   let loaded: SavedIteration | undefined
   const index = (t_s: number) => Math.floor(t_s / scanPeriod_s + gridSlack)
@@ -253,7 +268,8 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       if (system.events !== undefined) unsupported('case-RC-53', 'event location in f2-bdf2-scan (E-2)')
       const n = system.size
       const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, shortenedToZero: 0, predictorFallbacks: 0 }
-      let linkRebuilds = 0
+      let linkRebuilds = 0, h = shortStep_s
+      const longSteps = { taken: 0, cut: 0, repeated: 0 }
       const appearance = new Map<string, number>(), phasesOf = new Map<string, string>()
       let minimumGasFraction = Number.POSITIVE_INFINITY
       if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), linkColourings: new Map(), fresh: false }; if (loaded !== undefined) { const { columnStart, rows } = pattern, J = new Float64Array(n * n); if (rows.length !== loaded.entries.length) throw new Error(`unsupported: a saved iteration matrix of ${loaded.entries.length} entries on a pattern of ${rows.length}`); for (let j = 0; j < n; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) J[rows[k]! * n + j] = loaded.entries[k]!; cache.J = J; cache.fresh = loaded.fresh; loaded = undefined } }
@@ -279,23 +295,23 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         linkRebuilds++
       }
       const factored = (gamma: number): BandMatrix => {
-        const known = c.lu.get(gamma)
+        const known = c.lu.get(gamma * h)
         if (known !== undefined) return known
         const J = c.J!, A = createBandMatrix(c.band)
         for (let j = 0; j < n; j++) for (let k = c.pattern.columnStart[j]!; k < c.pattern.columnStart[j + 1]!; k++) { const r = c.pattern.rows[k]!; addEntry(A, r, j, -gamma * h * J[r * n + j]!) }
         for (let i = 0; i < n; i++) addEntry(A, i, i, 1)
         factorBanded(A)
-        c.lu.set(gamma, A)
+        c.lu.set(gamma * h, A)
         return A
       }
       // One step from y (history yPrev for BDF2) to t; returns y_{n+1}.
-      const step = (t: number, y: Float64Array, yPrev: Float64Array | undefined): Float64Array => {
+      const step = (t: number, y: Float64Array, yPrev: Float64Array | undefined, predictor?: Float64Array, refreshes = maxRefreshesPerStep): Float64Array => {
         const method = yPrev === undefined ? bdf1 : bdf2
         const base = Float64Array.from(y, (v, i) => method.history[0] * v + (yPrev === undefined ? 0 : method.history[1] * yPrev[i]!))
         const G = new Float64Array(n), fy = new Float64Array(n)
         // The iterate carries over a refresh: a fresh Jacobian is formed at the current iterate (full Newton where the
         // simplified one stalls, as at a link with a small drop, where the flow goes as √Δp), up to a labelled cap.
-        const x = yPrev === undefined ? Float64Array.from(y) : Float64Array.from(y, (v, i) => 2 * v - yPrev[i]!)
+        const x = yPrev === undefined ? Float64Array.from(predictor ?? y) : Float64Array.from(y, (v, i) => 2 * v - yPrev[i]!)
         let refreshedHere = 0, fellBack = false, linkTried = false
         for (;;) {
           if (c.J === undefined) refresh(t, x)
@@ -303,7 +319,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           let first = 0, previous = 0
           let degraded = false, damped = false, overZero = false
           // D2-33: BDF2's extrapolated predictor is a trial iterate; outside a law's domain it falls back to y (accepted).
-          try { f(t, x, fy) } catch (error) { if (yPrev === undefined || fellBack || !isDomainRefusal(error)) throw error; fellBack = true; d.predictorFallbacks++; x.set(y); f(t, x, fy) }
+          try { f(t, x, fy) } catch (error) { if ((yPrev ?? predictor) === undefined || fellBack || !isDomainRefusal(error)) throw error; fellBack = true; d.predictorFallbacks++; x.set(y); f(t, x, fy) }
           for (let k = 0; k <= newton.maxIterations; k++) {
             let size = 0
             for (let i = 0; i < n; i++) { G[i] = x[i]! - base[i]! - method.gamma * h * fy[i]!; size = Math.max(size, Math.abs(G[i]!) / (method.gamma * h * scale[i]!)) }
@@ -348,7 +364,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             if (landings > 0) break // counted in shortenedToZero
             overZero = dropsBefore.length > 0 && crossesZero(dropsBefore, system.linkDrops!())
           }
-          if (c.fresh && ++refreshedHere > maxRefreshesPerStep) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after ${maxRefreshesPerStep} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
+          if (c.fresh && ++refreshedHere > refreshes) throw new ValidityEvent('integrator-not-converged', `Newton did not reach ${newton.tolerance} at t = ${t} s after ${refreshes} Jacobian refreshes at its iterates (BDF${yPrev === undefined ? 1 : 2})`)
           if (degraded) d.refreshes.rateDegraded++; else d.refreshes.newtonFailed++
           // After an update G holds the update itself, so the step residual is formed again at the iterate.
           const link = options.trialRefreshLink !== true || linkTried ? undefined : worstLink(system.linkVolumes?.() ?? [], i => Math.abs(x[i]! - base[i]! - method.gamma * h * fy[i]!) / scale[i]!, n)
@@ -361,7 +377,63 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       const stopsAt = (x: Float64Array) => system.endStops(x).map(e => `${e.valveTag} ${e.stop}`).join()
       let stopped = stopsAt(y)
       let scans = 0, steps = 0
+      /** Whether anything changed since it was last asked: then the calm starts anew. */
+      const changed = (t: number): boolean => {
+        const now = system.discrete!(t), other = now.state !== calm.state
+        calm.state = now.state
+        if (other || now.moving) Object.assign(calm, { scans: 0, next: 2, rate: undefined }) // xbuild:literal trial, as above
+        return other || now.moving
+      }
+      /** TRIAL: one long step from scan `from` over at most `most` scans; the scans it covered, 0 where none was possible. */
+      const longStep = (from: number, most: number): number => {
+        for (let m = Math.min(calm.next, most, Math.round(long!.maximum_s / scanPeriod_s)); m >= 2; m = Math.floor(m / 2)) { // xbuild:literal trial: halved
+          h = m * scanPeriod_s
+          let next: Float64Array
+          try {
+            decideTraces(substances, y)
+            const go = () => step((from + m) * scanPeriod_s, y, undefined, calm.rate === undefined ? undefined : Float64Array.from(y, (v, i) => v + h * calm.rate![i]!), 1)
+            next = go()
+            while (bringBack(substances, next) > 0) { leftOut.repeat(); c.J = undefined; next = go() }
+            assertAmounts(substances, next)
+          } catch (error) { if (!isDomainRefusal(error)) throw error; longSteps.repeated++; c.J = undefined; calm.next = 2; calm.rate = undefined; continue } // xbuild:literal trial, as above
+          const rate = Float64Array.from(next, (v, i) => (v - y[i]!) / h), before = calm.rate
+          let error_s = 0
+          if (before !== undefined) for (const q of substances) for (let i = q.at; i < q.at + q.nc; i++) error_s = Math.max(error_s, h / 2 * Math.abs(rate[i]! - before[i]!) / scale[i]!) // xbuild:literal BDF1's error, h²/2 y″
+          if (error_s > long!.error_s) { longSteps.repeated++; continue }
+          d.bdf1Steps++; steps++; longSteps.taken++
+          system.accepted?.((from + m) * scanPeriod_s, next)
+          const start = y
+          for (let k = 1; k <= m; k++) {
+            const t = (from + k) * scanPeriod_s, here = k === m ? next : Float64Array.from(start, (v, i) => v + k / m * (next[i]! - v))
+            system.setState(Float64Array.from(here))
+            system.evaluate(t, here)
+            system.scan(t)
+            scans++
+            y = Float64Array.from(system.state())
+            const other = changed(t) || y.some((v, i) => v !== here[i])
+            if (!other) calm.scans++
+            if (other && k < m) { longSteps.cut++; system.cut?.(t, here); calm.rate = undefined; return k }
+          }
+          calm.rate = calm.scans === 0 ? undefined : rate
+          calm.next = calm.scans === 0 ? 2 : 2 * m // xbuild:literal trial, as above
+          return m
+        }
+        Object.assign(calm, { scans: 0, next: 2, rate: undefined }) // xbuild:literal trial, as above
+        return 0
+      }
+      if (long !== undefined) changed(from_s)
       for (let s = index(from_s) + 1; s <= index(to_s); s++) {
+        if (long !== undefined && calm.scans >= long.calmScans) {
+          const covered = longStep(s - 1, index(to_s) - s + 1)
+          h = shortStep_s
+          if (covered > 0) {
+            const stops = stopsAt(y)
+            if (stops !== stopped) { stopped = stops; c.J = undefined; d.refreshes.event++ }
+            donors = system.donorSides(y)
+            s += covered - 1
+            continue
+          }
+        }
         let prev: Float64Array | undefined // history discarded at every scan (restart rule): the first step is BDF1
         for (let m = 1; m <= stepsPerScan; m++) {
           const t = m === stepsPerScan ? s * scanPeriod_s * (1 - Number.EPSILON) : (s - 1) * scanPeriod_s + m * h // the scan's left limit
@@ -396,9 +468,10 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         y = Float64Array.from(system.state())
         const stops = stopsAt(y)
         if (stops !== stopped) { stopped = stops; c.J = undefined; d.refreshes.event++ }
+        if (long !== undefined && !changed(s * scanPeriod_s)) calm.scans++
       }
       const phaseAppearance = [...appearance].map(([volumeId, count]) => ({ volumeId, count }))
-      return { steps, restarts: scans, scans, diagnostics: { ...d, ...(options.trialRefreshLink === true ? { linkRebuilds } : {}), phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }
+      return { steps, restarts: scans, scans, diagnostics: { ...d, ...(options.trialRefreshLink === true ? { linkRebuilds } : {}), ...(long === undefined ? {} : { longSteps }), phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }
     },
     saveState: () => {
       if (cache?.J === undefined) return undefined

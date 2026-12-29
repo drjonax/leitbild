@@ -218,6 +218,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
         rowOwner: r => (r <= nc ? `${slug}.${r < nc ? `N[${r}]` : 'U'}` : `${tags[at.indexOf(r)]}.h`), scale: () => inventoryScale(layout.size, travels),
         blocks: [[0, nc + 1, 0, layout.size], ...at.map(o => [o, o + 1, o, o + 1] as const)], ends: { in: [[0, nc + 1]] }, phaseState: () => phasesOf(view), endStops: yy => travelStops(tags, at, yy),
         started: () => { evaluate(y); controllers = loops.map((l, k) => startController(l, setPoints[k]!, outputs[k]!, indication(l.variableId))) },
+        discrete: () => ({ state: String(events.length), moving: [...elements.values()].some(e => e.state.command === 'closed' && !e.shut) }),
         accepted: () => { check = directionOnlyUpdate(outlet.check!, check, view!.state.pressure_Pa, T.gasBackPressure_Pa) },
         keep: () => { const s = { y: Float64Array.from(y), view, guess, edge, outputs: Float64Array.from(outputs), check }; return () => { ({ y, view, guess, edge, outputs, check } = s) } },
       }),

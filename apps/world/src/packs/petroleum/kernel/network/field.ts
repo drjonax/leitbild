@@ -237,7 +237,7 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
 }
 export interface SavedField { readonly kind: 'petroleum.f2-test-state'; readonly pointId: string; readonly tableSha256: string; readonly time_s: number; readonly y: Float64Array; readonly parts: Readonly<Record<string, unknown>>; readonly traces: ReadonlyArray<Uint8Array | undefined>; readonly iteration: SavedIteration | undefined }
 export interface AbsentLayer { readonly event: 'layer-absent'; readonly t_s: number; readonly volumeId: string; readonly phase: 'oil' | 'aqueous'; readonly reason: 'initialisation' | 'zero volume at the closed stop' }
-export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined }
+export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined; /** TRIAL (`trialLongStep`): the step last accepted ends here already. */ readonly cut?: ((t_s: number, y: Float64Array) => void) | undefined }
 
 const refuse = (what: string): never => unsupported('no case (templates/parameters-and-ports.md#what-crossing-a-port-means)', what)
 /** Column-compressed pattern of rectangles. */
@@ -336,6 +336,16 @@ export const createConnectedField = (
       if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s); dropped.add(last.states); logAbsent(t_s) }
       if (!starting) for (const o of observers) o.accepted?.(t_s, x)
     },
+    // TRIAL (the integrator's `trialLongStep`), after a scan at t_s.
+    discrete: t_s => {
+      const all = parts.map(part => {
+        if (part.steady.discrete !== undefined) return part.steady.discrete()
+        const s = part.steady.safety?.()
+        return { state: s === undefined ? '' : JSON.stringify(s), moving: s?.valves.some(v => v.commanded_s !== undefined && v.command !== 'held' && !((v.command === 'closed' ? v.closed_s : v.opened_s)! <= t_s)) ?? false }
+      })
+      return { state: all.map(a => `${a.state} ${a.moving}`).join('|'), moving: all.some(a => a.moving) }
+    },
+    cut: (t_s, x) => { for (const o of observers) o.cut?.(t_s, x) },
     // The log's evaluation is itself a read: every part's state and warm start are put back after it, so logging changes
     // no later evaluation (a run and a query of it take the same path).
     converged: (x, u) => {

@@ -69,6 +69,8 @@ export interface F2Steady {
   readonly gammaStates: () => ReadonlyArray<GammaState>
   /** D2-14 records of a platform with the direction-only element (20PV5001's openings over the run, the element's state). */
   readonly valveRecords?: (() => ValveRecords) | undefined
+  /** TRIAL (the integrator's `trialLongStep`): what the part's logic and on/off valves stand at, where `safety` doesn't say. */
+  readonly discrete?: (() => { readonly state: string; readonly moving: boolean }) | undefined
   /** D2-31: init's start integration on or off (HY-4 links keep their t = 0 branch while on), and the links' records. */
   readonly startIntegration?: ((on: boolean) => void) | undefined
   readonly startRecords?: (() => ReadonlyArray<StartBranchRecord>) | undefined
