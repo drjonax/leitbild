@@ -38,6 +38,10 @@ export const pinnedFences = [
   'op01-operating-equations',
   // 29 Dec 2026: the two ends of HY-4's blend band (CR-42, CR-44).
   'op01-hydraulics-s2',
+  // 29 Dec 2026, the simple Silvia: her shutdown and blowdown valves, the holes and relief valves, the fire and gas rows
+  // with their votes, and the steps of RC-07 and RC-12.
+  'op01-s-esd-segments', 'op01-s-esd-segments-s6b', 'op01-s-relief-blowdown', 'op01-ce-s5', 'op01-ce-s6b', 'op01-fire-and-gas',
+  'op01-s-coalescer-stabilisation-s4', 'op01-rc-reference-outputs-s5', 'op01-signals',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */

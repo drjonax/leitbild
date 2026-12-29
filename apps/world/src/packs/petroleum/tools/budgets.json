@@ -1121,6 +1121,13 @@
         "systems/separation/train-overview.md#topology-and-interfaces"
       ],
       "reason": "proposed (29 Dec 2026, trial): the simple Silvia, its parts and the interface between them"
+    },
+    "kernel/case/script.ts": {
+      "estimate": 80,
+      "headings": [
+        "model/reference-cases.md#how-every-case-runs"
+      ],
+      "reason": "proposed (29 Dec 2026, trial): the scripted client of a case and the comparison of end states"
     }
   }
 }
