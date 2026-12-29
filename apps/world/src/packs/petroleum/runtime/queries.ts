@@ -25,7 +25,7 @@ const outputSchema = z.object({
   setPoints: z.record(z.string(), finite),
   loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite, externalSetPoint: finite.optional(), mode: z.string().optional(), output_fraction: finite.optional() }).strict()),
   /** F2: each valve's travel, an on/off valve's last order and the latched shutdowns that hold it; the drives. */
-  valves: z.array(z.object({ tag: z.string(), travel_fraction: finite, command: z.string().optional(), heldBy: z.array(z.string()).optional() }).strict()).optional(),
+  valves: z.array(z.object({ tag: z.string(), travel_fraction: finite, command: z.string().optional(), feedback: z.enum(['open', 'closed', 'between']).optional(), moving: z.boolean().optional(), fault: z.enum(['stuck', 'no-signal', 'stops-short']).optional(), heldBy: z.array(z.string()).optional() }).strict()).optional(),
   /** F2: the latched shutdown levels and single shutdowns, with the causes that latched each first. */
   shutdowns: z.array(z.object({ tag: z.string(), at_s: finite.optional(), firstOut: z.array(z.string()), activatedBy: z.string().optional() }).strict()).optional(),
   drives: z.array(z.object({ tag: z.string(), running: z.boolean(), heldBy: z.array(z.string()) }).strict()).optional(),

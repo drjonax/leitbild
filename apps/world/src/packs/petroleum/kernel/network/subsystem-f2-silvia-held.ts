@@ -9,6 +9,8 @@ import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
+import { op01SCoalescerStabilisation } from '../../blocks/op01-s-coalescer-stabilisation.ts'
+import { op01SScrubbersCoolers } from '../../blocks/op01-s-scrubbers-coolers.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import { drawPhase } from '../inventory/inventory-f2.ts'
 import type { PropertyFace } from '../properties/face.ts'
@@ -19,7 +21,7 @@ import { unsupported } from '../unsupported.ts'
 import { faceOf, molesOf, negate } from './subsystem-f2.ts'
 
 type Row = Readonly<Record<string, unknown>>
-const blocks: Readonly<Record<string, { readonly get: (key: never) => unknown }>> = { 'op01-design-basis': op01DesignBasis, 'op01-design-basis-s2': op01DesignBasisS2, 'op01-s-hub-inlet': op01SHubInlet, 'op01-s-mp-separator': op01SMpSeparator }
+const blocks: Readonly<Record<string, { readonly get: (key: never) => unknown }>> = { 'op01-design-basis': op01DesignBasis, 'op01-design-basis-s2': op01DesignBasisS2, 'op01-s-hub-inlet': op01SHubInlet, 'op01-s-mp-separator': op01SMpSeparator, 'op01-s-coalescer-stabilisation': op01SCoalescerStabilisation, 'op01-s-scrubbers-coolers': op01SScrubbersCoolers }
 /** A set-point reference `<fence>#<key>` or `<fence>#<array>[<field>=<value>].<key>` read through its block. */
 // spec: model/hot-reference.md#valve-openings-and-controller-outputs
 export const referenceValue = (ref: string): number => {

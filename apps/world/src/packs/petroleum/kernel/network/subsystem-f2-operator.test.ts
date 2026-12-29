@@ -122,7 +122,7 @@ describe('shutdowns by the operator: buttons, levels across nodes, reset', () =>
     s.go(700); expect([s.seen('OP01.S.20XV5004'), s.seen('OP01.S.20XV5009')]).toMatchObject([{ travel_fraction: 0 }, { travel_fraction: 0 }])
     expect([s.send('OP01.S.LB.PSD', reset), s.send('OP01.S.LB.ESD', reset)]).toEqual(['higher-level-latched', 'ok'])
     s.go(2); expect([bits(s.part).ESD, bits(s.part).PSD, s.send('OP01.S.LB.PSD', reset)]).toEqual([undefined, 'OP01.S.LB.ESD', 'ok'])
-    expect(s.send('OP01.S.HS.BD-fa-separation-manual-onshore', press)).toBe('not-built')
+    expect(s.send('OP01.S.HS.BD-fa-separation-manual-onshore', press)).toBe('ok') // refused as not built until 29 Dec 2026
   })
   test('the hub\'s PSD shuts Carl-Gustaf in, and holds its reset back until the hub is reset', () => {
     const cg = carlGustaf({ ...cgArming, received: [] }), send = (tag: string, command: WriteCommand) => { const r = cg.part.write(tag, command); return r.ok ? 'ok' : r.reasonId }

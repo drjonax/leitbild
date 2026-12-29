@@ -17,6 +17,8 @@ import { createAlarmList } from '../logic/alarm-list.ts'
 import type { AlarmRecord } from '../logic/alarms.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { applyPosition, positionLoopOf, scanPosition, validatePosition, type PositionState } from '../logic/position-loop.ts'
+import { givenInputsOf } from '../logic/ce.ts'
+import { createGivenSignals } from '../logic/given-signals.ts'
 import type { PlatformSafety } from '../logic/safety-node.ts'
 import { createMeasurement, type Measurement } from '../measurement/measurement.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
@@ -77,10 +79,11 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   }
   // The transmitters: read from the truth the field gives at the start (`observe`; the line's pressure is not this part's).
   const chokeFail = op01CgTreesChokes.get('valves').find(v => v.service === 'choke')!.failAction as FailAction
+  const inputs = givenInputsOf('carl-gustaf'), given = createGivenSignals(inputs.statuses, inputs.groups)
   const faults = createFaultSide(plantId, () => measurement, tag => {
     const k = chokes.findIndex(c => c.tag === tag), failAction = k < 0 ? elements.failAction(tag) : chokeFail
-    return failAction === undefined ? undefined : { failAction, travel: () => (k < 0 ? elements.travel(tag) : held[travelAt[k]!]!), ...(k < 0 ? { set: (fault, t_s) => elements.fail(tag, fault, t_s) } : {}) }
-  })
+    return failAction === undefined ? undefined : { failAction, travel: () => (k < 0 ? elements.travel(tag) : held[travelAt[k]!]!), ...(k < 0 ? { set: (fault, t_s, size) => elements.fail(tag, fault, t_s, size), stopsShort: true } : {}) }
+  }, given)
   const driven = (k: number) => faults.demand(chokes[k]!.tag, demands[k]!)
   let measurement: Measurement = faults.on(createMeasurement(alarms.bindings)), truth: ProcessValues | undefined
   let armed: { readonly safety: PlatformSafety } | undefined
@@ -176,7 +179,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     arm: (arming, from) => {
       if (armed !== undefined) unsupported('a later case', `${plantId} armed twice`)
       const received = (lbTag: string) => from.read(`status.${lbTag}`) === 1
-      const at = armPlatform('carl-gustaf', arming, elements, alarms.bindings, { computes: v => v === `pressure.${manifold.tag}` || v.startsWith('pressure.OP01.C.'), mpPressureHeld: false }, scanPeriod_s, received, faults.on)
+      const at = armPlatform('carl-gustaf', arming, elements, alarms.bindings, { computes: v => v === `pressure.${manifold.tag}` || v.startsWith('pressure.OP01.C.'), mpPressureHeld: false, given }, scanPeriod_s, received, faults.on)
       truth = from; measurement = at.measurement
       armed = { safety: at.safety }
     },
@@ -208,7 +211,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       armed?.safety.scan(t_s)
       for (const [k, s] of chokeStates) demands[k] = scanPosition(chokeLoops[k]!, s, scanPeriod_s)
       follow()
-      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag) }, emit)
+      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
     },
     values: { read: variableId => (variableId.startsWith('status.') ? Number(armed?.safety.latch(variableId.slice('status.'.length))?.latched === true) : variableId === `pressure.${manifold.tag}` && view !== undefined ? view.state.pressure_Pa : unsupportedPort(plantId, variableId)) },
     truth: () => ({ pressures_Pa: view === undefined ? {} : { [manifold.tag]: view.state.pressure_Pa }, 

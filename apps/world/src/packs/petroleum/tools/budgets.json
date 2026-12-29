@@ -115,7 +115,9 @@
       "headings": [
         "model/hot-reference.md#how-the-balance-is-built",
         "control/master-alarm-database.md#selected-values",
-        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "safety/fire-and-gas.md#voting",
+        "model/instrumentation.md#measurement-chain"
       ]
     },
     "kernel/case/rc01.ts": {
@@ -1027,7 +1029,8 @@
         "safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix",
         "safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built",
         "safety/cause-and-effect.md#the-matrix",
-        "safety/cause-and-effect.md#how-the-matrix-is-built"
+        "safety/cause-and-effect.md#how-the-matrix-is-built",
+        "safety/cause-and-effect.md#what-the-s5-rows-hold"
       ],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 140 (op01-ce has op01-ce-s2's row shape: S1 and CG rows are data) | REL logic-rc53: 155 (limitValue reads two fences; CeRow and NotEvaluatedLabel one field per line)"
     },
@@ -1043,7 +1046,8 @@
         "safety/shutdown-hierarchy.md#carl-gustaf-levels",
         "safety/shutdown-hierarchy.md#silvia-level-actions-s2",
         "safety/shutdown-hierarchy.md#latching-first-out-and-reset",
-        "safety/shutdown-hierarchy.md#which-causes-raise-which-level"
+        "safety/shutdown-hierarchy.md#which-causes-raise-which-level",
+        "safety/shutdown-hierarchy.md#silvia-levels"
       ],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 120 (level hierarchy and the shared end-state comparison)"
     },
@@ -1062,7 +1066,10 @@
         "model/valves-and-actuators.md#switches",
         "connections/hub-inlet-and-slug-catcher.md#protection",
         "systems/wells/trees-and-chokes.md#protection",
-        "model/operating-equations.md#events-at-choke-and-valve-closure"
+        "model/operating-equations.md#events-at-choke-and-valve-closure",
+        "safety/esd-and-blowdown.md#valves",
+        "safety/esd-and-blowdown.md#valve-data",
+        "model/valves-and-actuators.md#failure-modes"
       ],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel) | REL valves-rc53: 110 (the CG {nn} resolution; energise, fail-open and the opening ramp parked)"
     },

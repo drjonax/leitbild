@@ -104,15 +104,15 @@ export const levelLimitPoint = (volumeId: string, key: string, limit: number): A
   return { alarmId: `${volumeId}#${key}`, tag: key, volumeId, variableId: `${kind}.${volumeId}` as VariableId, direction: side === 'High' ? 'high' : 'low', limit, priority: 'none (limit only, REL plan-rc52)', active: false, since_s: undefined }
 }
 
-const maDirections: Readonly<Record<string, 'high' | 'low'>> = { LAH: 'high', LAL: 'low', PAH: 'high', PAL: 'low' }
+const maDirections: Readonly<Record<string, 'high' | 'low'>> = { LAH: 'high', LAL: 'low', PAH: 'high', PAL: 'low', FAL: 'low', TAL: 'low' }
 const isActive = (phase: AlarmPhase): boolean => phase === 'activeUnacknowledged' || phase === 'activeAcknowledged'
 
-/** An MA record (LAH, LAL, PAH, PAL) resolved: its limit through `resolveLimit` (a vessel or stack key), its variable from
+/** An MA record (LAH, LAL, PAH, PAL, FAL, TAL) resolved: its limit through `resolveLimit`, its variable from
  * the same key. Refused: another condition, or no `hysteresis_si`. */
 // spec: control/master-alarm-database.md#selected-values
 export const maAlarm = (record: AlarmRecord, resolveLimit: (reference: string) => { readonly value: number; readonly variableId: VariableId }): StatefulAlarmPoint => {
   const direction = maDirections[record.condition ?? '']
-  if (direction === undefined || record.tag === undefined || record.limit === undefined) throw new Error(`unsupported at F1: alarm ${record.alarmId} (${record.condition ?? 'no condition'}) is not an LAH, LAL, PAH or PAL with a tag and a limit`)
+  if (direction === undefined || record.tag === undefined || record.limit === undefined) throw new Error(`unsupported at F1: alarm ${record.alarmId} (${record.condition ?? 'no condition'}) is not an LAH, LAL, PAH, PAL, FAL or TAL with a tag and a limit`)
   const hysteresis = record.hysteresis_si
   if (hysteresis === undefined || !(hysteresis >= 0)) throw new Error(`unsupported: op01-alarms#alarms[alarmId=${record.alarmId}].hysteresis_si is absent; needed for its AS-3 return`)
   const limit = resolveLimit(record.limit)

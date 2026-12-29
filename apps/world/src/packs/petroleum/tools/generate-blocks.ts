@@ -42,6 +42,8 @@ export const pinnedFences = [
   // with their votes, and the steps of RC-07 and RC-12.
   'op01-s-esd-segments', 'op01-s-esd-segments-s6b', 'op01-s-relief-blowdown', 'op01-ce-s5', 'op01-ce-s6b', 'op01-fire-and-gas',
   'op01-s-coalescer-stabilisation-s4', 'op01-rc-reference-outputs-s5', 'op01-signals',
+  // 29 Dec 2026, part B: the two relays of the cable-loss trip.
+  'op01-cg-power',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */

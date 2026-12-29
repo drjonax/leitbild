@@ -44,8 +44,11 @@ import { assembleTrain, gasRoute } from './train/topology.ts'
 import { components, f2Idle, streamFaceOf, molesOf, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, negate, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady, type HandValve } from './subsystem-f2.ts'
 import { createFaultSide } from './subsystem-f2-faults.ts'
 import { createOperatorSide, elementTarget, elementTruths, refuseWrite, shutdownTarget, shutdownTruths, type OperatorTarget } from './subsystem-f2-operator.ts'
+import { silviaOnOffTags } from '../equipment/on-off-valve.ts'
 import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
 import { directionOnlyHoldLabel, heldPressureDraw, heldPressureRate, heldStateAt, mpHoldNext, referenceValue, silviaFeedAt, type MpHoldMode, type MpHoldSwitch } from './subsystem-f2-silvia-held.ts'
+import { givenInputsOf } from '../logic/ce.ts'
+import { createGivenSignals } from '../logic/given-signals.ts'
 import type { PlatformSafety } from '../logic/safety-node.ts'
 
 /** D2-26: h_ref of 20LV5002 and 20LV2002, the duty opening of a linear valve sized at C_max = 1.25 × C at duty
@@ -88,19 +91,20 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   let bindings = [...loops.map(l => ({ tag: l.controlledVariableTag, variableId: l.variableId })), ...alarms.bindings]
   // The inlet choke's order outlives a fault on it: `sent` is the last one.
   let sent: number | undefined, chokeFaulted = false
+  const inputs = givenInputsOf('silvia'), given = createGivenSignals(inputs.statuses, inputs.groups)
   const faults = createFaultSide(plantId, () => measurement, tag => {
     if (tag === inletChoke?.valveTag) return { failAction: 'fail-in-place', travel: inletChoke.travel, set: fault => {
       sent ??= inletChoke!.travel(); chokeFaulted = fault !== undefined
       inletChoke!.move(chokeFaulted ? inletChoke!.travel() : sent)
     } }
     const control = valveTags.includes(tag), failAction = control ? tank(tag).failAction as FailAction : elements.failAction(tag)
-    return failAction === undefined ? undefined : { failAction, travel: () => (control ? travel(tag) : elements.travel(tag)), ...(control ? {} : { set: (fault, t_s) => elements.fail(tag, fault, t_s) }) }
-  })
+    return failAction === undefined ? undefined : { failAction, travel: () => (control ? travel(tag) : elements.travel(tag)), ...(control ? {} : { set: (fault, t_s, size) => elements.fail(tag, fault, t_s, size), stopsShort: true }) }
+  }, given)
   const driven = (tag: string) => faults.demand(tag, demands.get(tag) ?? NaN)
   let measurement: Measurement = faults.on(createMeasurement(bindings))
-  // interfaces-rc53: the hub-inlet shutdown valves and HX-6 as final elements; no node scans before `arm`.
-  const [xv1, xv2, xv3, xv4, xv5, xv6, xv7, xv9] = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003', 'OP01.S.20XV5004', 'OP01.S.20XV5005', 'OP01.S.20XV5006', 'OP01.S.20XV5007', 'OP01.S.20XV5009'] as const
-  const elements = createPlatformElements([xv1, xv2, xv3, xv4, xv5, xv6, xv7, xv9], heater.heaterTag, scanPeriod_s)
+  // interfaces-rc53: every shutdown, blowdown and isolation valve and HX-6 as final elements; no node scans before `arm`.
+  const [xv1, xv2, xv3, xv4, xv5, xv6, xv7, xv9] = ['OP01.S.20XV5001', 'OP01.S.20XV5002', 'OP01.S.20XV5003', 'OP01.S.20XV5004', 'OP01.S.20XV5005', 'OP01.S.20XV5006', 'OP01.S.20XV5007', 'OP01.S.20XV5009'] as const // those the process here flows through
+  const elements = createPlatformElements(silviaOnOffTags(), heater.heaterTag, scanPeriod_s)
   let truth: ProcessValues | undefined, inletChoke: HandValve | undefined // both from the field, at the start
   const holding = (tag: string) => armed?.safety.holding(tag) ?? []
   /** What a permissive reads: the transmitters, a valve's open limit switch, a loop in auto (`BA`). */
@@ -373,7 +377,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     arm: (arming, live) => {
       if (config.mpPressureHeld !== true) unsupported('CR-43 (the MP gas link)', `arming ${plantId} without MP p held (D2-40)`)
       if (armed !== undefined) unsupported('a later case', `${plantId} armed twice`)
-      const at = armPlatform('silvia', arming, elements, bindings, { computes: v => [slug, mp].some(id => v.endsWith(`.${id}`)), mpPressureHeld: true }, scanPeriod_s, undefined, faults.on)
+      const at = armPlatform('silvia', arming, elements, bindings, { computes: v => [slug, mp].some(id => v.endsWith(`.${id}`)), mpPressureHeld: true, given }, scanPeriod_s, undefined, faults.on)
       measurement = at.measurement
       armed = { truth: live, safety: at.safety }
     },
@@ -413,9 +417,10 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
         const oil = v5!.state.phases.find(p => p.phase === 'oil')
         if (oil !== undefined && !elements.closed(xv1)) condensate.max_m3_per_s = Math.max(condensate.max_m3_per_s, heldDropLiquidFlow(heldDropLiquid(condensate.valveTag, dropOf(condensate.valveTag, v5!.state.pressure_Pa)), travel(condensate.valveTag), oil.massDensity_kg_per_m3))
       }
-      controllers?.forEach((c, k) => { scanController(loops[k]!, c, measurement.read(loops[k]!.controlledVariableTag), scanPeriod_s); outputs[k] = c.output })
+      // A loop without its reading holds its output.
+      controllers?.forEach((c, k) => { if (measurement.read(loops[k]!.controlledVariableTag).quality !== 'unavailable') scanController(loops[k]!, c, measurement.read(loops[k]!.controlledVariableTag), scanPeriod_s); outputs[k] = c.output })
       loops.forEach((l, k) => { for (const d of valveDemands(l, outputs[k]!)) demands.set(d.valveTag, d.demand_fraction) })
-      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag) }, emit)
+      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
       const h = travel('OP01.S.20PV5001')
       run.min = Math.min(run.min, h); run.max = Math.max(run.max, h)
     },

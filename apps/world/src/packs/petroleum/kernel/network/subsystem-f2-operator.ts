@@ -68,18 +68,19 @@ export const createOperatorSide = (plantId: string, alarms: AlarmList, target: (
   }
 }
 
-/** An on/off valve or the heater as the operator's target. Closing and stopping always pass. Opening and starting are
+/** An on/off valve or the heater as the operator's target. To its safe position (a blowdown valve: open, any other: shut) a
+ * valve always goes, and a drive always stops. The other way is
  * refused while a latched shutdown holds the element (`holding`: rank 1 of the SCD library's precedence), and where the
  * valve's own permissive isn't met (`permissive`: the tag of the term that is false). */
 // spec: control/scd-library.md#precedence
 export const elementTarget = (elements: PlatformElements, tag: string, holding: (tag: string) => ReadonlyArray<string>, permissive: (tag: string) => string | undefined = () => undefined): OperatorTarget | undefined => {
   if (!elements.port.models(tag)) return undefined
-  const drive = elements.isHeater(tag)
+  const drive = elements.isHeater(tag), safe = elements.failAction(tag) === 'fail-open' ? 'open' : 'closed'
   return {
     validate: command => {
       if (command.kind !== (drive ? 'drive' : 'valve')) return refuseWrite('mode-not-allowed', `${tag} takes no ${command.kind} command`)
-      if (command.kind === 'drive' ? !command.running : command.kind === 'valve' && command.position === 'closed') return { ok: true }
-      const latched = holding(tag), term = latched.length > 0 ? undefined : permissive(tag)
+      if (command.kind === 'drive' ? !command.running : command.kind === 'valve' && command.position === safe) return { ok: true }
+      const latched = holding(tag), term = latched.length > 0 || safe === 'open' ? undefined : permissive(tag)
       if (latched.length > 0) return refuseWrite('held-by-shutdown', `${tag} is held in its safe position by ${latched.join(', ')}; reset that first`)
       return term === undefined ? { ok: true } : refuseWrite('open-permissive-false', `${tag} may not open: ${term} is not where its permissive needs it`)
     },
@@ -91,13 +92,13 @@ export const elementTarget = (elements: PlatformElements, tag: string, holding: 
   }
 }
 
-/** What the operator sees of a platform's on/off valves: travel, last order, and the latched shutdowns that hold them. */
+/** What the operator sees of a platform's on/off valves: travel, last order, limit switches, a fault, and the latched shutdowns that hold them. */
 // spec: control/scd-library.md#precedence
 export const elementTruths = (elements: PlatformElements, holding: (tag: string) => ReadonlyArray<string>): ReadonlyArray<ValveTruth> =>
-  elements.valves().map(({ tag }) => ({ tag, travel_fraction: elements.travel(tag), command: elements.ordered(tag), heldBy: holding(tag) }))
+  elements.valves().map(({ tag }) => ({ tag, travel_fraction: elements.travel(tag), command: elements.ordered(tag), ...(elements.feedback(tag) === undefined ? {} : { feedback: elements.feedback(tag) }), moving: elements.moving(tag), ...(elements.fault(tag) === undefined ? {} : { fault: elements.fault(tag) }), heldBy: holding(tag) }))
 
 /** A latched level or single shutdown to reset, or a shutdown pushbutton, as the operator's target. A reset moves nothing.
- * The blowdown buttons are refused: they would open valves of a system the runtime doesn't model. Where the command
+ * Where the command
  * comes from (`resetLocations`, the location in command, the AI's authority) isn't checked: no location state is built. */
 // spec: safety/shutdown-hierarchy.md#latching-first-out-and-reset
 export const shutdownTarget = (shutdown: ShutdownCommands | undefined, tag: string): OperatorTarget | undefined => {
@@ -106,8 +107,7 @@ export const shutdownTarget = (shutdown: ShutdownCommands | undefined, tag: stri
   return {
     validate: command => {
       if (command.kind !== (kind === 'latch' ? 'reset' : 'press')) return refuseWrite('mode-not-allowed', `${tag} takes no ${command.kind} command`)
-      if (kind === 'latch') return shutdown.mayReset(tag)
-      return tag.includes('.HS.BD-') ? refuseWrite('not-built', `${tag}: the blowdown is not built at F2`) : { ok: true }
+      return kind === 'latch' ? shutdown.mayReset(tag) : { ok: true }
     },
     apply: (_, t_s) => { if (kind === 'latch') shutdown.reset(tag); else shutdown.press(tag, t_s); return undefined },
   }

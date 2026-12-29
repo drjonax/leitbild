@@ -4,6 +4,8 @@
 // level's LB in the same scan when both LBs sit in the same node; an inclusion across nodes (ESD on PSD) is refused by
 // the node (no S2 case raises it). A lower level never raises a higher one. No reset in any S2 case. Also the expected
 // end states and the end-state comparison the case modules and gates/s2-rules.ts share.
+import { op01SEsdSegments } from '../../blocks/op01-s-esd-segments.ts'
+import { op01SEsdSegmentsS5 } from '../../blocks/op01-s-esd-segments-s5.ts'
 import { op01RcReferenceOutputs } from '../../blocks/op01-rc-reference-outputs.ts'
 import { op01RcReferenceOutputsS2 } from '../../blocks/op01-rc-reference-outputs-s2.ts'
 import { unsupported } from '../unsupported.ts'
@@ -13,6 +15,10 @@ export type PlatformTemplate = 'silvia' | 'carl-gustaf'
 
 /** A level as the blocks carry it: its LB tags (USD: one per unit) and the levels it includes. */
 export interface LevelRow { readonly levelId: LevelId; readonly includes: ReadonlyArray<LevelId>; readonly lbTags: ReadonlyArray<{ readonly template: string; readonly lbTag: string; readonly unitTag?: string | undefined }> }
+
+/** A fire area's blowdown LB: outside the four levels, it includes nothing and no level includes it. */
+// spec: safety/shutdown-hierarchy.md#silvia-levels
+export const isBlowdownLb = (lbTag: string): boolean => [...op01SEsdSegments.get('blowdownLbTags'), ...op01SEsdSegmentsS5.get('blowdownLbTags')].some(row => row.lbTag === lbTag)
 
 /** One platform's levels: which LB tags a raised LB activates (transitively, by `includes`). */
 export interface LevelHierarchy {
@@ -44,6 +50,7 @@ export const levelHierarchy = (template: PlatformTemplate, rows: ReadonlyArray<L
     template,
     levelOf,
     activates: lbTag => {
+      if (isBlowdownLb(lbTag)) return []
       const included = below(levelOf(lbTag))
       return [...levelByLb].filter(([, levelId]) => included.has(levelId)).map(([tag]) => tag)
     },
@@ -66,10 +73,11 @@ export interface LatchRecord {
  * commanded state with no travel, labelled, REL plan-rc53 for the Silvia S1 PSD elements at F0). */
 export interface FinalElementRecord {
   readonly tag: string
-  readonly action: 'close' | 'trip' | 'stop' | 'abort-sequence' | 'none'
+  readonly action: 'close' | 'open' | 'trip' | 'stop' | 'abort-sequence' | 'none'
   readonly commanded_s?: number | undefined
   readonly element: 'on-off' | 'heater' | 'logic-only'
   readonly closed_s?: number | undefined
+  readonly opened_s?: number | undefined
   readonly xgl_s?: number | undefined
   readonly label?: 'final element at F0 (logic only)' | undefined
 }
@@ -125,7 +133,7 @@ export const endStateErrors = (latches: ReadonlyArray<LatchRecord>, elements: Re
   const acted = (tag: string) => elements.find(element => element.tag === tag && element.commanded_s !== undefined)
   for (const { tag, endAction } of new Map(expected.finalElements.map(item => [`${item.tag} ${item.endAction}`, item])).values()) {
     const element = elements.find(item => item.tag === tag && item.action === endAction)
-    const reached = element !== undefined && (element.element === 'on-off' ? element.closed_s !== undefined : element.commanded_s !== undefined)
+    const reached = element !== undefined && (element.element === 'on-off' ? (endAction === 'open' ? element.opened_s : element.closed_s) !== undefined : element.commanded_s !== undefined)
     if (!reached) errors.push({ item: 'finalElement', tag, detail: element === undefined ? `no ${endAction} recorded` : `${endAction} commanded, not reached` })
   }
   for (const tag of expected.sbMustLatch) if (latched(tag)?.kind !== 'SB') errors.push({ item: 'sbMustLatch', tag, detail: 'not latched' })

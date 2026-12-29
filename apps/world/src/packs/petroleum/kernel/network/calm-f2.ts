@@ -24,7 +24,7 @@ export const standingOf = (part: Pick<F2Platform, 'truth' | 'steady'>): Standing
       saved.operator?.queued, saved.faults?.queued, saved.faults?.valves,
     ]),
     moving: valves.some(v => {
-      if (v.command !== undefined) return (v.command === 'open' && v.travel_fraction < 1) || (v.command === 'closed' && v.travel_fraction > 0)
+      if (v.moving !== undefined) return v.moving
       const to = targets.get(v.tag) ?? (v.tag.endsWith('20HV5001') && !chokeFaulted ? sent : undefined)
       return to !== undefined && Math.abs(to - v.travel_fraction) > arrived_fraction
     }),

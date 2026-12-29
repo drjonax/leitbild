@@ -1,8 +1,8 @@
-// Transmitter faults on demand (op01-instrument-model#failureSignatures): frozen, drifting, biased. A fault changes one
+// Transmitter faults on demand (op01-instrument-model#failureSignatures): frozen, drifting, biased, unavailable. A fault changes one
 // signal's reading for every reader (loops, safety nodes, alarms, permissives); the truth is untouched and no alarm is
 // written. One fault per class and signal: a new one takes the old one's place, and bias and drift add. A signal
-// without a fault passes unchanged, bit for bit. Not built: dropout (no refresh schedule to miss) and the failure
-// current (`unavailable`), whose fallback in the templates isn't built.
+// without a fault passes unchanged, bit for bit. An unavailable signal keeps its last value and says so (`quality`): a trip
+// on it acts, a loop on it holds its output. Not built: dropout (no refresh schedule to miss).
 import { op01InstrumentModel } from '../../blocks/op01-instrument-model.ts'
 import { op01Signals } from '../../blocks/op01-signals.ts'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
@@ -10,7 +10,7 @@ import { one } from '../../blocks/reader.ts'
 import { unsupported } from '../unsupported.ts'
 import type { Indication, Measurement } from './measurement.ts'
 
-export type SignalFaultClass = 'frozen' | 'drift' | 'bias'
+export type SignalFaultClass = 'frozen' | 'drift' | 'bias' | 'unavailable'
 /** `size`: bias, a signed fraction of the calibrated span; drift, that fraction per second. Absent, the page's default. */
 export interface SignalFaultRequest { readonly fault: SignalFaultClass; readonly size?: number | undefined }
 interface SignalFault { readonly from_s: number; readonly until_s: number; readonly size: number; readonly held?: Indication | undefined }
@@ -36,7 +36,7 @@ const spanOf = (tag: string): Span | undefined => {
   const row = ([...op01SignalsS2.get('signals'), ...op01Signals.get('signals')] as ReadonlyArray<Readonly<Record<string, unknown>>>).find(r => r.tagId === tag && r.kind === 'measurement')
   return typeof row?.rangeLow_si === 'number' && typeof row.rangeHigh_si === 'number' ? { low: row.rangeLow_si, high: row.rangeHigh_si, accuracy: Number(row.accuracy_si ?? 0) } : undefined
 }
-const defaultSize = (fault: SignalFaultClass): number => (fault === 'frozen' ? 0 : (signature(fault).signDefault === 'negative' ? -1 : 1) * number(fault, fault === 'bias' ? 'offset_fraction' : 'driftRate_fraction_per_s'))
+const defaultSize = (fault: SignalFaultClass): number => (fault === 'frozen' || fault === 'unavailable' ? 0 : (signature(fault).signDefault === 'negative' ? -1 : 1) * number(fault, fault === 'bias' ? 'offset_fraction' : 'driftRate_fraction_per_s'))
 
 /** The faults of one platform's signals. */
 // spec: model/instrumentation.md#failures-that-can-be-injected
@@ -47,6 +47,8 @@ export const createSignalFaults = (): SignalFaults => {
   const read = (raw: Indication, on: ReadonlyMap<SignalFaultClass, SignalFault>): Indication => {
     const { low, high } = spanOf(raw.tag)!, span = high - low, t = raw.sampled_s
     const live = (kind: SignalFaultClass) => { const f = on.get(kind); return f !== undefined && t >= f.from_s && t < f.until_s ? f : undefined }
+    const gone = live('unavailable')
+    if (gone !== undefined) return { ...gone.held!, sampled_s: t, quality: 'unavailable' }
     const frozen = live('frozen'), bias = live('bias'), drift = live('drift')
     if (frozen !== undefined) return { ...frozen.held!, sampled_s: t }
     if (bias === undefined && drift === undefined) return raw
@@ -59,14 +61,14 @@ export const createSignalFaults = (): SignalFaults => {
       const span = spanOf(tag)
       if (span === undefined) return `${tag} is no transmitter with a calibrated range`
       if (size === undefined) return undefined
-      if (fault === 'frozen') return `${tag}: a frozen signal takes no size`
+      if (fault === 'frozen' || fault === 'unavailable') return `${tag}: a ${fault} signal takes no size`
       const [min, max] = fault === 'drift' ? [number('drift', 'driftRateMin_fraction_per_s'), number('drift', 'driftRateMax_fraction_per_s')]
         : [Math.max(number('bias', 'offsetMin_fraction'), number('bias', 'offsetMinOverAccuracy_dimensionless') * span.accuracy / (span.high - span.low)), number('bias', 'offsetMax_fraction')]
       return Math.abs(size) >= min && Math.abs(size) <= max ? undefined : `${tag}: a ${fault} of ${size} is outside ±${min} to ±${max} of span${fault === 'drift' ? ' per second' : ''}`
     },
     inject: (tag, { fault, size }, t_s, last) => {
       const until_s = fault === 'frozen' ? t_s + number('frozen', 'duration_s') : Infinity
-      faults = new Map(faults).set(tag, new Map(faults.get(tag)).set(fault, { from_s: t_s, until_s, size: size ?? defaultSize(fault), ...(fault === 'frozen' ? { held: last } : {}) }))
+      faults = new Map(faults).set(tag, new Map(faults.get(tag)).set(fault, { from_s: t_s, until_s, size: size ?? defaultSize(fault), ...(fault === 'frozen' || fault === 'unavailable' ? { held: last } : {}) }))
     },
     remove: (tag, fault) => {
       const left = new Map(faults.get(tag))

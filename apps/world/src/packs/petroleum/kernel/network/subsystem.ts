@@ -39,9 +39,11 @@ export type WriteCommand =
   | { readonly kind: 'press'; readonly commandId?: string | undefined }
   | { readonly kind: 'drive'; readonly running: boolean; readonly commandId?: string | undefined }
 /** F2: a fault put on a transmitter or a valve, or taken away (`remove`; without `fault`, every fault of the tag). `size`:
- * a drift's or bias's, a signed fraction of the calibrated span (per second for a drift). */
-export type ValveFault = 'stuck' | 'no-signal'
-export interface FaultCommand { readonly tag: string; readonly fault?: 'frozen' | 'drift' | 'bias' | ValveFault | undefined; readonly size?: number | undefined; readonly remove?: true | undefined }
+ * a drift's or bias's, a signed fraction of the calibrated span (per second for a drift); the travel a valve that
+ * `stops-short` doesn't pass; for `given`, the truth of a signal the model doesn't calculate (given-signals.ts).
+ * `unavailable`: a transmitter, detector or status input without a reading. */
+export type ValveFault = 'stuck' | 'no-signal' | 'stops-short'
+export interface FaultCommand { readonly tag: string; readonly fault?: 'frozen' | 'drift' | 'bias' | 'unavailable' | 'given' | ValveFault | undefined; readonly size?: number | undefined; readonly remove?: true | undefined }
 /** `held-by-shutdown`: a latched level or single shutdown holds the element. The two `…-permissive-false`: the refusal
  * reasons of op01-icss-s5#interlocks. `higher-level-latched`, `cause-active`: a reset's (op01-shutdown-levels#resetRule). */
 export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed' | 'held-by-shutdown' | 'open-permissive-false' | 'ramp-permissive-false' | 'higher-level-latched' | 'cause-active' | 'not-built'
@@ -53,8 +55,9 @@ export type PetroleumRefusalId = WriteRefusalId | AcknowledgeRefusalId | Runtime
 export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: PetroleumRefusalId; readonly message: string }
 /** `variableId`: the variable the loop controls; `unit` its unit (a set point is in it). */
 export interface LoopTruth { readonly loopTag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number; readonly externalSetPoint?: number | undefined; readonly mode?: string | undefined; readonly output_fraction?: number | undefined }
-/** F2: a valve as the platform holds it: its travel, the last order to an on/off valve, and the latched shutdowns that hold it. */
-export interface ValveTruth { readonly tag: string; readonly travel_fraction: number; readonly command?: string | undefined; readonly heldBy?: ReadonlyArray<string> | undefined }
+/** F2: a valve as the platform holds it: its travel, the last order to an on/off valve, what its limit switches say, whether
+ * it is on its way, its fault, and the latched shutdowns that hold it. */
+export interface ValveTruth { readonly tag: string; readonly travel_fraction: number; readonly command?: string | undefined; readonly feedback?: 'open' | 'closed' | 'between' | undefined; readonly moving?: boolean | undefined; readonly fault?: ValveFault | undefined; readonly heldBy?: ReadonlyArray<string> | undefined }
 /** `variableId`: the variable the alarm watches; `limit` is in its `unit` (`quantityOf`, HF-14). */
 export interface AlarmTruth {
   readonly alarmId: string; readonly tag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly direction: 'high' | 'low'
