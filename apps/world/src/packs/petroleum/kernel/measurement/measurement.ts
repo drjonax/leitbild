@@ -9,6 +9,7 @@ import type { ProcessValues } from '../network/subsystem.ts'
 
 /** Truth variable ids on the read port (`ProcessValues.read`); `<volumeId>` is the kernel volume. */
 export type VariableId = `pressure.${string}` | `level.${string}` | `interfaceLevel.${string}` | `oilBayLevel.${string}` | `travel.${string}` | `status.${string}`
+  | `gasMass.${string}` | `oilMass.${string}` | `oilBayMass.${string}` | `waterMass.${string}` | `temperature.${string}` | `wallTemperature.${string}` | `speed.${string}` | `flow.${string}` | `volumeFlow.${string}`
 
 /** `sampled_s`: the scan instant the value was sampled at. `quality`: absent where the reading is good. */
 export interface Indication { readonly tag: string; readonly variableId: VariableId; readonly value: number; readonly sampled_s: number; readonly quality?: 'outside-hard-range' | undefined }

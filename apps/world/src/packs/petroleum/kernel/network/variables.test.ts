@@ -9,6 +9,9 @@ describe('the quantity and unit of a variable (HF-14)', () => {
     ['interfaceLevel.20VA001', { quantity: 'level', unit: 'm' }],
     ['oilBayLevel.20VA001', { quantity: 'level', unit: 'm' }],
     ['travel.20LV1001', { quantity: 'travel', unit: '1' }],
+    ['oilBayMass.20VA001', { quantity: 'mass', unit: 'kg' }],
+    ['temperature.20VA001', { quantity: 'temperature', unit: 'K' }],
+    ['volumeFlow.20PA001A', { quantity: 'volume-flow', unit: 'm3/s' }],
     ['pressure', 'unsupported'],
     ['toString.20VA001', 'unsupported'],
   ] as const)('%s', (variableId, expected) => {

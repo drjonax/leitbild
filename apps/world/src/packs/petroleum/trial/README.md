@@ -120,3 +120,13 @@ Three repairs at `13XV0010`, all to follow the pages (`1185d99`); no formula or 
 **Long steps repaired** (`735ebd2`). They had lost alarms: the third crossing in valve-shuts, and in RC-14 two repeats of the high-high alarms after the wells had shut. There is now no long step where a value would reach an alarm or trip limit within 10 s at its present rate. RC-14 with its alarm list gives the same 69 entries in the same order with steps up to 5 s and with 0.1 s. A crossing as thin as 0.11 kPa can't be guaranteed at every setting.
 
 `trial-settings-RC-14-rf1.json` is now the whole run on `735ebd2` with `newton=100,flash=10,blend=500,step=5,halfLine=1`: all five keys inside, peak 605 Pa from the reference, trip at 2 427.6 s, 65 s by the clock. It replaces the first run with a 1 000 Pa blend. Still a trial.
+
+## 29 Dec 2026: the simple Silvia and the interface of its parts
+
+Each part of the simple Silvia can be changed for a more detailed one later without a change around it. The interface is `kernel/network/silvia/part.ts`; nothing else is shared, and no part reads another's inner state.
+
+- **Connections.** A stream has a name, a giving and a receiving part, and one part that `sets` its flow. Flows are in kg/s of gas, oil and water, positive from the giver to the receiver. At each connection a part says what it holds there: pressure (Pa), temperature (K), what a draw takes and its density. A valve, pump or pipe lies inside the part that sets the flow.
+- **Tags.** What a part reads (valve travels, running pumps) and what it gives, by the names and units of `kernel/network/variables.ts`, with the pages' volume and valve tags.
+- **Saved values.** Mass of each phase, pressure, temperature, level, speed and valve position, each with its tag and unit. On loading, the masses decide, so that no mass is made or lost; pressure and level follow from them.
+- **Not calculated.** A value only a more detailed part has (composition, wall temperature) stands as `not calculated`. Reading it as a number is refused.
+- **The swap test** (`part.test.ts`) changes a part for a second version that keeps its state in another way: same tags, same values, same mass, and a state saved with the one is read by the other.

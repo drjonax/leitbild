@@ -1113,6 +1113,14 @@
       ],
       "headings": [],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: one dispatcher for RC-53 and RC-14 (130, replaces 2 x 100)"
+    },
+    "kernel/network/silvia/": {
+      "estimate": 600,
+      "headings": [
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "systems/separation/train-overview.md#topology-and-interfaces"
+      ],
+      "reason": "proposed (29 Dec 2026, trial): the simple Silvia, its parts and the interface between them"
     }
   }
 }

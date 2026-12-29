@@ -21,7 +21,7 @@ const outputSchema = z.object({
   time_s: finite,
   pressures_Pa: z.record(z.string(), finite),
   /** Every read-port variable the platform holds (F1 adds the entry vessel's levels), in its unit (HF-14). */
-  values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level', 'travel', 'status']), unit: z.string(), value: finite }).strict()),
+  values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level', 'travel', 'status', 'mass', 'temperature', 'speed', 'flow', 'volume-flow']), unit: z.string(), value: finite }).strict()),
   setPoints: z.record(z.string(), finite),
   loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite, externalSetPoint: finite.optional(), mode: z.string().optional(), output_fraction: finite.optional() }).strict()),
   /** F2: each valve's travel, an on/off valve's last order and the latched shutdowns that hold it; the drives. */
