@@ -3,8 +3,10 @@
 // with the Q-LOGIC warning, D2-06) and OP01.CG.NODE.PSD-1; the ESD nodes compile as data. Scan per OE E-3 on the field's
 // grid t_k = k · op01-icss#safetyNodeScanPeriod_s (Carl-Gustaf too, W2-04), per platform: sample (t_k) → scan (t_k) →
 // advance from t_k. A node's scan releases the previous scan's demands at t_k, then rows (indications and presses of
-// t_k, statuses of t_k−1) latch SB and LB bits with first-out, levels.ts includes LBs, level rows demand. No reset, no
-// diagnostics, no voting beyond the rows; T90 not modelled. The cross-platform leaf is parked (D2-61).
+// t_k, statuses of t_k−1) latch SB and LB bits with first-out, levels.ts includes LBs (across nodes at the same
+// instant: the ESD node scans first), level rows demand. The operator presses a button or resets a latch between two
+// scans. No diagnostics, no voting beyond the rows; T90 not modelled. The hub's PSD reaches Carl-Gustaf over a healthy
+// link (`remote`), or not at all with the injected undetected failure (D2-61: no heartbeat or countdown).
 import { op01Ce } from '../../blocks/op01-ce.ts'
 import { op01Icss } from '../../blocks/op01-icss.ts'
 import { op01IcssCg } from '../../blocks/op01-icss-cg.ts'
@@ -17,6 +19,7 @@ import { splitIds } from './live-rows.ts'
 import { ceRowsOf, compileNode, rowTripped, s2BindingOf, type CeRow, type CompiledNode, type CompiledRow, type LogicNodeId, type NotEvaluatedLabel, type PartFidelity } from './ce.ts'
 import { levelHierarchy, type ExpectedEndState, type FinalElementRecord, type LatchRecord, type LevelHierarchy, type LevelRow, type PlatformTemplate } from './levels.ts'
 import type { TagBinding, VariableId } from '../measurement/measurement.ts'
+import type { WriteResult } from '../network/subsystem.ts'
 import type { ArmableMeasurement, SignalFailure } from '../measurement/injection.ts'
 
 /** A pushbutton press (a C&E pushbutton row's cause) at `at_s`; read as operated at the first scan at or after it, for
@@ -63,6 +66,8 @@ export interface SafetyPlatform {
   readonly fieldScanPeriod_s: number
   readonly armed_s: number
   readonly fidelity: PartFidelity
+  /** Whether an LB of the other platform is latched, as its link carries it; absent, a received input needs its injected failure. */
+  readonly remote?: ((lbTag: string) => boolean) | undefined
 }
 
 /** A node's record for the case measures and the receipt. `warnings`: the HIPPS row (D2-06), logged, never counted.
@@ -89,7 +94,18 @@ export interface SavedNode {
 }
 export interface SafetyNode {
   readonly nodeId: LogicNodeId
-  readonly scan: (t_s: number) => void
+  /** `raised`: the LBs that stand latched in the nodes scanned before this one at the same instant. */
+  readonly scan: (t_s: number, raised?: ReadonlyArray<LatchRecord>) => void
+  readonly latched: () => ReadonlyArray<LatchRecord>
+  /** The causes that latch `tag` (not the levels above it) and are true on this instant's readings. */
+  readonly activeCauses: (tag: string) => ReadonlyArray<string>
+  /** Whether `tag` is a bit of its own: an LB, or an SB that a cause latches. An SB that only a level drives follows its LB. */
+  readonly resettable: (tag: string) => boolean
+  readonly elementsOf: (tag: string) => ReadonlyArray<string>
+  readonly reset: (tag: string) => void
+  /** The button `hsTag` pressed at `at_s`; false where this node has none of that tag. */
+  readonly press: (hsTag: string, at_s: number) => boolean
+  readonly buttons: ReadonlyArray<string>
   readonly record: () => SafetyNodeRecord
   /** The latch bit of an LB or SB of this node, once it has latched. */
   readonly latch: (tag: string) => LatchRecord | undefined
@@ -101,7 +117,16 @@ export interface SafetyNode {
 
 /** A platform's armed nodes in its icss block's `logicNodes` order; `scan(t_k)` runs each node, on consecutive
  * instants of the grid after `armed_s` only. */
-export interface PlatformSafety { readonly scan: (t_s: number) => void; readonly records: () => ReadonlyArray<SafetyNodeRecord>; readonly latch: SafetyNode['latch']; readonly holding: SafetyNode['holding']; readonly saveState: () => SavedSafety; readonly loadState: (saved: SavedSafety) => void }
+export interface PlatformSafety { readonly scan: (t_s: number) => void; readonly records: () => ReadonlyArray<SafetyNodeRecord>; readonly latch: SafetyNode['latch']; readonly holding: SafetyNode['holding'];
+  readonly shutdown: ShutdownCommands; readonly saveState: () => SavedSafety; readonly loadState: (saved: SavedSafety) => void }
+/** The operator's reset of a latched LB or SB, and the shutdown pushbuttons, by tag (an LB or SB tag, an HS tag). */
+export interface ShutdownCommands {
+  readonly has: (tag: string) => 'latch' | 'button' | undefined
+  readonly mayReset: (tag: string) => WriteResult
+  readonly reset: (tag: string) => void
+  readonly press: (hsTag: string, at_s: number) => void
+  readonly latched: () => ReadonlyArray<LatchRecord>
+}
 export interface SavedSafety { readonly last: number; readonly nodes: ReadonlyArray<SavedNode> }
 
 /** The safety scan period (op01-icss#safetyNodeScanPeriod_s), refused unless it equals the field's scan period. */
@@ -124,8 +149,8 @@ const expand = (tag: string): ReadonlyArray<string> => !tag.includes('{nn}') ? [
   : Array.from({ length: op01Rf1S2.get('carlGustafInstance').parameters.producers_count }, (_, i) => tag.replace('{nn}', String(i + 1).padStart(2, '0')))
 const demandable = (action: string): action is 'close' | 'trip' => action === 'close' || action === 'trip'
 const s1Elements = new Set((op01Ce.get('causes') as unknown as ReadonlyArray<CeRow>).flatMap(row => row.effects.map(effect => effect.finalElementTag)))
-// 46XV0001 is on the gas line of the MEG degasser, a system the runtime does not model: commanded and recorded, no flow.
-const unmodelledSystem: ReadonlySet<string> = new Set(['OP01.S.46XV0001'])
+// Both are on the MEG degasser's lines, a system the runtime does not model: commanded and recorded, no flow.
+const unmodelledSystem: ReadonlySet<string> = new Set(['OP01.S.46XV0001', 'OP01.S.46XV0002'])
 const logicOnly = (tag: string, action: string) => s1Elements.has(tag) || unmodelledSystem.has(tag) || action === 'stop' || action === 'abort-sequence'
 const nodesOn = (template: PlatformTemplate) => template === 'silvia' ? splitIds(silviaNodeSources(), 'nodeId') : (op01IcssCg.get('logicNodes') as ReadonlyArray<{ readonly nodeId: string }>).map(node => node.nodeId)
 
@@ -170,7 +195,7 @@ const statusMap = (terminals: ReadonlyArray<string>, elements: SafetyPlatform['e
 // spec: safety/sif-register.md#inlet-train-sifs-s2
 // spec: safety/sif-register.md#response-time-against-process-safety-time
 export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, platform: SafetyPlatform, arming: SafetyArming, scanPeriod_s: number): SafetyNode => {
-  const { elements, measurement } = platform
+  const { elements, measurement } = platform, own = new Set(arming.received.filter(failure => failure.nodeId === node.nodeId).map(failure => failure.lbTag as string))
   const latches = new Map<string, LatchRecord>()
   const pending: Array<{ tag: string; action: string }> = []
   const demanded = new Map<string, FinalElementRecord | undefined>()
@@ -179,7 +204,11 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
   const statusTerminals = node.rows.flatMap(({ binding }) => binding.kind === 'status' ? [binding.terminal] : [])
   let previousStatus = statusMap(statusTerminals, elements, platform.armed_s)
   const pressedTags = new Map(node.rows.filter(({ binding }) => binding.kind === 'pushbutton').map(({ row }) => [row.causeId, row.initiatorTag]))
-  const presses = arming.commands.filter(command => pressedTags.has(command.causeId)).map(command => ({ ...command, read: false }))
+  const presses: Array<CommandEvent & { read: boolean }> = arming.commands.filter(command => pressedTags.has(command.causeId)).map(command => ({ ...command, read: false }))
+  const armedPresses = presses.length // the operator's later ones are read at the scan they are given at
+  const effectsOn = (tag: string) => node.rows.flatMap(r => r.row.effects.filter(e => (e.scdTemplate === 'LB' || e.scdTemplate === 'SB') && expand(e.scdTag).includes(tag)).map(effect => ({ ...r, effect })))
+  const causesOf = (tag: string) => effectsOn(tag).filter(r => r.binding.kind !== 'level' && r.warning === undefined)
+  const received = (lbTag: string) => !own.has(lbTag) && platform.remote?.(lbTag) === true
   for (const { row, warning, binding } of node.rows) if (warning !== undefined && binding.kind === 'indication') warnings.set(row.causeId, { causeId: row.causeId, label: warning, evaluated: binding.label!, tripped: false })
   const latch = (tag: string, kind: 'LB' | 'SB', t_s: number, firstOut: ReadonlyArray<string>, activatedBy?: string) => {
     if (!latches.get(tag)?.latched) latches.set(tag, { tag, kind, latched: true, at_s: t_s, firstOut, ...(activatedBy === undefined ? {} : { activatedBy }) })
@@ -194,11 +223,11 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
   }
   return {
     nodeId: node.nodeId,
-    scan: t_s => {
+    scan: (t_s, raised = []) => {
       for (const { tag, action } of pending.splice(0)) {
         if (elements.models(tag) && demandable(action)) elements.demand(tag, action, t_s)
         else if (elements.models(tag)) unsupported('code-logic', `safety-node.ts: the ${action} of ${tag} on a modelled element`)
-        else if (logicOnly(tag, action)) demanded.set(tag, { tag, action: action as FinalElementRecord['action'], commanded_s: t_s, element: 'logic-only', label: 'final element at F0 (logic only)' })
+        else if (logicOnly(tag, action)) { if (demanded.has(tag)) demanded.set(tag, { tag, action: action as FinalElementRecord['action'], commanded_s: t_s, element: 'logic-only', label: 'final element at F0 (logic only)' }) }
         else unsupported('code-logic', `safety-node.ts: the ${action} of ${tag}, which the platform does not model and is not logic-only (SP-01)`)
       }
       const pressed = new Set(presses.filter(press => !press.read && press.at_s <= t_s).map(press => { press.read = true; return pressedTags.get(press.causeId)! }))
@@ -206,21 +235,35 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
         const held = measurement.read(tag)
         return held.sampled_s === t_s ? held.value : unsupported('code-logic', `safety-node.ts: ${tag} sampled at ${held.sampled_s} s, scanned at ${t_s} s (sample before scan)`)
       }
-      const read = { indication, pushbutton: (tag: string) => pressed.has(tag), previousStatus: (terminal: string) => previousStatus.get(terminal)!, levelLatched: (lbTag: string) => latches.get(lbTag)?.latched === true }
+      const read = { indication, pushbutton: (tag: string) => pressed.has(tag), previousStatus: (terminal: string) => previousStatus.get(terminal)!, levelLatched: (lbTag: string) => latches.get(lbTag)?.latched === true, received }
       const causes = node.rows.filter(row => row.binding.kind !== 'level' && rowTripped(row, read))
       for (const row of causes.filter(row => row.warning !== undefined)) { const w = warnings.get(row.row.causeId)!; if (!w.tripped) warnings.set(w.causeId, { ...w, tripped: true, at_s: t_s }) }
       fire(causes.filter(row => row.warning === undefined), t_s)
-      for (const lb of [...latches.values()].filter(record => record.kind === 'LB' && record.latched)) for (const included of levels.activates(lb.tag)) {
-        if (!ownLbs.has(included)) unsupported('code-logic', `safety-node.ts: ${lb.tag} activating ${included} in another node (no S2 case raises ESD or APS)`)
-        latch(included, 'LB', t_s, lb.firstOut, lb.tag)
+      // An LB of another node is latched by that node, which reads this one's in `raised` (createPlatformSafety).
+      for (const lb of [...raised, ...latches.values()].filter(record => record.kind === 'LB' && record.latched)) for (const included of levels.activates(lb.tag)) {
+        if (ownLbs.has(included)) latch(included, 'LB', t_s, lb.firstOut, lb.tag)
       }
       fire(node.rows.filter(row => row.binding.kind === 'level' && rowTripped(row, read)), t_s)
       previousStatus = statusMap(statusTerminals, elements, t_s)
     },
     latch: tag => latches.get(tag),
+    latched: () => [...latches.values()].filter(l => l.latched),
+    activeCauses: tag => causesOf(tag).filter(r => rowTripped(r, { indication: at => measurement.read(at).value, pushbutton: () => false, previousStatus: terminal => previousStatus.get(terminal)!, levelLatched: () => false, received })).map(r => r.row.causeId),
+    resettable: tag => ownLbs.has(tag) || causesOf(tag).length > 0,
+    elementsOf: tag => effectsOn(tag).flatMap(r => (r.effect.scdTemplate === 'SB' ? expand(r.effect.finalElementTag) : [])),
+    // The bits go: the level's own, with the SBs that only it drives. An element no other bit holds may be demanded anew;
+    // it stays where it is.
+    reset: tag => {
+      latches.delete(tag)
+      for (const { row, binding } of node.rows) if (binding.kind === 'level' && binding.lbTag === tag) for (const e of row.effects) if (e.scdTemplate === 'SB') for (const sb of expand(e.scdTag)) if (causesOf(sb).length === 0) latches.delete(sb)
+      const held = new Set(node.rows.flatMap(({ row, binding }) => row.effects.flatMap(e => (e.scdTemplate === 'LB' ? [] : expand(e.finalElementTag)).filter((_, i) => (binding.kind === 'level' ? latches.has(binding.lbTag) : e.scdTemplate === 'SB' && latches.has(expand(e.scdTag)[i] ?? e.scdTag))))))
+      for (const element of [...demanded.keys()]) if (!held.has(element)) demanded.delete(element)
+    },
+    press: (hsTag, at_s) => { const causeId = [...pressedTags].find(([, tag]) => tag === hsTag)?.[0]; if (causeId !== undefined) presses.push({ causeId, at_s, read: false }); return causeId !== undefined },
+    buttons: [...pressedTags.values()],
     holding: tag => [...new Set(node.rows.flatMap(({ row, binding }) => row.effects.filter(e => e.scdTemplate !== 'LB' && demandable(e.action) && expand(e.finalElementTag).includes(tag))
       .flatMap(e => (binding.kind === 'level' ? [binding.lbTag] : e.scdTemplate === 'SB' ? expand(e.scdTag) : []))))].filter(bit => latches.get(bit)?.latched === true),
-    saveState: () => ({ latches: [...latches], pending, demanded: [...demanded], warnings: [...warnings], previousStatus, read: presses.map(p => p.read) }),
+    saveState: () => ({ latches: [...latches], pending, demanded: [...demanded], warnings: [...warnings], previousStatus, read: presses.slice(0, armedPresses).map(p => p.read) }),
     loadState: s => {
       latches.clear(); demanded.clear(); warnings.clear()
       for (const [k, v] of s.latches) latches.set(k, v)
@@ -247,8 +290,8 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
 }
 
 /** The platform's share of `arming` (`armingOn`), its nodes compiled with ce.ts under its fidelity, in icss order. Its
- * measurement's failures are armed here, once; nothing is wrapped again. A received input without its injected failure
- * refuses (the parked leaf, D2-61); a command naming no pushbutton row of an armed node refuses. */
+ * measurement's failures are armed here, once; nothing is wrapped again. A received input reads the other
+ * platform's LB (`remote`); without that and without its injected failure it refuses (D2-61). A command naming no pushbutton row of an armed node refuses. */
 // spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
 // spec: safety/cross-platform-shutdown.md#hub-to-wellhead-production-continuity
 // spec: safety/cross-platform-shutdown.md#link-loss-signal-failure-and-reset
@@ -259,7 +302,9 @@ export const createPlatformSafety = (template: PlatformTemplate, arming: SafetyA
   const levels = levelHierarchy(template, (template === 'silvia' ? op01ShutdownLevels.get('levels') : op01ShutdownLevelsCg.get('levels')) as unknown as ReadonlyArray<LevelRow>)
   const compiled = nodesOn(template).filter((id): id is LogicNodeId => own.nodes.includes(id as LogicNodeId)).map(id => compileNode(id, ceRowsOf(id), s2BindingOf(platform.fidelity)))
   for (const { nodeId, rows } of compiled) for (const { row, binding } of rows) {
-    if (binding.kind === 'received' && !own.received.some(failure => failure.nodeId === nodeId && failure.lbTag === binding.lbTag && failure.failureId === binding.failureId && failure.from_s <= platform.armed_s)) {
+    if (binding.kind !== 'received') continue
+    const failure = own.received.find(f => f.nodeId === nodeId && f.lbTag === binding.lbTag && f.failureId === binding.failureId)
+    if (failure === undefined ? platform.remote === undefined : failure.from_s > platform.armed_s) {
       unsupported('parked: cross.ts (D2-61)', `safety-node.ts: the healthy received input ${row.causeId}`)
     }
   }
@@ -267,15 +312,36 @@ export const createPlatformSafety = (template: PlatformTemplate, arming: SafetyA
   for (const { causeId } of own.commands) if (!armedRows.some(row => row.causeId === causeId)) unsupported('code-logic', `safety-node.ts: the command ${causeId}: no pushbutton row on an armed node`)
   platform.measurement.arm(own.failures)
   const nodes = compiled.map(node => createSafetyNode(node, levels, platform, own, scanPeriod_s))
+  // ESD before PSD, so that a level an ESD node raises stands in the PSD node at the same instant.
+  const order = [...nodes].sort((a, b) => Number(b.nodeId.includes('.ESD-')) - Number(a.nodeId.includes('.ESD-')))
+  const latched = () => nodes.flatMap(node => node.latched())
+  const levelTag = (tag: string) => levels.activates(tag).length > 0
+  const refuse = (reasonId: 'higher-level-latched' | 'cause-active' | 'unknown-target', message: string): WriteResult => ({ ok: false, reasonId, message })
+  const holding = (tag: string) => [...new Set(nodes.flatMap(node => node.holding(tag)))]
+  const shutdown: ShutdownCommands = {
+    has: tag => (nodes.some(node => node.resettable(tag) || node.latch(tag) !== undefined) ? 'latch' : nodes.some(node => node.buttons.includes(tag)) ? 'button' : undefined),
+    // Top down, one at a time, and only once every cause is gone. A reset of a bit that isn't latched does nothing.
+    mayReset: tag => {
+      if (!nodes.some(node => node.resettable(tag))) return refuse('unknown-target', `${tag} follows its level; reset that`)
+      const above = latched().filter(l => l.kind === 'LB' && l.tag !== tag && (tag.includes('.LB.') ? levels.activates(l.tag).includes(tag) : levelTag(l.tag) && nodes.some(node => node.elementsOf(tag).some(e => holding(e).includes(l.tag)))))
+      if (above.length > 0) return refuse('higher-level-latched', `${tag}: ${above.map(l => l.tag).join(', ')} is latched above it; reset that first`)
+      const active = nodes.flatMap(node => node.activeCauses(tag))
+      return active.length === 0 ? { ok: true } : refuse('cause-active', `${tag}: ${active.join(', ')} still true`)
+    },
+    reset: tag => { for (const node of nodes) node.reset(tag) },
+    press: (hsTag, at_s) => { for (const node of nodes) node.press(hsTag, at_s) },
+    latched,
+  }
   return {
+    shutdown,
     scan: t_s => {
       const k = scanIndex(t_s, scanPeriod_s)
       if (k !== last + 1) unsupported('code-logic', `safety-node.ts: a scan at ${t_s} s after scan ${last} (consecutive grid instants only)`)
       last = k
-      for (const node of nodes) node.scan(t_s)
+      order.forEach((node, i) => node.scan(t_s, order.slice(0, i).flatMap(before => before.latched())))
     },
     records: () => nodes.map(node => node.record()),
-    holding: tag => [...new Set(nodes.flatMap(node => node.holding(tag)))],
+    holding,
     latch: tag => nodes.map(node => node.latch(tag)).find(record => record !== undefined),
     saveState: () => ({ last, nodes: nodes.map(node => node.saveState()) }),
     loadState: s => { last = s.last; nodes.forEach((node, k) => node.loadState(s.nodes[k]!)) },

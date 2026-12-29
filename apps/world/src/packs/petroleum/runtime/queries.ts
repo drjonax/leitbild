@@ -26,6 +26,8 @@ const outputSchema = z.object({
   loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite, mode: z.string().optional(), output_fraction: finite.optional() }).strict()),
   /** F2: each valve's travel, an on/off valve's last order and the latched shutdowns that hold it; the drives. */
   valves: z.array(z.object({ tag: z.string(), travel_fraction: finite, command: z.string().optional(), heldBy: z.array(z.string()).optional() }).strict()).optional(),
+  /** F2: the latched shutdown levels and single shutdowns, with the causes that latched each first. */
+  shutdowns: z.array(z.object({ tag: z.string(), at_s: finite.optional(), firstOut: z.array(z.string()), activatedBy: z.string().optional() }).strict()).optional(),
   drives: z.array(z.object({ tag: z.string(), running: z.boolean(), heldBy: z.array(z.string()) }).strict()).optional(),
   alarms: z.array(z.object({
     alarmId: z.string(), tag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), direction: z.enum(['high', 'low']),
@@ -62,6 +64,7 @@ export const platformState = (field: Pick<Field, 'truth' | 'get'>, plantId: stri
     setPoints: Object.fromEntries(truth.loops.map(loop => [loop.loopTag, loop.setPoint])),
     loops: truth.loops.map(({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh, mode, output_fraction }) => ({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh, ...(mode === undefined ? {} : { mode }), ...(output_fraction === undefined ? {} : { output_fraction }) })),
     ...(truth.valves === undefined ? {} : { valves: truth.valves.map(({ heldBy, command, ...v }) => ({ ...v, ...(command === undefined ? {} : { command }), ...(heldBy === undefined ? {} : { heldBy: [...heldBy] }) })) }),
+    ...(truth.shutdowns === undefined ? {} : { shutdowns: truth.shutdowns.map(({ tag, at_s, firstOut, activatedBy }) => ({ tag, firstOut: [...firstOut], ...(at_s === undefined ? {} : { at_s }), ...(activatedBy === undefined ? {} : { activatedBy }) })) }),
     ...(truth.drives === undefined ? {} : { drives: truth.drives.map(d => ({ ...d, heldBy: [...d.heldBy] })) }),
     alarms: truth.alarms.map(({ alarmId, tag, variableId, volumeId, unit, direction, active, since_s, limit, priority, phase, firstOutCauseIds }) => ({
       alarmId, tag, variableId, volumeId, unit, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit, priority, ...(phase === undefined ? {} : { phase }), ...(firstOutCauseIds === undefined ? {} : { firstOutCauseIds: [...firstOutCauseIds] }),

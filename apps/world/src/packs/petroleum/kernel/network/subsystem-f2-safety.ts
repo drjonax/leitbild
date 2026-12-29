@@ -100,7 +100,7 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
  * its nodes (sampled with the live composed truth at each scan); `createPlatformSafety` takes the platform's share of
  * the whole `arming` (`armingOn`) and arms that measurement's failures once. */
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
-export const armPlatform = (template: PlatformTemplate, arming: SafetyArming, elements: PlatformElements, loops: ReadonlyArray<TagBinding>, fidelity: PartFidelity, scanPeriod_s: number): { readonly measurement: ArmableMeasurement; readonly safety: PlatformSafety } => {
+export const armPlatform = (template: PlatformTemplate, arming: SafetyArming, elements: PlatformElements, loops: ReadonlyArray<TagBinding>, fidelity: PartFidelity, scanPeriod_s: number, remote?: ((lbTag: string) => boolean) | undefined): { readonly measurement: ArmableMeasurement; readonly safety: PlatformSafety } => {
   const measurement = withFailures(createMeasurement([...loops, ...tripBindingsOf(armingOn(template, arming).nodes, fidelity)]))
-  return { measurement, safety: createPlatformSafety(template, arming, { elements: elements.port, measurement, fieldScanPeriod_s: scanPeriod_s, armed_s: elements.now(), fidelity }) }
+  return { measurement, safety: createPlatformSafety(template, arming, { elements: elements.port, measurement, fieldScanPeriod_s: scanPeriod_s, armed_s: elements.now(), fidelity, remote }) }
 }

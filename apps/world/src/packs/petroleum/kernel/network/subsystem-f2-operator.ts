@@ -5,6 +5,7 @@
 // scan: one that a trip has overtaken meanwhile is dropped.
 import type { AlarmList, AlarmReads, SavedAlarms } from '../logic/alarm-list.ts'
 import type { AlarmTransition } from '../logic/alarms.ts'
+import type { ShutdownCommands } from '../logic/safety-node.ts'
 import type { VariableId } from '../measurement/measurement.ts'
 import type { PlatformElements } from './subsystem-f2-safety.ts'
 import type { PetroleumRefusalId, ValveTruth, WriteCommand, WriteResult } from './subsystem.ts'
@@ -94,3 +95,23 @@ export const elementTarget = (elements: PlatformElements, tag: string, holding: 
 // spec: control/scd-library.md#precedence
 export const elementTruths = (elements: PlatformElements, holding: (tag: string) => ReadonlyArray<string>): ReadonlyArray<ValveTruth> =>
   elements.valves().map(({ tag, command }) => ({ tag, travel_fraction: elements.travel(tag), command, heldBy: holding(tag) }))
+
+/** A latched level or single shutdown to reset, or a shutdown pushbutton, as the operator's target. A reset moves nothing.
+ * The blowdown buttons are refused: they would open valves of a system the runtime doesn't model. Where the command
+ * comes from (`resetLocations`, the location in command, the AI's authority) isn't checked: no location state is built. */
+// spec: safety/shutdown-hierarchy.md#latching-first-out-and-reset
+export const shutdownTarget = (shutdown: ShutdownCommands | undefined, tag: string): OperatorTarget | undefined => {
+  const kind = shutdown?.has(tag)
+  if (shutdown === undefined || kind === undefined) return undefined
+  return {
+    validate: command => {
+      if (command.kind !== (kind === 'latch' ? 'reset' : 'press')) return refuseWrite('mode-not-allowed', `${tag} takes no ${command.kind} command`)
+      if (kind === 'latch') return shutdown.mayReset(tag)
+      return tag.includes('.HS.BD-') ? refuseWrite('not-built', `${tag}: the blowdown is not built at F2`) : { ok: true }
+    },
+    apply: (_, t_s) => { if (kind === 'latch') shutdown.reset(tag); else shutdown.press(tag, t_s); return undefined },
+  }
+}
+/** The latched bits for the operator's list. */
+// spec: safety/shutdown-hierarchy.md#latching-first-out-and-reset
+export const shutdownTruths = (shutdown: ShutdownCommands | undefined) => (shutdown?.latched() ?? []).map(({ tag, at_s, firstOut, activatedBy }) => ({ tag, at_s, firstOut, activatedBy }))

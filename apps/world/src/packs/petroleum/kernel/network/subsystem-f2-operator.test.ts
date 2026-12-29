@@ -33,7 +33,7 @@ const carlGustaf = (arming?: SafetyArming) => {
   const part = createCarlGustafF2({ plantId: 'CG', ports: [{ portId: 'prod-out', kind: 'production', usedInS1: false }], producers: wells, alarms: f2AlarmRecords('carl-gustaf') }, { table, pointId: 'rf1', flash, scales: { inflow_mol_per_s: 1, heatCapacity_W_per_K: 1 } })
   const y = new Float64Array(part.size)
   part.steady.startGuess('rf1', y); part.setState(y); part.evaluate(0, y)
-  const line = { now: part.values.read('pressure.OP01.CG.production-manifold') }, truth = { read: (id: string) => (id === `pressure.${lineId}` ? line.now : part.values.read(id)) }
+  const line = { now: part.values.read('pressure.OP01.CG.production-manifold'), hubPsd: 0 }, truth = { read: (id: string) => (id === 'status.OP01.S.LB.PSD' ? line.hubPsd : id === `pressure.${lineId}` ? line.now : part.values.read(id)) }
   part.steady.observe!(truth, [])
   if (arming !== undefined) part.steady.arm!(arming, truth)
   let k = 0
@@ -71,7 +71,7 @@ const silvia = (arming?: SafetyArming) => {
   const part = createSilviaF2({ plantId: 'S', ports, inletPortId: 'hub-inlet', feed, mpPressureHeld: true, alarms: f2AlarmRecords('silvia') }, { table, pointId: 'rf1', flash, scales: f2Scales(table, 'rf1', wells, at) })
   const y = new Float64Array(part.size), line = { arrival_Pa: 4.6e6 }, choke = { travel: 0.4 }
   part.steady.startGuess('rf1', y); part.setState(y); part.evaluate(0, y)
-  const truth = { read: (id: string) => (id === `pressure.${lineId}.arrival` ? line.arrival_Pa : id === 'travel.OP01.S.20HV5001' ? choke.travel : part.values.read(id)) }
+  const truth = { read: (id: string) => (id === `pressure.${lineId}.arrival` ? line.arrival_Pa : id === 'travel.OP01.S.20HV5001' ? choke.travel : id === `pressure.${lineId}` ? 5e6 : part.values.read(id)) }
   part.steady.observe!(truth, [{ valveTag: 'OP01.S.20HV5001', itemId: lineId, travel: () => choke.travel, move: h => { choke.travel = h } }])
   part.steady.started([], [])
   if (arming !== undefined) part.steady.arm!(arming, truth)
@@ -148,5 +148,58 @@ describe('the operator\'s commands on Silvia', () => {
     s.go(10)
     expect(s.seen('OP01.S.20XV5001')).toMatchObject({ command: 'closed', heldBy: expect.arrayContaining(['OP01.S.LB.PSD']) })
     expect([s.send('OP01.S.20XV5001', open), s.send('OP01.S.20XV5001', close)]).toEqual(['held-by-shutdown', 'ok'])
+  })
+})
+
+const press = { kind: 'press' } as const, reset = { kind: 'reset' } as const
+const bits = (part: F2Platform) => Object.fromEntries(part.truth().shutdowns!.map(l => [l.tag.split('.LB.')[1] ?? l.tag.split('.SB.')[1], l.activatedBy ?? l.firstOut.join()]))
+describe('shutdowns by the operator: buttons, levels across nodes, reset', () => {
+  const quiet: SafetyArming = { ...silviaArming, commands: [] }
+  test('PSD: reset from the top down, moves nothing; the valve opens on its own command and a new PSD closes it again', () => {
+    const s = silvia(quiet), [psd, usd, valve] = ['OP01.S.LB.PSD', 'OP01.S.LB.USD-20VA002', 'OP01.S.20XV5001']
+    s.go(); expect(s.send('OP01.S.HS.PSD-manual-silvia-cr', press)).toBe('ok')
+    s.go(100); expect(bits(s.part)).toMatchObject({ 'PSD': 'PSD-manual-silvia-cr', 'USD-20VA002': psd, 'DT-20HA5001': '20HA5001-inlet-valve-closed' })
+    expect([s.send(usd, reset), s.send(psd, reset)]).toEqual(['higher-level-latched', 'ok'])
+    s.go(); expect([bits(s.part).PSD, s.send(valve, open)]).toEqual([undefined, 'held-by-shutdown'])
+    s.send(usd, reset); s.go(20)
+    expect(s.seen(valve)).toMatchObject({ travel_fraction: 0, heldBy: [] })
+    expect(s.send('OP01.S.SB.DT-20HA5001', reset)).toBe('cause-active') // its inlet valve is still shut
+    s.send(valve, open); s.go(200)
+    expect(s.seen(valve)).toMatchObject({ travel_fraction: 1 })
+    expect(s.send('OP01.S.20HA5001', { kind: 'drive', running: true })).toBe('held-by-shutdown')
+    s.send('OP01.S.SB.DT-20HA5001', reset); s.go()
+    expect([s.seen('OP01.S.20HA5001'), s.send('OP01.S.20HA5001', { kind: 'drive', running: true })]).toMatchObject([{ running: false }, 'ok'])
+    s.send('OP01.S.HS.PSD-manual-silvia-cr', press); s.go(100)
+    expect(s.seen(valve)).toMatchObject({ travel_fraction: 0 })
+  })
+  test('ESD latches the PSD and the USDs in the other node at the same scan; the PSD resets only after it', () => {
+    const s = silvia(quiet)
+    s.go(); s.send('OP01.S.HS.ESD-manual-silvia-cr', press); s.go()
+    expect(bits(s.part)).toMatchObject({ 'ESD': 'ESD-manual-silvia-cr', 'PSD': 'OP01.S.LB.ESD', 'USD-20VA002': 'OP01.S.LB.ESD' })
+    s.go(700); expect([s.seen('OP01.S.20XV5004'), s.seen('OP01.S.20XV5009')]).toMatchObject([{ travel_fraction: 0 }, { travel_fraction: 0 }])
+    expect([s.send('OP01.S.LB.PSD', reset), s.send('OP01.S.LB.ESD', reset)]).toEqual(['higher-level-latched', 'ok'])
+    s.go(2); expect([bits(s.part).ESD, bits(s.part).PSD, s.send('OP01.S.LB.PSD', reset)]).toEqual([undefined, 'OP01.S.LB.ESD', 'ok'])
+    expect(s.send('OP01.S.HS.BD-fa-separation-manual-onshore', press)).toBe('not-built')
+  })
+  test('the hub\'s PSD shuts Carl-Gustaf in, and holds its reset back until the hub is reset', () => {
+    const cg = carlGustaf({ ...cgArming, received: [] }), send = (tag: string, command: WriteCommand) => { const r = cg.part.write(tag, command); return r.ok ? 'ok' : r.reasonId }
+    cg.go(); expect(bits(cg.part)).toEqual({})
+    cg.line.hubPsd = 1; cg.go()
+    expect(bits(cg.part)).toEqual({ PSD: 'rf1-multiphase-pipeline-hub-PSD' })
+    expect(send('OP01.CG.LB.PSD', reset)).toBe('cause-active')
+    cg.line.hubPsd = 0; cg.go()
+    expect(send('OP01.CG.LB.PSD', reset)).toBe('ok')
+  })
+  test('ESD on Carl-Gustaf also closes the downhole valves, which open again only after their master and wing', () => {
+    const cg = carlGustaf({ ...cgArming, received: [] }), send = (tag: string, command: WriteCommand) => { const r = cg.part.write(tag, command); return r.ok ? 'ok' : r.reasonId }
+    const [scssv, master, wing] = [1, 2, 3].map(n => `OP01.CG.13XV000${n}-P01`) as [string, string, string]
+    cg.go(); send('OP01.CG.HS.ESD-manual-command', press); cg.go(1210)
+    expect(cg.part.truth().valves!.find(v => v.tag === scssv)).toMatchObject({ travel_fraction: 0 })
+    for (const level of ['ESD', 'PSD']) { expect(send(`OP01.CG.LB.${level}`, reset)).toBe('ok'); cg.go() }
+    expect(send(scssv, open)).toBe('open-permissive-false')
+    send(master, open); send(wing, open); cg.go(610)
+    expect(cg.part.steady.wells!().filter(w => w.rate_Sm3_per_s > 0)).toEqual([])
+    expect(send(scssv, open)).toBe('ok'); cg.go(10)
+    expect(cg.part.steady.wells!().filter(w => w.rate_Sm3_per_s > 0).length).toBe(1)
   })
 })

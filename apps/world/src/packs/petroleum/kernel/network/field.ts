@@ -388,6 +388,8 @@ export const createConnectedField = (
   const truthOf = (p: F2Platform): ProcessValues => { const hand = handOf(p); return { read: variableId => {
     const c = connections.find(item => item.read !== undefined && variableId.endsWith(`.${item.itemId}`)), valve = hand.find(v => variableId === `travel.${v.valveTag}`)
     if (valve !== undefined) return valve.travel()
+    // A latched level of the other platform, as its last scan left it (the link between the safety nodes).
+    if (variableId.startsWith('status.')) return Math.max(...platforms.map(at => at.values.read(variableId)))
     if (variableId.startsWith('pressure.') && variableId.endsWith('.arrival')) return arrival(variableId.slice('pressure.'.length, -'.arrival'.length)).pressure_Pa
     return c === undefined ? p.values.read(variableId) : c.read!(variableId)
   } } }

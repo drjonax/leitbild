@@ -1,5 +1,5 @@
 // The petroleum commands: a loop's set point in the loop's own unit, a loop's mode (with a manual output), an on/off
-// valve open or closed, a hand-set valve's opening and a drive on or off (F2), and an alarm's acknowledgement (AS-2), each through the kernel's validated, queued write path with the issuing command's
+// valve open or closed, a hand-set valve's opening a drive on or off, a shutdown button pressed and a shutdown reset (F2), and an alarm's acknowledgement (AS-2), each through the kernel's validated, queued write path with the issuing command's
 // id. A refused write is answered with its reason id; nothing is clamped. Where a command may come from (the location in
 // command) is checked in unit 6 (D-10), not here.
 import { z } from 'zod'
@@ -7,7 +7,7 @@ import { commandResultSchema, objectIdSchema } from '../../../core/model/index.t
 import { defineSimulationCommandCapability } from '../../../simulation/capabilities.ts'
 import type { Field } from '../kernel/network/field.ts'
 import type { PlatformSubsystem, WriteResult } from '../kernel/network/subsystem.ts'
-import { acknowledgeAlarmCommandId, setDriveCommandId, setOpeningCommandId, setValveCommandId, setLoopModeCommandId, setLoopSetPointCommandId } from './ids.ts'
+import { acknowledgeAlarmCommandId, pressButtonCommandId, resetShutdownCommandId, setDriveCommandId, setOpeningCommandId, setValveCommandId, setLoopModeCommandId, setLoopSetPointCommandId } from './ids.ts'
 
 /** The platform object (op01-reference-configurations#rf1Instances plantId). */
 const objectId = objectIdSchema
@@ -24,6 +24,8 @@ export const setLoopModeInputSchema = z.object({ objectId, loopTag: z.string().m
 export const setValveInputSchema = z.object({ objectId, tag: z.string().min(1), position: z.enum(['open', 'closed']) }).strict()
 export const setOpeningInputSchema = z.object({ objectId, tag: z.string().min(1), value: z.number().finite() }).strict()
 export const setDriveInputSchema = z.object({ objectId, tag: z.string().min(1), running: z.boolean() }).strict()
+/** F2: a latched shutdown (LB or SB tag, `shutdowns[].tag`) or a shutdown pushbutton (HS tag of the cause and effect matrix). */
+export const shutdownInputSchema = z.object({ objectId, tag: z.string().min(1) }).strict()
 /** An alarm by its op01-alarms id, as `world.petroleum.platform-state` lists it (`alarms[].alarmId`). */
 export const acknowledgeAlarmInputSchema = z.object({ objectId, alarmId: z.string().min(1) }).strict()
 
@@ -39,8 +41,10 @@ export const setLoopModeCapability = capability(setLoopModeCommandId, 'Set a loo
 export const setValveCapability = capability(setValveCommandId, 'Open or close a valve', 'Sends an on/off valve open or closed (F2) at the next control-node scan. Closing always passes; opening is refused with `held-by-shutdown` while a latched shutdown holds the valve, and with `open-permissive-false` where its permissive is not met.', setValveInputSchema, true)
 export const setOpeningCapability = capability(setOpeningCommandId, 'Set a valve opening', 'Sends a hand-set valve (F2: the inlet choke) to an opening, a fraction 0 to 1 of its travel, at the next control-node scan; refused with `out-of-range` or `ramp-permissive-false`.', setOpeningInputSchema, true)
 export const setDriveCapability = capability(setDriveCommandId, 'Start or stop a drive', 'Starts or stops a drive (F2: the condensate heater) at the next control-node scan; a start is refused with `held-by-shutdown` while a latched trip holds it.', setDriveInputSchema, true)
+export const resetShutdownCapability = capability(resetShutdownCommandId, 'Reset a shutdown', 'Resets one latched shutdown level or single shutdown (F2) at the next control-node scan. It moves no valve. Refused with `higher-level-latched` while a level above it stands, and with `cause-active` while one of its causes is still true.', shutdownInputSchema, true)
+export const pressButtonCapability = capability(pressButtonCommandId, 'Press a shutdown button', 'Presses a shutdown pushbutton (F2: PSD, ESD, APS or a machine trip), read at the next scan. The blowdown buttons are refused with `not-built`.', shutdownInputSchema, false)
 export const acknowledgeAlarmCapability = capability(acknowledgeAlarmCommandId, 'Acknowledge an alarm', 'Acknowledges an unacknowledged alarm (F1 and F2; AS-2) at the next control-node scan; refused with `not-unacknowledged` or `unknown-alarm`.', acknowledgeAlarmInputSchema, false)
-export const petroleumCommandCapabilities = [setLoopSetPointCapability, setLoopModeCapability, setValveCapability, setOpeningCapability, setDriveCapability, acknowledgeAlarmCapability]
+export const petroleumCommandCapabilities = [setLoopSetPointCapability, setLoopModeCapability, setValveCapability, setOpeningCapability, setDriveCapability, resetShutdownCapability, pressButtonCapability, acknowledgeAlarmCapability]
 
 const writer = <S extends z.ZodType<{ objectId: string }>>(schema: S, apply: (subsystem: PlatformSubsystem, input: z.output<S>, commandId: string) => WriteResult) => (field: Pick<Field, 'subsystems'>, payload: unknown, commandId: string): WriteResult => {
   const parsed = schema.safeParse(payload)
@@ -60,6 +64,8 @@ export const petroleumWrites: Readonly<Record<string, (field: Pick<Field, 'subsy
   [setValveCommandId]: writer(setValveInputSchema, (s, input, commandId) => s.write(input.tag, { kind: 'valve', position: input.position, commandId })),
   [setOpeningCommandId]: writer(setOpeningInputSchema, (s, input, commandId) => s.write(input.tag, { kind: 'opening', value: input.value, commandId })),
   [setDriveCommandId]: writer(setDriveInputSchema, (s, input, commandId) => s.write(input.tag, { kind: 'drive', running: input.running, commandId })),
+  [resetShutdownCommandId]: writer(shutdownInputSchema, (s, input, commandId) => s.write(input.tag, { kind: 'reset', commandId })),
+  [pressButtonCommandId]: writer(shutdownInputSchema, (s, input, commandId) => s.write(input.tag, { kind: 'press', commandId })),
   [acknowledgeAlarmCommandId]: writer(acknowledgeAlarmInputSchema, (s, input, commandId) => s.acknowledge?.(input.alarmId, commandId)
     ?? (s.process === 'none' ? { ok: false, reasonId: 'no-process', message: `${s.plantId} has no process in this stage` } : { ok: false, reasonId: 'acknowledgement-not-built', message: `${s.plantId} runs at F0, whose alarms have no acknowledgement (AS-2 is F1)` })),
 }

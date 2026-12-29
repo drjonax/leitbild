@@ -32,10 +32,13 @@ export type WriteCommand =
   /** F2: an on/off valve; a valve set by hand, to a fraction of travel; a drive (the condensate heater) on or off. */
   | { readonly kind: 'valve'; readonly position: 'open' | 'closed'; readonly commandId?: string | undefined }
   | { readonly kind: 'opening'; readonly value: number; readonly commandId?: string | undefined }
+  /** F2: a latched shutdown (LB or SB) reset, a shutdown pushbutton (HS) pressed. */
+  | { readonly kind: 'reset'; readonly commandId?: string | undefined }
+  | { readonly kind: 'press'; readonly commandId?: string | undefined }
   | { readonly kind: 'drive'; readonly running: boolean; readonly commandId?: string | undefined }
 /** `held-by-shutdown`: a latched level or single shutdown holds the element. The two `…-permissive-false`: the refusal
- * reasons of op01-icss-s5#interlocks. */
-export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed' | 'held-by-shutdown' | 'open-permissive-false' | 'ramp-permissive-false'
+ * reasons of op01-icss-s5#interlocks. `higher-level-latched`, `cause-active`: a reset's (op01-shutdown-levels#resetRule). */
+export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed' | 'held-by-shutdown' | 'open-permissive-false' | 'ramp-permissive-false' | 'higher-level-latched' | 'cause-active' | 'not-built'
 /** The runtime's own refusals (runtime/commands.ts, runtime/adapter.ts). */
 export type RuntimeRefusalId = 'invalid-command' | 'unknown-platform' | 'acknowledgement-not-built' | 'unknown-command' | 'kernel-advance-failed'
 /** Every reason id a petroleum command can be refused with (LB-23): the kernel's writes and acknowledgements, the
@@ -65,6 +68,8 @@ export interface SubsystemTruth {
   readonly alarms: ReadonlyArray<AlarmTruth>
   readonly flows?: NetworkFlows | undefined
   readonly valves?: ReadonlyArray<ValveTruth> | undefined
+  /** The latched levels and single shutdowns, each with its first-out. */
+  readonly shutdowns?: ReadonlyArray<{ readonly tag: string; readonly at_s?: number | undefined; readonly firstOut: ReadonlyArray<string>; readonly activatedBy?: string | undefined }> | undefined
   readonly drives?: ReadonlyArray<{ readonly tag: string; readonly running: boolean; readonly heldBy: ReadonlyArray<string> }> | undefined
 }
 /** A subnetwork's part of the field checkpoint: its inventories (F0: held pressures) and its logic. */
