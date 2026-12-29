@@ -45,6 +45,8 @@ export interface Rc47PointRun {
   readonly presenceMismatches: ReadonlyArray<PresenceMismatch>
   /** D2-39: the accepted states the gate re-flashes (the steady solve's included). */
   readonly loggedStates: ReadonlyArray<LoggedStateEntry>
+  /** The point's settings, where they aren't those of the run (`settingsAt`). */
+  readonly settings?: F2Settings | undefined
   /** The edges the run went on over (simplified settings); empty with the fine ones. */
   readonly warnings?: ReadonlyArray<FieldWarning> | undefined
   /** D2-31: each HY-4 link's branch held through init's start integration and its gas mass fraction range there. */
@@ -122,10 +124,13 @@ export const rc47Settings = (trial: F2Settings = chosen) => {
   const start = { ...newton, maxIterations: 50, minimumDamping_fraction: 2 ** -6, preIntegration_s: lineClosureInputs.steadyPreIntegration_s } // xbuild:literal numerical settings (plan-RC-47 Settings)
   return { cells, newton, start }
 }
+/** The settings chosen, with the whole line at RC-48's point: on the half line the start's solver finds no state there. */
+// spec: model/reference-cases.md#rc-47-field-and-segment-closure
+export const settingsAt = (pointId: string): F2Settings => { const { halfLine, ...whole } = chosen; return pointId === 'RC-48' && halfLine === 1 ? whole : chosen }
 /** The connected field at a point with plan-RC-47's numerical settings: the case's run and the Run's runtime build it alike. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
 export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item>; readonly online?: ReadonlyArray<boolean>; readonly mpPressureHeld?: true } = input) => {
-  const trial = chosen, { cells, newton, start } = rc47Settings(trial)
+  const trial = settingsAt(input.pointId), { cells, newton, start } = rc47Settings(trial)
   setTrialLowDropLimit(trial.lowDrop)
   const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
   const options: ConnectedFieldOptions = {
@@ -198,7 +203,7 @@ export const runRc47Point = (input: Rc47PointInput, cpu_s: () => number): Rc47Po
     return { key: name, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements, label: 'lead criterion (W2-01)', boundaryLimited: true, ...(labels.length > 0 ? { labels } : {}) }
   }
   return {
-    pointId, tableSha256: options.propertyTable.sha256, presenceMismatches: field.presenceMismatches(), loggedStates: field.loggedStates(), warnings: field.warnings(), startIntegration: field.parts.flatMap(p => p.steady.startRecords?.() ?? []), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
+    pointId, ...(settingsAt(pointId) === f2SettingsInUse().settings ? {} : { settings: settingsAt(pointId) }), tableSha256: options.propertyTable.sha256, presenceMismatches: field.presenceMismatches(), loggedStates: field.loggedStates(), warnings: field.warnings(), startIntegration: field.parts.flatMap(p => p.steady.startRecords?.() ?? []), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
     keys: [
       key('rc47FieldMassClosureError_fraction', i => i.mass_fraction, e => e === 'field'), key('rc47FieldEnergyClosureError_K', i => i.energy_K, e => e === 'field'),
       key('rc47SegmentMassClosureError_fraction', i => i.mass_fraction, e => e !== 'field'), key('rc47SegmentEnergyClosureError_K', i => i.energy_K, e => e !== 'field'),

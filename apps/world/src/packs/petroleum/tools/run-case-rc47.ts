@@ -113,7 +113,7 @@ export const rc47ReceiptFields = (all: ReadonlyArray<Rc47PointRun | Rc47StoppedP
       ...(budget > 0 ? { integratorBudget_cpu_s_per_s: sum(run => run.phases.find(p => p.phase === 'run')!.cpu_s) / budget } : {}),
     },
     ...(nodes.length > 0 ? { boundary: { fidelity: 'F0' as const, nodes: nodes.map(volumeId => ({ volumeId, reason: reasons[volumeId] })) } } : {}),
-    points: runs.map(run => ({ pointId: run.pointId, steadiness: run.steadiness, start: run.start })),
+    points: runs.map(run => ({ pointId: run.pointId, steadiness: run.steadiness, start: run.start, ...(run.settings === undefined ? {} : { settings: { ...run.settings } }) })),
     ...(stopped.length > 0 ? { stoppedPoints: stopped.map(run => ({ pointId: run.pointId, ...run.stopped })) } : {}),
     ...(runs.length === 0 ? {} : { gammaStates: {
       label: 'derived γ (W2-05)' as const, components: [...op01FluidBasis.require('components', 'the component order of the γ states') as ReadonlyArray<string>],

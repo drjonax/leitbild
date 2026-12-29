@@ -259,7 +259,7 @@ export const caseReceiptSchema = z.object({
   boundary: z.object({ fidelity: z.literal('F0'), nodes: z.array(boundaryNode).min(1) }).strict().optional(),
   steadiness: steadinessSchema.optional(),
   /** S2, RC-47 at several points in one receipt: each point's steadiness and start residual (D2-07). */
-  points: z.array(z.object({ pointId: z.string().min(1), steadiness: steadinessSchema, start: startResidual }).strict()).optional(),
+  points: z.array(z.object({ pointId: z.string().min(1), steadiness: steadinessSchema, start: startResidual, /** Where they differ from the run's `numericalSettings` (RC-48: the whole line). */ settings: z.record(z.string(), finite).optional() }).strict()).optional(),
   /** S2, RC-47: a point a validity event stopped (the case did not run there): the event and the absent keys' reason. */
   /** RC-52 (SR-06): `t_s`, the event's instant after the step; the end's records up to its last completed window stay.
    * D2-54: an unsupported at the line-search floor is a stop with reasonId `unsupported`, its `unit`, `t_s` the last accepted step. */

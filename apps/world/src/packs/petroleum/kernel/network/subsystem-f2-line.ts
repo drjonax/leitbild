@@ -19,7 +19,7 @@ import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type Invent
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
-import { atValve } from '../properties/validity.ts'
+import { atValve, withWarnings } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
 import { lineStartAtArrival } from './line-start.ts'
@@ -240,7 +240,7 @@ export const createLineF2 = (config: {
     },
     truth: () => ({
       cells: views.map(v => ({ cellId: v.volumeId, pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K, gasVolumeFraction: v.state.gasVolumeFraction })),
-      get faces() { return layout.faces.map((face, f) => ({ faceId: face.faceId, massFlow_kg_per_s: carriedMass(f) })) }, // only for who reads it: it costs a law at every face
+      get faces() { return layout.faces.map((face, f) => ({ faceId: face.faceId, massFlow_kg_per_s: withWarnings(() => carriedMass(f)).value })) }, // only for who reads it: it costs a law at every face; a read stops no run
     }),
     // interfaces §13: 13PT0011's binding, the first cell from the `from` end (Q-PLAN14-2 (a)).
     read: variableId => (variableId === `pressure.${line.itemId}` && views[0] !== undefined ? views[0].state.pressure_Pa : unsupported('a later case', `${variableId} on ${config.itemId} (or a read before its first evaluation)`)),

@@ -567,7 +567,7 @@ export const createConnectedField = (
     balance: (x, u) => {
       system.steadyResidual(x, u, new Float64Array(size + openings.length))
       setSteady(true)
-      try { const all = parts.map(part => part.steady.balance()); return { flows: all.flatMap(b => b.flows), heats: all.flatMap(b => b.heats) } } finally { setSteady(false) }
+      try { const all = over(() => parts.map(part => part.steady.balance())); return { flows: all.flatMap(b => b.flows), heats: all.flatMap(b => b.heats) } } finally { setSteady(false) }
     },
   }
   return field
