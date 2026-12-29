@@ -1,4 +1,5 @@
 // The two F2 platforms at rf1 on their own, without the line and the integrator: for the tests of the operator's side.
+import { deserialize, serialize } from 'node:v8'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01Rf1S2 } from '../../blocks/op01-rf1-s2.ts'
 import { f2AlarmRecords } from '../logic/alarm-list.ts'
@@ -26,6 +27,13 @@ const stroke = (part: F2Platform, portId: string, y: Float64Array) => {
   for (let r = 0; r < part.size; r++) if (part.steady.rowOwner(r).endsWith('.h')) y[r]! += dy[r]! * scan
   part.steady.rest!(y); part.setState(y)
 }
+/** A platform's state as a file would hold it, and a freshly started one put at it. */
+const saved = (part: F2Platform, k: number) => serialize({ k, y: part.state(), state: part.steady.saveState!() })
+const put = (part: F2Platform, y: Float64Array, bytes: Uint8Array): number => {
+  const s = deserialize(bytes) as { k: number; y: Float64Array; state: never }
+  y.set(s.y); part.setState(y); part.evaluate(0, y); part.steady.loadState!(s.state)
+  return s.k
+}
 /** Carl-Gustaf at rf1 with every alarm of its own; the line's pressure is `line.now`. */
 export const carlGustaf = (arming?: SafetyArming) => {
   const part = createCarlGustafF2({ plantId: 'CG', ports: [{ portId: 'prod-out', kind: 'production', usedInS1: false }], producers: wells, alarms: f2AlarmRecords('carl-gustaf') }, { table, pointId: 'rf1', flash, scales: { inflow_mol_per_s: 1, heatCapacity_W_per_K: 1 } })
@@ -37,7 +45,7 @@ export const carlGustaf = (arming?: SafetyArming) => {
   let k = 0
   const events: AlarmTransition[] = []
   const go = (scans = 1) => { const from = events.length; for (let i = 0; i < scans; i++) { k++; stroke(part, 'prod-out', y); part.scan(k * scan, e => { events.push(e) }) } return events.slice(from).map(e => `${e.alarmId.split('.ALM.')[1]} ${e.change}`) }
-  return { part, y, line, events, go, now: () => k * scan, alarm: (id: string) => part.truth().alarms.find(a => a.alarmId === `OP01.CG.ALM.${id}`)! }
+  return { part, y, line, events, go, pause: () => saved(part, k), resume: (bytes: Uint8Array) => { k = put(part, y, bytes) }, now: () => k * scan, alarm: (id: string) => part.truth().alarms.find(a => a.alarmId === `OP01.CG.ALM.${id}`)! }
 }
 
 /** Silvia at rf1 with every alarm of its own, its loops started, the line's arrival pressure and the inlet choke the test's. */
@@ -55,7 +63,7 @@ export const silvia = (arming?: SafetyArming) => {
   const go = (scans = 1) => { for (let i = 0; i < scans; i++) { k++; stroke(part, 'hub-inlet', y); part.scan(k * scan, () => {}) } }
   const seen = (tag: string) => { const t = part.truth(); return t.valves!.find(v => v.tag === tag) ?? t.drives!.find(d => d.tag === tag) }
   const send = (tag: string, command: WriteCommand) => { const r = part.write(tag, command); return r.ok ? 'ok' : r.reasonId }
-  return { part, line, choke, go, seen, send, loop: (tag: string) => part.truth().loops.find(l => l.loopTag === tag)! }
+  return { part, line, choke, go, pause: () => saved(part, k), resume: (bytes: Uint8Array) => { k = put(part, y, bytes) }, seen, send, loop: (tag: string) => part.truth().loops.find(l => l.loopTag === tag)! }
 }
 export const open = { kind: 'valve', position: 'open' } as const, close = { kind: 'valve', position: 'closed' } as const
 export const silviaArming: SafetyArming = { nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1'], failures: [], received: [], commands: [{ causeId: 'PSD-manual-silvia-cr', at_s: 0.5 }] }

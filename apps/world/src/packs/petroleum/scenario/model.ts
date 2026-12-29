@@ -50,6 +50,9 @@ export const petroleumConfigSchema = z.object({
   /** Model fidelity of the kernel (plan-RC-03): F0 holds pressures; F1 adds 20VA001's inventory, its level loops and alarms;
    * F2 (N and U per inventory, live pressure) is admitted by the codec and refused at field construction until case-RC-47. */
   fidelity: z.enum(['F0', 'F1', 'F2'] as const satisfies ReadonlyArray<Fidelity>).default('F0'),
+  /** The connected field with its shutdown logic running (trips, buttons, resets); 20VA002's pressure is then held at its
+   * set point as in RC-14. Absent, the field runs without it, as RC-47 does. */
+  shutdownLogic: z.boolean().optional(),
 }).strict()
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
 

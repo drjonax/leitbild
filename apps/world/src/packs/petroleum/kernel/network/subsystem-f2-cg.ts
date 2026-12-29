@@ -156,6 +156,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       monitor.loadState(s.monitor); elements.loadState(s.elements)
       active = flowing()
       if (s.faults !== undefined) faults.loadState(s.faults)
+      if ((s.armed === undefined) !== (armed === undefined)) unsupported('no case', `a state of ${plantId} ${s.armed === undefined ? 'without' : 'with'} shutdown logic in a field ${armed === undefined ? 'without' : 'with'} it`)
       if (s.armed !== undefined) { measurement.loadState(s.armed.measurement); armed!.safety.loadState(s.armed.safety) }
       chokeStates = new Map(s.chokeLoops ?? [])
       if (s.operator !== undefined) operator.loadState(s.operator) // absent in a state saved before the operator's side

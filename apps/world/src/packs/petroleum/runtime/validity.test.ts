@@ -206,6 +206,24 @@ describe('the connected RF-1 (stage S2) at connect (LB-01)', () => {
     expect(built.map(input => [input.pointId, input.platforms.map(p => p.plantId).sort(), input.connections.map(c => c.connectionKind).sort(), input.alarmIds])).toEqual([
       ['rf1', ['plant:rf1-carl-gustaf', 'plant:rf1-silvia'], ['chemical-umbilical', 'multiphase-pipeline', 'power-and-fibre-cable', 'water-injection-line'], []]])
   })
+  test('a Run with shutdown logic arms its field, saves it, and a restored Run puts a new field at the saved point without arming it', async () => {
+    const compiled = await compile(rf1S2Case.items), calls: unknown[] = []
+    let held: unknown = null
+    const point = { kind: 'petroleum.f2-restore-point', version: 1, state: { y: Float64Array.of(1) } }
+    // Test double: the connected field's face to the adapter (a real one starts in a minute).
+    const field = { fidelity: 'F2', subsystems: [], time_s: () => 0, subscribe: () => () => {}, advance: () => {}, arm: (a: { commands: unknown[] }) => { calls.push(['arm', a.commands]) }, restorePoint: () => point, restore: (p: { state: { y: Float64Array } }) => { calls.push(['restore', [...p.state.y]]) } }
+    const connect = (restored: boolean, runtimeConfig: unknown) => createPetroleumPackRuntimeAdapter({ buildConnectedField: ((_: unknown, h: { mpPressureHeld?: true }) => { calls.push(['built', h?.mpPressureHeld]); return { field } }) as unknown as typeof connectedFieldAt }).connect({
+      simulationRunId: 'run-petroleum-rf1-s2' as SimulationRunId, runtimeStateStore: { load: async () => JSON.parse(JSON.stringify(held)), save: async s => { held = s } }, ...(restored ? { initialObjects: compiled.initialObjects } : {}),
+      scenario: { scenarioId: compiled.id, runtimeIds: ['petroleum.local'], world: compiled.world, initialObjects: compiled.initialObjects, connections: [], runtimeConfig: runtimeConfig as never },
+    })
+    const config = { ...(compiled.packConfigs.petroleum as object), shutdownLogic: true }
+    await (await connect(false, config)).close()
+    await (await connect(true, config)).close()
+    expect(calls).toEqual([['built', true], ['arm', []], ['built', true], ['restore', [1]]])
+    calls.length = 0; held = null
+    await (await connect(false, compiled.packConfigs.petroleum)).close()
+    expect(calls).toEqual([['built', undefined]])
+  })
   test('a connected field at a template range end is refused by name (a Run builds RF-1 at rf1)', async () => {
     const items = rf1S2Case.items.map(item => (item.id === 'plant:rf1-carl-gustaf' ? { ...item, parameters: { producers_count: 2 } } : item))
     const error = await connectTo(await compile(items as typeof rf1S2Case.items))

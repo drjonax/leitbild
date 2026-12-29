@@ -9,6 +9,13 @@ import type { PlatformSubsystem, ProcessValues, SubsystemCheckpoint, SubsystemTr
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
 import { collectPresenceMismatches, createPresenceLog, createStateLog, type FlashState, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from '../properties/uv.ts'
 import { unsupported, UnsupportedError } from '../unsupported.ts'
+import { op01Ce } from '../../blocks/op01-ce.ts'
+import { op01CeCross } from '../../blocks/op01-ce-cross.ts'
+import { op01CeS2 } from '../../blocks/op01-ce-s2.ts'
+import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
+import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
+import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
+import { op01LoopsWells } from '../../blocks/op01-loops-wells.ts'
 import type { F2AdvanceReport, F2Integrator, JacobianPattern, SavedIteration } from './integrator-f2.ts'
 import { loadTraces, saveTraces } from '../properties/traces.ts'
 import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
@@ -223,13 +230,20 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   /** interfaces-rc53: arm the safety nodes at the current scan instant (t = 0⁺, before the first advance; refused after
    * it): each part takes the nodes, failures and commands on its template, with truth from itself and the connections. */
   readonly arm: (arming: SafetyArming) => void
-  /** Testing only (owner, 28 Dec 2026): everything the run carries over the last completed scan, and a freshly started and
-   * armed field put at it. The parts' references are live: the caller serialises at once. The logs of states (`presence`,
-   * `loggedStates`) are not in it, and it is no `checkpoint` (RC-40). */
+  /** The Run's save and restore (RC-45): the state at the last completed scan with what the field was built and armed as.
+   * `restore` puts a freshly built field at it, arming it first where the saved one was armed; the run then goes on as if
+   * it had never stopped. It refuses a field built otherwise. The logs of states (`presence`, `loggedStates`) start anew. */
+  readonly restorePoint: () => F2RestorePoint
+  readonly restore: (point: F2RestorePoint) => void
+  /** Its state alone, as the reference cases save it; the field it is loaded into is already armed alike. The parts'
+   * references are live: the caller serialises at once. */
   readonly saveState: () => SavedField
   readonly loadState: (saved: SavedField) => void
 }
 export interface SavedField { readonly kind: 'petroleum.f2-test-state'; readonly pointId: string; readonly tableSha256: string; readonly time_s: number; readonly y: Float64Array; readonly parts: Readonly<Record<string, unknown>>; readonly traces: ReadonlyArray<Uint8Array | undefined>; readonly iteration: SavedIteration | undefined }
+/** `inputs`: the block versions the logic was built from; a state saved under others isn't continued. */
+export interface F2RestorePoint { readonly kind: 'petroleum.f2-restore-point'; readonly version: 1; readonly inputs: string; readonly alarmIds: ReadonlyArray<string>; readonly arming: SafetyArming | undefined; readonly state: SavedField }
+const logicInputs = (): string => [op01Ce, op01CeS2, op01CeCross, op01LoopsHubInlet, op01LoopsSeparation, op01LoopsWells, op01DesignBasisS2].map(block => block.meta.blockSha256.slice(0, 16)).join(' ') // xbuild:literal a short form of each hash
 export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined }
 
 const refuse = (what: string): never => unsupported('no case (templates/parameters-and-ports.md#what-crossing-a-port-means)', what)
@@ -397,11 +411,12 @@ export const createConnectedField = (
   parts.forEach(part => part.steady.started(start.openings, start.controllerOutputs))
   const { properties } = options
   let integrator = options.integrator
-  let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedOnce = false
+  let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedWith: SafetyArming | undefined
   const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
   const scan = system.scan
   const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); completed = { t_s, y: system.state() }; for (const o of observers) o.scan?.(t_s) } }
-  return {
+  const alarmIds = () => platforms.flatMap(p => p.truth().alarms.map(alarm => alarm.alarmId)).sort()
+  const field: ConnectedField = {
     subsystems: platforms, fidelity: 'F2', scanPeriod_s: integrator.scanPeriod_s, properties, start, system, parts, get,
     time_s: () => time_s,
     advance: to_s => {
@@ -448,7 +463,17 @@ export const createConnectedField = (
       integrator.loadState(saved.iteration)
       time_s = saved.time_s; completed = { t_s: time_s, y: system.state() }
     },
-    checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),
+    // A clone: the state's parts are live.
+    restorePoint: () => structuredClone({ kind: 'petroleum.f2-restore-point', version: 1, inputs: logicInputs(), alarmIds: alarmIds(), arming: armedWith, state: field.saveState() }),
+    restore: point => {
+      if (point.kind !== 'petroleum.f2-restore-point' || point.version !== 1) refuse(`a restore from a ${(point as { kind?: string }).kind ?? 'nameless'} state (a restore point of version 1 is needed)`)
+      if (point.inputs !== logicInputs()) refuse('a restore point saved with other shutdown, loop or limit blocks than this field')
+      if (JSON.stringify(point.alarmIds) !== JSON.stringify(alarmIds())) refuse(`a restore point with ${point.alarmIds.length} alarms in a field with ${alarmIds().length}, or with others`)
+      if (armedWith === undefined && point.arming !== undefined) field.arm(point.arming)
+      else if (JSON.stringify(point.arming) !== JSON.stringify(armedWith)) refuse('a restore point armed otherwise than this field')
+      field.loadState(structuredClone(point.state))
+    },
+    checkpoint: () => refuse('the F0 and F1 checkpoint on a connected field, which saves a restore point (`restorePoint`)'),
     subscribe: handler => { handlers.add(handler); return () => { handlers.delete(handler) } },
     watch: observer => { observers.add(observer); return () => { observers.delete(observer) } },
     // §13: the whole arming to each part at t = 0⁺ (each takes its share, `armingOn`), with its truth
@@ -456,8 +481,8 @@ export const createConnectedField = (
     arm: arming => {
       if (stopped !== undefined) throw stopped
       if (time_s !== 0) refuse(`arming at ${time_s} s, after the first advance (interfaces §13: arm at t = 0⁺)`)
-      if (armedOnce) refuse('a field armed twice')
-      armedOnce = true
+      if (armedWith !== undefined) refuse('a field armed twice')
+      armedWith = arming
       const takers = platforms.filter(p => p.steady.arm !== undefined)
       if (takers.length === 0) refuse(`arming ${arming.nodes.join(', ')}: no part of this field takes an arming`)
       for (const p of takers) p.steady.arm!(arming, truthOf(p))
@@ -479,4 +504,5 @@ export const createConnectedField = (
       try { const all = parts.map(part => part.steady.balance()); return { flows: all.flatMap(b => b.flows), heats: all.flatMap(b => b.heats) } } finally { setSteady(false) }
     },
   }
+  return field
 }

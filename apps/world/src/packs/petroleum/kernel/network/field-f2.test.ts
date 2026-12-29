@@ -315,3 +315,31 @@ describe('code-field-arm: ConnectedField.arm', () => {
     expect(new Set(a.elements.valves().map(v => v.closed_s))).toEqual(new Set([7 * 0.1 + 30]))
   })
 })
+
+describe('restore of a connected field (RC-45)', () => {
+  const build = (alarmIds: ReadonlyArray<string> = []) => {
+    const parts = [platform('A', 'cg-topsides', true), platform('B', 'silvia-train', false)].map(p => Object.assign(p, {
+      steady: { ...p.steady, arm: () => {}, saveState: () => ({ u: p.u }), loadState: (s: unknown) => { p.u = (s as { u: number }).u } },
+      truth: () => ({ pressures_Pa: {}, values: [], loops: [], alarms: alarmIds.map(alarmId => ({ alarmId })) }),
+    }))
+    return { parts, field: createConnectedField(parts as never, [Object.assign(connection(), { steady: { ...connection().steady, saveState: () => undefined, loadState: () => {} } })], options()) }
+  }
+  test('a new field armed by the restore goes on from the saved instant to the same end', () => {
+    const a = build(), b = build()
+    a.field.arm(rc14Arming()); a.field.advance(0.3); a.parts[1]!.u *= 1.2; a.field.advance(0.6)
+    const point = a.field.restorePoint()
+    b.field.restore(point)
+    expect(b.field.time_s()).toBeCloseTo(0.6, 9)
+    for (const { field } of [a, b]) field.advance(2)
+    expect([...b.field.restorePoint().state.y]).toEqual([...a.field.restorePoint().state.y])
+    expect(b.field.restorePoint().arming).toEqual(rc14Arming())
+  })
+  test('refused: other alarms, another arming, other blocks, a file of another kind', () => {
+    const a = build(); a.field.arm(rc14Arming()); a.field.advance(0.2)
+    const point = a.field.restorePoint(), other = build(); other.field.arm(rc53Arming())
+    expect(outcome(() => build(['x']).field.restore(point))).toContain('0 alarms in a field with 2')
+    expect(outcome(() => other.field.restore(point))).toContain('armed otherwise')
+    expect(outcome(() => build().field.restore({ ...point, inputs: 'x' }))).toContain('other shutdown, loop or limit blocks')
+    expect(outcome(() => build().field.restore(point.state as never))).toContain('petroleum.f2-test-state')
+  })
+})

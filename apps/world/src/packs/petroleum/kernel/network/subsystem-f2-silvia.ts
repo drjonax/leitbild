@@ -323,6 +323,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     },
     saveState: silviaState,
     loadState: (s: ReturnType<typeof silviaState>) => {
+      if ((s.safety === undefined) !== (armed === undefined)) unsupported('no case', `a state of ${plantId} ${s.safety === undefined ? 'without' : 'with'} shutdown logic in a field ${armed === undefined ? 'without' : 'with'} it`)
       drops.clear(); for (const [k, v] of s.drops) drops.set(k, v)
       ;({ demands, outputs, mpGas_mol_per_s, check, hold, lastRest, f0 } = s)
       controllers?.forEach((c, k) => Object.assign(c, s.controllers![k]))

@@ -46,6 +46,10 @@ export interface SafetyArming {
   readonly commands: ReadonlyArray<CommandEvent>
 }
 
+/** Every node of both platforms with nothing failed and nothing pressed: what an operator's run is armed with. */
+// spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
+export const healthyArming = (): SafetyArming => ({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1'], failures: [], received: [], commands: [] })
+
 /** A platform's final elements as the node sees them. `demand` is called only from `scan(t)` with `at_s === t` (the
  * release scan), once per tag per node; the port keeps the first demand per tag and refuses a `trip` on an on-off valve
  * or a `close` on the heater (SP-05). `open` is for a command; no node gives it, and who gives it checks the latches first. `status(terminal, t_s)`: a derived terminal (`<tag>.BCL`) at `t_s`. A demanded

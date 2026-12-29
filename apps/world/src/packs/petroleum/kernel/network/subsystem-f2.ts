@@ -204,7 +204,7 @@ export const openingRoot = (excess: (h: number) => number, what: string): number
 export const portStateOf = (plantId: string, portId: string, view: F2InventoryView): PortVolumeState => ({ plantId, portId, volumeId: view.volumeId, state: view.state })
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const f2Idle = (plantId: string) => ({
-  checkpoint: () => { throw new Error('unsupported: the F2 checkpoint is built in RC-40 (with the reused iteration matrix)') },
+  checkpoint: () => { throw new Error('unsupported: an F2 platform is saved with its whole field (field.ts `restorePoint`)') },
 })
 
 /** The gas phase of a state with the face's derived γ (D2-13, `derived γ (W2-05)`). */

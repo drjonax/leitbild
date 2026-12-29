@@ -1,6 +1,6 @@
 // The petroleum Pack Runtime (weather-pack pattern): on connect it reads the Run's platform objects, builds the kernel
-// field from them at the scenario's fidelity (or restores an F0 field from the Run's checkpoint; an F1 checkpoint is
-// parked, RC-40), advances it with the Run clock, emits alarm transitions as interaction signals and answers the
+// field from them at the scenario's fidelity (or restores an F0 or a connected F2 field from the Run's checkpoint; an F1
+// checkpoint is parked, RC-40), advances it with the Run clock, emits alarm transitions as interaction signals and answers the
 // command, query and observation Capabilities.
 // AR-11 V6 (LB-19): World's runtime protocol gives an adapter no way to pause the Run, so on a validity event the
 // kernel stops advancing, publishes it as a signal with its reason id and refuses commands with that id.
@@ -16,6 +16,7 @@ import type {
 } from '../../../simulation/protocol.ts'
 import { fieldFromPlatforms } from '../kernel/case/field.ts'
 import { connectedFieldAt, runPointOf } from '../kernel/case/rc47.ts'
+import { healthyArming } from '../kernel/logic/safety-node.ts'
 import type { ConnectedField, F2FieldEvent, Field } from '../kernel/network/field.ts'
 import type { PetroleumRefusalId } from '../kernel/network/subsystem.ts'
 import { loadPropertyTable } from '../kernel/properties/table-reader.ts'
@@ -74,12 +75,23 @@ export const createPetroleumPackRuntimeAdapter = (
       throw new Error('Petroleum kernel checkpoint is missing. Create a new run; the kernel state of this one cannot be reconstructed.')
     }
     if (config.scenario.runtimeConfig === undefined) throw new Error('petroleum: the runtime hub passed no runtime config (LB-18)')
-    const { alarmIds, fidelity } = petroleumConfigSchema.parse(config.scenario.runtimeConfig)
+    const { alarmIds, fidelity, shutdownLogic } = petroleumConfigSchema.parse(config.scenario.runtimeConfig)
     const platforms = [...data].map(([plantId, { process, ports }]) => ({ plantId, process, ports }))
     // LB-20: at F0 the K set is read at assembly, so a start outside the table is refused with the event's reason id.
-    let field: Field | ConnectedField // S2: connection items build the connected field at F2 as case-RC-47 does (no checkpoint, RC-40)
-    try { field = links.size > 0 ? (options.buildConnectedField ?? connectedFieldAt)({ platforms, connections: [...links.values()].map(fieldConnectionOf), alarmIds, pointId: runPointOf([...data.values()].map(p => p.parameters)) }).field : (options.buildField ?? fieldFromPlatforms)(platforms, { alarmIds, fidelity, propertyTable: loadPropertyTable(), start: restored ?? undefined }) }
+    let field: Field | ConnectedField // S2: connection items build the connected field at F2 as case-RC-47 does
+    const connected = () => {
+      const connections = [...links.values()].map(fieldConnectionOf), input = { platforms, connections, alarmIds, pointId: runPointOf([...data.values()].map(p => p.parameters)) }, build = options.buildConnectedField ?? connectedFieldAt
+      const { field: built } = shutdownLogic === true ? build(input, { connections, mpPressureHeld: true }) : build(input)
+      if (shutdownLogic === true && !restored) built.arm(healthyArming())
+      return built
+    }
+    try { field = links.size > 0 ? connected() : (options.buildField ?? fieldFromPlatforms)(platforms, { alarmIds, fidelity, propertyTable: loadPropertyTable(), start: restored === null || restored.kind !== 'petroleum.field-checkpoint' ? undefined : restored }) }
     catch (error) { throw error instanceof ValidityEvent ? refusal(error.reasonId, error.message) : error }
+    // A connected field is built and started as new, then put at the saved instant (the start takes as long as a new Run's).
+    if ('restore' in field) {
+      if (restored?.kind === 'petroleum.field-checkpoint') throw new Error('Petroleum kernel checkpoint is of an unconnected field, but the Run connects its platforms. Create a new run.')
+      if (restored) field.restore(restored)
+    } else if (restored && restored.kind !== 'petroleum.field-checkpoint') throw new Error('Petroleum kernel checkpoint is of a connected field, but the Run holds no connection. Create a new run.')
     // The adapter is one subscriber of the field's events; it emits those of each advance after it.
     const pending: F2FieldEvent[] = [] // an F2 `unsupported` stop rethrows on advance: the Run degrades naming its unit
     field.subscribe(event => { pending.push(event) })
@@ -123,7 +135,7 @@ export const createPetroleumPackRuntimeAdapter = (
     // A fresh kernel is saved before the Run can become restorable; later saves are the Run's checkpoints. An F1 field
     // has no checkpoint (RC-40): World asks at every maximum-pace stop, so it saves none, and a restore or copy of the
     // Run finds none and is refused.
-    const save = async (): Promise<void> => { if (field.fidelity === 'F0') await store.save(field) }
+    const save = async (): Promise<void> => { if (field.fidelity !== 'F1') await store.save(field, [...objects.keys()]) }
     if (!restored) await save()
     const tick = (): void => {
       if (clock.paused || health.state === 'degraded') return
