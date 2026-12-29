@@ -16,6 +16,7 @@ import { simpleVessel, totalOf, type VesselNozzle, type VesselSpec } from './sim
 export interface SeparationChoice { readonly mpSeparator: 'simple' | 'detailed' }
 const relief = { '20VA001': reliefValveOf('20VA001'), '20VA002': reliefValveOf('20VA002'), '20VA003': reliefValveOf('20VA003') } as const
 /** The relief valve of each separator. */
+// spec: systems/relief-and-flare/relief-and-blowdown.md#selected-values
 export const reliefValves = (['20VA001', '20VA002', '20VA003'] as const).map(vessel => ({ vessel, ...relief[vessel] }))
 export const machines = ['23KA001', '23KA002', '23KA003', '27KA001'] as const
 export const pumps = ['20PA001A', '20PA001B'] as const

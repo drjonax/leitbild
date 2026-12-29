@@ -3,7 +3,7 @@
 // settings can be compared. A long run goes in parts: `--save` writes the end, `--from` goes on there.
 // Usage (from apps/world): bun run src/packs/petroleum/tools/field-run.ts --until <s> [--arming rc14|healthy]
 //   [--settings <name or values>] [--from <file>] [--save <file>] [--out <json>] [--trace <csv>] [--act <t>:<tag>:<what>:<value>,…]
-//   [--separation simple|detailed]: Silvia's separation as joined parts, with 20VA002 in that version. `what`: set-point, stop, surge (RC-03's),
+//   [--separation simple|detailed]: Silvia's separation as joined parts, with 20VA002 in that version. `what`: set-point, stop, press (a button), surge (RC-03's),
 //   or a fault (drift, frozen, stuck, no-signal).
 import { readFileSync, writeFileSync } from 'node:fs'
 import { cpuUsage } from 'node:process'
@@ -118,7 +118,7 @@ for (const act of acts) {
   const [at, tag, what, value] = act as [string, string, string, string | undefined], part = field.subsystems.find(p => p.process === 'silvia-hub-f2')!
   while (field.time_s() < Number(at) - 1e-6) reports.push(field.advance(Math.min(Number(at), field.time_s() + 60))) // xbuild:literal tool: a report a minute
   if (what === 'surge') { const silvia = part as SilviaPartsPlatform; silvia.separation.surge(rc03SurgeOn(silvia.separation.reference, field.time_s()).at); note(field.time_s(), 'command', "RC-03's surge"); continue }
-  const done = what === 'set-point' ? part.write(tag, { kind: 'set-point', value: Number(value) }) : what === 'stop' ? part.write(tag, { kind: 'drive', running: false }) : part.fault!({ tag, fault: what as 'drift', ...(value === undefined ? {} : { size: Number(value) }) })
+  const done = what === 'set-point' ? part.write(tag, { kind: 'set-point', value: Number(value) }) : what === 'stop' ? part.write(tag, { kind: 'drive', running: false }) : what === 'press' ? part.write(tag, { kind: 'press' }) : part.fault!({ tag, fault: what as 'drift', ...(value === undefined ? {} : { size: Number(value) }) })
   note(field.time_s(), 'command', `${tag} ${what} ${value ?? ''} ${done.ok ? 'taken' : done.message}`)
 }
 try { while (field.time_s() < until_s - 1e-6) reports.push(field.advance(Math.min(until_s, (Math.floor(field.time_s() / 60 + 1e-9) + 1) * 60))) } // xbuild:literal tool: a report a minute

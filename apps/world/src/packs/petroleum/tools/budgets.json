@@ -1122,12 +1122,35 @@
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: one dispatcher for RC-53 and RC-14 (130, replaces 2 x 100)"
     },
     "kernel/network/silvia/": {
-      "estimate": 600,
+      "estimate": 750,
       "headings": [
         "templates/parameters-and-ports.md#what-crossing-a-port-means",
-        "systems/separation/train-overview.md#topology-and-interfaces"
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/operating-equations.md#oe-02-energy-balance-per-volume",
+        "model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel",
+        "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
+        "model/valves-and-actuators.md#control-valves",
+        "model/valves-and-actuators.md#onoff-valves",
+        "model/valves-and-actuators.md#liquid-flow",
+        "model/valves-and-actuators.md#gas-and-vapour-flow",
+        "model/valves-and-actuators.md#fail-position",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#vessel-contents-at-the-start",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/relief-and-flare/relief-and-blowdown.md#selected-values",
+        "systems/relief-and-flare/relief-and-blowdown.md#equations-and-validity"
       ],
-      "reason": "proposed (29 Dec 2026, trial): the simple Silvia, its parts and the interface between them"
+      "reason": "proposed (29 Dec 2026, trial): the simple Silvia, its parts and the interface between them; part C adds the separation"
+    },
+    "kernel/network/subsystem-f2-silvia-parts.ts": {
+      "estimate": 280,
+      "headings": [
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means"
+      ],
+      "reason": "proposed (29 Dec 2026, trial): Silvia's platform on the joined parts (part C)"
     },
     "kernel/case/script.ts": {
       "estimate": 80,
