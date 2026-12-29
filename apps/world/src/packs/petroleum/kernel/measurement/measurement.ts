@@ -10,13 +10,14 @@ import type { ProcessValues } from '../network/subsystem.ts'
 /** Truth variable ids on the read port (`ProcessValues.read`); `<volumeId>` is the kernel volume. */
 export type VariableId = `pressure.${string}` | `level.${string}` | `interfaceLevel.${string}` | `oilBayLevel.${string}` | `travel.${string}` | `status.${string}`
 
-/** `sampled_s`: the scan instant the value was sampled at. */
-export interface Indication { readonly tag: string; readonly variableId: VariableId; readonly value: number; readonly sampled_s: number }
+/** `sampled_s`: the scan instant the value was sampled at. `quality`: absent where the reading is good. */
+export interface Indication { readonly tag: string; readonly variableId: VariableId; readonly value: number; readonly sampled_s: number; readonly quality?: 'outside-hard-range' | undefined }
 
 export interface TagBinding { readonly tag: string; readonly variableId: VariableId }
 
 /** Sampled at every control-node scan before the loops; logic reads indications only, never truth. */
 export interface Measurement {
+  readonly has: (tag: string) => boolean
   readonly sample: (t_s: number, truth: ProcessValues) => void
   /** The held indication of `tag`; a tag never bound, or read before the first sample, raises. */
   readonly read: (tag: string) => Indication
@@ -57,6 +58,7 @@ export const createMeasurement = (bindings: ReadonlyArray<TagBinding>): Measurem
   }
   const held = new Map<string, Indication>()
   return {
+    has: tag => bound.has(tag),
     sample: (t_s, truth) => { for (const [tag, variableId] of bound) held.set(tag, { tag, variableId, value: truth.read(variableId), sampled_s: t_s }) },
     read: tag => {
       const indication = held.get(tag)

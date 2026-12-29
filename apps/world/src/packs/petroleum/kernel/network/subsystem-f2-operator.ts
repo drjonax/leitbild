@@ -94,7 +94,7 @@ export const elementTarget = (elements: PlatformElements, tag: string, holding: 
 /** What the operator sees of a platform's on/off valves: travel, last order, and the latched shutdowns that hold them. */
 // spec: control/scd-library.md#precedence
 export const elementTruths = (elements: PlatformElements, holding: (tag: string) => ReadonlyArray<string>): ReadonlyArray<ValveTruth> =>
-  elements.valves().map(({ tag, command }) => ({ tag, travel_fraction: elements.travel(tag), command, heldBy: holding(tag) }))
+  elements.valves().map(({ tag }) => ({ tag, travel_fraction: elements.travel(tag), command: elements.ordered(tag), heldBy: holding(tag) }))
 
 /** A latched level or single shutdown to reset, or a shutdown pushbutton, as the operator's target. A reset moves nothing.
  * The blowdown buttons are refused: they would open valves of a system the runtime doesn't model. Where the command

@@ -36,6 +36,10 @@ export type WriteCommand =
   | { readonly kind: 'reset'; readonly commandId?: string | undefined }
   | { readonly kind: 'press'; readonly commandId?: string | undefined }
   | { readonly kind: 'drive'; readonly running: boolean; readonly commandId?: string | undefined }
+/** F2: a fault put on a transmitter or a valve, or taken away (`remove`; without `fault`, every fault of the tag). `size`:
+ * a drift's or bias's, a signed fraction of the calibrated span (per second for a drift). */
+export type ValveFault = 'stuck' | 'no-signal'
+export interface FaultCommand { readonly tag: string; readonly fault?: 'frozen' | 'drift' | 'bias' | ValveFault | undefined; readonly size?: number | undefined; readonly remove?: true | undefined }
 /** `held-by-shutdown`: a latched level or single shutdown holds the element. The two `…-permissive-false`: the refusal
  * reasons of op01-icss-s5#interlocks. `higher-level-latched`, `cause-active`: a reset's (op01-shutdown-levels#resetRule). */
 export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed' | 'held-by-shutdown' | 'open-permissive-false' | 'ramp-permissive-false' | 'higher-level-latched' | 'cause-active' | 'not-built'
@@ -101,6 +105,8 @@ export interface PlatformSubsystem {
   readonly values: ProcessValues
   readonly write: (target: string, command: WriteCommand) => WriteResult
   /** AS-2 acknowledgement, F1 only (absent at F0); refusal reason ids `unknown-alarm`, `not-unacknowledged`. */
+  /** The instructor's faults; a platform without it takes none. */
+  readonly fault?: ((command: FaultCommand) => WriteResult) | undefined
   readonly acknowledge?: ((alarmId: string, commandId?: string) => WriteResult) | undefined
   readonly truth: () => SubsystemTruth
   readonly checkpoint: () => SubsystemCheckpoint

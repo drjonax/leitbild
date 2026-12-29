@@ -446,6 +446,22 @@
       ],
       "reason": "new (operator lane, 29 Dec 2026, audit 18): the hub inlet's open permissives; lead to confirm"
     },
+    "kernel/measurement/faults.ts": {
+      "estimate": 90,
+      "headings": [
+        "model/instrumentation.md#failures-that-can-be-injected",
+        "model/instrumentation.md#faults"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 16): transmitter faults on demand; lead to confirm"
+    },
+    "kernel/network/subsystem-f2-faults.ts": {
+      "estimate": 75,
+      "headings": [
+        "model/valves-and-actuators.md#failure-modes",
+        "model/instrumentation.md#failures-that-can-be-injected"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 16): faults on an F2 platform; lead to confirm"
+    },
     "kernel/network/subsystem-f2-operator.ts": {
       "estimate": 150,
       "headings": [

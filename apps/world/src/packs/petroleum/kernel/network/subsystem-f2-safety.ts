@@ -8,13 +8,14 @@
 // expansion, SV-04): a pattern, or a tag the platform does not model, is not modelled here and the node refuses it
 // unless logic-only (SP-01). Arming: the node's share of the arming is `armingOn`'s alone (SV-01), the transmitters
 // bound are `tripBindingsOf` under the part's fidelity (SV-02), on one measurement its loops read too (SV-07).
-import { onOffCoefficient, onOffCommand, onOffRecord, onOffTravel, onOffValveOf, onOffXgh, onOffXgl, assertWholeStroke, type OnOffState, type OnOffValve, type OnOffValveRecord } from '../equipment/on-off-valve.ts'
+import type { ValveFault } from './subsystem.ts'
+import { onOffCoefficient, onOffCommand, onOffRecord, onOffTravel, onOffValveOf, onOffXgh, onOffXgl, assertWholeStroke, type FailAction, type OnOffCommand, type OnOffState, type OnOffValve, type OnOffValveRecord } from '../equipment/on-off-valve.ts'
 import type { HeaterTrip } from '../equipment/heater.ts'
 import type { PartFidelity } from '../logic/ce.ts'
 import type { FinalElementRecord, PlatformTemplate } from '../logic/levels.ts'
 import { armingOn, createPlatformSafety, tripBindingsOf, type FinalElementPort, type PlatformSafety, type SafetyArming } from '../logic/safety-node.ts'
 import { withFailures, type ArmableMeasurement } from '../measurement/injection.ts'
-import { createMeasurement, type TagBinding } from '../measurement/measurement.ts'
+import { createMeasurement, type Measurement, type TagBinding } from '../measurement/measurement.ts'
 import { unsupported } from '../unsupported.ts'
 
 /** A platform's modelled final elements, read by its process at the last scan instant. */
@@ -26,6 +27,12 @@ export interface PlatformElements {
   readonly travel: (tag: string) => number
   readonly coefficient_m2: (tag: string) => number
   readonly heaterTrip: () => HeaterTrip
+  /** A fault on an on/off valve, or none (`undefined`): stuck, or sent to its fail end. The last order stands and is
+   * followed when the fault goes. */
+  readonly fail: (tag: string, fault: ValveFault | undefined, at_s: number) => void
+  readonly failAction: (tag: string) => FailAction | undefined
+  /** The last order to the valve, whatever a fault makes of it. */
+  readonly ordered: (tag: string) => OnOffCommand
   readonly isHeater: (tag: string) => boolean
   /** The operator's start or stop of the heater; a trip that stands is the caller's to check. */
   readonly runHeater: (running: boolean, at_s: number) => void
@@ -40,7 +47,7 @@ export interface PlatformElements {
   readonly saveState: () => SavedElements
   readonly loadState: (saved: SavedElements) => void
 }
-export interface SavedElements { readonly states: Map<string, OnOffState>; readonly trip: HeaterTrip; readonly now: number }
+export interface SavedElements { readonly states: Map<string, OnOffState>; readonly trip: HeaterTrip; readonly now: number; readonly faulted?: Map<string, 'open' | 'closed'> | undefined }
 
 /** The on/off elements `valveTags` (and the heater `heaterTag`, Silvia), all open and running at t = 0. The port answers
  * and takes demands only at the instant the platform is at (`now`); any other instant refuses (SV-03). */
@@ -50,6 +57,8 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
   for (const v of valves.values()) assertWholeStroke(v, scanPeriod_s)
   let states = new Map<string, OnOffState>(valveTags.map(tag => [tag, { travelAtCommand: 1, command: 'open', at_s: 0 }]))
   let trip: HeaterTrip = { heaterTag: heaterTag ?? 'none' }, now = 0
+  let faulted = new Map<string, 'open' | 'closed'>() // each faulted valve's standing order
+  const order = (tag: string, to: 'open' | 'closed', at_s: number) => { const valve = valveOf(tag); states.set(tag, onOffCommand(valve, states.get(tag)!, (valve.failAction === 'fail-open') === (to === 'open') ? 'de-energise' : 'energise', at_s)) }
   const valveOf = (tag: string) => valves.get(tag) ?? unsupported('a later case', `${tag} is not an on/off element of this platform`)
   const travel = (tag: string) => onOffTravel(valveOf(tag), states.get(tag)!, now)
   const atNow = (what: string, t_s: number) => { if (t_s !== now) unsupported('code-logic', `${what} at ${t_s} s while the platform scans at ${now} s`) }
@@ -63,8 +72,9 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
         return
       }
       if (action === 'trip') unsupported('code-logic', `a ${action} demand on the on/off valve ${tag}`)
-      const valve = valveOf(tag), to = action === 'close' ? 'closed' : 'open'
-      if (states.get(tag)!.command !== to) states.set(tag, onOffCommand(valve, states.get(tag)!, (valve.failAction === 'fail-open') === (to === 'open') ? 'de-energise' : 'energise', at_s))
+      const to = action === 'close' ? 'closed' : 'open'
+      if (faulted.has(tag)) faulted.set(tag, to)
+      else if (states.get(valveOf(tag).tag)!.command !== to) order(tag, to, at_s)
     },
     status: (terminal, t_s) => {
       atNow(`the status ${terminal}`, t_s)
@@ -83,14 +93,23 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
     travel,
     coefficient_m2: tag => onOffCoefficient(valveOf(tag), travel(tag)),
     heaterTrip: () => (heaterTag === undefined ? unsupported('a later case', 'a heater on this platform') : trip),
+    fail: (tag, fault, at_s) => {
+      atNow(`a fault on ${tag}`, at_s)
+      const standing = faulted.get(tag) ?? (states.get(valveOf(tag).tag)!.command as 'open' | 'closed')
+      if (fault === undefined) { if (faulted.delete(tag)) order(tag, standing, at_s); return }
+      faulted.set(tag, standing)
+      states.set(tag, fault === 'stuck' ? { travelAtCommand: travel(tag), command: 'held', at_s } : onOffCommand(valveOf(tag), states.get(tag)!, 'de-energise', at_s))
+    },
+    failAction: tag => valves.get(tag)?.failAction,
+    ordered: tag => faulted.get(tag) ?? states.get(tag)!.command,
     isHeater: tag => tag === heaterTag,
     runHeater: (running, at_s) => { atNow('a command to the heater', at_s); trip = running ? { heaterTag: trip.heaterTag } : trip.trippedAt_s === undefined ? { ...trip, trippedAt_s: at_s } : trip },
     at: t_s => { now = t_s },
     now: () => now,
     valves: () => [...valves.values()].map(v => onOffRecord(v, states.get(v.tag)!)),
-    saveState: () => ({ states, trip, now }),
+    saveState: () => ({ states, trip, now, faulted: new Map(faulted) }),
     // An element the saved state doesn't name keeps its own (a state saved before it was modelled).
-    loadState: s => { ({ trip, now } = s); states = new Map([...states, ...s.states]) },
+    loadState: s => { ({ trip, now } = s); states = new Map([...states, ...s.states]); faulted = new Map(s.faulted ?? []) },
     keep: () => { const saved = { states: new Map(states), trip, now }; return () => { ({ trip, now } = saved); states = new Map(saved.states) } },
   }
 }
@@ -100,7 +119,7 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
  * its nodes (sampled with the live composed truth at each scan); `createPlatformSafety` takes the platform's share of
  * the whole `arming` (`armingOn`) and arms that measurement's failures once. */
 // spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
-export const armPlatform = (template: PlatformTemplate, arming: SafetyArming, elements: PlatformElements, loops: ReadonlyArray<TagBinding>, fidelity: PartFidelity, scanPeriod_s: number, remote?: ((lbTag: string) => boolean) | undefined): { readonly measurement: ArmableMeasurement; readonly safety: PlatformSafety } => {
-  const measurement = withFailures(createMeasurement([...loops, ...tripBindingsOf(armingOn(template, arming).nodes, fidelity)]))
+export const armPlatform = (template: PlatformTemplate, arming: SafetyArming, elements: PlatformElements, loops: ReadonlyArray<TagBinding>, fidelity: PartFidelity, scanPeriod_s: number, remote?: ((lbTag: string) => boolean) | undefined, faults: (measurement: Measurement) => Measurement = m => m): { readonly measurement: ArmableMeasurement; readonly safety: PlatformSafety } => {
+  const measurement = withFailures(faults(createMeasurement([...loops, ...tripBindingsOf(armingOn(template, arming).nodes, fidelity)])))
   return { measurement, safety: createPlatformSafety(template, arming, { elements: elements.port, measurement, fieldScanPeriod_s: scanPeriod_s, armed_s: elements.now(), fidelity, remote }) }
 }

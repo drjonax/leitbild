@@ -9,6 +9,7 @@
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01ProductionProfilesCg } from '../../blocks/op01-production-profiles-cg.ts'
 import { chokeOf, chokeTravelDerivative, createLawMonitor, gammaXT, travelAtScan } from '../equipment/choke.ts'
+import type { FailAction } from '../equipment/on-off-valve.ts'
 import { curveAt, wellAtPoint, wellChokeFlow, wellCurve, wellPoint, type WellPoint } from '../equipment/well.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
@@ -23,6 +24,7 @@ import { unsupported } from '../unsupported.ts'
 import type { ProcessValues, SubnetworkPort } from './subsystem.ts'
 import { variableValue } from './variables.ts'
 import { components, f2Idle, faceOf, fieldStream, gasGamma, heatCapacityFlow, massOf, openingRoot, portStateOf, travelStops, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from './subsystem-f2.ts'
+import { createFaultSide } from './subsystem-f2-faults.ts'
 import { createOperatorSide, elementTarget, elementTruths, shutdownTarget, shutdownTruths, type OperatorTarget } from './subsystem-f2-operator.ts'
 import { armPlatform, createPlatformElements } from './subsystem-f2-safety.ts'
 
@@ -74,7 +76,13 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     return { validate: command => validatePosition(chokeLoops[k]!, command), apply: command => { const s = { ...chokeState(k) }; applyPosition(s, command); chokeStates.set(k, s); return undefined } }
   }
   // The transmitters: read from the truth the field gives at the start (`observe`; the line's pressure is not this part's).
-  let measurement: Measurement = createMeasurement(alarms.bindings), truth: ProcessValues | undefined
+  const chokeFail = op01CgTreesChokes.get('valves').find(v => v.service === 'choke')!.failAction as FailAction
+  const faults = createFaultSide(plantId, () => measurement, tag => {
+    const k = chokes.findIndex(c => c.tag === tag), failAction = k < 0 ? elements.failAction(tag) : chokeFail
+    return failAction === undefined ? undefined : { failAction, travel: () => (k < 0 ? elements.travel(tag) : held[travelAt[k]!]!), ...(k < 0 ? { set: (fault, t_s) => elements.fail(tag, fault, t_s) } : {}) }
+  })
+  const driven = (k: number) => faults.demand(chokes[k]!.tag, demands[k]!)
+  let measurement: Measurement = faults.on(createMeasurement(alarms.bindings)), truth: ProcessValues | undefined
   let armed: { readonly safety: PlatformSafety } | undefined
   let margins = new Map<string, { minimum_fraction: number; lost_s?: number | undefined }>()
   /** x − x_cap at a producer's choke (x_cap: F_γ x_T capped by the HEM critical ratio on the gas form and in the blend, that ratio on HEM). */
@@ -109,9 +117,9 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     if (view === undefined) evaluate(y)
     const link = inflows.get(prodOut.portId) ?? unsupportedPort(plantId, prodOut.portId)
     f2InventoryDerivative(inventory, [...points.map(p => p.flow), link], dy)
-    chokes.forEach((c, k) => { dy[travelAt[k]!] = chokeTravelDerivative(c, demands[k]!, y[travelAt[k]!]!) })
+    chokes.forEach((c, k) => { dy[travelAt[k]!] = chokeTravelDerivative(c, driven(k), y[travelAt[k]!]!) })
   }
-  const cgState = () => ({ online, demands, margins, chokeLoops: chokeStates, scans, guess, monitor: monitor.saveState(), elements: elements.saveState(), operator: operator.saveState(), armed: armed === undefined ? undefined : { measurement: measurement.saveState(), safety: armed.safety.saveState() } })
+  const cgState = () => ({ online, demands, margins, chokeLoops: chokeStates, scans, guess, monitor: monitor.saveState(), elements: elements.saveState(), operator: operator.saveState(), faults: faults.saveState(), armed: armed === undefined ? undefined : { measurement: measurement.saveState(), safety: armed.safety.saveState() } })
   const steady: F2Steady = {
     inventories: [inventory],
     openings: steered.map(k => ({ valveTag: wells[k]!.chokeTag, target: { kind: 'well-rate', wellId: wells[k]!.wellId, ref: 'op01-production-profiles-cg#plateauGasRatePerWell_Sm3_per_s' } })),
@@ -131,7 +139,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
         heatCapacity_W_per_K: heatCapacityFlow(wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false), massOf(p.flow)) })),
       heats: [],
     }),
-    rest: y => { chokes.forEach((c, k) => { y[travelAt[k]!] = travelAtScan(c, demands[k]!, y[travelAt[k]!]!, scanPeriod_s) }) },
+    rest: y => { chokes.forEach((c, k) => { y[travelAt[k]!] = travelAtScan(c, driven(k), y[travelAt[k]!]!, scanPeriod_s) }) },
     endStops: y => travelStops(chokes.map(c => c.tag), travelAt, y),
     started: () => {},
     setSteady: () => {},
@@ -147,6 +155,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       online = s.online ?? online // absent in a state saved before a producer could flow again: those on line at the start
       monitor.loadState(s.monitor); elements.loadState(s.elements)
       active = flowing()
+      if (s.faults !== undefined) faults.loadState(s.faults)
       if (s.armed !== undefined) { measurement.loadState(s.armed.measurement); armed!.safety.loadState(s.armed.safety) }
       chokeStates = new Map(s.chokeLoops ?? [])
       if (s.operator !== undefined) operator.loadState(s.operator) // absent in a state saved before the operator's side
@@ -165,7 +174,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     arm: (arming, from) => {
       if (armed !== undefined) unsupported('a later case', `${plantId} armed twice`)
       const received = (lbTag: string) => from.read(`status.${lbTag}`) === 1
-      const at = armPlatform('carl-gustaf', arming, elements, alarms.bindings, { computes: v => v === `pressure.${manifold.tag}` || v.startsWith('pressure.OP01.C.'), mpPressureHeld: false }, scanPeriod_s, received)
+      const at = armPlatform('carl-gustaf', arming, elements, alarms.bindings, { computes: v => v === `pressure.${manifold.tag}` || v.startsWith('pressure.OP01.C.'), mpPressureHeld: false }, scanPeriod_s, received, faults.on)
       truth = from; measurement = at.measurement
       armed = { safety: at.safety }
     },
@@ -190,7 +199,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       if (armed !== undefined) points.forEach((p, j) => { if (p.regime === 'shut') return; const m = margins.get(p.wellId), x = margin(p, active[j]!); margins.set(p.wellId, { minimum_fraction: Math.min(m?.minimum_fraction ?? x, x), lost_s: m?.lost_s ?? (x <= 0 ? t_s : undefined) }) })
       // The elements at this scan, the nodes on this scan's indications; a producer whose master and wing are
       // both off travel 0 flows from this scan on, one with either at 0 is shut in.
-      elements.at(t_s)
+      elements.at(t_s); faults.take(t_s)
       if (truth !== undefined) measurement.sample(t_s, truth)
       operator.take(t_s, emit)
       armed?.safety.scan(t_s)
@@ -206,7 +215,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       shutdowns: shutdownTruths(armed?.safety.shutdown),
       alarms: alarms.truth(),
     }),
-    ...f2Idle(plantId), write: operator.write, acknowledge: operator.acknowledge,
+    ...f2Idle(plantId), write: operator.write, fault: faults.command, acknowledge: operator.acknowledge,
   }
   /** The inlet gas mass fraction at the producer's point, linear in rate between the curve's points (as its other props). */
   function gasMassFractionAt(p: WellPoint): number { return curveAt(curve, p.rate_Sm3_per_s).gasMassFraction }
