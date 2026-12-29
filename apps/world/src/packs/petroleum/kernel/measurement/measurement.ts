@@ -9,7 +9,7 @@ import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import type { ProcessValues } from '../network/subsystem.ts'
 
 /** Truth variable ids on the read port (`ProcessValues.read`); `<volumeId>` is the kernel volume. */
-export type VariableId = `pressure.${string}` | `level.${string}` | `interfaceLevel.${string}` | `oilBayLevel.${string}`
+export type VariableId = `pressure.${string}` | `level.${string}` | `interfaceLevel.${string}` | `oilBayLevel.${string}` | `status.${string}`
 
 /** `sampled_s`: the scan instant the value was sampled at. */
 export interface Indication { readonly tag: string; readonly variableId: VariableId; readonly value: number; readonly sampled_s: number }

@@ -424,6 +424,25 @@
       ],
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2)"
     },
+    "kernel/logic/alarm-list.ts": {
+      "estimate": 130,
+      "headings": [
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "control/master-alarm-database.md#selected-values"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 17): the F2 platforms' alarms on the F1 engine; lead to confirm"
+    },
+    "kernel/network/subsystem-f2-operator.ts": {
+      "estimate": 150,
+      "headings": [
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "control/scd-library.md#precedence",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "model/valves-and-actuators.md#failure-modes",
+        "safety/shutdown-hierarchy.md#latching-first-out-and-reset"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 17, 18, 15, 16): commands, acknowledgements, resets and faults of an F2 platform; lead to confirm"
+    },
     "kernel/logic/alarms.ts": {
       "estimate": 145,
       "headings": [

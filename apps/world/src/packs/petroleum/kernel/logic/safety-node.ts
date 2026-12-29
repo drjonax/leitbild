@@ -91,13 +91,15 @@ export interface SafetyNode {
   readonly nodeId: LogicNodeId
   readonly scan: (t_s: number) => void
   readonly record: () => SafetyNodeRecord
+  /** The latch bit of an LB or SB of this node, once it has latched. */
+  readonly latch: (tag: string) => LatchRecord | undefined
   readonly saveState: () => SavedNode
   readonly loadState: (saved: SavedNode) => void
 }
 
 /** A platform's armed nodes in its icss block's `logicNodes` order; `scan(t_k)` runs each node, on consecutive
  * instants of the grid after `armed_s` only. */
-export interface PlatformSafety { readonly scan: (t_s: number) => void; readonly records: () => ReadonlyArray<SafetyNodeRecord>; readonly saveState: () => SavedSafety; readonly loadState: (saved: SavedSafety) => void }
+export interface PlatformSafety { readonly scan: (t_s: number) => void; readonly records: () => ReadonlyArray<SafetyNodeRecord>; readonly latch: SafetyNode['latch']; readonly saveState: () => SavedSafety; readonly loadState: (saved: SavedSafety) => void }
 export interface SavedSafety { readonly last: number; readonly nodes: ReadonlyArray<SavedNode> }
 
 /** The safety scan period (op01-icss#safetyNodeScanPeriod_s), refused unless it equals the field's scan period. */
@@ -213,6 +215,7 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
       fire(node.rows.filter(row => row.binding.kind === 'level' && rowTripped(row, read)), t_s)
       previousStatus = statusMap(statusTerminals, elements, t_s)
     },
+    latch: tag => latches.get(tag),
     saveState: () => ({ latches: [...latches], pending, demanded: [...demanded], warnings: [...warnings], previousStatus, read: presses.map(p => p.read) }),
     loadState: s => {
       latches.clear(); demanded.clear(); warnings.clear()
@@ -268,6 +271,7 @@ export const createPlatformSafety = (template: PlatformTemplate, arming: SafetyA
       for (const node of nodes) node.scan(t_s)
     },
     records: () => nodes.map(node => node.record()),
+    latch: tag => nodes.map(node => node.latch(tag)).find(record => record !== undefined),
     saveState: () => ({ last, nodes: nodes.map(node => node.saveState()) }),
     loadState: s => { last = s.last; nodes.forEach((node, k) => node.loadState(s.nodes[k]!)) },
   }

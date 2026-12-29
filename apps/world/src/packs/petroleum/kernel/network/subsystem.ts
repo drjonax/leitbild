@@ -45,6 +45,8 @@ export interface AlarmTruth {
   readonly active: boolean; readonly since_s?: number | undefined; readonly limit: number; readonly priority: string
   /** F1 only (AS-1). */
   readonly phase?: AlarmPhase | undefined
+  /** A level's alarm while its LB is latched: the causes that latched it first (FO-6). */
+  readonly firstOutCauseIds?: ReadonlyArray<string> | undefined
 }
 /** One read-port variable the subsystem holds, in its unit. */
 export interface VariableValue { readonly variableId: VariableId; readonly unit: string; readonly value: number }

@@ -274,6 +274,7 @@ export const createConnectedField = (
   const each = <T>(v: Float64Array, k: number, n: (part: typeof parts[number]) => number, at: number[]) => v.subarray(at[k]!, at[k]! + n(parts[k]!))
   let y: Float64Array = new Float64Array(size)
   // The last right-hand side's instant, state and presence mismatches (logged only once the state is accepted, NUM-02).
+  const handlers = new Set<(event: F2FieldEvent) => void>()
   let last: { t_s: number; y?: Float64Array; mismatches: ReadonlyArray<PresenceMismatch>; states: ReadonlyArray<LoggedState> } = { t_s: 0, mismatches: [], states: [] }
   let starting = false, reading = false
   const observers = new Set<RunObserver>()
@@ -329,7 +330,7 @@ export const createConnectedField = (
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
     // The platforms' logic, then what comes to rest at this scan (E-2).
     scan: t_s => {
-      platforms.forEach(p => p.scan(t_s, () => {}))
+      for (const p of platforms) p.scan(t_s, transition => { for (const handler of handlers) handler({ kind: 'alarm', plantId: p.plantId, transition }) })
       const x = Float64Array.from(y)
       parts.forEach((part, k) => part.steady.rest?.(slice(x, k), k < platforms.length ? undefined : endsOf(k - platforms.length)))
       if (x.some((v, i) => v !== y[i])) system.setState(x)
@@ -381,7 +382,13 @@ export const createConnectedField = (
   const { properties } = options
   let integrator = options.integrator
   let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedOnce = false
-  const handlers = new Set<(event: F2FieldEvent) => void>()
+  // A platform's truth composed live: its own values and, for a variable naming a connection item, that connection's
+  // `read` (SP-07: read at every scan's sample, so a line pressure step shows at the next scan).
+  const truthOf = (p: F2Platform): ProcessValues => ({ read: variableId => {
+    const c = connections.find(item => item.read !== undefined && variableId.endsWith(`.${item.itemId}`))
+    return c === undefined ? p.values.read(variableId) : c.read!(variableId)
+  } })
+  for (const p of platforms) p.steady.observe?.(truthOf(p))
   const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
   const scan = system.scan
   const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); completed = { t_s, y: system.state() }; for (const o of observers) o.scan?.(t_s) } }
@@ -435,9 +442,8 @@ export const createConnectedField = (
     checkpoint: () => unsupported('RC-40 (F2 checkpoint, with the reused iteration matrix)', 'the F2 field checkpoint'),
     subscribe: handler => { handlers.add(handler); return () => { handlers.delete(handler) } },
     watch: observer => { observers.add(observer); return () => { observers.delete(observer) } },
-    // §13: the whole arming to each part at t = 0⁺ (each takes its share, `armingOn`), with a truth composed live from
-    // the part's own values and, for a variable naming a connection item, that connection's `read` (SP-07: read at every
-    // scan's sample, so a line pressure step shows at the next scan). No y changes, so the integrator runs on.
+    // §13: the whole arming to each part at t = 0⁺ (each takes its share, `armingOn`), with its truth
+    // (`truthOf`). No y changes, so the integrator runs on.
     arm: arming => {
       if (stopped !== undefined) throw stopped
       if (time_s !== 0) refuse(`arming at ${time_s} s, after the first advance (interfaces §13: arm at t = 0⁺)`)
@@ -445,13 +451,7 @@ export const createConnectedField = (
       armedOnce = true
       const takers = platforms.filter(p => p.steady.arm !== undefined)
       if (takers.length === 0) refuse(`arming ${arming.nodes.join(', ')}: no part of this field takes an arming`)
-      for (const p of takers) {
-        const truth: ProcessValues = { read: variableId => {
-          const c = connections.find(item => item.read !== undefined && variableId.endsWith(`.${item.itemId}`))
-          return c === undefined ? p.values.read(variableId) : c.read!(variableId)
-        } }
-        p.steady.arm!(arming, truth)
-      }
+      for (const p of takers) p.steady.arm!(arming, truthOf(p))
     },
     restart: (step, next) => {
       if (stopped !== undefined) throw stopped

@@ -91,6 +91,9 @@ export interface F2Steady {
   readonly step?: ((step: ProducerStep, y: Float64Array) => void) | undefined
   /** RC-52's end log (D2-42): each producer on line, its rate and target, choke regime and manifold-to-wellhead pressure ratio. */
   readonly wells?: (() => ReadonlyArray<{ readonly wellId: string; readonly rate_Sm3_per_s: number; readonly target_Sm3_per_s: number; readonly regime: string; readonly pressureRatio_fraction: number }>) | undefined
+  /** The truth this platform's transmitters read (its own values and the connections'), given once at the start: `scan`
+   * samples it, armed or not. */
+  readonly observe?: ((truth: ProcessValues) => void) | undefined
   /** interfaces-rc53: arm this part's safety nodes (`createPlatformSafety`) with `truth` (its own values and the
    * connections' `read`); its scan then runs them after the measurement sample. Records: nodes and on/off valves. */
   readonly arm?: ((arming: SafetyArming, truth: ProcessValues) => void) | undefined

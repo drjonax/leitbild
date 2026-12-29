@@ -26,7 +26,7 @@ export const alarmRef = (objectId: string, alarmId: string): string => `${object
 
 /** A kernel quantity in World's observation vocabulary: World's `level` is a fraction (% or 1), so a level in metres is a
  * `length`. The unit is the kernel's (`quantityOf`), unchanged. */
-const observedQuantity: Readonly<Record<ReturnType<typeof quantityOf>['quantity'], Quantity>> = { pressure: 'pressure', level: 'length' }
+const observedQuantity: Readonly<Record<ReturnType<typeof quantityOf>['quantity'], Quantity>> = { pressure: 'pressure', level: 'length', status: 'state' }
 
 /** OP-01's four priorities in process-plant's vocabulary (alarm philosophy, Priority), most urgent first, on World's
  * display ladder in the same order. The wiki states no mapping to World's levels; this one keeps the order. */

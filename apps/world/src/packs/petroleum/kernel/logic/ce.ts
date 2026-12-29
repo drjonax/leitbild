@@ -107,6 +107,9 @@ const limitValue = (limit: string): number => {
 // spec: safety/cause-and-effect.md#the-matrix
 export const ceRowsOf = (nodeId: LogicNodeId): ReadonlyArray<CeRow> =>
   ceBlocks.flat().filter(row => nodeOf(row) === nodeId)
+/** The row of a cause, from the same three blocks. */
+// spec: safety/cause-and-effect.md#the-matrix
+export const ceRowOf = (causeId: string): CeRow => one(ceBlocks.flat(), row => row.causeId === causeId, `C&E cause ${causeId}`)
 
 /** The S2 binding rule over a part's fidelity: a transmitter row reads its indication when its limit key binds a
  * variable the part's truth carries (MooN on the one indication, labelled), else it is F0; the MP PAHH under held MP p

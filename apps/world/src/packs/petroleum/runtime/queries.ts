@@ -21,14 +21,16 @@ const outputSchema = z.object({
   time_s: finite,
   pressures_Pa: z.record(z.string(), finite),
   /** Every read-port variable the platform holds (F1 adds the entry vessel's levels), in its unit (HF-14). */
-  values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level']), unit: z.string(), value: finite }).strict()),
+  values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level', 'status']), unit: z.string(), value: finite }).strict()),
   setPoints: z.record(z.string(), finite),
   loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite }).strict()),
   alarms: z.array(z.object({
     alarmId: z.string(), tag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), direction: z.enum(['high', 'low']),
     active: z.boolean(), since: isoTimestampSchema.optional(), limit: finite, priority: z.string(),
     /** F1: the AS-1 phase (`clearedAcknowledged` is `normal`); F0 alarms have none. */
-    phase: z.enum(['normal', 'activeUnacknowledged', 'activeAcknowledged', 'clearedUnacknowledged']).optional(),
+    phase: z.enum(['normal', 'activeUnacknowledged', 'activeAcknowledged', 'clearedUnacknowledged', 'suppressed']).optional(),
+    /** F2: the causes that latched a shutdown level first, on its alarm while it stands. */
+    firstOutCauseIds: z.array(z.string()).optional(),
   }).strict()),
 }).strict()
 export type PlatformState = z.output<typeof outputSchema>
@@ -56,8 +58,8 @@ export const platformState = (field: Pick<Field, 'truth' | 'get'>, plantId: stri
     values: truth.values.map(({ variableId, unit, value }) => ({ variableId, volumeId: volumeOf(variableId), quantity: quantityOf(variableId).quantity, unit, value })),
     setPoints: Object.fromEntries(truth.loops.map(loop => [loop.loopTag, loop.setPoint])),
     loops: truth.loops.map(({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh }) => ({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh })),
-    alarms: truth.alarms.map(({ alarmId, tag, variableId, volumeId, unit, direction, active, since_s, limit, priority, phase }) => ({
-      alarmId, tag, variableId, volumeId, unit, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit, priority, ...(phase === undefined ? {} : { phase }),
+    alarms: truth.alarms.map(({ alarmId, tag, variableId, volumeId, unit, direction, active, since_s, limit, priority, phase, firstOutCauseIds }) => ({
+      alarmId, tag, variableId, volumeId, unit, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit, priority, ...(phase === undefined ? {} : { phase }), ...(firstOutCauseIds === undefined ? {} : { firstOutCauseIds: [...firstOutCauseIds] }),
     })),
   }
 }

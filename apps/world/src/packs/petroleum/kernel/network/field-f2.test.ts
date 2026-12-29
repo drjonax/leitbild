@@ -123,6 +123,18 @@ describe('SE-01, SE-02: the field keeps its last completed scan; connections hol
   })
 })
 
+describe('alarm transitions of a connected field', () => {
+  test('each goes to every subscriber with its platform, at its scan', () => {
+    const [platforms, connections] = parts(), events: F2FieldEvent[] = []
+    const transition = { alarmId: 'a', variableId: 'pressure.A', unit: 'Pa', change: 'annunciated', at_s: 0.1, active: true, value: 1, limit: 1 } as const
+    const loud = { ...platforms[0]!, scan: (t_s: number, emit: (t: typeof transition) => void) => { if (t_s < 0.15) emit(transition) } }
+    const field = createConnectedField([loud, platforms[1]!], connections, options())
+    field.subscribe(e => { events.push(e) })
+    field.advance(0.3)
+    expect(events).toEqual([{ kind: 'alarm', plantId: 'A', transition }])
+  })
+})
+
 describe('NUM-02: presence mismatches are logged at accepted states only', () => {
   // Platform B's evaluation splits a methane-water feed with a D-8-absent aqueous phase the table holds present (D2-27)
   // at T = 300 K + n_B: every evaluated n_B is a distinct state, FD and Newton trials included.
