@@ -7,7 +7,9 @@
 // or a low-low trip status stands is taken off the list for that time (TR-4, TR-5). Not built: `grouped` and `expected`
 // (they change how an alarm is shown, not when it comes in), shelving, out of service, and the alarms on the state of the
 // ICSS itself (voted pairs, conflicts, inhibits).
+import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
+import { one } from '../../blocks/reader.ts'
 import { bindingOf, type Indication, type TagBinding, type VariableId } from '../measurement/measurement.ts'
 import { tripBindable, tripBindingOf } from '../measurement/injection.ts'
 import { referenceValue } from '../network/subsystem-f2-silvia-held.ts'
@@ -30,7 +32,7 @@ export interface AlarmReads {
 }
 /** A value the logic compares a variable with, in the variable's unit. */
 export interface LogicLimit { readonly variableId: VariableId; readonly limit: number }
-export type SavedAlarms = ReadonlyArray<{ readonly alarmId: string; readonly phase: AlarmPhase; readonly since_s?: number | undefined; readonly value?: number | undefined; readonly firstOut?: ReadonlyArray<string> | undefined }>
+export type SavedAlarms = ReadonlyArray<{ readonly alarmId: string; readonly phase: AlarmPhase; readonly since_s?: number | undefined; readonly value?: number | undefined; readonly past_s?: number | undefined; readonly firstOut?: ReadonlyArray<string> | undefined }>
 export interface AlarmList {
   /** The transmitters the list reads (the platform binds them on its one measurement). */
   readonly bindings: ReadonlyArray<TagBinding>
@@ -52,8 +54,11 @@ const volumes: Readonly<Record<PlatformTemplate, ReadonlyArray<string>>> = {
   silvia: ['OP01.S.20VA005', 'OP01.S.20VA002'],
   'carl-gustaf': ['OP01.CG.production-manifold', 'OP01.C.rf1-multiphase-pipeline'], // the line's transmitter is Carl-Gustaf's 13PT0011
 }
+/** The transmitter in the pumps' common discharge: the flow of the pump that runs, whichever it is. */
+// spec: systems/separation/coalescer-and-stabilisation.md
+export const pumpFlowTag = one(op01LoopsSeparation.get('loops') as ReadonlyArray<{ readonly loopTag: string; readonly controlledVariableTag: string }>, l => l.loopTag === '20FIC4001', 'the loop on the pumps\' least flow').controlledVariableTag
 /** With the separation as joined parts (network/silvia/separation.ts), those it computes besides. */
-const separationVolumes = ['20VA001', '20VA003', '20VA004', '20PA001A']
+const separationVolumes = ['20VA001', '20VA003', '20VA004', pumpFlowTag]
 const warnings: ReadonlySet<string> = new Set(['LAH', 'LAL', 'PAH', 'PAL', 'FAL', 'TAL'])
 const trips: ReadonlySet<string> = new Set(['PAHH', 'PALL', 'LAHH', 'LALL'])
 const levelLb = /\.LB\.(PSD|ESD|APS)$/
@@ -62,9 +67,9 @@ const onPlatform = (template: PlatformTemplate, tag: string) => (template === 'c
 /** The F2 variable an alarm's limit is on; undefined where its limit is of another kind or volume. 20VA002's pressure
  * stack carries the vessel's S1 id, its F2 volume the instance id. */
 const variableOf = (tag: string, limit: string): VariableId | undefined => {
-  // A cooler's outlet temperature or a pump's flow: `<block>#<items>[tag=<item>].<key>`, the quantity by the key's unit.
+  // A cooler's outlet temperature, or the pumps' flow: `<block>#<items>[tag=<item>].<key>`, the quantity by the key's unit.
   const [, item, unit] = /#\w+\[tag=([^\]]+)\]\.\w+?_(K|m3_per_s)$/.exec(limit) ?? []
-  if (item !== undefined) return unit === 'K' ? `temperature.${item}` : `volumeFlow.${item}`
+  if (item !== undefined) return unit === 'K' ? `temperature.${item}` : `volumeFlow.${pumpFlowTag}`
   try {
     const { variableId } = tripBindable(limit, true) ? tripBindingOf(tag, limit, true) : bindingOf(tag, limit, true)
     return variableId === `pressure.${op01SMpSeparator.get('vesselTag')}` ? `pressure.OP01.S.${op01SMpSeparator.get('vesselTag')}` : variableId
@@ -144,7 +149,7 @@ export const createAlarmList = (records: ReadonlyArray<AlarmRecord>): AlarmList 
       const at: Indication = e.level || e.status !== undefined ? { tag: point.tag, variableId: point.variableId, value: Number(e.status?.on(reads) ?? latch?.latched === true), sampled_s: t_s } : reads.indication(point.tag)
       if (e.triggers.some(t => t.holds(reads))) {
         if (point.phase === 'suppressed' || !(point.phase.startsWith('active') || (point.direction === 'high' ? at.value >= point.limit : at.value <= point.limit))) return []
-        Object.assign(point, { phase: 'suppressed', since_s: undefined, value: at.value })
+        Object.assign(point, { phase: 'suppressed', since_s: undefined, past_s: undefined, value: at.value })
         return [transitionOf(point, 'suppressed', t_s)]
       }
       // The treatment has ended: an alarm that still stands comes in on its own (TR-5).
@@ -166,7 +171,7 @@ export const createAlarmList = (records: ReadonlyArray<AlarmRecord>): AlarmList 
       return done !== undefined && 'alarmId' in done ? told(e!, done) : undefined // the alarm moved on between the command and this scan
     },
     truth: () => entries.map(({ point, priority, firstOut }) => ({ alarmId: point.alarmId, tag: point.tag, variableId: point.variableId, volumeId: volumeOf(point.variableId), unit: quantityOf(point.variableId).unit, direction: point.direction, active: point.phase.startsWith('active'), since_s: point.since_s, limit: point.limit, priority, phase: point.phase, ...(firstOut === undefined ? {} : { firstOutCauseIds: firstOut }) })),
-    saveState: () => entries.map(({ point: { alarmId, phase, since_s, value }, firstOut }) => ({ alarmId, phase, since_s, value, firstOut })),
-    loadState: saved => { for (const s of saved) { const e = find(s.alarmId); if (e !== undefined) { Object.assign(e.point, { phase: s.phase, since_s: s.since_s, value: s.value }); e.firstOut = s.firstOut } } },
+    saveState: () => entries.map(({ point: { alarmId, phase, since_s, value, past_s }, firstOut }) => ({ alarmId, phase, since_s, value, past_s, firstOut })),
+    loadState: saved => { for (const s of saved) { const e = find(s.alarmId); if (e !== undefined) { Object.assign(e.point, { phase: s.phase, since_s: s.since_s, value: s.value, past_s: s.past_s }); e.firstOut = s.firstOut } } },
   }
 }

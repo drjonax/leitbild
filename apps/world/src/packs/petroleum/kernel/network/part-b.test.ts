@@ -174,10 +174,14 @@ describe('what the solver and the other parts read', () => {
   })
   test('a low flow and a low cooler temperature come in at the page\'s limit, once a part gives the value', () => {
     const list = createAlarmList(liveAlarmsAtPin().filter(a => ['OP01.S.ALM.20PA001-FAL', 'OP01.S.ALM.23HA002-TAL'].includes(a.alarmId)))
-    expect(list.bindings).toEqual([{ tag: '23TIC2001', variableId: 'temperature.23HA002' }, { tag: '20FIC4001', variableId: 'volumeFlow.20PA001A' }])
+    expect(list.bindings).toEqual([{ tag: '23TIC2001', variableId: 'temperature.23HA002' }, { tag: '20FIC4001', variableId: 'volumeFlow.20FT4001' }])
     const limit = (tag: string) => list.truth().find(a => a.tag === tag)!.limit
-    const at = (share: number) => list.scan(1, { latch: () => undefined, indication: tag => ({ tag, variableId: list.bindings.find(b => b.tag === tag)!.variableId, value: limit(tag) * share, sampled_s: 1 }) }, new Map()).map(t => t.change)
-    expect([at(1.1), at(0.99)]).toEqual([[], ['annunciated', 'annunciated']])
+    const at = (share: number, t_s: number) => list.scan(t_s, { latch: () => undefined, indication: tag => ({ tag, variableId: list.bindings.find(b => b.tag === tag)!.variableId, value: limit(tag) * share, sampled_s: t_s }) }, new Map()).map(t => `${t.alarmId.slice(-3)} ${t.change}`)
+    const delay = liveAlarmsAtPin().find(a => a.alarmId === 'OP01.S.ALM.20PA001-FAL')!.onDelay_s!
+    expect([at(1.1, 1), at(0.99, 2), at(0.99, 2 + delay - scan)]).toEqual([[], ['TAL annunciated'], []])
+    at(1.1, 2 + delay); at(0.99, 100) // back before its delay ran out: it starts anew
+    const saved = list.saveState(); expect(at(0.99, 100 + delay - scan)).toEqual([])
+    list.loadState(saved); expect(at(0.99, 100 + delay)).toContain('FAL annunciated')
     expect(f2AlarmRecords('silvia').some(a => /FAL$|TAL$/.test(a.alarmId))).toBe(false) // no part gives them yet
   })
 })
