@@ -239,7 +239,7 @@ describe('TRIAL trialLongStep: one step over several scans', () => {
       scale: () => Float64Array.of(1), scan: t => { scans.push(t); if (t > 5.25) tripped = true },
       discrete: () => ({ state: String(tripped), moving: false }), cut: (t, at) => { cuts.push([t, at[0]!]) },
     })
-    const integrator = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, ...(long ? { trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10 } } : {}) })
+    const integrator = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, ...(long ? { trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitShare: 0.005 } } : {}) })
     // Called in uneven pieces, as a runner does: a piece that ends one scan after a long step costs no calm.
     let steps = 0
     for (const [from, to] of [[0, 1.1], [1.1, 4], [4, 10]] as const) steps += integrator.advance(system, from, to).steps
@@ -253,5 +253,19 @@ describe('TRIAL trialLongStep: one step over several scans', () => {
     expect(long.steps).toBeLessThan(45)
     expect(Math.abs(long.y - fine.y)).toBeLessThan(0.02)
   })
+  test('a value near a limit, or that a long step would take across one, is followed in short steps', () => {
+    // y' = −0.01 y from 100; the limit 95 is crossed at 5.13 s.
+    const at = (limits: ReadonlyArray<number>) => {
+      let y = Float64Array.of(100)
+      const steps: number[] = []
+      const { system } = chain([1], {
+        state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) }, derivative: (_, x, dy) => { dy[0] = -0.01 * x[0]! }, scale: () => Float64Array.of(1),
+        accepted: t => { steps.push(t) }, discrete: () => ({ state: '', moving: false }), distances: () => limits.map(limit => ({ variableId: 'y', value: y[0]!, limit })),
+      })
+      createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitShare: 0.005 } }).advance(system, 0, 10)
+      return steps.filter(t => t > 4.65 && t < 5.65)
+    }
+    expect(at([95]).length).toBeGreaterThanOrEqual(10)
+    expect(at([]).length).toBeLessThan(4)
+  })
 })
-

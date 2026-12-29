@@ -15,9 +15,11 @@
 //   --flash <f>        TRIAL: the flash limit times f (1); inside it a flash still goes on to round-off
 //   --warn-freezing    TRIAL: the freezing rule warns once and the run goes on
 //   --refresh-link     TRIAL: a slow Newton whose worst rows are at one link rebuilds only that link's two volumes' columns first
+//   --trace <file>     every scan's readings, as CSV
 //   --max-cpu <s>      a test that has used this much computing time is cut and reported as such (300)
 //   --json <file>      the results as JSON;  --quiet  one line per test
 // Speed is simulated seconds per second of this process's CPU, for busy and calm stretches apart; the start isn't in it.
+import { writeFileSync } from 'node:fs'
 import { setTrialDonorBlend, setTrialLowDropLimit } from '../kernel/equipment/low-drop.ts'
 import { createBdf2Integrator, trialLongStepDefaults, type Bdf2Options, type F2AdvanceReport, type F2Integrator } from '../kernel/network/integrator-f2.ts'
 import { op01SHubInlet } from '../blocks/op01-s-hub-inlet.ts'
@@ -83,10 +85,10 @@ const tests: Readonly<Record<string, SmallTest>> = {
   },
 }
 
-export interface SmallTestOptions { readonly newton: number; readonly cells: number; readonly riserCells: number; readonly steps: 1 | 2; readonly scan_s: number; readonly calmStep_s?: number | undefined; readonly maxCpu_s: number; readonly lowDrop_Pa?: number | undefined; readonly blendDonor_Pa?: number | undefined; readonly warnFreezing?: boolean | undefined; readonly flash?: number | undefined; readonly step_s?: number | undefined; readonly stepError_s?: number | undefined; readonly refreshLink?: boolean | undefined }
+export interface SmallTestOptions { readonly newton: number; readonly cells: number; readonly riserCells: number; readonly steps: 1 | 2; readonly scan_s: number; readonly calmStep_s?: number | undefined; readonly maxCpu_s: number; readonly lowDrop_Pa?: number | undefined; readonly blendDonor_Pa?: number | undefined; readonly warnFreezing?: boolean | undefined; readonly trace?: string | undefined; readonly flash?: number | undefined; readonly step_s?: number | undefined; readonly stepError_s?: number | undefined; readonly refreshLink?: boolean | undefined }
 class TooSlow extends Error {}
-interface Work { simulated_s: number; cpu_s: number; steps: number; newtonIterations: number; jacobianBuilds: number; linkRebuilds: number; longSteps: number; cutSteps: number; repeatedSteps: number; evaluations: number }
-const noWork = (): Work => ({ simulated_s: 0, cpu_s: 0, steps: 0, newtonIterations: 0, jacobianBuilds: 0, linkRebuilds: 0, longSteps: 0, cutSteps: 0, repeatedSteps: 0, evaluations: 0 })
+interface Work { simulated_s: number; cpu_s: number; steps: number; newtonIterations: number; jacobianBuilds: number; linkRebuilds: number; longSteps: number; cutSteps: number; repeatedSteps: number; nearLimit: number; evaluations: number }
+const noWork = (): Work => ({ simulated_s: 0, cpu_s: 0, steps: 0, newtonIterations: 0, jacobianBuilds: 0, linkRebuilds: 0, longSteps: 0, cutSteps: 0, repeatedSteps: 0, nearLimit: 0, evaluations: 0 })
 export interface SmallTestResult {
   readonly test: string; readonly what: string; readonly shows: string; readonly options: SmallTestOptions
   readonly finished: boolean; readonly stop?: { readonly t_s: number; readonly reason: string; readonly message: string } | undefined
@@ -149,6 +151,9 @@ export const runSmallTest = (name: string, options: SmallTestOptions): SmallTest
     },
   })
 
+  const traced: string[] = []
+  if (options.trace !== undefined) field.watch({ scan: t_s => { const now = plant.read(); if (traced.length === 0) traced.push(['t_s', ...Object.keys(now)].join()); traced.push([t_s.toFixed(1), ...Object.values(now)].join()) } }) // xbuild:literal report digits
+
   const end_s = test.stretches.at(-1)!.to_s, work: Record<Kind, Work> = { busy: noWork(), calm: noWork() }
   const samples: Array<Record<string, number>> = []
   const sample = () => { samples.push(Object.fromEntries([['t_s', round(field.time_s(), 6)], ...Object.entries(plant.read()).map(([k, v]) => [k, round(v)] as const)])) } // xbuild:literal report digits
@@ -158,14 +163,14 @@ export const runSmallTest = (name: string, options: SmallTestOptions): SmallTest
     for (const stretch of test.stretches) {
       kind = stretch.kind
       // One second at a time (or one calm step), so that a stop loses at most that much of the counts.
-      const chunk = Math.max(1, kind === 'calm' ? options.calmStep_s ?? 1 : 1), from = done, marks = 4, seen = new Set<number>() // xbuild:literal report: samples per stretch
+      const chunk = Math.max(1, kind === 'calm' ? options.calmStep_s ?? 1 : 1, options.step_s ?? 1), from = done, marks = 4, seen = new Set<number>() // xbuild:literal report: samples per stretch
       while (done < stretch.to_s) {
         for (const s of test.script) if (s.at_s === done) s.act(plant)
-        const next = Math.min(stretch.to_s, done + chunk), before_s = cpu()
+        const next = Math.min(stretch.to_s, done + chunk, ...test.script.map(a => a.at_s).filter(at => at > done)), before_s = cpu()
         if (work.busy.cpu_s + work.calm.cpu_s > options.maxCpu_s) throw new TooSlow(`cut after ${options.maxCpu_s} s of computing`)
         const report: F2AdvanceReport = field.advance(next)
         const w = work[kind], d = report.diagnostics
-        w.simulated_s += next - done; w.cpu_s += cpu() - before_s; w.steps += report.steps; w.newtonIterations += d.newtonIterations; w.jacobianBuilds += d.jacobianBuilds; w.linkRebuilds += d.linkRebuilds ?? 0; w.longSteps += d.longSteps?.taken ?? 0; w.cutSteps += d.longSteps?.cut ?? 0; w.repeatedSteps += d.longSteps?.repeated ?? 0; w.evaluations += d.residualEvaluations
+        w.simulated_s += next - done; w.cpu_s += cpu() - before_s; w.steps += report.steps; w.newtonIterations += d.newtonIterations; w.jacobianBuilds += d.jacobianBuilds; w.linkRebuilds += d.linkRebuilds ?? 0; w.longSteps += d.longSteps?.taken ?? 0; w.cutSteps += d.longSteps?.cut ?? 0; w.repeatedSteps += d.longSteps?.repeated ?? 0; w.nearLimit += d.longSteps?.nearLimit ?? 0; w.evaluations += d.residualEvaluations
         done = next
         const mark = Math.floor((done - from) / (stretch.to_s - from) * marks)
         if (mark > 0 && !seen.has(mark)) { seen.add(mark); sample() }
@@ -176,6 +181,7 @@ export const runSmallTest = (name: string, options: SmallTestOptions): SmallTest
     stop = { t_s: round(field.time_s(), 6), reason: error instanceof ValidityEvent ? error.reasonId : error instanceof TooSlow ? 'too-slow' : 'unsupported', message: error.message } // xbuild:literal report digits
     sample()
   }
+  if (options.trace !== undefined) writeFileSync(options.trace, `${traced.join('\n')}\n`)
   return { test: name, what: test.what, shows: test.shows, options, finished: stop === undefined, stop, simulated_s: field.time_s(), end_s, start_cpu_s, mass_fraction, energy_K: energy_J / kelvin, work, states: field.system.size, samples, events: plant.events, absentLayers: field.absentLayers(), droppedPhases: field.droppedPhases(), frozen }
 }
 
@@ -184,7 +190,7 @@ export const describeResult = (r: SmallTestResult, quiet: boolean): string => {
   const head = `${r.test}: ${r.finished ? `finished, ${r.end_s} s` : `STOPPED at ${r.stop!.t_s} of ${r.end_s} s: ${r.stop!.reason}`}; mass ${r.mass_fraction.toExponential(1)}, energy ${r.energy_K.toExponential(1)} K; simulated s per computing s: busy ${speed(r.work.busy)}, calm ${speed(r.work.calm)}`
   if (quiet) return head
   const lines = [head, `  ${r.what}`, ...(r.stop === undefined ? [] : [`  stop: ${r.stop.message}`])]
-  for (const k of ['busy', 'calm'] as const) { const w = r.work[k]; lines.push(`  ${k}: ${w.simulated_s} s in ${round(w.cpu_s, 3)} s, ${w.steps} steps, ${w.newtonIterations} Newton iterations, ${w.jacobianBuilds} Jacobians${w.linkRebuilds > 0 ? ` and ${w.linkRebuilds} at one link` : ''}${w.longSteps > 0 ? `, ${w.longSteps} long steps (${w.cutSteps} cut, ${w.repeatedSteps} repeated)` : ''}, ${w.evaluations} evaluations`) } // xbuild:literal report digits
+  for (const k of ['busy', 'calm'] as const) { const w = r.work[k]; lines.push(`  ${k}: ${w.simulated_s} s in ${round(w.cpu_s, 3)} s, ${w.steps} steps, ${w.newtonIterations} Newton iterations, ${w.jacobianBuilds} Jacobians${w.linkRebuilds > 0 ? ` and ${w.linkRebuilds} at one link` : ''}${w.longSteps > 0 ? `, ${w.longSteps} long steps (${w.cutSteps} cut, ${w.repeatedSteps} repeated, ${w.nearLimit} times too near a limit)` : ''}, ${w.evaluations} evaluations`) } // xbuild:literal report digits
   lines.push(`  start: ${round(r.start_cpu_s, 3)} s, ${r.states} states`) // xbuild:literal report digits
   for (const e of r.events) lines.push(`  ${e.t_s.toFixed(1).padStart(8)} s  ${e.kind.padEnd(7)}  ${e.what}`) // xbuild:literal report width
   for (const a of r.absentLayers) lines.push(`  ${a.t_s.toFixed(1).padStart(8)} s  absent   ${a.phase} in ${a.volumeId} (${a.reason})`) // xbuild:literal report width
@@ -197,11 +203,11 @@ export const describeResult = (r: SmallTestResult, quiet: boolean): string => {
 
 if (import.meta.main) {
   const args = process.argv.slice(2), names: string[] = [], given = new Map<string, string>(), flags = new Set(['--quiet', '--list', '--refresh-link', '--warn-freezing'])
-  const known = new Set(['--newton', '--cells', '--riser-cells', '--steps', '--scan', '--calm-step', '--max-cpu', '--low-drop', '--blend-donor', '--step', '--step-error', '--flash', '--json', ...flags])
+  const known = new Set(['--newton', '--cells', '--riser-cells', '--steps', '--scan', '--calm-step', '--max-cpu', '--low-drop', '--blend-donor', '--step', '--step-error', '--trace', '--flash', '--json', ...flags])
   for (let i = 0; i < args.length; i++) { const a = args[i]!; if (!a.startsWith('--')) names.push(a); else if (!known.has(a)) throw new Error(`unknown option ${a}`); else given.set(a, flags.has(a) ? '' : args[++i]!) }
   if (given.has('--list')) { for (const [name, t] of Object.entries(tests)) console.log(`${name}: ${t.what}; shows ${t.shows}`); process.exit(0) }
   const number = (flag: string, otherwise: number) => { const v = given.has(flag) ? Number(given.get(flag)) : otherwise; if (!(v > 0)) throw new Error(`${flag} ${given.get(flag)}`); return v }
-  const options: SmallTestOptions = { newton: number('--newton', 1), cells: number('--cells', 3), riserCells: number('--riser-cells', 2), steps: number('--steps', 2) as 1 | 2, scan_s: number('--scan', 0.1), maxCpu_s: number('--max-cpu', 300), ...(given.has('--low-drop') ? { lowDrop_Pa: number('--low-drop', 1) } : {}), ...(given.has('--flash') ? { flash: number('--flash', 1) } : {}), ...(given.has('--step') ? { step_s: number('--step', 1), stepError_s: number('--step-error', trialLongStepDefaults.error_s) } : {}), ...(given.has('--warn-freezing') ? { warnFreezing: true } : {}), ...(given.has('--blend-donor') ? { blendDonor_Pa: number('--blend-donor', 1) } : {}), ...(given.has('--refresh-link') ? { refreshLink: true } : {}), ...(given.has('--calm-step') ? { calmStep_s: number('--calm-step', 1) } : {}) } // xbuild:literal the defaults of the tests
+  const options: SmallTestOptions = { newton: number('--newton', 1), cells: number('--cells', 3), riserCells: number('--riser-cells', 2), steps: number('--steps', 2) as 1 | 2, scan_s: number('--scan', 0.1), maxCpu_s: number('--max-cpu', 300), ...(given.has('--low-drop') ? { lowDrop_Pa: number('--low-drop', 1) } : {}), ...(given.has('--flash') ? { flash: number('--flash', 1) } : {}), ...(given.has('--step') ? { step_s: number('--step', 1), stepError_s: number('--step-error', trialLongStepDefaults.error_s) } : {}), ...(given.has('--trace') ? { trace: given.get('--trace')! } : {}), ...(given.has('--warn-freezing') ? { warnFreezing: true } : {}), ...(given.has('--blend-donor') ? { blendDonor_Pa: number('--blend-donor', 1) } : {}), ...(given.has('--refresh-link') ? { refreshLink: true } : {}), ...(given.has('--calm-step') ? { calmStep_s: number('--calm-step', 1) } : {}) } // xbuild:literal the defaults of the tests
   const results = (names.length === 0 ? Object.keys(tests) : names).map(name => { const r = runSmallTest(name, options); console.log(describeResult(r, given.has('--quiet'))); return r })
   if (given.has('--json')) await Bun.write(given.get('--json')!, JSON.stringify(results, undefined, 1))
 }

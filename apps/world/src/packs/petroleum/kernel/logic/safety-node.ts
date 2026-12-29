@@ -17,6 +17,7 @@ import { unsupported } from '../unsupported.ts'
 import { silviaNodeSources } from './inputs.ts'
 import { splitIds } from './live-rows.ts'
 import { ceRowsOf, compileNode, rowTripped, s2BindingOf, type CeRow, type CompiledNode, type CompiledRow, type LogicNodeId, type NotEvaluatedLabel, type PartFidelity } from './ce.ts'
+import type { LogicLimit } from './alarm-list.ts'
 import { levelHierarchy, type ExpectedEndState, type FinalElementRecord, type LatchRecord, type LevelHierarchy, type LevelRow, type PlatformTemplate } from './levels.ts'
 import type { TagBinding, VariableId } from '../measurement/measurement.ts'
 import type { WriteResult } from '../network/subsystem.ts'
@@ -122,6 +123,8 @@ export interface SafetyNode {
 /** A platform's armed nodes in its icss block's `logicNodes` order; `scan(t_k)` runs each node, on consecutive
  * instants of the grid after `armed_s` only. */
 export interface PlatformSafety { readonly scan: (t_s: number) => void; readonly records: () => ReadonlyArray<SafetyNodeRecord>; readonly latch: SafetyNode['latch']; readonly holding: SafetyNode['holding'];
+  /** TRIAL (the integrator's `trialLongStep`): the limits of the armed transmitter rows. */
+  readonly limits: () => ReadonlyArray<LogicLimit>;
   readonly shutdown: ShutdownCommands; readonly saveState: () => SavedSafety; readonly loadState: (saved: SavedSafety) => void }
 /** The operator's reset of a latched LB or SB, and the shutdown pushbuttons, by tag (an LB or SB tag, an HS tag). */
 export interface ShutdownCommands {
@@ -344,6 +347,7 @@ export const createPlatformSafety = (template: PlatformTemplate, arming: SafetyA
       last = k
       order.forEach((node, i) => node.scan(t_s, order.slice(0, i).flatMap(before => before.latched())))
     },
+    limits: () => compiled.flatMap(node => node.rows.flatMap(({ binding }) => (binding.kind === 'indication' ? [{ variableId: binding.variableId, limit: binding.limit_si }] : []))),
     records: () => nodes.map(node => node.record()),
     holding,
     latch: tag => nodes.map(node => node.latch(tag)).find(record => record !== undefined),

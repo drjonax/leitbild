@@ -224,6 +224,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       return read ?? unsupportedPort(plantId, id)
     },
   }
+  let crossing: ReadonlyArray<InventoryFlow> = []
   const portDerivative = (_: number, yy: Float64Array, inflows: ReadonlyMap<string, InventoryFlow>, dy: Float64Array) => {
     if (yy !== y) evaluate(yy)
     let o = outflows()
@@ -241,6 +242,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       o = { ...o, mpGas: drawPhase(v2!.state, 'gas', mpGas_mol_per_s) }
     }
     last = o
+    crossing = [o.pv, o.oil5, o.aq5, o.heated.flow, o.mpGas, o.oil2, o.water2, ...back] // the heater's duty is in the difference of oil5 and heated
     f2InventoryDerivative(inv5, [inflows.get(config.inletPortId) ?? unsupportedPort(plantId, config.inletPortId), o.pv, o.oil5, o.aq5], dy)
     const overWeir = weir_m3_per_s === 0 ? 0 : weir_m3_per_s / phaseOf(v2!, 'oil').molarVolume_m3_per_mol // no oil layer (E-14), no flow over the weir
     f2InventoryDerivative(inv2, [o.heated.flow, o.mpGas, o.oil2, o.water2, ...back], dy, overWeir + o.oil2.component_mol_per_s.reduce((s, n) => s + n, 0))
@@ -290,6 +292,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     blocks: [[0, travelAt[0]!, 0, layout.size], ...travelAt.map(o => [o, o + 1, o, o + 1] as const)],
     ends: { [config.inletPortId]: [[0, inv2.offset]] },
     phaseState: () => [v5, v2].flatMap(v => (v === undefined ? [] : [{ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, dry: !v.state.held.phases.some(p => p.phase === 'aqueous'), lineCell: false, temperature_K: v.state.temperature_K }])),
+    crossing: () => ({ flows: crossing, heat_W: 0 }),
     balance: () => {
       const o = last!, out = f0!, heatedAt = fieldStream('20HA5001-outlet', pointId)
       return {
@@ -354,6 +357,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       measurement = at.measurement
       armed = { truth: live, safety: at.safety }
     },
+    distances: () => (truth === undefined ? [] : [...alarms.limits(), ...(armed?.safety.limits() ?? [])].map(({ variableId, limit }) => ({ variableId, limit, value: truth!.read(variableId) }))),
     safety: () => ({ nodes: armed?.safety.records() ?? [], valves: elements.valves() }),
   }
   /** D2-66 at an accepted state (y, v2 its evaluation): the switch rule, each switch logged; the draw for the next step

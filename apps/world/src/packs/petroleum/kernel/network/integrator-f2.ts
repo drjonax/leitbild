@@ -46,6 +46,10 @@ export interface ImplicitKernelSystem extends KernelSystem {
   /** TRIAL (`trialLongStep`): what the logic and the on/off valves stand at after a scan; a changed `state` ends a long step
    * there, and none starts while an on/off valve strokes (`moving`). */
   readonly discrete?: (() => { readonly state: string; readonly moving: boolean }) | undefined
+  /** TRIAL (`trialLongStep`): `evaluate` for a scan inside a long step: only what the logic reads. */
+  readonly evaluateRead?: ((t_s: number, y: Float64Array) => void) | undefined
+  /** TRIAL (`trialLongStep`): every limit the logic reads, with its variable's value at the last `evaluate`. */
+  readonly distances?: (() => ReadonlyArray<{ readonly variableId: string; readonly value: number; readonly limit: number }>) | undefined
   /** TRIAL (`trialLongStep`): the step last accepted holds only to (t, y), the scan at which something changed. */
   readonly cut?: ((t_s: number, y: Float64Array) => void) | undefined
   /** The phases present and α^g per volume at the last derivative evaluation (E-1 counts, E-13's minimum over the
@@ -76,11 +80,12 @@ export interface Bdf2Options {
    * step's own balance; the logic scans there every period as always, and the step ends at the first scan that changes
    * anything (alarm, trip, command, valve). A step doubles after a good one. It is halved where Newton fails, or where the
    * change of an inventory's rate over it, times half the step, is above `error_s` seconds of the feed. */
-  readonly trialLongStep?: { readonly maximum_s: number; readonly error_s: number; readonly calmScans: number } | undefined
+  readonly trialLongStep?: { readonly maximum_s: number; readonly error_s: number; readonly calmScans: number; readonly limitShare: number } | undefined
 }
 
-/** TRIAL: a long step's error limit (s of the feed) and the scans without a change before one starts. */
-export const trialLongStepDefaults = { error_s: 0.05, calmScans: 10 } as const // xbuild:literal trial settings
+/** TRIAL: a long step's error limit (s of the feed), the scans without a change before one starts, and how near a limit
+ * of the logic, as a share of it, no long step is taken. */
+export const trialLongStepDefaults = { error_s: 0.05, calmScans: 10, limitShare: 0.005 } as const // xbuild:literal trial settings
 
 /** Convergence diagnostics for the receipt (`diagnostics.integrator`). */
 export interface F2Diagnostics {
@@ -96,7 +101,7 @@ export interface F2Diagnostics {
   /** TRIAL: the rebuilds of one link's columns, beside `jacobianBuilds`. */
   readonly linkRebuilds?: number | undefined
   /** TRIAL: the long steps taken, those ended at a scan inside them, and those done again shorter. */
-  readonly longSteps?: { readonly taken: number; readonly cut: number; readonly repeated: number } | undefined
+  readonly longSteps?: { readonly taken: number; readonly cut: number; readonly repeated: number; readonly nearLimit: number } | undefined
   readonly refreshes: { readonly newtonFailed: number; readonly rateDegraded: number; readonly event: number }
   readonly donorSwitches: { readonly convective: number; readonly drift: number }
   /** Newton updates halved because the full update left a law's domain (a validity event or an `unsupported` at the
@@ -272,7 +277,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       const n = system.size
       const d = { bdf1Steps: 0, bdf2Steps: 0, newtonIterations: 0, maxNewtonIterationsPerStep: 0, worstContraction: 0, maxScaledResidual: 0, residualEvaluations: 0, jacobianBuilds: 0, jacobianReuses: 0, refreshes: { newtonFailed: 0, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, dampedIterates: 0, shortenedToZero: 0, predictorFallbacks: 0 }
       let linkRebuilds = 0, h = shortStep_s
-      const longSteps = { taken: 0, cut: 0, repeated: 0 }
+      const longSteps = { taken: 0, cut: 0, repeated: 0, nearLimit: 0 }
       const appearance = new Map<string, number>(), phasesOf = new Map<string, string>()
       let minimumGasFraction = Number.POSITIVE_INFINITY
       if (cache?.system !== system) { const pattern = system.pattern(); cache = { system, pattern, colouring: colourColumns(pattern), band: bandOrder(pattern), lu: new Map(), linkColourings: new Map(), fresh: false }; if (loaded !== undefined) { const { columnStart, rows } = pattern, J = new Float64Array(n * n); if (rows.length !== loaded.entries.length) throw new Error(`unsupported: a saved iteration matrix of ${loaded.entries.length} entries on a pattern of ${rows.length}`); for (let j = 0; j < n; j++) for (let k = columnStart[j]!; k < columnStart[j + 1]!; k++) J[rows[k]! * n + j] = loaded.entries[k]!; cache.J = J; cache.fresh = loaded.fresh; loaded = undefined } }
@@ -389,6 +394,10 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       }
       /** TRIAL: one long step from scan `from` over at most `most` scans; the scans it covered, 0 where none was possible. */
       const longStep = (from: number, most: number): number => {
+        // No long step where a value stands near a limit, or could reach one within twice the step at the rate it has.
+        const distances = () => system.distances?.() ?? [], near = (d: { readonly value: number; readonly limit: number }) => Math.abs(d.value - d.limit) <= long!.limitShare * Math.abs(d.limit)
+        const start = distances()
+        if (start.some(near)) { longSteps.nearLimit++; Object.assign(calm, { next: 2, rate: undefined }); return 0 } // xbuild:literal trial, as above
         for (let m = Math.min(calm.next, most, Math.round(long!.maximum_s / scanPeriod_s)); m >= 2; m = Math.floor(m / 2)) { // xbuild:literal trial: halved
           h = m * scanPeriod_s
           let next: Float64Array
@@ -403,19 +412,24 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           let error_s = 0
           if (before !== undefined) for (const q of substances) for (let i = q.at; i < q.at + q.nc; i++) error_s = Math.max(error_s, h / 2 * Math.abs(rate[i]! - before[i]!) / scale[i]!) // xbuild:literal BDF1's error, h²/2 y″
           if (error_s > long!.error_s) { longSteps.repeated++; continue }
+          if (start.length > 0) {
+            system.setState(Float64Array.from(next)); (system.evaluateRead ?? system.evaluate)((from + m) * scanPeriod_s, next)
+            const end = distances()
+            if (end.some((e, i) => near(e) || Math.abs(e.value - start[i]!.value) >= Math.abs(e.value - e.limit) || (e.value > e.limit) !== (start[i]!.value > e.limit))) { system.setState(Float64Array.from(y)); longSteps.nearLimit++; continue }
+          }
           d.bdf1Steps++; steps++; longSteps.taken++
           system.accepted?.((from + m) * scanPeriod_s, next)
-          const start = y
+          const y0 = y
           for (let k = 1; k <= m; k++) {
-            const t = (from + k) * scanPeriod_s, here = k === m ? next : Float64Array.from(start, (v, i) => v + k / m * (next[i]! - v))
+            const t = (from + k) * scanPeriod_s, here = k === m ? next : Float64Array.from(y0, (v, i) => v + k / m * (next[i]! - v))
             system.setState(Float64Array.from(here))
-            system.evaluate(t, here)
+            if (k === m || system.evaluateRead === undefined) system.evaluate(t, here); else system.evaluateRead(t, here)
             system.scan(t)
             scans++
             y = Float64Array.from(system.state())
             const other = changed() || y.some((v, i) => v !== here[i])
             if (!other) calm.scans++
-            if (other && k < m) { longSteps.cut++; system.cut?.(t, here); calm.rate = undefined; return k }
+            if (other && k < m) { longSteps.cut++; system.evaluate(t, y); system.cut?.(t, here); calm.rate = undefined; return k }
           }
           calm.rate = calm.scans === 0 ? undefined : rate
           calm.next = calm.scans === 0 ? 2 : 2 * m // xbuild:literal trial, as above

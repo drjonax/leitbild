@@ -74,6 +74,10 @@ export const createLineF2 = (config: {
     views = layout.inventories.map((inv, k) => f2InventoryView(inv, y, lineFace, guesses[k]!, flash))
     guesses = views.map(v => ({ pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K }))
   }
+  // The two end cells: 13PT0011's and 20PT5003's (interfaces §13).
+  const evaluateRead = (y: Float64Array) => {
+    for (const k of [0, N - 1]) { const v = f2InventoryView(layout.inventories[k]!, y, lineFace, guesses[k]!, flash); views[k] = v; guesses[k] = { pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K } }
+  }
   const derivative: ConnectionSubsystem['derivative'] = (_, y, ends, dy) => {
     evaluate(y)
     const into: InventoryFlow[][] = views.map(() => [])
@@ -176,6 +180,8 @@ export const createLineF2 = (config: {
     blocks,
     ends: { from: [cell(0)], to: [cell(N - 1), [hv, hv + 1]] },
     phaseState: () => views.map(v => ({ volumeId: v.volumeId, phases: v.state.phases.map(p => p.phase), gasVolumeFraction: v.state.gasVolumeFraction, dry: !v.state.held.phases.some(p => p.phase === 'aqueous'), lineCell: true, temperature_K: v.state.temperature_K })),
+    evaluateRead,
+    crossing: () => ({ flows: [], heat_W: -last.loss }),
     balance: () => ({
       flows: [
         { streamId: `${links.from.valveTag}-link`, from: segments.from, to: segments.line, flow: last.from, heatCapacity_W_per_K: drawnCapacity(0, last.from) },

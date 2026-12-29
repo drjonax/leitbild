@@ -354,6 +354,7 @@ export const createConnectedField = (
     },
     // TRIAL (the integrator's `trialLongStep`).
     discrete: () => { const all = platforms.map(standingOf); return { state: all.map(a => `${a.state} ${a.moving}`).join('|'), moving: all.some(a => a.moving) } },
+    distances: () => platforms.flatMap(p => p.steady.distances?.() ?? []),
     cut: (t_s, x) => { for (const o of observers) o.cut?.(t_s, x) },
     // The log's evaluation is itself a read: every part's state and warm start are put back after it, so logging changes
     // no later evaluation (a run and a query of it take the same path).
@@ -363,6 +364,7 @@ export const createConnectedField = (
       try { system.steadyResidual(x, u, new Float64Array(size + openings.length)); presence.add(last.mismatches); stateLog.add(last.states); dropped.add(last.states) } finally { restores.forEach(r => r()); y = saved.y; last = saved.last }
     },
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
+    evaluateRead: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => { const at = slice(x, platforms.length + j); if (c.steady.evaluateRead === undefined) c.evaluate(t_s, at); else c.steady.evaluateRead(at) }) },
     // The platforms' logic, then what comes to rest at this scan (E-2).
     scan: t_s => {
       for (const p of platforms) p.scan(t_s, transition => { for (const handler of handlers) handler({ kind: 'alarm', plantId: p.plantId, transition }) })

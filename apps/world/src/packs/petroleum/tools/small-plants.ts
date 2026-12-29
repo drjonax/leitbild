@@ -180,6 +180,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     const indication = (id: VariableId): Indication => ({ tag: id, variableId: id, value: read(id), sampled_s: now_s })
     const liquid = (tag: string, phase: 'oil' | 'aqueous', h: number): InventoryFlow => drawLayer(view!, phase, h, density => heldDropLiquidFlow(heldDropLiquid(tag, T.liquidDrop_Pa), h, density))
     const none = (): InventoryFlow => ({ component_mol_per_s: new Float64Array(nc), enthalpy_W: 0 })
+    const valueOf = (limit: TestLimit) => (limit.variableId.endsWith(slug) ? read(limit.variableId) : source.platform.values.read(limit.variableId))
     const shut = (tag: OnOffTag) => elements.get(tag)!.shut
     const draws = (yy: Float64Array): InventoryFlow[] => [
       shut(hubValves.gas) ? none() : gasDraw(outlet, yy[at[0]!]!, view!, table, T.gasBackPressure_Pa, check),
@@ -194,7 +195,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
         for (const [tag, e] of elements) if (!e.shut && e.state.command === 'closed' && onOffClosed(e.valve, e.state, t_s)) { e.shut = true; note('valve', `${tag} shut`) }
         controllers?.forEach((c, k) => { scanController(loops[k]!, c, indication(loops[k]!.variableId), field.scanPeriod_s); outputs[k] = c.output })
         for (const p of points) {
-          const change = evaluateAlarm(p.point, p.limit.variableId.endsWith(slug) ? read(p.limit.variableId) : source.platform.values.read(p.limit.variableId), t_s)
+          const change = evaluateAlarm(p.point, valueOf(p.limit), t_s)
           if (change === undefined) continue
           note(change.active && p.limit.trip !== undefined ? 'trip' : 'alarm', `${p.limit.id} ${change.active ? 'on' : 'off'}`)
           if (change.active) p.limit.trip?.(plant)
@@ -224,6 +225,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
         rowOwner: r => (r <= nc ? `${slug}.${r < nc ? `N[${r}]` : 'U'}` : `${tags[at.indexOf(r)]}.h`), scale: () => inventoryScale(layout.size, travels),
         blocks: [[0, nc + 1, 0, layout.size], ...at.map(o => [o, o + 1, o, o + 1] as const)], ends: { in: [[0, nc + 1]] }, phaseState: () => phasesOf(view), endStops: yy => travelStops(tags, at, yy),
         started: () => { evaluate(y); controllers = loops.map((l, k) => startController(l, setPoints[k]!, outputs[k]!, indication(l.variableId))) },
+        distances: () => points.map(({ limit }) => ({ ...limit, value: valueOf(limit) })),
         discrete: () => ({ state: String(events.length), moving: [...elements.values()].some(e => e.state.command === 'closed' && !e.shut) }),
         accepted: () => { check = directionOnlyUpdate(outlet.check!, check, view!.state.pressure_Pa, T.gasBackPressure_Pa) },
         keep: () => { const s = { y: Float64Array.from(y), view, guess, edge, outputs: Float64Array.from(outputs), check }; return () => { ({ y, view, guess, edge, outputs, check } = s) } },
