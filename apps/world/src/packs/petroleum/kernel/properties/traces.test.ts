@@ -136,3 +136,21 @@ describe('which phase leaves when several amounts are negative (the page: the mo
     expect(sum(x.map((v, i) => v * K[2]![i]!))).toBeLessThanOrEqual(1 + 1e-9)
   })
 })
+
+describe('the first drops of water at 20VA004 (a set point of 20LIC5001, a drift of 20LT5001)', () => {
+  // The water stream by itself, on its own family face: 3e-4 to 1e-2 mol/s of almost pure water. The oil's negative amount
+  // is set by 7e-10 of the heaviest oil, K 6e7 against the water: β_aq = 1 + 3e-11, which one double holds to 7e-6 of it.
+  test.each(saved.firstWater)('$name: water alone, the oil at the amount of the page\'s solver', s => {
+    const feed = Float64Array.from(s.feed), split = splitPhases(feed, ksetOf(s)), [gas, oil, aqueous] = split.amounts
+    expect(aqueous! / sum(feed)).toBeCloseTo(1, 12)
+    expect(split.moles.map(m => sum(m) > 0)).toEqual([false, false, true])
+    expect(oil! / sum(feed)).toBeLessThan(0)
+    expect(gas! / sum(feed)).toBeLessThan(0)
+    expect(split.iterations).toBeLessThan(80)
+  })
+  test('the two phases by themselves: the oil at −3.1558e-11, as receipt:phase-split-solver-s4\'s solver gives it', () => {
+    const [s] = saved.firstWater, [, oilK, waterK] = s!.K as [number[], number[], number[]]
+    const split = splitOnline(Float64Array.from(s!.feed), { outletIds: ['oil', 'aqueous'], reference: 0, K: [oilK.map(k => (k > 0 ? 1 : 0)), waterK.map((k, i) => (k > 0 ? k / oilK[i]! : 0))].map(row => Float64Array.from(row)), carried: new Map() })
+    expect(split.amounts[0]! / sum(s!.feed) / -3.15575667e-11).toBeCloseTo(1, 5)
+  })
+})

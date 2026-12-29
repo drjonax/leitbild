@@ -42,6 +42,63 @@ const solveLinear = (H: number[][], g: number[]): number[] => {
   throw new Error(`unsupported: a split with ${n + 1} phases`)
 }
 
+const factor = 2 ** 27 + 1 // xbuild:literal splits a double in two halves (Dekker 1971), not a plant value
+const twoSum = (a: number, b: number): readonly [number, number] => { const s = a + b, v = s - a; return [s, (a - (s - v)) + (b - v)] }
+const twoProduct = (a: number, b: number): readonly [number, number] => {
+  const p = a * b, ca = factor * a, ah = ca - (ca - a), al = a - ah, cb = factor * b, bh = cb - (cb - b), bl = b - bh
+  return [p, ((ah * bh - p) + ah * bl + al * bh) + al * bl]
+}
+const stepMin = 1e-300 // xbuild:literal the receipt's shortest step of the line search, not a plant value
+
+/** The page's solver as its receipt has it (receipt:phase-split-solver-s4): the same function, start and two tests, with
+ * the amounts β and every t_i carried as sums of two doubles, and the step from the QR factors. Where an absent phase's
+ * amount is set by a trace component with a large K, t_i is the small difference of terms near 1: with β in one double
+ * the residual then jumps by more than its limit from one double to the next, and no β meets it. */
+// spec: model/phase-properties.md#online-phase-split
+const solveInTwoDoubles = (z: Float64Array, K: ReadonlyArray<Float64Array>): { readonly beta: number[]; readonly reference: number; readonly t: Float64Array; readonly iterations: number } => {
+  const n = z.length, m = K.length
+  const A = K.map(k => k.map(v => twoSum(v, -1)[0])), Ae = K.map(k => k.map(v => twoSum(v, -1)[1]))
+  const tOf = (b: ReadonlyArray<number>, be: ReadonlyArray<number>) => Float64Array.from(z, (_, i) => {
+    let s = 1, e = 0
+    for (let j = 0; j < m; j++) {
+      const [p, q] = twoProduct(A[j]![i]!, b[j]!), [sum, r] = twoSum(s, p)
+      ;[s, e] = twoSum(sum, e + (r + (q + A[j]![i]! * be[j]! + Ae[j]![i]! * b[j]!)))
+    }
+    return s + e
+  })
+  const residual = (t: Float64Array) => A.map(a => a.reduce((sum, v, i) => sum + z[i]! * (v / t[i]!), 0))
+  const moved = (b: ReadonlyArray<number>, be: ReadonlyArray<number>, d: ReadonlyArray<number>) => {
+    const next = b.map((v, j) => { const [s, e] = twoSum(v, d[j]!); return twoSum(s, e + be[j]!) })
+    return { b: next.map(v => v[0]), be: next.map(v => v[1]) }
+  }
+  const largest = (r: ReadonlyArray<number>) => Math.max(...r.map(Math.abs))
+  let b: number[] = K.map(() => 1 / (m + 1)), be: number[] = K.map(() => 0), t = tOf(b, be)
+  for (let iterations = 0; iterations < maxIterations; iterations++) {
+    // The columns of M_ij = √z_i (K_ij − 1)/t_i, scaled to length 1: U = [1 c; 0 u] is their QR factor.
+    const M = A.map(a => a.map((v, i) => Math.sqrt(z[i]!) * (v / t[i]!))), scale = M.map(c => Math.hypot(...c))
+    const c = m === 1 ? 0 : M[0]!.reduce((sum, v, i) => sum + v / scale[0]! * (M[1]![i]! / scale[1]!), 0)
+    const u = m === 1 ? 1 : Math.hypot(...M[1]!.map((v, i) => v / scale[1]! - c * (M[0]![i]! / scale[0]!)))
+    if (!scale.every(v => Number.isFinite(v) && v > 0) || !(u > 1e-14)) throw new SplitNotConvergedError('singular: two phases with the same K-values') // xbuild:literal the receipt's test of the factor
+    const r = residual(t), y0 = r[0]! / scale[0]!, y1 = m === 1 ? 0 : (r[1]! / scale[1]! - c * y0) / u, d1 = y1 / u
+    const d = [(y0 - c * d1) / scale[0]!, d1 / (scale[1] ?? 1)].slice(0, m), decrement = y0 * y0 + y1 * y1
+    if (decrement < decrementMax && largest(r) < residualMax) {
+      const last = moved(b, be, d), tLast = tOf(last.b, last.be)
+      if (tLast.every(v => v > 0) && largest(residual(tLast)) <= largest(r)) { ({ b, be } = last); t = tLast }
+      let ref = 1, refLow = 0
+      for (let j = 0; j < m; j++) { const [sum, e] = twoSum(ref, -b[j]!); ref = sum; refLow += e - be[j]! }
+      return { beta: b.map((v, j) => v + be[j]!), reference: ref + refLow, t, iterations }
+    }
+    const change = Array.from(z, (_, i) => d.reduce((sum, v, j) => sum + A[j]![i]! * v, 0) / t[i]!)
+    for (let s = 1; ; s /= 2) {
+      if (s < stepMin) throw new SplitNotConvergedError('line search found no feasible decrease')
+      if (change.some(v => s * v <= -1) || !(change.reduce((sum, v, i) => sum + z[i]! * (s * v - Math.log1p(s * v)), 0) <= (1 - armijo) * s * decrement)) continue
+      const next = moved(b, be, d.map(v => s * v)), tNext = tOf(next.b, next.be)
+      if (tNext.every(v => v > 0)) { ({ b, be } = next); t = tNext; break }
+    }
+  }
+  throw new SplitNotConvergedError(`no convergence in ${maxIterations} Newton steps`)
+}
+
 /** Drops phase `drop` from a set; where it was the reference, the next phase becomes the reference. */
 const without = (kset: KSet, drop: number): KSet => {
   const keep = kset.K.map((_, j) => j).filter(j => j !== drop)
@@ -153,7 +210,7 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
   // steps to reach the region where Newton converges quadratically. At the centre t_i = Σ_j K_ij / phases ≥ 1/phases
   // > 0 for every component, inside the domain, and every phase starts at a share the size of its amount.
   let beta: number[] = free.map(() => 1 / phases)
-  let iterations = 0, atEdge = false
+  let iterations = 0, atEdge = false, tooCoarse = false
   const g = new Array<number>(nf), H = free.map(() => new Array<number>(nf))
   for (; iterations < maxIterations; iterations++) {
     for (let a = 0; a < nf; a++) { g[a] = 0; for (let b = 0; b < nf; b++) H[a]![b] = 0 }
@@ -180,6 +237,8 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
       if (Number.isFinite(F(last).value)) beta = last
       break
     }
+    // The decrement is met and the step moves no β, but the residual is not met: one double can't hold this β.
+    if (-slope < decrementMax && beta.every((value, a) => value + step[a]! === value)) { tooCoarse = true; break }
     // Largest step that keeps every t_i > 0, shortened by the fraction-to-boundary rule (Nocedal and Wright, 16.6).
     let alpha = 1
     for (let m = 0; m < na; m++) {
@@ -199,18 +258,21 @@ const splitFixed = (feed: Float64Array, kset: KSet): Split => {
     const armijoHolds = (next: { value: number; rounding: number }) => next.value <= f0.value + armijo * alpha * slope + f0.rounding + next.rounding
     while (!armijoHolds(F(shifted(beta, alpha, step)))) {
       alpha /= 2
-      if (alpha < Number.EPSILON) throw new SplitNotConvergedError('line search found no feasible decrease')
+      if (alpha < Number.EPSILON) { tooCoarse = true; break }
     }
+    if (tooCoarse) break
     beta = shifted(beta, alpha, step)
   }
-  if (!atEdge && iterations >= maxIterations) throw new SplitNotConvergedError(`no convergence in ${maxIterations} Newton steps`)
+  // Every split that one double can settle keeps its answer to the last bit; the rest go to the page's two doubles.
+  const precise = tooCoarse || (!atEdge && iterations >= maxIterations) ? solveInTwoDoubles(z, free.map(j => Float64Array.from(active, i => kset.K[j]![i]!))) : undefined
+  if (precise !== undefined) { beta = precise.beta; iterations += precise.iterations }
   let betaSum = 0
   for (let a = 0; a < nf; a++) betaSum = betaSum + beta[a]!
   const betaOf = new Float64Array(phases)
-  for (let j = 0; j < phases; j++) betaOf[j] = j === kset.reference ? 1 - betaSum : beta[free.indexOf(j)]!
+  for (let j = 0; j < phases; j++) betaOf[j] = j === kset.reference ? precise?.reference ?? 1 - betaSum : beta[free.indexOf(j)]!
   for (let j = 0; j < phases; j++) amounts[j] = betaOf[j]! * activeTotal
   for (let m = 0; m < na; m++) {
-    const i = active[m]!, xRef = z[m]! / t(beta, m)
+    const i = active[m]!, xRef = z[m]! / (precise?.t[m] ?? t(beta, m))
     for (let j = 0; j < phases; j++) if (amounts[j]! > 0) moles[j]![i] = betaOf[j]! * kset.K[j]![i]! * xRef * activeTotal
   }
   for (const [i, j] of kset.carried) if (feed[i]! > 0) { moles[j]![i] = feed[i]!; amounts[j]! += feed[i]! }
