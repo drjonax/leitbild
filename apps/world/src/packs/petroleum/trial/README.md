@@ -141,7 +141,7 @@ The owner chose them in SL-226. `simplified` and `fine` are named in `kernel/cas
 - **Warnings in place of stops** (`kernel/properties/validity.ts`, `warnedReasons`): water below the freezing rule, a line cell full of liquid, a layer or a gas space lost, and the two weir limits. The run goes on, and World gets the signal `petroleum.validity.warning`. The values at such an edge are only roughly right, and the warning says what isn't shown. A case with a warning counts none of its keys as measured.
 - **What still stops the run at either setting:** a state outside the property table (E-8), a solver that doesn't converge, a negative amount, a value that isn't a number, and everything not built.
 - **One warning per edge and stretch.** An edge is the reason, the volume, the valve if it is in a throat, and the phase or compartment. The same edge again within 60 s is the same entry; another edge is its own entry at once.
-- **Gas blow-by is missing.** A level valve on an empty layer passes nothing. The gas that would follow the liquid out belongs to part C.
+- **Gas blow-by is missing** where Silvia runs without the parts of part C: a level valve on an empty layer passes nothing.
 
 ## 29 Dec 2026: valves, blowdown, votes and delays (part B)
 
@@ -163,3 +163,44 @@ Every valve of Silvia that the pages give a stroke now travels: position, two li
 - A failed input makes its term of a derived cause true: with shore power lost, a dead signal from the generator counts as no generator.
 - The vent request before a compressor start isn't built and counts as never given, so a blowdown valve opened by hand gives the PSD.
 - `20PA001-FAL` watches the flow of pump A (`volumeFlow.20PA001A`), which its limit is read from.
+
+## 29 Dec 2026: live simple separation (part C)
+
+`20VA001`, `20VA002`, `20VA003` and `20VA004` are joined parts with live gas pressures and levels, their level and pressure loops, valves to flare, relief valves and booster pumps. The one place where a version is chosen is `SeparationChoice` in `kernel/network/silvia/separation.ts` (`20VA002`: `simple` or `detailed`). In World: `shutdownLogic: true` with `separation: 'simple'`; `field-run --separation simple`; Silvia alone: `tools/separation-run.ts`. Without the choice Silvia runs as before. The parts step 0.1 s within each scan, also inside a long step.
+
+**Trials, never "passed"** (rf1 on the whole field, plateau for Silvia alone):
+
+| Trial | Result | Page |
+|---|---|---|
+| 10 min at the hot reference, rf1 | largest drift 0.6 % (`20PV2001`'s demand); pressures and levels under 0.03 %; no alarm | 1 % |
+| RC-03's surge, plateau | oil bay 1.685 m, interface 1.061 m, no alarm; back within 1 cm 191 s after the start | 1.684 ± 0.030; 1.061 ± 0.010; 201 ± 19 s |
+| RC-05's event, plateau, faults at 10 s | PAH 21.4 s, PAHH and PSD 24.1 s, `20XV1003` shut 26.6 s; highest 4.51 MPa; relief valve stays shut | PAH to PAHH about 2.1 s (here 2.7); 4.64 MPa |
+| The same on the whole field, rf1, faults at 60 s | PAH 88.7 s, PAHH and PSD 108.8 s, Carl-Gustaf's PSD 108.9 s, `20PA001-FAL` 109.0 s, `20XV1003` shut 111.3 s; highest 4.40 MPa | no figures |
+| RC-12's frozen reading | no alarm; `20PIC1001` controls on its own transmitter | no alarm |
+| Machine stops, plateau | to flare; peaks 4.186, 1.520 and 0.2325 MPa | 4.217, 1.521, 0.232 MPa |
+
+Gas through an empty oil bay of `20VA001` is 20.1 kg/s at the accumulated pressure of `20VA002` (page: 20.3). It is a check of the model on a small plant: the pages forbid it as a case.
+
+**What the simple separation leaves out, and what the operator therefore can't see:**
+- *Separators.* Temperature is held (its alarms never come; a reading is "not calculated") and the split of each stream is the steady state's: no flashing when pressure falls, no foam, emulsion or carry-over. Heat isn't conserved: "not measured".
+- *Coalescer and pumps.* The coalescer stays liquid-full, without a pressure of its own; the pumps have no curve and no suction pressure, so `20PT4002`'s trip and cavitation can't be shown, nor gas in a pump.
+- *Compressors (until part D).* Flow is the reference's × demand × pressure ratio, nothing when stopped. No speed, surge, recycle or restart; a stopped machine refuses the start as not built.
+- *Flare, water and neighbours.* The flare is a flow figure without back pressure or drum level. Blowdown valves show travel but pass nothing. `27VG001`'s pressure is held.
+- *Slug catcher.* The detailed one, in the field's solver. A trip of `20HA5001` isn't felt in `20VA002`, whose temperature is held.
+
+**Choices where the pages lack a rule:**
+- Constant compressibility and densities from the steady state. The gas volume is the whole free shell, the room over the oil bay included; RC-05's pressure therefore rises slower than the page's (70 against 89 kPa/s).
+- Each outlet valve has one fixed factor, so that it passes the reference flow at the reference opening.
+- The relief valves use the page's 0.84 of the blowdown orifices, since their own row has no coefficient. The two on `20VA002` and on `20VA003` count as one, at the lower set pressure.
+- A layer thins out over its last 1 % of volume: there the valve passes liquid and gas by share. Under 1 % gas space the vessel gives `gas-space-lost` and liquid leaves by its gas outlets.
+- Produced water and the flare lines leave to atmospheric pressure.
+- A shutdown valve with no flow coefficient on its page counts, in line with a control valve, only as open or shut. Where a machine, a pump or the wells set the flow, its travel scales that flow.
+- Returned liquids count as oil, and follow the gas flow of the machine they come from. The gas of `20VA003` needs both `23KA001` and `23KA002`.
+- Pumps give at most their rated flow, one or two running. `20PA001-FAL` reads pump A only.
+- `20XV1006`, `20XV1007` and `20XV2006` are decided on their pages but not in the blocks the code reads, and aren't built.
+
+**Changing `20VA002`:** from the detailed to the simple at rf1 the pressure jumps 0.4 kPa and the level 0.5 mm. At late life, Silvia alone, 8 kPa and 6 cm, since the detailed one's oil has another density there. A restored World Run journals each jump as `petroleum.restore.jump`.
+
+**Speed on this machine, whole field:** 130 to 210 times real time in calm stretches; through the trip 8 times over the whole event and 2.5 in the slowest 10 s.
+
+**Open, not from part C:** after a PSD at rf1 the field's solver stops, on the simplified settings about 115 s after the button, on `fine` after 36 s, with or without the parts. The row that doesn't settle is the energy of Carl-Gustaf's shut-in production manifold. And a restored field isn't bit for bit the unbroken one in a calm stretch, since the integrator's count of calm scans isn't saved (differences around 1e-6).
