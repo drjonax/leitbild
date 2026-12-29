@@ -133,6 +133,29 @@ const mostNegative = (amounts: Float64Array): number | undefined => {
  * is absent, and the remaining phases are split again so that every mole of feed leaves by a present phase. */
 // spec: model/phase-properties.md#online-phase-split
 export const splitOnline = (feed: Float64Array, kset: KSet): Split => {
+  const split = splitRounds(feed, kset)
+  checkLeft(feed, kset, split)
+  return split
+}
+
+const incipientSumMax = 1 + 1e-9 // xbuild:literal spec: model/phase-properties.md#online-phase-split, the end check's limit on Σ x_i K_i
+
+/** The end check of the rounds: every phase that left satisfies Σ x_i K_i ≤ 1 + 1e-9 against the phases present, x the
+ * composition the reference would have there (z_i/t_i, t_i = Σ_j β_j K_ij over the phases present, so it holds also where
+ * the reference itself left). A phase above the limit should be there: the split has no answer, it isn't put back. */
+const checkLeft = (feed: Float64Array, kset: KSet, split: Split): void => {
+  if (split.moles.every(moles => moles.some(n => n > 0))) return
+  const active = [...feed.keys()].filter(i => feed[i]! > 0 && !kset.carried.has(i))
+  const held = split.moles.map(moles => active.reduce((sum, i) => sum + moles[i]!, 0))
+  const t = active.map(i => held.reduce((sum, n, j) => (n > 0 ? sum + n * kset.K[j]![i]! : sum), 0))
+  for (let j = 0; j < held.length; j++) {
+    if (held[j]! > 0) continue
+    const incipient = active.reduce((sum, i, m) => { const K = kset.K[j]![i]!; return K > 0 ? sum + feed[i]! * K / t[m]! : sum }, 0)
+    if (!(incipient <= incipientSumMax)) throw new SplitNotConvergedError(`${kset.outletIds[j]} left the split, but its incipient mole fractions against the phases present sum to ${incipient}, above ${incipientSumMax}`)
+  }
+}
+
+const splitRounds = (feed: Float64Array, kset: KSet): Split => {
   const bound = boundAbsent(feed, kset)
   const split = bound === undefined ? splitFixed(feed, kset) : undefined
   // Of several negative amounts the most negative leaves, one phase a round; at equal amounts the first in the set's
@@ -149,7 +172,7 @@ export const splitOnline = (feed: Float64Array, kset: KSet): Split => {
     return { amounts, moles, iterations }
   }
   const reducedSet = without(kset, absent)
-  const reduced = splitOnline(feed, reducedSet)
+  const reduced = splitRounds(feed, reducedSet)
   const amounts = new Float64Array(kset.K.length)
   const moles = kset.K.map(() => new Float64Array(feed.length))
   kset.outletIds.forEach((id, j) => {

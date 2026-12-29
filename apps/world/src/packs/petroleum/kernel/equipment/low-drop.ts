@@ -2,8 +2,12 @@
 // odd cubic that matches it in value and slope at Δp_reg, so the flow is zero at zero difference with a finite slope.
 import { op01OperatingEquations } from '../../blocks/op01-operating-equations.ts'
 
+let trialLimit_Pa: number | undefined
+/** TRIAL, off by default (tools/small-tests.ts `--low-drop`): another Δp_reg for this process; no argument takes it away. */
+// spec: model/valves-and-actuators.md#low-pressure-drop-and-reverse-flow
+export const setTrialLowDropLimit = (limit_Pa?: number): void => { trialLimit_Pa = limit_Pa }
 /** Δp_reg, Pa: a numerical parameter of the page. */
-export const lowDropLimit_Pa = (): number => op01OperatingEquations.get('valveLowDropRegularisation_Pa')
+export const lowDropLimit_Pa = (): number => trialLimit_Pa ?? op01OperatingEquations.get('valveLowDropRegularisation_Pa')
 
 /** n = d ln W / d ln Δp at Δp_reg is the slope between these two multiples of it: exact for a power law, and wide enough
  * that the rounding of W doesn't show. */

@@ -364,6 +364,7 @@
     "kernel/inventory/": {
       "estimate": 350,
       "headings": [
+        "model/operating-equations.md#validity-limits",
         "model/operating-equations.md#events-and-restart-from-the-conserved-state",
         "model/operating-equations.md#initialisation-from-the-hot-reference",
         "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
@@ -680,6 +681,7 @@
         "rc47SegmentEnergyClosureError_K"
       ],
       "headings": [
+        "model/computational-design-review.md#run-validity",
         "model/hydraulics.md#hy-4-multiphase-choke",
         "model/operating-equations.md#oe-02-energy-balance-per-volume",
         "model/phase-properties.md#phase-properties-at-runtime"
@@ -977,6 +979,7 @@
         "propertyPhasePresenceMismatch_count"
       ],
       "headings": [
+        "model/computational-design-review.md#run-validity",
         "model/phase-properties.md#phase-properties-at-runtime"
       ],
       "reason": "owner D2-39 (loggedStates), code-rc52"

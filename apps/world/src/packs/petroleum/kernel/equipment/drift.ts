@@ -3,9 +3,9 @@
 // (Taitel–Dukler with Andritsos–Hanratty interfacial friction) at the line's mean state, (b) at nodes where HY-6 has no
 // root or Kelvin–Helmholtz fails; the runtime interpolates bilinearly in (ln α_l, ln |j|), and below the table's |j|
 // floor tapers s and τ linearly to zero (CDR). Riser faces take (b) Nicklin with the homogeneous wall friction of HY-2.
-// Constants and grids from blocks/line-closure-inputs.ts (D2-09). A state outside the table raises; nothing is clamped.
+// Constants and grids from blocks/line-closure-inputs.ts (D2-09). A liquid fraction or |j| outside the grid reads its
+// edge (CDR *Slip closure of the line*, `tableInterpolation`), so a line cell that dries out or runs nearly full goes on.
 import type { LineClosureInputs } from '../../blocks/line-closure-inputs.ts'
-import { ValidityEvent } from '../properties/validity.ts'
 import { standardGravity_m_per_s2 as g } from './vessel.ts'
 
 /** The phase properties the (a) table is built at: the line's mean state on `cg-wellstream` (plan-RC-47 Line). */
@@ -150,10 +150,13 @@ export const buildDriftTable = (inputs: DriftTableInputs): DriftTable => {
   return { inputs, logHoldup, logFlux, bySine }
 }
 
+/** Cell and share of x on a log grid; x outside the grid is clipped to its edge (no liquid reads the first node; the
+ * flash leaves a dry cell a liquid fraction of ±1e-14). */
 const position = (grid: readonly [number, number, number], x: number, what: string): readonly [number, number] => {
-  const u = (Math.log(x) - grid[0]) / (grid[1] - grid[0]) * (grid[2] - 1)
-  if (!(u >= 0 && u <= grid[2] - 1)) throw new ValidityEvent('outside-table', `${what} ${x} outside the HY-7 (a) table [${Math.exp(grid[0])}, ${Math.exp(grid[1])}]`)
-  const k = Math.min(Math.floor(u), grid[2] - 2)
+  if (Number.isNaN(x)) throw new Error(`unsupported: ${what} ${x} in the HY-7 (a) table`)
+  const last = grid[2] - 1
+  const u = Math.min(Math.max((Math.log(Math.max(x, 0)) - grid[0]) / (grid[1] - grid[0]) * last, 0), last)
+  const k = Math.min(Math.floor(u), last - 1)
   return [k, u - k]
 }
 

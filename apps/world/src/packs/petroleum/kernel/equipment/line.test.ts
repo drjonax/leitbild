@@ -75,6 +75,25 @@ describe('OE-14 on a riser face (Nicklin), OE-16, E-13, OE-15', () => {
   test.each(cases)('%s', (_, run, expected) => typeof expected === 'number' ? expect(run() as number).toBeCloseTo(expected, 9) : expect(run()).toEqual(expected))
 })
 
+// A cell that has lost its liquid carries none and goes on (the HY-7 table reads its edge there); one refilled from a wet
+// neighbour takes its liquid. Before the clipping the first dry seabed face stopped the run (`outside-table`).
+describe('a dry line cell on the seabed', () => {
+  const face = geometry.faces.find(f => f.faceClass === 'seabed')!
+  const table = buildDriftTable({ innerDiameter_m: rf1.innerDiameter_m, wallRoughness_m: rf1.wallRoughness_m, mean, sines: [face.sinTheta], closure })
+  const gasOnly = (pressure_Pa: number): FlashState => {
+    const wet = state(pressure_Pa), split = { ...wet.split, phases: ['gas'] as const, amounts: wet.split.amounts.slice(0, 1), moles: wet.split.moles.slice(0, 1) }, phases = wet.phases.slice(0, 1)
+    return { ...wet, gasVolumeFraction: 1, split, phases, held: { split, phases } }
+  }
+  const [dry, wet] = [gasOnly(5e6), state(4.99e6)]
+  test.each([['two dry cells', dry, dry, 1], ['dry to wet', dry, wet, 1], ['wet to dry', wet, dry, 1], ['dry to wet, flow back', dry, wet, -1]] as const)('%s: the flows and the momentum are finite, and the gas goes with the flow', (_, a, b, W) => {
+    const flux = faceFlux(face, geometry, a, b, W, table)
+    expect(Math.sign(flux.gas.component_mol_per_s[0]!)).toBe(Math.sign(W))
+    expect(Number.isFinite(flux.liquid.enthalpy_W) && Number.isFinite(faceMomentumDerivative(face, geometry, a, b, W, table))).toBe(true)
+  })
+  test('two dry cells pass no liquid', () => expect([...faceFlux(face, geometry, dry, dry, 1, table).liquid.component_mol_per_s]).toEqual([0, 0]))
+  test('a wet cell upstream gives its liquid to a dry one', () => expect(faceFlux(face, geometry, wet, dry, 1, table).liquid.component_mol_per_s[1]!).toBeGreaterThan(0))
+})
+
 describe('D2-71, D2-72: a line cell donates every phase it holds; a vessel its reported phases', () => {
   // The double's cells, each with a D-8-absent aqueous phase of 1e-6 mol of a third component (water): held, not
   // reported. Both liquid lumps then have one composition, so the face's net liquid flow has it too.

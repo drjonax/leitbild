@@ -1,7 +1,8 @@
 // The slug catcher 20VA005 (PRC, case-RC-47; interface by SE, xbuild 2026-12-12-s2): a horizontal three-phase vessel
 // with 2:1 heads and no weir, an F2 `vessel` inventory (N, U). Levels from the liquid volumes by OE-05 on the whole
 // shell with both heads (V(h) = A_seg L + π h² (3R − h)/6); level is never a state. The aqueous layer lies under the
-// condensate in the shell (no boot). E-6 (`layer-lost`) and E-7 at zero gas space (`gas-space-lost`) as at F1.
+// condensate in the shell (no boot). An absent layer has zero volume and its level at the bottom (E-14); E-7 at zero gas space
+// (`gas-space-lost`) as at F1.
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { compartmentLevel, type ShellGeometry } from './vessel.ts'
 
