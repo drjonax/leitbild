@@ -6,6 +6,13 @@ let trialLimit_Pa: number | undefined
 /** TRIAL, off by default (tools/small-tests.ts `--low-drop`): another Δp_reg for this process; no argument takes it away. */
 // spec: model/valves-and-actuators.md#low-pressure-drop-and-reverse-flow
 export const setTrialLowDropLimit = (limit_Pa?: number): void => { trialLimit_Pa = limit_Pa }
+let trialBlend_Pa: number | undefined
+/** TRIAL, off by default (tools/small-tests.ts `--blend-donor`): the pressure difference within which a line's end link
+ * carries both sides' fluid at once; no argument takes it away. */
+// spec: model/valves-and-actuators.md#low-pressure-drop-and-reverse-flow
+export const setTrialDonorBlend = (width_Pa?: number): void => { trialBlend_Pa = width_Pa }
+// spec: model/valves-and-actuators.md#low-pressure-drop-and-reverse-flow
+export const trialDonorBlend_Pa = (): number | undefined => trialBlend_Pa
 /** Δp_reg, Pa: a numerical parameter of the page. */
 export const lowDropLimit_Pa = (): number => trialLimit_Pa ?? op01OperatingEquations.get('valveLowDropRegularisation_Pa')
 

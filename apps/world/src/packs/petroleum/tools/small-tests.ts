@@ -8,14 +8,17 @@
 //   --calm-step <s>    in the calm stretches only: step length, a whole number of scans; one BDF1 step (--steps 1) or two
 //                      halves (--steps 2), the logic read at its end
 //   --low-drop <Pa>    TRIAL: the links' small-drop limit Δp_reg in place of the page's 5 Pa
+//   --blend-donor <Pa> TRIAL: within this pressure difference the line's end links carry both sides' fluid at once, smoothly
+//   --warn-freezing    TRIAL: the freezing rule warns once and the run goes on
 //   --refresh-link     TRIAL: a slow Newton whose worst rows are at one link rebuilds only that link's two volumes' columns first
 //   --max-cpu <s>      a test that has used this much computing time is cut and reported as such (300)
 //   --json <file>      the results as JSON;  --quiet  one line per test
 // Speed is simulated seconds per second of this process's CPU, for busy and calm stretches apart; the start isn't in it.
-import { setTrialLowDropLimit } from '../kernel/equipment/low-drop.ts'
+import { setTrialDonorBlend, setTrialLowDropLimit } from '../kernel/equipment/low-drop.ts'
 import { createBdf2Integrator, type Bdf2Options, type F2AdvanceReport, type F2Integrator } from '../kernel/network/integrator-f2.ts'
 import { op01SHubInlet } from '../blocks/op01-s-hub-inlet.ts'
 import type { AbsentLayer } from '../kernel/network/field.ts'
+import { setTrialFreezingWarnings } from '../kernel/properties/freezing.ts'
 import { molarMassesAtPin } from '../kernel/properties/molar-mass.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { UnsupportedError } from '../kernel/unsupported.ts'
@@ -76,7 +79,7 @@ const tests: Readonly<Record<string, SmallTest>> = {
   },
 }
 
-export interface SmallTestOptions { readonly newton: number; readonly cells: number; readonly riserCells: number; readonly steps: 1 | 2; readonly scan_s: number; readonly calmStep_s?: number | undefined; readonly maxCpu_s: number; readonly lowDrop_Pa?: number | undefined; readonly refreshLink?: boolean | undefined }
+export interface SmallTestOptions { readonly newton: number; readonly cells: number; readonly riserCells: number; readonly steps: 1 | 2; readonly scan_s: number; readonly calmStep_s?: number | undefined; readonly maxCpu_s: number; readonly lowDrop_Pa?: number | undefined; readonly blendDonor_Pa?: number | undefined; readonly warnFreezing?: boolean | undefined; readonly refreshLink?: boolean | undefined }
 class TooSlow extends Error {}
 interface Work { simulated_s: number; cpu_s: number; steps: number; newtonIterations: number; jacobianBuilds: number; linkRebuilds: number; evaluations: number }
 const noWork = (): Work => ({ simulated_s: 0, cpu_s: 0, steps: 0, newtonIterations: 0, jacobianBuilds: 0, linkRebuilds: 0, evaluations: 0 })
@@ -88,6 +91,7 @@ export interface SmallTestResult {
   readonly mass_fraction: number; readonly energy_K: number
   readonly work: Readonly<Record<Kind, Work>>; readonly states: number
   readonly samples: ReadonlyArray<Readonly<Record<string, number>>>; readonly events: ReadonlyArray<PlantEvent>; readonly absentLayers: ReadonlyArray<AbsentLayer>; readonly droppedPhases: ReadonlyArray<string>
+  readonly frozen?: { readonly t_s: number; readonly message: string } | undefined
 }
 
 const cpu = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1e6 } // xbuild:literal microseconds
@@ -101,12 +105,17 @@ export const runSmallTest = (name: string, options: SmallTestOptions): SmallTest
   if (test === undefined) throw new Error(`no small test ${name}; there are ${Object.keys(tests).join(', ')}`)
   let kind: Kind = 'busy'
   setTrialLowDropLimit(options.lowDrop_Pa)
+  setTrialDonorBlend(options.blendDonor_Pa)
+  let frozen: { readonly t_s: number; readonly message: string } | undefined
+  let freezingAt = (): number => 0
+  setTrialFreezingWarnings(options.warnFreezing === true ? message => { frozen ??= { t_s: freezingAt(), message } } : undefined)
   const start0 = cpu()
   const plant = buildSmallPlant({ line: test.line, seabedCells: options.cells, riserCells: options.riserCells, newtonFactor: options.newton, limits: test.limits, integrator: newton => {
     const at = (scanPeriod_s: number) => createBdf2Integrator({ scanPeriod_s, stepsPerScan: options.steps, newton, trialRefreshLink: options.refreshLink } satisfies Bdf2Options)
     const busy = at(options.scan_s)
     return options.calmStep_s === undefined ? busy : switching(busy, at(options.calmStep_s), () => kind === 'calm')
   } })
+  freezingAt = () => plant.field.time_s()
   const start_cpu_s = cpu() - start0, { field } = plant, M = molarMassesAtPin()
   const kg = (mol: ArrayLike<number>) => { let s = 0; for (let i = 0; i < mol.length; i++) s += mol[i]! * M[i]!; return s }
 
@@ -154,7 +163,7 @@ export const runSmallTest = (name: string, options: SmallTestOptions): SmallTest
     stop = { t_s: round(field.time_s(), 6), reason: error instanceof ValidityEvent ? error.reasonId : error instanceof TooSlow ? 'too-slow' : 'unsupported', message: error.message } // xbuild:literal report digits
     sample()
   }
-  return { test: name, what: test.what, shows: test.shows, options, finished: stop === undefined, stop, simulated_s: field.time_s(), end_s, start_cpu_s, mass_fraction, energy_K: energy_J / kelvin, work, states: field.system.size, samples, events: plant.events, absentLayers: field.absentLayers(), droppedPhases: field.droppedPhases() }
+  return { test: name, what: test.what, shows: test.shows, options, finished: stop === undefined, stop, simulated_s: field.time_s(), end_s, start_cpu_s, mass_fraction, energy_K: energy_J / kelvin, work, states: field.system.size, samples, events: plant.events, absentLayers: field.absentLayers(), droppedPhases: field.droppedPhases(), frozen }
 }
 
 const speed = (w: Work) => (w.cpu_s > 0 ? round(w.simulated_s / w.cpu_s, 3) : NaN) // xbuild:literal report digits
@@ -167,18 +176,19 @@ export const describeResult = (r: SmallTestResult, quiet: boolean): string => {
   for (const e of r.events) lines.push(`  ${e.t_s.toFixed(1).padStart(8)} s  ${e.kind.padEnd(7)}  ${e.what}`) // xbuild:literal report width
   for (const a of r.absentLayers) lines.push(`  ${a.t_s.toFixed(1).padStart(8)} s  absent   ${a.phase} in ${a.volumeId} (${a.reason})`) // xbuild:literal report width
   if (r.droppedPhases.length > 0) lines.push(`  INVALID RUN, phases dropped from the balance: ${r.droppedPhases.join(', ')}`)
+  if (r.frozen !== undefined) lines.push(`  ${r.frozen.t_s.toFixed(1).padStart(8)} s  warning  freezing: ${r.frozen.message}`) // xbuild:literal report width
   const keys = Object.keys(r.samples[0]!)
   lines.push(`  ${keys.join(' | ')}`, ...r.samples.map(s => `  ${keys.map(k => s[k]).join(' | ')}`))
   return lines.join('\n')
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2), names: string[] = [], given = new Map<string, string>(), flags = new Set(['--quiet', '--list', '--refresh-link'])
-  const known = new Set(['--newton', '--cells', '--riser-cells', '--steps', '--scan', '--calm-step', '--max-cpu', '--low-drop', '--json', ...flags])
+  const args = process.argv.slice(2), names: string[] = [], given = new Map<string, string>(), flags = new Set(['--quiet', '--list', '--refresh-link', '--warn-freezing'])
+  const known = new Set(['--newton', '--cells', '--riser-cells', '--steps', '--scan', '--calm-step', '--max-cpu', '--low-drop', '--blend-donor', '--json', ...flags])
   for (let i = 0; i < args.length; i++) { const a = args[i]!; if (!a.startsWith('--')) names.push(a); else if (!known.has(a)) throw new Error(`unknown option ${a}`); else given.set(a, flags.has(a) ? '' : args[++i]!) }
   if (given.has('--list')) { for (const [name, t] of Object.entries(tests)) console.log(`${name}: ${t.what}; shows ${t.shows}`); process.exit(0) }
   const number = (flag: string, otherwise: number) => { const v = given.has(flag) ? Number(given.get(flag)) : otherwise; if (!(v > 0)) throw new Error(`${flag} ${given.get(flag)}`); return v }
-  const options: SmallTestOptions = { newton: number('--newton', 1), cells: number('--cells', 3), riserCells: number('--riser-cells', 2), steps: number('--steps', 2) as 1 | 2, scan_s: number('--scan', 0.1), maxCpu_s: number('--max-cpu', 300), ...(given.has('--low-drop') ? { lowDrop_Pa: number('--low-drop', 1) } : {}), ...(given.has('--refresh-link') ? { refreshLink: true } : {}), ...(given.has('--calm-step') ? { calmStep_s: number('--calm-step', 1) } : {}) } // xbuild:literal the defaults of the tests
+  const options: SmallTestOptions = { newton: number('--newton', 1), cells: number('--cells', 3), riserCells: number('--riser-cells', 2), steps: number('--steps', 2) as 1 | 2, scan_s: number('--scan', 0.1), maxCpu_s: number('--max-cpu', 300), ...(given.has('--low-drop') ? { lowDrop_Pa: number('--low-drop', 1) } : {}), ...(given.has('--warn-freezing') ? { warnFreezing: true } : {}), ...(given.has('--blend-donor') ? { blendDonor_Pa: number('--blend-donor', 1) } : {}), ...(given.has('--refresh-link') ? { refreshLink: true } : {}), ...(given.has('--calm-step') ? { calmStep_s: number('--calm-step', 1) } : {}) } // xbuild:literal the defaults of the tests
   const results = (names.length === 0 ? Object.keys(tests) : names).map(name => { const r = runSmallTest(name, options); console.log(describeResult(r, given.has('--quiet'))); return r })
   if (given.has('--json')) await Bun.write(given.get('--json')!, JSON.stringify(results, undefined, 1))
 }

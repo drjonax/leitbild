@@ -14,7 +14,7 @@ import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { chokeTravelDerivative, createLawMonitor, createStartBranches, travelAtScan } from '../equipment/choke.ts'
 import { bracketedRoot, buildDriftTable, type DriftTable } from '../equipment/drift.ts'
 import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, switchesLaw, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters, type LinkSide } from '../equipment/line.ts'
-import { lowDropLimit_Pa, type LinkDrop } from '../equipment/low-drop.ts'
+import { lowDropLimit_Pa, trialDonorBlend_Pa, type LinkDrop } from '../equipment/low-drop.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
@@ -103,7 +103,7 @@ export const createLineF2 = (config: {
     const dropOf = (a: number, b: number, shut = false): LinkDrop => ({ drop_Pa: shut ? 0 : a - b, limit_Pa: lowDropLimit_Pa() })
     last = {
       from: head.flow, to: tail.flow, sources: [head.source, tail.source], gmf: [head.gasMassFraction, tail.gasMassFraction], loss, closed, closedFrom,
-      drops: [dropOf(ends.from.state.pressure_Pa, views[0]!.state.pressure_Pa, closedFrom), dropOf(views[N - 1]!.state.pressure_Pa, ends.to.state.pressure_Pa, closed)],
+      drops: trialDonorBlend_Pa() !== undefined ? [] : [dropOf(ends.from.state.pressure_Pa, views[0]!.state.pressure_Pa, closedFrom), dropOf(views[N - 1]!.state.pressure_Pa, ends.to.state.pressure_Pa, closed)],
     }
     return { from: negate(head.flow), to: tail.flow }
   }

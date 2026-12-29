@@ -33,6 +33,12 @@ export const presenceOf = (beta: number): 'present' | 'boundary' | 'absent' =>
 export const isBelowFreezingAqueousNode = (nodeTemperature_K: number, baseAqueousBeta: number | undefined): boolean =>
   nodeTemperature_K < freezingRule.temperature_K && baseAqueousBeta !== undefined && baseAqueousBeta >= freezingRule.presentBeta_mol_per_mol
 
+let trialWarnings: ((message: string) => void) | undefined
+/** TRIAL, off by default (tools/small-tests.ts `--warn-freezing`): the freezing rule warns and the run goes on, with liquid
+ * water's properties below the freezing temperature; no argument takes it away. */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const setTrialFreezingWarnings = (warn?: (message: string) => void): void => { trialWarnings = warn }
+
 /** Below `#freezingTemperature_K` a state raises `aqueous-freezing` when its own split's aqueous β (aqueous moles over
  * all moles, ions included) is at least `#freezingAqueousBeta_mol_per_mol`, or when its water mole fraction over all
  * components, ions included, is at least `#freezingWaterContent_mol_per_mol` in a cell with a `belowFreezingAqueous`
@@ -45,9 +51,9 @@ export const assertFreezingRule = (feed: Float64Array, kset: StateKSet, split: P
   const where = `cell [${kset.cell.join(', ')}, ${kset.familyId}] at ${kset.temperature_K} K, below op01-property-method#freezingTemperature_K ${freezingRule.temperature_K} K`
   const aqueous = split.phases.indexOf('aqueous')
   const beta = aqueous < 0 ? 0 : split.amounts[aqueous]! / total
-  if (beta >= freezingRule.aqueousBeta_mol_per_mol) throw new ValidityEvent('aqueous-freezing', `aqueous β ${beta} ≥ op01-property-method#freezingAqueousBeta_mol_per_mol ${freezingRule.aqueousBeta_mol_per_mol} in ${where}`)
+  if (beta >= freezingRule.aqueousBeta_mol_per_mol) { const message = `aqueous β ${beta} ≥ op01-property-method#freezingAqueousBeta_mol_per_mol ${freezingRule.aqueousBeta_mol_per_mol} in ${where}`; if (trialWarnings === undefined) throw new ValidityEvent('aqueous-freezing', message); trialWarnings(message) }
   if (!kset.belowFreezingAqueousCorner) return
   if (kset.water === undefined) throw new Error(`unsupported: the component set has no water to test the freezing rule in ${where}`)
   const water = feed[kset.water]! / total
-  if (water >= freezingRule.waterContent_mol_per_mol) throw new ValidityEvent('aqueous-freezing', `water mole fraction ${water} ≥ op01-property-method#freezingWaterContent_mol_per_mol ${freezingRule.waterContent_mol_per_mol} in ${where}, a cell with a belowFreezingAqueous corner`)
+  if (water >= freezingRule.waterContent_mol_per_mol) { const message = `water mole fraction ${water} ≥ op01-property-method#freezingWaterContent_mol_per_mol ${freezingRule.waterContent_mol_per_mol} in ${where}, a cell with a belowFreezingAqueous corner`; if (trialWarnings === undefined) throw new ValidityEvent('aqueous-freezing', message); trialWarnings(message) }
 }

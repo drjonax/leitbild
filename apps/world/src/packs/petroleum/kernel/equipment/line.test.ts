@@ -11,8 +11,9 @@ import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import { loadPropertyTableS2, s2PropertyFace } from '../properties/table-s2/adapter.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
+import { setTrialDonorBlend } from './low-drop.ts'
 import { buildDriftTable, homogeneousFriction } from './drift.ts'
-import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, seriesXT, type LineParameters, switchesLaw } from './line.ts'
+import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, seriesXT, type LineParameters, switchesLaw } from './line.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':').slice(0, 2).join(':') } }
 const rf1: LineParameters = {
@@ -223,5 +224,25 @@ describe('CR-39, *Series links*, rules 1 and 4: the gas form of a choke with ele
     const mid = share(0.85), full = flow(mid, 4e6).kg_per_s, hem = flow(mid, 4e6, 'line-cell', 'hy4-hem-subcritical').kg_per_s
     expect(full).not.toBe(hem)
     expect(Math.abs(full / hem - 1)).toBeLessThan(0.1)
+  })
+})
+
+describe('TRIAL --blend-donor: the two streams of an end link near zero difference', () => {
+  const components = op01FluidBasis.get('components') as ReadonlyArray<string>, face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.C.rf1-multiphase-pipeline')
+  const settings = { tolerance: 1e-12, maxIterations: 40 }, link = lineEndLink(geometry, 'from', 'V', { tag: 'L', characteristic: 'quick-opening', flowCoefficientMax_m2: 0.29 })
+  const side = (p: number, wet: boolean) => ({ state: stateAtPT(face, Float64Array.from(components, c => ({ methane: 0.9, 'n-pentane': wet ? 0.1 : 0 })[c] ?? 0), p, 290, false), face, donor: 'vessel' as const })
+  const at = (d: number) => endLinkFlowEitherWay(link, side(5e6 + d, true), side(5e6, false), 1, settings).flow
+  const pentane = components.indexOf('n-pentane')
+  test('it meets the one-way law at ±width, and has one slope at zero where the law has two', () => {
+    const slope = (h: number) => (at(h).enthalpy_W - at(0).enthalpy_W) / h
+    const [plain, plainWidth] = [slope(0.01) / slope(-0.01), at(100).enthalpy_W]
+    setTrialDonorBlend(100)
+    try {
+      expect(at(100 - 1e-6).enthalpy_W / plainWidth).toBeCloseTo(1, 6)
+      expect(Math.abs(plain - 1)).toBeGreaterThan(0.05)
+      expect(slope(0.01) / slope(-0.01)).toBeCloseTo(1, 3)
+      // the dry side holds no pentane, so none comes from it, whichever way the net flow goes
+      expect(at(-50).component_mol_per_s[pentane]!).toBeGreaterThan(0)
+    } finally { setTrialDonorBlend() }
   })
 })
