@@ -45,7 +45,7 @@ export interface ImplicitKernelSystem extends KernelSystem {
   readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined
   /** TRIAL (`trialLongStep`): what the logic and the on/off valves stand at after a scan; a changed `state` ends a long step
    * there, and none starts while an on/off valve strokes (`moving`). */
-  readonly discrete?: ((t_s: number) => { readonly state: string; readonly moving: boolean }) | undefined
+  readonly discrete?: (() => { readonly state: string; readonly moving: boolean }) | undefined
   /** TRIAL (`trialLongStep`): the step last accepted holds only to (t, y), the scan at which something changed. */
   readonly cut?: ((t_s: number, y: Float64Array) => void) | undefined
   /** The phases present and α^g per volume at the last derivative evaluation (E-1 counts, E-13's minimum over the
@@ -381,8 +381,8 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       let stopped = stopsAt(y)
       let scans = 0, steps = 0
       /** Whether anything changed since it was last asked: then the calm starts anew. */
-      const changed = (t: number): boolean => {
-        const now = system.discrete!(t), other = now.state !== calm.state
+      const changed = (): boolean => {
+        const now = system.discrete!(), other = now.state !== calm.state
         calm.state = now.state
         if (other || now.moving) Object.assign(calm, { scans: 0, next: 2, rate: undefined }) // xbuild:literal trial, as above
         return other || now.moving
@@ -413,7 +413,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
             system.scan(t)
             scans++
             y = Float64Array.from(system.state())
-            const other = changed(t) || y.some((v, i) => v !== here[i])
+            const other = changed() || y.some((v, i) => v !== here[i])
             if (!other) calm.scans++
             if (other && k < m) { longSteps.cut++; system.cut?.(t, here); calm.rate = undefined; return k }
           }
@@ -424,7 +424,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         Object.assign(calm, { scans: 0, next: 2, rate: undefined }) // xbuild:literal trial, as above
         return 0
       }
-      if (long !== undefined) changed(from_s)
+      if (long !== undefined) changed()
       for (let s = index(from_s) + 1; s <= index(to_s); s++) {
         if (long !== undefined && calm.scans >= long.calmScans && s < index(to_s)) {
           const covered = longStep(s - 1, index(to_s) - s + 1)
@@ -471,7 +471,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
         y = Float64Array.from(system.state())
         const stops = stopsAt(y)
         if (stops !== stopped) { stopped = stops; c.J = undefined; d.refreshes.event++ }
-        if (long !== undefined && !changed(s * scanPeriod_s)) calm.scans++
+        if (long !== undefined && !changed()) calm.scans++
       }
       const phaseAppearance = [...appearance].map(([volumeId, count]) => ({ volumeId, count }))
       return { steps, restarts: scans, scans, diagnostics: { ...d, ...(options.trialRefreshLink === true ? { linkRebuilds } : {}), ...(long === undefined ? {} : { longSteps }), phaseAppearance, minimumGasFraction, ...(substances.length === 0 ? {} : { leftOut: leftOut.report() }) } }

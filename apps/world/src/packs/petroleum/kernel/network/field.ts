@@ -20,6 +20,7 @@ import type { F2AdvanceReport, F2Integrator, JacobianPattern, SavedIteration } f
 import { loadTraces, saveTraces } from '../properties/traces.ts'
 import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
 import type { F2Connection } from './subsystem-f2-line.ts'
+import { standingOf } from './calm-f2.ts'
 import { fieldStream, type F2Platform, type F2Steady, type HandValve, type PatternBlock, type ProducerStep, type SegmentBalance } from './subsystem-f2.ts'
 
 export interface PortConnection {
@@ -351,15 +352,8 @@ export const createConnectedField = (
       if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s); dropped.add(last.states); logAbsent(t_s) }
       if (!starting) for (const o of observers) o.accepted?.(t_s, x)
     },
-    // TRIAL (the integrator's `trialLongStep`), after a scan at t_s.
-    discrete: t_s => {
-      const all = parts.map(part => {
-        if (part.steady.discrete !== undefined) return part.steady.discrete()
-        const s = part.steady.safety?.()
-        return { state: s === undefined ? '' : JSON.stringify(s), moving: s?.valves.some(v => v.commanded_s !== undefined && v.command !== 'held' && !((v.command === 'closed' ? v.closed_s : v.opened_s)! <= t_s)) ?? false }
-      })
-      return { state: all.map(a => `${a.state} ${a.moving}`).join('|'), moving: all.some(a => a.moving) }
-    },
+    // TRIAL (the integrator's `trialLongStep`).
+    discrete: () => { const all = platforms.map(standingOf); return { state: all.map(a => `${a.state} ${a.moving}`).join('|'), moving: all.some(a => a.moving) } },
     cut: (t_s, x) => { for (const o of observers) o.cut?.(t_s, x) },
     // The log's evaluation is itself a read: every part's state and warm start are put back after it, so logging changes
     // no later evaluation (a run and a query of it take the same path).
