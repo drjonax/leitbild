@@ -270,15 +270,17 @@ export const hemChokeFlux = (ps: PsFlash, inlet: Mixture, downstream_Pa: number)
   return { flux_kg_per_m2_s: hemFlux(ps, inlet, inlet.pressure_Pa * (1 - hemCriticalRatio(ps, inlet, x))), regime: 'hy4-hem-critical' }
 }
 
-/** Subcritical HEM mass flow at an end link, kg/s: C_dA_t = C/√2 (W2-14) times G(p_2). A drop where G no longer rises
- * at p_2 (critical: plan-RC-13) raises; the rise test decides, no search bound (D2-21, REL). */
+/** Subcritical HEM mass flow at an end link, kg/s: C_dA_t = min(C/√2, `bore_m2`) (W2-14; the bore only where no element
+ * of the link has an x_T, *Series links* rule 3) times G(p_2). A drop where G no longer rises at p_2 (critical:
+ * plan-RC-13) raises; the rise test decides, no search bound (D2-21, REL). */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number): number => {
+// spec: model/valves-and-actuators.md#series-links
+export const hemFlow = (ps: PsFlash, inlet: Mixture, C_m2: number, downstream_Pa: number, bore_m2 = Infinity): number => {
   const x = (inlet.pressure_Pa - downstream_Pa) / inlet.pressure_Pa
   if (!(x > 0)) return unsupported('plan-RC-13 (link reverse flow)', `HEM drop ratio ${x}`)
   const G2 = hemFlux(ps, inlet, downstream_Pa)
   if (!rises(ps, inlet, downstream_Pa, G2)) return unsupported('plan-RC-13 (HEM critical at a link)', `G no longer rises at drop ratio ${x}`)
-  return C_m2 / Math.SQRT2 * G2
+  return Math.min(C_m2 / Math.SQRT2, bore_m2) * G2
 }
 
 /** D2-15 per link: min and max gas mass fraction and every crossing of 0.8 with its step; a crossing flags the run. */

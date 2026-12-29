@@ -50,6 +50,8 @@ export interface EndLink {
   readonly pressureDropRatioFactor_fraction?: number | undefined
   readonly pipeLength_m: number
   readonly pipeCoefficient_m2: number
+  /** The line bore's area, m2: the largest throat of a link without x_T (*Series links*, rule 3). */
+  readonly boreArea_m2: number
   /** C of the elements in series at full travel, m2. */
   readonly seriesCoefficient_m2: number
   readonly throatArea: 'C/sqrt2 (W2-14)'
@@ -116,7 +118,7 @@ export const lineEndLink = (geometry: LineGeometry, end: 'from' | 'to', volumeId
   const pipeCoefficient_m2 = geometry.area_m2 * Math.sqrt(2 / K)
   return {
     end, valveTag: valve.tag, volumeId, characteristic: valve.characteristic, valveCoefficientMax_m2: valve.flowCoefficientMax_m2, pressureDropRatioFactor_fraction: valve.pressureDropRatioFactor_fraction,
-    pipeLength_m, pipeCoefficient_m2, seriesCoefficient_m2: (valve.flowCoefficientMax_m2 ** -2 + pipeCoefficient_m2 ** -2) ** (-1 / 2), throatArea: 'C/sqrt2 (W2-14)',
+    pipeLength_m, pipeCoefficient_m2, boreArea_m2: geometry.area_m2, seriesCoefficient_m2: (valve.flowCoefficientMax_m2 ** -2 + pipeCoefficient_m2 ** -2) ** (-1 / 2), throatArea: 'C/sqrt2 (W2-14)',
   }
 }
 
@@ -222,7 +224,7 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
   if (C > 0 && p2 > p1) return unsupported('plan-RC-13 (link reverse flow)', `${link.valveTag} at Δp ${p1 - p2}`)
   // At and above Δp_reg the law reads p_2 itself, not p_1 less the drop, so that nothing there changes by a digit.
   const downstreamAt = (drop: number) => (drop === p1 - p2 ? p2 : p1 - drop)
-  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = lowDropFlow(p1 - p2, drop => hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut)), mix, C, downstreamAt(drop)))
+  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = lowDropFlow(p1 - p2, drop => hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut)), mix, C, downstreamAt(drop), switchesLaw(link) ? undefined : link.boreArea_m2))
   else if (C > 0) {
     if (link.pressureDropRatioFactor_fraction === undefined || Number.isFinite(link.pipeCoefficient_m2)) return unsupported('CR-39 (x_T of a link series)', `the gas form on ${link.valveTag} at gas mass fraction ${mix.gasMassFraction}`)
     const gamma = upstream.face.gasGammaAt(p1, upstream.state.temperature_K).gamma

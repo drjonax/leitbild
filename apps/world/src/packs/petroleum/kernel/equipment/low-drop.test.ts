@@ -26,7 +26,7 @@ describe('an end link either way', () => {
   const N = Float64Array.from([0.005943459469997262, 0.029717346899986324, 0.7830513764796405, 0.07429326809996563, 0.03566077659998351, 0.006934037699996806, 0.011886958499994514, 0.004457602029997939, 0.004952881239997713, 0.01761756409999186, 0.0008, 0.0004, 0.0002, 0.0001, 0.00005, 0.00002, 0.00001, 0.012, 0.006, 0, 0, 0])
   const face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.CG.production-manifold')
   const settings = { tolerance: 1e-10, maxIterations: 50 }
-  const link: EndLink = { end: 'from', valveTag: 'ESDV', volumeId: 'V', characteristic: 'open', valveCoefficientMax_m2: 0.2, pressureDropRatioFactor_fraction: undefined, pipeLength_m: 1, pipeCoefficient_m2: 0.5, seriesCoefficient_m2: 0.18, throatArea: 'C/sqrt2 (W2-14)' } as unknown as EndLink
+  const link: EndLink = { end: 'from', valveTag: 'ESDV', volumeId: 'V', characteristic: 'open', valveCoefficientMax_m2: 0.2, pressureDropRatioFactor_fraction: undefined, pipeLength_m: 1, pipeCoefficient_m2: 0.5, boreArea_m2: 1, seriesCoefficient_m2: 0.18, throatArea: 'C/sqrt2 (W2-14)' } as unknown as EndLink
   const travelLink = { ...link, characteristic: 'linear' } as EndLink
   const at = (p: number, donor: LinkSide['donor'] = 'vessel'): LinkSide => ({ state: stateAtPT(face, N, p, 289.96, true), face, donor })
   const p = 6.6e6, flow = (a: LinkSide, b: LinkSide) => endLinkFlowEitherWay(travelLink, a, b, 1, settings, () => 'hy4-hem-subcritical')
