@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SafetyArming } from '../logic/safety-node.ts'
 import type { WriteCommand } from './subsystem.ts'
 import type { F2Platform } from './subsystem-f2.ts'
-import { carlGustaf, cgArming, close, open, press, reset, silvia, silviaArming, stack, wells } from './subsystem-f2-operator.fixture.ts'
+import { carlGustaf, cgArming, close, open, press, reset, silvia, silviaArming, stack, wells } from './subsystem-f2-operator.fixture.test.ts'
 
 describe('alarms of a running platform', () => {
   test('without safety nodes the line\'s high pressure is announced, acknowledged at the next scan, and returns', () => {

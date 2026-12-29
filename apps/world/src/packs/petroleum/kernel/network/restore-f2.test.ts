@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createCheckpointStore } from '../../runtime/checkpoint.ts'
 import type { ConnectedField, F2RestorePoint } from './field.ts'
-import { carlGustaf, cgArming, close, press, silvia, silviaArming, stack } from './subsystem-f2-operator.fixture.ts'
+import { carlGustaf, cgArming, close, press, silvia, silviaArming, stack } from './subsystem-f2-operator.fixture.test.ts'
 
 /** The process values agree to the flash's rounding (its warm starts are the field's to restore); the logic exactly. */
 const same = (a: { truth: () => unknown }, b: { truth: () => unknown }) => {

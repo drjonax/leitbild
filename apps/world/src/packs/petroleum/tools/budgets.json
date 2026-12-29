@@ -415,6 +415,7 @@
     "kernel/logic/controllers.ts": {
       "estimate": 170,
       "headings": [
+        "control/loops-separation.md#trip-law-a-floor",
         "control/loops-hub-inlet.md#loops-of-the-hub-inlet",
         "control/loops-separation.md#level-and-interface-loops",
         "control/loops-separation.md#selected-values",

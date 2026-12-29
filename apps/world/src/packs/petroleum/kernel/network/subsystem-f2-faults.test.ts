@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
 import { createSignalFaults } from '../measurement/faults.ts'
 import { createMeasurement } from '../measurement/measurement.ts'
-import { carlGustaf, cgArming, close, open, press, reset, scan, silvia, silviaArming, stack } from './subsystem-f2-operator.fixture.ts'
+import { carlGustaf, cgArming, close, open, press, reset, scan, silvia, silviaArming, stack } from './subsystem-f2-operator.fixture.test.ts'
 
 const signal = (tagId: string) => (op01SignalsS2.get('signals') as ReadonlyArray<Record<string, unknown>>).find(r => r.tagId === tagId)! as { rangeLow_si: number; rangeHigh_si: number }
 const span = (tagId: string) => signal(tagId).rangeHigh_si - signal(tagId).rangeLow_si

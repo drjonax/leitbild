@@ -23,7 +23,7 @@ const events = (field: ConnectedField, name: string) => field.subscribe(e => say
 const view = (field: ConnectedField) => field.subsystems.map(p => p.truth())
 
 const a = build(); events(a, 'unbroken'); a.arm(healthyArming())
-const silvia = part(a, 's1-train'), cg = part(a, 'none')
+const silvia = part(a, 'silvia-hub-f2'), cg = part(a, 'cg-wells-f2')
 a.advance(before_s / 3) // xbuild:literal tool: a third of the way, half and the save
 done('level set point', silvia.write('OP01.S.20LIC5001', { kind: 'set-point', value: 0.95 })) // xbuild:literal tool: a value in the loop's range
 done('a drifting transmitter', silvia.fault!({ tag: 'OP01.S.20LT5001', fault: 'drift', size: 2.8e-5 })) // xbuild:literal tool: a size in the instrument's range
