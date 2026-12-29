@@ -6,7 +6,7 @@
 // the element is closed, zero flow at any Δp, no flow law evaluated; above 0 its C f(h) enters its link's series
 // (`onOffCoefficient`). Commands leave at a scan and a full stroke is a whole number of scan periods (the guard), so a
 // full stroke ends on a scan, where the integrator already restarts (BDF1, history discarded); a reversed one is read at
-// the scan after its end. De-energise drives to the fail end, energise away from it. XGL from travel; XGH cut.
+// the scan after its end. De-energise drives to the fail end, energise away from it. XGL and XGH from travel.
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SEsdSegmentsS5 } from '../../blocks/op01-s-esd-segments-s5.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
@@ -28,6 +28,7 @@ export interface OnOffValve {
   /** Absent on 20XV5007's row: that valve adds no resistance while open. */
   readonly flowCoefficientMax_m2?: number | undefined
   readonly limitSwitchClosedTravel_fraction?: number | undefined
+  readonly limitSwitchOpenTravel_fraction?: number | undefined
   readonly label: typeof onOffLabel
 }
 
@@ -37,7 +38,7 @@ export type OnOffCommand = 'open' | 'closed' | 'held'
 export interface OnOffState { readonly travelAtCommand: number; readonly command: OnOffCommand; readonly at_s: number }
 
 /** A valve's record for the receipt and the case measures (closed-form instants, not scan-quantised). */
-export interface OnOffValveRecord { readonly tag: string; readonly command: OnOffCommand; readonly commanded_s?: number | undefined; readonly opened_s?: number | undefined; readonly closed_s?: number | undefined; readonly xgl_s?: number | undefined; readonly label: typeof onOffLabel }
+export interface OnOffValveRecord { readonly tag: string; readonly command: OnOffCommand; readonly commanded_s?: number | undefined; readonly opened_s?: number | undefined; readonly xgh_s?: number | undefined; readonly closed_s?: number | undefined; readonly xgl_s?: number | undefined; readonly label: typeof onOffLabel }
 
 // Grid instants (k × scan) and command + stroke are two roundings of one instant: they agree within this slack.
 const gridSlack = 1e-9 // xbuild:literal numerical: relative float slack on grid instants, not a plant value
@@ -56,8 +57,8 @@ export const onOffValveOf = (tag: string): OnOffValve => {
   const row = rows[0]!
   const stroke = (key: string): number => typeof row[key] === 'number' && row[key] > 0 ? row[key] : unsupported('code-on-off-valve', `${tag}.${key} (absent or not positive)`)
   const failAction = failActions.find(f => f === row.failAction) ?? unsupported('code-on-off-valve', `${tag}.failAction ${String(row.failAction)}`)
-  const xgl = row.limitSwitchClosedTravel_fraction, C = row.flowCoefficientMax_m2
-  return { tag, strokeTimeOpen_s: stroke('strokeTimeOpen_s'), strokeTimeClose_s: stroke('strokeTimeClose_s'), failAction, characteristic: String(row.characteristic), flowCoefficientMax_m2: typeof C === 'number' ? C : undefined, limitSwitchClosedTravel_fraction: typeof xgl === 'number' ? xgl : undefined, label: onOffLabel }
+  const xgl = row.limitSwitchClosedTravel_fraction, xgh = row.limitSwitchOpenTravel_fraction, C = row.flowCoefficientMax_m2
+  return { tag, strokeTimeOpen_s: stroke('strokeTimeOpen_s'), strokeTimeClose_s: stroke('strokeTimeClose_s'), failAction, characteristic: String(row.characteristic), limitSwitchOpenTravel_fraction: typeof xgh === 'number' ? xgh : undefined, flowCoefficientMax_m2: typeof C === 'number' ? C : undefined, limitSwitchClosedTravel_fraction: typeof xgl === 'number' ? xgl : undefined, label: onOffLabel }
 }
 
 /** The guard: each stroke time is a whole number of `scanPeriod_s` (within floating-point slack), else `unsupported`
@@ -111,13 +112,20 @@ export const onOffXgl = (valve: OnOffValve, state: OnOffState, t_s: number): boo
   return state.command === 'closed' ? reached(instantOf(valve, state, travel), t_s) : onOffTravel(valve, state, t_s) <= travel
 }
 
-/** The record: the closed-form instants after the last command of travel 0 and XGL, or of travel 1. */
+/** The open limit switch (`<tag>.BCH`): travel ≥ `limitSwitchOpenTravel_fraction`; a valve without XGH refuses. */
+// spec: model/valves-and-actuators.md#switches
+export const onOffXgh = (valve: OnOffValve, state: OnOffState, t_s: number): boolean => {
+  const travel = valve.limitSwitchOpenTravel_fraction ?? unsupported('code-on-off-valve', `the XGH of ${valve.tag} (no open limit switch on its row)`)
+  return state.command === 'open' ? reached(instantOf(valve, state, travel), t_s) : onOffTravel(valve, state, t_s) >= travel
+}
+
+/** The record: the closed-form instants after the last command of travel 0 and XGL, or of travel 1 and XGH. */
 // spec: model/valves-and-actuators.md#switches
 export const onOffRecord = (valve: OnOffValve, state: OnOffState): OnOffValveRecord => {
   const base: OnOffValveRecord = { tag: valve.tag, command: state.command, label: onOffLabel }
   if (state.command === 'held') return { ...base, commanded_s: state.at_s }
-  if (state.command === 'open') return state.travelAtCommand === 1 ? base : { ...base, commanded_s: state.at_s, opened_s: instantOf(valve, state, 1) }
-  const xgl = valve.limitSwitchClosedTravel_fraction
+  const { limitSwitchClosedTravel_fraction: xgl, limitSwitchOpenTravel_fraction: xgh } = valve
+  if (state.command === 'open') return state.travelAtCommand === 1 ? base : { ...base, commanded_s: state.at_s, opened_s: instantOf(valve, state, 1), xgh_s: xgh === undefined ? undefined : instantOf(valve, state, xgh) }
   return { ...base, commanded_s: state.at_s, closed_s: instantOf(valve, state, 0), xgl_s: xgl === undefined ? undefined : instantOf(valve, state, xgl) }
 }
 

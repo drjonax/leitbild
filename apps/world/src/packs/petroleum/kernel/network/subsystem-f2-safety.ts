@@ -8,7 +8,7 @@
 // expansion, SV-04): a pattern, or a tag the platform does not model, is not modelled here and the node refuses it
 // unless logic-only (SP-01). Arming: the node's share of the arming is `armingOn`'s alone (SV-01), the transmitters
 // bound are `tripBindingsOf` under the part's fidelity (SV-02), on one measurement its loops read too (SV-07).
-import { onOffCoefficient, onOffCommand, onOffRecord, onOffTravel, onOffValveOf, onOffXgl, assertWholeStroke, type OnOffState, type OnOffValve, type OnOffValveRecord } from '../equipment/on-off-valve.ts'
+import { onOffCoefficient, onOffCommand, onOffRecord, onOffTravel, onOffValveOf, onOffXgh, onOffXgl, assertWholeStroke, type OnOffState, type OnOffValve, type OnOffValveRecord } from '../equipment/on-off-valve.ts'
 import type { HeaterTrip } from '../equipment/heater.ts'
 import type { PartFidelity } from '../logic/ce.ts'
 import type { FinalElementRecord, PlatformTemplate } from '../logic/levels.ts'
@@ -65,8 +65,9 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
     },
     status: (terminal, t_s) => {
       atNow(`the status ${terminal}`, t_s)
-      const tag = terminal.endsWith('.BCL') ? terminal.slice(0, -'.BCL'.length) : unsupported('a later case', `the terminal ${terminal}`)
-      return onOffXgl(valveOf(tag), states.get(tag)!, t_s)
+      const made = terminal.endsWith('.BCL') ? onOffXgl : terminal.endsWith('.BCH') ? onOffXgh : unsupported('a later case', `the terminal ${terminal}`)
+      const tag = terminal.slice(0, -'.BCL'.length)
+      return made(valveOf(tag), states.get(tag)!, t_s)
     },
     records: (): ReadonlyArray<FinalElementRecord> => [
       ...[...valves.values()].map(v => { const r = onOffRecord(v, states.get(v.tag)!); return { tag: v.tag, action: r.command === 'closed' ? 'close' as const : 'none' as const, element: 'on-off' as const, commanded_s: r.commanded_s, closed_s: r.closed_s, xgl_s: r.xgl_s } }),

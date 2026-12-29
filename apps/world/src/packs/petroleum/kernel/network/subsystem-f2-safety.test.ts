@@ -55,8 +55,8 @@ describe('platform final elements', () => {
     expect(e.travel(xv)).toBeCloseTo(0.5, 12)
     expect(e.coefficient_m2(xv)).toBeCloseTo(0.29 * Math.SQRT1_2, 12)
     e.port.demand(xv, 'open', 2.5); e.at(8.5)
-    expect(e.travel(xv)).toBeCloseTo(0.6, 12)
-    e.at(32.5); expect(e.travel(xv)).toBe(1)
+    expect([e.travel(xv), e.port.status(`${xv}.BCH`, 8.5)]).toEqual([expect.closeTo(0.6, 12), false])
+    e.at(32.5); expect([e.travel(xv), e.port.status(`${xv}.BCH`, 32.5), e.port.status(`${xv}.BCL`, 32.5)]).toEqual([1, true, false])
   })
   test('a state saved before an element was modelled loads; that element stays open', () => {
     const old = createPlatformElements(['OP01.S.20XV5001'], undefined, scan), e = silvia()
