@@ -38,9 +38,18 @@ describe('HY-7 (a) table', () => {
     ['zero flux: no drift', () => driftAtFace(table, 'seabed', sine, 0.07, 0).s_m_per_s, 0],
     ['below the |j| floor the drift tapers linearly', () => driftAtFace(table, 'seabed', sine, 0.07, 0.015).s_m_per_s / driftAtFace(table, 'seabed', sine, 0.07, 0.03).s_m_per_s, 0.5],
     ['reverse flow reads the mirrored table, signed', () => Math.sign(driftAtFace(table, 'seabed', sine, 0.07, -2.5).s_m_per_s), -1],
-    ['a liquid fraction above the table raises', () => outcome(() => driftAtFace(table, 'seabed', sine, 0.99, 2.5)), 'validity: outside-table'],
-    ['a flux above the table raises', () => outcome(() => driftAtFace(table, 'seabed', sine, 0.07, 25)), 'validity: outside-table'],
     ['a sine without a table is refused', () => outcome(() => driftAtFace(table, 'seabed', 0.05, 0.07, 2.5)), 'unsupported: no HY-7 (a) table for sin θ 0.05'],
   ]
   test.each(cases)('%s', (_, run, expected) => typeof expected === 'number' ? expect(run() as number).toBeCloseTo(expected, 9) : expect(run()).toBe(expected))
+  // CDR `tableInterpolation`: inputs clipped to the grid (holdup 0.002 to 0.95, |j| 0.03 to 20 m/s).
+  const at = (liquidFraction: number, j: number) => driftAtFace(table, 'seabed', sine, liquidFraction, j)
+  const [[lowHoldup, highHoldup], [, highFlux]] = [closure.tableHoldup, closure.tableMixtureFlux_m_per_s]
+  test.each([
+    ['a dry face', at(0, 2.5), at(lowHoldup, 2.5)], ['a dry face at round-off', at(-1e-14, 2.5), at(lowHoldup, 2.5)], ['a liquid fraction below the grid', at(1e-6, 2.5), at(lowHoldup, 2.5)],
+    ['a liquid fraction above it', at(0.99, 2.5), at(highHoldup, 2.5)], ['a flux above it', at(0.07, 25), at(0.07, highFlux)],
+  ])('%s reads the edge of the grid', (_, outside, edge) => {
+    expect(outside.s_m_per_s).toBeCloseTo(edge.s_m_per_s, 9)
+    expect(outside.tau_Pa_per_m!).toBeCloseTo(edge.tau_Pa_per_m!, 9)
+  })
+  test('a liquid fraction that is no number is refused', () => expect(() => at(Number.NaN, 2.5)).toThrow('unsupported'))
 })
