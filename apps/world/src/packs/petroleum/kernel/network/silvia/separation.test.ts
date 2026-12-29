@@ -3,6 +3,7 @@
 // alone at her own life points with her logic, against the hot reference and the pages' figures.
 import { describe, expect, test } from 'bun:test'
 import { op01DesignBasis } from '../../../blocks/op01-design-basis.ts'
+import { op01SFlare } from '../../../blocks/op01-s-flare.ts'
 import { op01SReliefBlowdown } from '../../../blocks/op01-s-relief-blowdown.ts'
 import { f2AlarmRecords } from '../../logic/alarm-list.ts'
 import { loadPropertyTableS2 } from '../../properties/table-s2/adapter.ts'
@@ -71,6 +72,13 @@ describe('the parts alone (a check of the model, not a case)', () => {
     expect(shut[0]!).toBeLessThanOrEqual(reliefValves[0]!.reseatPressure_Pa)
     expect(relief).toBeGreaterThan(plateau.streams['hp-gas']!.gas)
     expect(plant.massError()).toBeLessThan(1e-7)
+  })
+  test('a flare valve passes nothing to its line at the page\'s back pressure, and its full flow well above it', () => {
+    for (const [short, vessel, valve] of [['hp', '20VA001', '20PV1001'], ['mp', 'OP01.S.20VA002', '20PV2001'], ['lp', '20VA003', '20PV3001']] as const) {
+      const back_Pa = Math.max(...op01SFlare.get('separatorFlareValveBackPressures').filter(r => r.valveRef.includes(valve)).map(r => r.backPressure_Pa))
+      const flowAt = (pressure_Pa: number) => { const { joined, flow } = rig({ [`travel.${valve}`]: 1 }); joined.load(Object.fromEntries(Object.entries(joined.save()).map(([id, saved]) => [id, saved.map(v => (v.variableId === `gasMass.${vessel}` ? { ...v, value: v.value as number * pressure_Pa / joined.read(`pressure.${vessel}`) } : v))])), () => {}); return flow(`${short}-flare`).gas }
+      expect(flowAt(back_Pa * 0.99)).toBe(0); expect(flowAt(back_Pa * 1.01)).toBeGreaterThan(0)
+    }
   })
   test('a full vessel says so and sends liquid out by its gas outlets', () => {
     const plant = rig({ 'travel.20XV1001': 0 })
