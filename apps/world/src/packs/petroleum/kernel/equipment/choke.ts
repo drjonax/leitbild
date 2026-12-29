@@ -31,7 +31,7 @@ export const gasFormShare = (gasMassFraction: number): number => {
   const s = (gasMassFraction - hy4GasMassFractionSwitch) / (op01HydraulicsS2.get('chokeGasFormFullGasMassFraction_fraction') - hy4GasMassFractionSwitch)
   return s <= 0 ? 0 : s >= 1 ? 1 : s * s * (3 - 2 * s) // xbuild:literal HY-4's blend, the page's formula
 }
-/** The form an end link takes at a gas mass fraction: it has no gas form yet, so it stops where that form would count. */
+/** The form an end link enters at a gas mass fraction: the gas form counts from the band's lower end. */
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 export const hy4Law = (gasMassFraction: number): MultiphaseLaw => (gasMassFraction >= hy4GasMassFractionSwitch ? 'iec-gas-capped' : 'hy4-hem-subcritical')
 

@@ -11,7 +11,7 @@ import { solvePS, type FlashSettings, type FlashState } from '../properties/uv.t
 import { ValidityEvent } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
 import { lowDropFlow } from './low-drop.ts'
-import { hemFlow, hy4Law, iecGasFlow, inherentCharacteristic, mixtureOfState, type MultiphaseLaw } from './choke.ts'
+import { gammaXT, gasFormShare, hemChokeFlux, hemCriticalRatio, hemFlow, hy4Law, iecGasFlow, inherentCharacteristic, mixtureOfState, type MultiphaseLaw, type PsFlash } from './choke.ts'
 import { colebrook, driftAtFace, homogeneousFriction, type DriftTable } from './drift.ts'
 import { standardGravity_m_per_s2 as g } from './vessel.ts'
 
@@ -206,13 +206,22 @@ export const cellHeatLoss = (geometry: LineGeometry, cell: LineCell, temperature
 // spec: model/valves-and-actuators.md#series-links
 export const switchesLaw = (link: Pick<EndLink, 'pressureDropRatioFactor_fraction'>): boolean => link.pressureDropRatioFactor_fraction !== undefined
 
-/** OE-15 link flow from `upstream` to `downstream` (mixture at in-situ fractions, no slip in a valve) by the law the
- * upstream gas mass fraction selects (HY-4); γ from the upstream face's `gasGammaAt` (D2-13). 0 at zero travel.
- * `inSeries_m2`: C f(h) of an on/off valve in series with the link (20XV5003). The
- * gas form on a valve that has x_T needs that of the whole link (rule 1), which isn't built: it raises. Below Δp_reg the law is
- * CR-50's cubic; Δp < 0 raises (`endLinkFlowEitherWay` takes the flow from the side with the higher pressure). A line
- * cell upstream donates its held split, and the HEM throat of its draw reads the throat state's held split likewise
- * (D2-71, D2-72); a vessel upstream donates its reported phases. */
+/** k of rule 1: π²/8 · 10⁻¹²/N_5 · ((K_v/C)/(K_v/C_v))², from C = Q √(ρ/Δp) in SI (K_v = 36 000 C), K_v = 0.865 C_v and
+ * N_5 = 0.00241 for C_v and mm. */
+const attachedFittings = Math.PI ** 2 / 8 * 1e-12 / 0.00241 * (36000 / 0.865) ** 2 // xbuild:literal *Series links* rule 1, the page's formula (0.887)
+/** x_T of a link whose throttling element has C = `C_m2` (at its travel) and `xT`, in a link of `link_m2`, with the
+ * elements upstream of it at `upstream_m2` (Infinity: none). */
+// spec: model/valves-and-actuators.md#series-links
+export const seriesXT = (xT: number, C_m2: number, link_m2: number, upstream_m2: number): number =>
+  xT * (C_m2 / link_m2) ** 2 / (1 + attachedFittings * xT * (C_m2 / upstream_m2) ** 2)
+
+/** OE-15 link flow from `upstream` to `downstream` (mixture at in-situ fractions, no slip in a valve) by HY-4 at the
+ * upstream gas mass fraction: HEM, the gas form, or between them their blend; a link without x_T takes HEM alone (rules 3
+ * and 4). γ is from the upstream face's `gasGammaAt` (D2-13). 0 at zero travel. `inSeries_m2`: C f(h) of an on/off valve
+ * in series with the link (20XV5003); it and the pipe are on the line's side, so upstream of the valve only where the line
+ * supplies. Below Δp_reg both laws are CR-50's cubic; Δp < 0 raises (`endLinkFlowEitherWay` takes the flow from the side
+ * with the higher pressure). A line cell upstream donates its held split, and the HEM throat of its draw reads the throat
+ * state's held split likewise (D2-71, D2-72); a vessel upstream donates its reported phases. */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/hydraulics.md#hy-4-multiphase-choke
 export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor }, downstream: FlashState, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined, inSeries_m2 = Infinity): { readonly flow: InventoryFlow; readonly law: MultiphaseLaw; readonly gasMassFraction: number } => {
@@ -221,18 +230,28 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
   const [p1, p2] = [upstream.state.pressure_Pa, downstream.pressure_Pa]
   // D2-31: `branchOf` holds init's start-integration branch; else the real switch.
   const law: MultiphaseLaw = switchesLaw(link) ? branchOf?.(mix.gasMassFraction) ?? hy4Law(mix.gasMassFraction) : 'hy4-hem-subcritical'
+  const w = law === 'hy4-hem-subcritical' ? 0 : gasFormShare(mix.gasMassFraction)
   const f = inherentCharacteristic(link.characteristic, travel)
   const C = f === 0 ? 0 : ((link.valveCoefficientMax_m2 * f) ** -2 + link.pipeCoefficient_m2 ** -2 + inSeries_m2 ** -2) ** (-1 / 2)
+  /** The gas form on the homogeneous density; choked wherever HEM is (the ratio cap 1 − p_t* / p_1). */
+  const gasForm = (ps: PsFlash): number => {
+    const valve = link.valveCoefficientMax_m2 * f, upstream_m2 = upstream.donor === 'line-cell' ? (link.pipeCoefficient_m2 ** -2 + inSeries_m2 ** -2) ** (-1 / 2) : Infinity
+    const xT = seriesXT(link.pressureDropRatioFactor_fraction!, valve, C, upstream_m2), gamma = upstream.face.gasGammaAt(p1, upstream.state.temperature_K).gamma
+    return lowDropFlow(p1 - p2, drop => {
+      const x = (p1 - downstreamAt(drop)) / p1
+      // Where HEM's flux still rises at p_2 its critical ratio is beyond x and caps nothing.
+      const cap = hemChokeFlux(ps, mix, downstreamAt(drop)).regime === 'hy4-hem-subcritical' ? Infinity : hemCriticalRatio(ps, mix, Math.min(x, gammaXT(gamma, xT)))
+      return iecGasFlow(C, xT, gamma, p1, mix.density_kg_per_m3, x, cap)
+    })
+  }
   let massFlow = 0
   if (C > 0 && p2 > p1) return unsupported('plan-RC-13 (link reverse flow)', `${link.valveTag} at Δp ${p1 - p2}`)
   // At and above Δp_reg the law reads p_2 itself, not p_1 less the drop, so that nothing there changes by a digit.
   const downstreamAt = (drop: number) => (drop === p1 - p2 ? p2 : p1 - drop)
-  if (C > 0 && law === 'hy4-hem-subcritical') massFlow = lowDropFlow(p1 - p2, drop => hemFlow((N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut)), mix, C, downstreamAt(drop), switchesLaw(link) ? undefined : link.boreArea_m2))
-  else if (C > 0) {
-    if (link.pressureDropRatioFactor_fraction === undefined || Number.isFinite(link.pipeCoefficient_m2)) return unsupported('CR-39 (x_T of a link series)', `the gas form on ${link.valveTag} at gas mass fraction ${mix.gasMassFraction}`)
-    const gamma = upstream.face.gasGammaAt(p1, upstream.state.temperature_K).gamma
-    const xT = link.pressureDropRatioFactor_fraction
-    massFlow = lowDropFlow(p1 - p2, drop => iecGasFlow(C, xT, gamma, p1, mix.density_kg_per_m3, (p1 - downstreamAt(drop)) / p1))
+  if (C > 0) {
+    const ps: PsFlash = (N, S, p, T) => draw(solvePS(upstream.face, N, S, p, T, settings, upstream.state.leftOut))
+    const hem = w === 1 ? 0 : lowDropFlow(p1 - p2, drop => hemFlow(ps, mix, C, downstreamAt(drop), switchesLaw(link) ? undefined : link.boreArea_m2))
+    massFlow = w === 0 ? hem : (1 - w) * hem + w * gasForm(ps)
   }
   const flow = { component_mol_per_s: mix.component_mol.map(n => massFlow * n / mix.mass_kg), enthalpy_W: massFlow * mix.enthalpy_J_per_kg }
   return { flow, law, gasMassFraction: mix.gasMassFraction }
