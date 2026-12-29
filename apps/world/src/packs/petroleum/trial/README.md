@@ -174,10 +174,10 @@ The fire and gas node, the ESD node and their outputs act in one scan. That is t
 |---|---|---|
 | 10 min at the hot reference, rf1 | largest drift 0.6 % (`20PV2001`'s demand); pressures and levels under 0.03 %; no alarm | 1 % |
 | RC-03's surge, plateau | oil bay 1.685 m, interface 1.061 m, no alarm; back within 1 cm 191 s after the start | 1.684 ± 0.030; 1.061 ± 0.010; 201 ± 19 s |
-| RC-05's event, plateau, faults at 10 s | PAH 21.4 s, PAHH and PSD 24.1 s, `20XV1003` shut 26.6 s; highest 4.51 MPa; relief valve stays shut | PAH to PAHH about 2.1 s (here 2.7); 4.64 MPa |
-| The same on the whole field, rf1, faults at 60 s | PAH 88.7 s, PAHH and PSD 108.8 s, Carl-Gustaf's PSD 108.9 s, `20PA001-FAL` 109.0 s, `20XV1003` shut 111.3 s; highest 4.40 MPa | no figures |
-| RC-12's frozen reading | no alarm; `20PIC1001` controls on its own transmitter | no alarm |
-| Machine stops, plateau | to flare; peaks 4.186, 1.520 and 0.2325 MPa | 4.217, 1.521, 0.232 MPa |
+| RC-05's event, plateau, faults at 10 s | `20XV1004`'s feedback conflict 12.7 s, PAH 21.4 s, PAHH and PSD 24.1 s, `20XV1003` shut 26.6 s, `20PA001-FAL` 39.3 s; highest 4.51 MPa; relief valve stays shut | PAH to PAHH about 2.1 s (here 2.7); 4.64 MPa |
+| The same on the whole field, rf1, faults at 60 s | `20XV1004`'s feedback conflict 62.7 s, PAH 88.7 s, PAHH and PSD 108.8 s, Carl-Gustaf's PSD 108.9 s, `20XV1003` shut 111.3 s, `20PA001-FAL` 124.0 s; highest 4.40 MPa | no figures |
+| RC-12's frozen reading | no alarm; `20PIC1001` controls on its own transmitter; in RC-05's event the second reading trips at the limit | no alarm |
+| Machine stops, plateau | to flare; peaks 4.186, 1.520 and 0.2335 MPa | 4.217, 1.521, 0.232 MPa |
 
 Gas through an empty oil bay of `20VA001` is 20.1 kg/s at the accumulated pressure of `20VA002` (page: 20.3). It is a check of the model on a small plant: the pages forbid it as a case.
 
@@ -202,5 +202,7 @@ Gas through an empty oil bay of `20VA001` is 20.1 kg/s at the accumulated pressu
 **Changing `20VA002`:** from the detailed to the simple at rf1 the pressure jumps 0.4 kPa and the level 0.5 mm. At late life, Silvia alone, 8 kPa and 6 cm, since the detailed one's oil has another density there. A restored World Run journals each jump as `petroleum.restore.jump`.
 
 **Speed on this machine, whole field:** 130 to 210 times real time in calm stretches; through the trip 8 times over the whole event and 2.5 in the slowest 10 s.
+
+**After TS's reading of parts B and C** (code `11e70e4`): all pack tests 1 323 pass, none fail, 120 skipped. RC-03, RC-47 at rf1 and RC-14 at rf1 on the simplified settings have the same keys as on `6942962`, and RC-14's list to 2 460 s has the same entries at the same times.
 
 **Open, not from part C:** after a PSD at rf1 the field's solver stops, on the simplified settings about 115 s after the button, on `fine` after 36 s, with or without the parts. The row that doesn't settle is the energy of Carl-Gustaf's shut-in production manifold. And a restored field isn't bit for bit the unbroken one in a calm stretch, since the integrator's count of calm scans isn't saved (differences around 1e-6).
