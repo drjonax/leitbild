@@ -29,6 +29,8 @@ export interface ProcessValues {
 export type WriteCommand =
   | { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
   | { readonly kind: 'mode'; readonly mode: 'auto' | 'manual' | 'cascade'; readonly output?: number | undefined; readonly commandId?: string | undefined }
+  /** F2: a loop's external set point XR, a sequence's to write; the loop follows it in cascade. */
+  | { readonly kind: 'external-set-point'; readonly value: number; readonly commandId?: string | undefined }
   /** F2: an on/off valve; a valve set by hand, to a fraction of travel; a drive (the condensate heater) on or off. */
   | { readonly kind: 'valve'; readonly position: 'open' | 'closed'; readonly commandId?: string | undefined }
   | { readonly kind: 'opening'; readonly value: number; readonly commandId?: string | undefined }
@@ -50,7 +52,7 @@ export type RuntimeRefusalId = 'invalid-command' | 'unknown-platform' | 'acknowl
 export type PetroleumRefusalId = WriteRefusalId | AcknowledgeRefusalId | RuntimeRefusalId | ValidityReasonId
 export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: PetroleumRefusalId; readonly message: string }
 /** `variableId`: the variable the loop controls; `unit` its unit (a set point is in it). */
-export interface LoopTruth { readonly loopTag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number; readonly mode?: string | undefined; readonly output_fraction?: number | undefined }
+export interface LoopTruth { readonly loopTag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number; readonly externalSetPoint?: number | undefined; readonly mode?: string | undefined; readonly output_fraction?: number | undefined }
 /** F2: a valve as the platform holds it: its travel, the last order to an on/off valve, and the latched shutdowns that hold it. */
 export interface ValveTruth { readonly tag: string; readonly travel_fraction: number; readonly command?: string | undefined; readonly heldBy?: ReadonlyArray<string> | undefined }
 /** `variableId`: the variable the alarm watches; `limit` is in its `unit` (`quantityOf`, HF-14). */

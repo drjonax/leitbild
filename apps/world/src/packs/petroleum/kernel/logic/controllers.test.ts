@@ -1,9 +1,10 @@
 // Boundary test of kernel/logic/controllers: the discrete CA law against a hand calculation (back-calculation at both
 // output limits), split range, modes and write refusals.
 import { describe, expect, test } from 'bun:test'
+import { op01LoopsHubInlet } from '../../blocks/op01-loops-hub-inlet.ts'
 import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import type { Indication, VariableId } from '../measurement/measurement.ts'
-import { applyWrite, levelLoop, scanController, startController, validateWrite, valveDemands } from './controllers.ts'
+import { applyWrite, levelLoop, scanController, startController, trackingHolds, validateWrite, valveDemands } from './controllers.ts'
 import { controlNodeScanPeriodAtPin } from './inputs.ts'
 
 const element = (loopTag: string): Record<string, unknown> => ({ ...op01LoopsSeparation.get('loops').find(item => item.loopTag === loopTag)! })
@@ -92,4 +93,37 @@ describe('writes: modes bumpless both ways, refusals', () => {
   for (const c of refusals) test(c.name, () => expect(validateWrite(loop, c.command)).toMatchObject({ ok: false, reasonId: c.reasonId }))
   test('a mode the loop lacks', () => expect(validateWrite(levelLoop({ ...element('20LIC1001'), modes: ['auto'] }, oilBay), { kind: 'mode', mode: 'manual' })).toMatchObject({ ok: false, reasonId: 'mode-not-allowed' }))
   test('manual with an output in range is accepted', () => expect(validateWrite(loop, { kind: 'mode', mode: 'manual', output: 0 })).toEqual({ ok: true }))
+})
+
+describe('cascade and tracking', () => {
+  const variable = 'level.x' as const, seen = (value: number) => ({ tag: 'x', variableId: variable, value, sampled_s: 0 })
+  test('20LIC5001: cascade only with an external set point; it follows that, and auto goes back to its own', () => {
+    const loop = levelLoop((op01LoopsHubInlet.get('loops') as ReadonlyArray<{ loopTag: string }>).find(l => l.loopTag === 'OP01.S.20LIC5001') as never, variable), state = startController(loop, 0.9, 0.5, seen(0.9))
+    expect(validateWrite(loop, { kind: 'mode', mode: 'cascade' })).toMatchObject({ ok: false, reasonId: 'mode-not-allowed' })
+    applyWrite(loop, state, { kind: 'external-set-point', value: 0.75 }, seen(0.9))
+    scanController(loop, state, seen(0.9), 0.1); expect(state.output).toBe(0.5)
+    applyWrite(loop, state, { kind: 'mode', mode: 'cascade' }, seen(0.9))
+    expect(state.output).toBe(0.5) // bumpless
+    scanController(loop, state, seen(0.9), 0.1)
+    expect(state.output).toBeCloseTo(0.5 + 20 * 0.1 / 274 * 0.15, 10) // the integral step on the external set point
+    applyWrite(loop, state, { kind: 'mode', mode: 'auto' }, seen(0.9))
+    const held = state.output; scanController(loop, state, seen(0.9), 0.1)
+    expect([state.setPoint, state.output]).toEqual([0.9, expect.closeTo(held, 12)])
+  })
+  const machine = { tracking: { ...levelLoop(element('20LIC3001'), variable).tracking!, law: 'floor', output_fraction: 0.5, invalidHolds: true, triggers: ['K.tripStatus', { not: 'K.BCH' }] } } as const
+  test.each([
+    ['running', { 'K.tripStatus': false, 'K.BCH': true }, false], ['tripped', { 'K.tripStatus': true, 'K.BCH': true }, true],
+    ['standing', { 'K.tripStatus': false, 'K.BCH': false }, true], ['its status unread', { 'K.tripStatus': false }, true],
+  ] as ReadonlyArray<readonly [string, Record<string, boolean>, boolean]>)('a pressure loop tracks with its machine %s', (_, status, holds) => expect(trackingHolds(machine.tracking, tag => status[tag])).toBe(holds))
+  test('the floor lifts the output in auto and in manual and lets control open further; a force holds it; neither steps on release', () => {
+    const own = levelLoop(element('20LIC3001'), variable), floor = { ...own, ...machine }, state = startController(floor, 1, 0.2, seen(1))
+    scanController(floor, state, seen(1), 0.1, true); expect(state.output).toBe(0.5)
+    scanController(floor, state, seen(1), 0.1, false); expect(state.output).toBeCloseTo(0.5, 12)
+    scanController(floor, state, seen(1.05), 0.1, true); expect(state.output).toBeGreaterThan(0.5)
+    applyWrite(floor, state, { kind: 'mode', mode: 'manual', output: 0.1 }, seen(1))
+    scanController(floor, state, seen(1), 0.1, true); expect(state.output).toBe(0.5)
+    const forced = startController(own, 1, 0.7, seen(1))
+    scanController(own, forced, seen(1.1), 0.1, true); expect(forced.output).toBe(0)
+    scanController(own, forced, seen(1.1), 0.1, false); expect(forced.output).toBeLessThan(0.05)
+  })
 })

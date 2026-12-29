@@ -23,7 +23,7 @@ const outputSchema = z.object({
   /** Every read-port variable the platform holds (F1 adds the entry vessel's levels), in its unit (HF-14). */
   values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level', 'travel', 'status']), unit: z.string(), value: finite }).strict()),
   setPoints: z.record(z.string(), finite),
-  loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite, mode: z.string().optional(), output_fraction: finite.optional() }).strict()),
+  loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite, externalSetPoint: finite.optional(), mode: z.string().optional(), output_fraction: finite.optional() }).strict()),
   /** F2: each valve's travel, an on/off valve's last order and the latched shutdowns that hold it; the drives. */
   valves: z.array(z.object({ tag: z.string(), travel_fraction: finite, command: z.string().optional(), heldBy: z.array(z.string()).optional() }).strict()).optional(),
   /** F2: the latched shutdown levels and single shutdowns, with the causes that latched each first. */
@@ -62,7 +62,7 @@ export const platformState = (field: Pick<Field, 'truth' | 'get'>, plantId: stri
     pressures_Pa: { ...truth.pressures_Pa },
     values: truth.values.map(({ variableId, unit, value }) => ({ variableId, volumeId: volumeOf(variableId), quantity: quantityOf(variableId).quantity, unit, value })),
     setPoints: Object.fromEntries(truth.loops.map(loop => [loop.loopTag, loop.setPoint])),
-    loops: truth.loops.map(({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh, mode, output_fraction }) => ({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh, ...(mode === undefined ? {} : { mode }), ...(output_fraction === undefined ? {} : { output_fraction }) })),
+    loops: truth.loops.map(({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh, externalSetPoint, mode, output_fraction }) => ({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh, ...(externalSetPoint === undefined ? {} : { externalSetPoint }), ...(mode === undefined ? {} : { mode }), ...(output_fraction === undefined ? {} : { output_fraction }) })),
     ...(truth.valves === undefined ? {} : { valves: truth.valves.map(({ heldBy, command, ...v }) => ({ ...v, ...(command === undefined ? {} : { command }), ...(heldBy === undefined ? {} : { heldBy: [...heldBy] }) })) }),
     ...(truth.shutdowns === undefined ? {} : { shutdowns: truth.shutdowns.map(({ tag, at_s, firstOut, activatedBy }) => ({ tag, firstOut: [...firstOut], ...(at_s === undefined ? {} : { at_s }), ...(activatedBy === undefined ? {} : { activatedBy }) })) }),
     ...(truth.drives === undefined ? {} : { drives: truth.drives.map(d => ({ ...d, heldBy: [...d.heldBy] })) }),

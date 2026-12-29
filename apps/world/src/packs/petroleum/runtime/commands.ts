@@ -21,7 +21,7 @@ export const setLoopSetPointInputSchema = z.object({
   value: z.number().finite(),
 }).strict()
 /** `output` (fraction of the controller's range) only with `manual`; both transfers are bumpless. */
-export const setLoopModeInputSchema = z.object({ objectId, loopTag: z.string().min(1), mode: z.enum(['auto', 'manual']), output: z.number().finite().optional() }).strict()
+export const setLoopModeInputSchema = z.object({ objectId, loopTag: z.string().min(1), mode: z.enum(['auto', 'manual', 'cascade']), output: z.number().finite().optional() }).strict()
 /** F2: an on/off valve, a valve set by hand (fraction of travel) and a drive, by the tags platform-state lists. */
 export const setValveInputSchema = z.object({ objectId, tag: z.string().min(1), position: z.enum(['open', 'closed']) }).strict()
 export const setOpeningInputSchema = z.object({ objectId, tag: z.string().min(1), value: z.number().finite() }).strict()
@@ -42,7 +42,7 @@ const capability = (id: string, title: string, description: string, input: z.Zod
   },
 })
 export const setLoopSetPointCapability = capability(setLoopSetPointCommandId, 'Set a loop set point', 'Writes a platform loop set point in the loop\'s unit (platform-state `loops[].unit`). The write is validated against the loop\'s set-point range and applied at the next control-node scan; a value outside the range is refused with reason id `out-of-range`, never clamped.', setLoopSetPointInputSchema, true)
-export const setLoopModeCapability = capability(setLoopModeCommandId, 'Set a loop mode', 'Puts a control loop in auto or manual (F1 and F2); a manual output is a fraction 0 to 1 of the controller output. Applied at the next control-node scan, bumpless; refused with the kernel\'s reason id (`mode-not-allowed`, `out-of-range`, `unknown-target`).', setLoopModeInputSchema, true)
+export const setLoopModeCapability = capability(setLoopModeCommandId, 'Set a loop mode', 'Puts a control loop in auto or manual (F1 and F2), or in cascade where a sequence has written its external set point; a manual output is a fraction 0 to 1 of the controller output. Applied at the next control-node scan, bumpless; refused with the kernel\'s reason id (`mode-not-allowed`, `out-of-range`, `unknown-target`).', setLoopModeInputSchema, true)
 export const setValveCapability = capability(setValveCommandId, 'Open or close a valve', 'Sends an on/off valve open or closed (F2) at the next control-node scan. Closing always passes; opening is refused with `held-by-shutdown` while a latched shutdown holds the valve, and with `open-permissive-false` where its permissive is not met.', setValveInputSchema, true)
 export const setOpeningCapability = capability(setOpeningCommandId, 'Set a valve opening', 'Sends a hand-set valve (F2: the inlet choke) to an opening, a fraction 0 to 1 of its travel, at the next control-node scan; refused with `out-of-range` or `ramp-permissive-false`.', setOpeningInputSchema, true)
 export const setDriveCapability = capability(setDriveCommandId, 'Start or stop a drive', 'Starts or stops a drive (F2: the condensate heater) at the next control-node scan; a start is refused with `held-by-shutdown` while a latched trip holds it.', setDriveInputSchema, true)

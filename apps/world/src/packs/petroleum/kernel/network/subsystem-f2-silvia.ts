@@ -112,7 +112,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   /** What takes the operator's commands: the five loops, the on/off valves and the heater, and the inlet choke by hand. */
   const operated = (tag: string): OperatorTarget | undefined => {
     const k = loops.findIndex(l => l.loopTag === tag), state = controllers?.[k]
-    if (state !== undefined) return { validate: command => validateWrite(loops[k]!, command), apply: command => { applyWrite(loops[k]!, state, command, measurement.read(loops[k]!.controlledVariableTag)); return loops[k]!.variableId } }
+    if (state !== undefined) return { validate: command => validateWrite(loops[k]!, command, state.externalSetPoint), apply: command => { applyWrite(loops[k]!, state, command, measurement.read(loops[k]!.controlledVariableTag)); return loops[k]!.variableId } }
     if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? undefined : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId)))
     return {
       validate: command => {
@@ -399,7 +399,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     },
     truth: () => ({ pressures_Pa: v5 === undefined ? ({} as Readonly<Record<string, number>>) : { [slug]: v5.state.pressure_Pa, [mp]: v2!.state.pressure_Pa }, 
       values: v5 === undefined ? [] : shown.map(id => variableValue(id, values.read(id))),
-      loops: loops.map((l, k) => ({ loopTag: l.loopTag, variableId: l.variableId, volumeId: l.variableId.slice(l.variableId.indexOf('.') + 1), unit: String(loopElement(l.loopTag).unit), rangeLow: l.setPointRangeLow_si, rangeHigh: l.setPointRangeHigh_si, setPoint: controllers?.[k]?.setPoint ?? setPoints[k]!, mode: controllers?.[k]?.mode ?? 'auto', output_fraction: outputs[k]! })),
+      loops: loops.map((l, k) => ({ loopTag: l.loopTag, variableId: l.variableId, volumeId: l.variableId.slice(l.variableId.indexOf('.') + 1), unit: String(loopElement(l.loopTag).unit), rangeLow: l.setPointRangeLow_si, rangeHigh: l.setPointRangeHigh_si, setPoint: controllers?.[k]?.setPoint ?? setPoints[k]!, ...(controllers?.[k]?.externalSetPoint === undefined ? {} : { externalSetPoint: controllers[k]!.externalSetPoint }), mode: controllers?.[k]?.mode ?? 'auto', output_fraction: outputs[k]! })),
       valves: [...valveTags.map(tag => ({ tag, travel_fraction: travel(tag) })), ...(inletChoke === undefined ? [] : [{ tag: inletChoke.valveTag, travel_fraction: inletChoke.travel() }]), ...elementTruths(elements, holding)],
       shutdowns: shutdownTruths(armed?.safety.shutdown),
       drives: [{ tag: heater.heaterTag, running: elements.heaterTrip().trippedAt_s === undefined, heldBy: holding(heater.heaterTag) }],
