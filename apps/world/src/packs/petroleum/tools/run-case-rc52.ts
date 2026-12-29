@@ -12,7 +12,7 @@ import { rc52Ends, rc52EndsNotRun, type Rc52End, type Rc52EndRun, type Rc52NotRu
 import type { F2AdvanceReport, F2Diagnostics } from '../kernel/network/integrator-f2.ts'
 import { mergeLeftOut } from '../kernel/properties/traces.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
-import { loggedStatesOver, rc47KeysOver, rc47Tables, warned } from './run-case-rc47.ts'
+import { loggedStatesOver, rc47KeysOver, measuredKeys, rc47Tables, warned } from './run-case-rc47.ts'
 
 /** `--end`: a comma list of rc52Ends (RC-48 first, D2-41; a ruling comes before RC-49). */
 export const rc52EndsOf = (ends: string | undefined): ReadonlyArray<Rc52End> => {
@@ -104,7 +104,7 @@ export const rc52ReceiptFields = (ends: ReadonlyArray<Rc52EndOutcome>) => {
   const notRun = ends.filter(notRunOf).map(o => ({ pointId: o.end, ruling: o.run.notRun.ruling, reason: o.run.notRun.reason }))
   const logged = loggedStatesOver(runs.map(o => ({ pointId: o.end, loggedStates: o.run.loggedStates })))
   return {
-    fidelity: 'F2', keys: rc52KeysOver(ends), perf, tables: rc47Tables(runs.map(o => o.run.tableSha256)),
+    fidelity: 'F2', keys: measuredKeys(rc52KeysOver(ends), runs.map(o => o.run)), perf, tables: rc47Tables(runs.map(o => o.run.tableSha256)),
     fields: {
       ...(runs.length === 0 ? {} : { boundary: { fidelity: 'F0' as const, nodes: [
         { volumeId: 'OP01.S.20VA002' as const, reason: 'flow across the F0 boundary at 20VA002' as const },

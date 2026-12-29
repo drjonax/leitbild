@@ -134,7 +134,7 @@ Each part of the simple Silvia can be changed for a more detailed one later with
 
 ## 29 Dec 2026: the simplified settings are the default
 
-The owner chose them in SL-223. `simplified` and `fine` are named in `kernel/case/rc47.ts`; `fine` is the plan's settings, unchanged.
+The owner chose them in SL-226. `simplified` and `fine` are named in `kernel/case/rc47.ts`; `fine` is the plan's settings, unchanged.
 
 - **Which run takes which.** A Run in World, `field-run` and any new field take `simplified`. `run-case` and `restore-check` take `fine`, since the cases' stored references were made with it. `--settings` changes it in `run-case` and `field-run`; in `restore-check` it is the third argument.
 - **Warnings in place of stops** (`kernel/properties/validity.ts`, `warnedReasons`): water below the freezing rule, a line cell full of liquid, a layer or a gas space lost, and the two weir limits. The run goes on, and World gets the signal `petroleum.validity.warning`. The values at such an edge are only roughly right.

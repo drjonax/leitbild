@@ -98,9 +98,9 @@ export const runPointOf = (parameters: ReadonlyArray<Readonly<Record<string, num
  * calm stretches (s), `blend` and `lowDrop` the links' widths (Pa), `halfLine` 1 halves the seabed's and the risers' cells,
  * `warn` 1 goes on with a warning at an edge (validity.ts, `warnedReasons`) instead of stopping. */
 export type F2Settings = Partial<Readonly<Record<'newton' | 'flash' | 'step' | 'blend' | 'lowDrop' | 'halfLine' | 'warn', number>>>
-/** `simplified` is the default (owner, SL-223); `fine` is the plan's: the whole line, its limits, no blend, 0.1 s steps, a stop at every edge. */
+/** `simplified` is the default (owner, SL-226); `fine` is the plan's: the whole line, its limits, no blend, 0.1 s steps, a stop at every edge. */
 export const f2SettingsByName = {
-  simplified: { newton: 100, flash: 10, blend: 500, step: 5, halfLine: 1, warn: 1 }, // xbuild:literal numerical settings, owner SL-223
+  simplified: { newton: 100, flash: 10, blend: 500, step: 5, halfLine: 1, warn: 1 }, // xbuild:literal numerical settings, owner SL-226
   fine: {},
 } as const satisfies Readonly<Record<string, F2Settings>>
 export type F2SettingsName = keyof typeof f2SettingsByName

@@ -57,7 +57,7 @@ const levels: ReadonlyArray<readonly [string, VesselLiquids, string | number]> =
   ['normal levels: free overflow at the OE-07 weir law', at(1.06, 2.065, 1.38), 0.119488014],
   ['liquid below the crest: no overflow', at(1.06, 1.9, 1.38), 0],
   ['interface at the crest: water over the weir (E-5)', at(1.99, 2.2, 1.38), 'validity water-over-weir'],
-  ['oil bay at the crest: overflow not free (E-5)', at(1.06, 2.065, 1.98), 'validity weir-not-free'],
+  ['oil bay at the crest: overflow not free (E-5)', at(1.06, 2.065, 1.98), 'validity weir-flooded'],
   ['no aqueous layer: the interface at the bottom (E-14)', { ...at(1.06, 1.9, 1.38), separationAqueous_m3: 0 }, 0],
   ['an empty oil bay: its level at the bottom', { ...at(1.06, 1.9, 1.38), oilBay_m3: 0 }, 0],
   ['a negative volume is a lost layer (E-6)', { ...at(1.06, 1.9, 1.38), oilBay_m3: -1e-9 }, 'validity layer-lost'],

@@ -21,7 +21,7 @@ import type { SafetyArming } from '../kernel/logic/safety-node.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { UnsupportedError } from '../kernel/unsupported.ts'
-import { compileRc47, loggedStatesOver, rc47Tables, warned } from './run-case-rc47.ts'
+import { compileRc47, loggedStatesOver, measuredKeys, rc47Tables, warned } from './run-case-rc47.ts'
 import { mergedDiagnostics } from './run-case-rc52.ts'
 import { cpuSeconds, type CaseOutcome } from './run-case.ts'
 
@@ -92,7 +92,7 @@ export const transientReceiptFields = (caseId: TransientCaseId, all: ReadonlyArr
     return [{ pointId: r.pointId, ...cause, reason: `stopped at t = ${s.t_s} s: ${s.message}`, ...(Number.isFinite(s.t_s) ? { t_s: s.t_s } : {}) }]
   })
   const logged = loggedStatesOver(runs.map(r => ({ pointId: r.pointId, loggedStates: r.loggedStates })))
-  const keys = (caseId === 'RC-53' ? all[0]!.keys : rc14KeysOver(all as ReadonlyArray<Pick<Rc14PointRun, 'pointId' | 'keys'>>)) as CaseReceipt['keys']
+  const keys = measuredKeys((caseId === 'RC-53' ? all[0]!.keys : rc14KeysOver(all as ReadonlyArray<Pick<Rc14PointRun, 'pointId' | 'keys'>>)) as CaseReceipt['keys'], runs)
   return {
     fidelity: 'F2', keys, perf, tables: rc47Tables(runs.map(r => r.tableSha256)),
     fields: {

@@ -60,6 +60,12 @@ export const loggedStatesOver = (runs: ReadonlyArray<Pick<Rc47PointRun, 'pointId
 }
 /** A run's edges gone over (validity.ts, `warnedReasons`), for a receipt's diagnostics; nothing where it met none. */
 export const warned = (run: { readonly warnings?: ReadonlyArray<FieldWarning> | undefined }) => ((run.warnings ?? []).length > 0 ? { warnings: run.warnings } : {})
+/** A key that reads a part under a warning isn't measured, and nothing here knows which key reads which part: with any
+ * warning in the case, none of its keys counts. */
+export const measuredKeys = (keys: CaseReceipt['keys'], runs: ReadonlyArray<object>): CaseReceipt['keys'] => {
+  const met = runs.flatMap(run => (run as { readonly warnings?: ReadonlyArray<FieldWarning> | undefined }).warnings ?? [])
+  return met.length === 0 ? keys : keys.map(({ key }) => ({ key, status: 'absent' as const, reason: `not measured: the run went on over ${[...new Set(met.map(w => `${w.reasonId} at ${w.place ?? w.volumeId}`))].join(', ')}` }))
+}
 const ran = (run: Rc47PointRun | Rc47StoppedPoint): run is Rc47PointRun => !('stopped' in run)
 
 const maxOf = (values: ReadonlyArray<number>): number => values.reduce((a, b) => Math.max(a, b), 0)
@@ -97,7 +103,7 @@ export const rc47ReceiptFields = (all: ReadonlyArray<Rc47PointRun | Rc47StoppedP
   return {
     fidelity: 'F2',
     notes: [...rc47Notes],
-    keys: rc47KeysOver(all),
+    keys: measuredKeys(rc47KeysOver(all), runs),
     perf: {
       simulated_s: sum(run => run.run.simulated_s), wall_s: sum((_, k) => wall_s[k]!), cpu_s: sum((_, k) => cpu_s[k]!),
       scans: sum(run => run.run.report.scans), restarts: sum(run => run.run.report.restarts),

@@ -46,12 +46,12 @@ export const validitySignal = (simulationRunId: SimulationRunId, time: RunTimeMa
   })
 }
 
-/** An edge the kernel went on over (owner, SL-223): the values there are only roughly right. */
+/** An edge the kernel went on over (owner, SL-226): the values there are only roughly right. */
 // spec: interfaces/io-pack-contract.md#events-plant--io
 export const edgeSignal = (simulationRunId: SimulationRunId, time: RunTimeMapping, event: Extract<F2FieldEvent, { kind: 'warning' }>): PackRuntimeEvent => {
-  const at = time.toRun(event.t_s), { reasonId, message, volumeId, place, subject, t_s } = event
-  return signal(simulationRunId, at, ['validity', reasonId, volumeId, place, subject, 'warning', at].filter(x => x !== undefined).join(':'), `${petroleumPackId}.validity.warning`, {
-    reasonId, message, subject, time_s: t_s, ...(volumeId === undefined ? {} : { volumeId }), ...(place === undefined ? {} : { valveTag: place }),
+  const { reasonId, message, volumeId, place, subject, notShown, standing } = event, time_s = standing ? event.t_s : event.last_s, at = time.toRun(time_s)
+  return signal(simulationRunId, at, ['validity', reasonId, volumeId, place, subject, standing ? 'warning' : 'over', at].filter(x => x !== undefined).join(':'), `${petroleumPackId}.validity.warning`, {
+    reasonId, message, subject, notShown, standing, time_s, ...(volumeId === undefined ? {} : { volumeId }), ...(place === undefined ? {} : { valveTag: place }),
   })
 }
 

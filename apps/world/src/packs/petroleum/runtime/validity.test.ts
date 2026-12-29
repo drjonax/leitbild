@@ -97,7 +97,7 @@ describe('an edge the kernel goes on over', () => {
       const field = fieldFromPlatforms(platforms, options), handlers: Array<(event: never) => void> = []
       return { ...field, subscribe: handler => { handlers.push(handler as never); return field.subscribe(handler) }, advance: to_s => {
         const report = field.advance(to_s)
-        for (const h of handlers) h({ kind: 'warning', t_s: to_s, last_s: to_s, reasonId: 'layer-lost', volumeId: 'OP01.S.20VA005', subject: 'aqueous', message: 'test double' } as never)
+        for (const h of handlers) h({ kind: 'warning', t_s: to_s, last_s: to_s, reasonId: 'layer-lost', volumeId: 'OP01.S.20VA005', subject: 'aqueous', message: 'test double', notShown: 'gas blow-by', standing: true } as never)
         return report
       } }
     })
@@ -106,7 +106,7 @@ describe('an edge the kernel goes on over', () => {
     try {
       await connection.advanceTo!(clockAt(1))
       expect(signalsOf(emissions).filter(signal => signal.type.startsWith('petroleum.validity.'))).toEqual([expect.objectContaining({
-        type: 'petroleum.validity.warning', at: at(1), payload: { reasonId: 'layer-lost', volumeId: 'OP01.S.20VA005', subject: 'aqueous', message: 'test double', time_s: 1 },
+        type: 'petroleum.validity.warning', at: at(1), payload: { reasonId: 'layer-lost', volumeId: 'OP01.S.20VA005', subject: 'aqueous', message: 'test double', notShown: 'gas blow-by', standing: true, time_s: 1 },
       })])
       expect(connection.health!()[0]!.state).toBe('ready')
     } finally { await connection.close() }

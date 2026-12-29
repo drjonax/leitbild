@@ -14,7 +14,7 @@ export type ValidityReasonId =
   // A stencil corner carrying the phase with a null caloric value (owner 11 Dec 2026; CR-26 is the fill).
   | 'null-caloric-value'
   // F1 vessel (plan-RC-03): E-5, E-6, E-7 at zero gas space.
-  | 'weir-not-free'
+  | 'weir-flooded'
   | 'water-over-weir'
   | 'layer-lost'
   | 'gas-space-lost'
@@ -53,9 +53,9 @@ export class ValidityEvent extends Error {
   }
 }
 
-/** The edges a run may go on over with a warning (owner, SL-223): freezing water, a line cell or vessel full of liquid, a layer
+/** The edges a run may go on over with a warning (owner, SL-226): freezing water, a line cell or vessel full of liquid, a layer
  * run empty, no gas space, and in a weir vessel the liquid over the weir that comes before a full vessel. */
-export const warnedReasons = ['aqueous-freezing', 'line-cell-liquid-full', 'layer-lost', 'gas-space-lost', 'weir-not-free', 'water-over-weir'] as const satisfies ReadonlyArray<ValidityReasonId>
+export const warnedReasons = ['aqueous-freezing', 'line-cell-liquid-full', 'layer-lost', 'gas-space-lost', 'weir-flooded', 'water-over-weir'] as const satisfies ReadonlyArray<ValidityReasonId>
 export interface ValidityWarning {
   readonly reasonId: ValidityReasonId
   readonly volumeId?: string | undefined
@@ -67,6 +67,16 @@ export interface ValidityWarning {
 }
 const none: ReadonlyArray<ValidityWarning> = []
 let met: ValidityWarning[] | undefined, volumeNow: string | undefined // `met`: undefined where an edge stops
+/** What the run doesn't show at an edge it goes on over (operating-equations, Edges where the run goes on with a warning). */
+// spec: model/phase-properties.md#online-phase-split
+export const notShown: Readonly<Record<typeof warnedReasons[number], string>> = {
+  'aqueous-freezing': "Ice could block the choke, valve or reading. This isn't a sign that the start is safe.",
+  'weir-flooded': 'How the levels on the two sides of the weir differ.',
+  'water-over-weir': 'How well oil and water separate.',
+  'layer-lost': 'Gas would blow through here. The pressure downstream is NOT shown.',
+  'gas-space-lost': 'Liquid would go into the gas outlet, to a compressor or the flare.',
+  'line-cell-liquid-full': 'Pressure shocks.',
+}
 /** Whether two warnings are of the same edge. */
 // spec: model/phase-properties.md#online-phase-split
 export const sameEdge = (a: Omit<ValidityWarning, 'detail'>, b: Omit<ValidityWarning, 'detail'>): boolean => a.reasonId === b.reasonId && a.volumeId === b.volumeId && a.place === b.place && a.subject === b.subject

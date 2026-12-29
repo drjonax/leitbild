@@ -152,7 +152,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     references.set(tag, ref)
     return ref
   })()
-  let v5: F2InventoryView | undefined, v2: F2InventoryView | undefined, weir_m3_per_s = 0, y: Float64Array = new Float64Array(layout.size)
+  let v5: F2InventoryView | undefined, v2: F2InventoryView | undefined, weir_m3_per_s = 0, waterInBay_m3 = 0, y: Float64Array = new Float64Array(layout.size)
   let guesses = [{ pressure_Pa: NaN, temperature_K: NaN }, { pressure_Pa: NaN, temperature_K: NaN }]
   let demands = new Map<string, number>(), outputs = new Float64Array(loops.length), mpGas_mol_per_s = NaN, controllers: ControllerState[] | undefined
   let check: DirectionOnlyState = { open: true, switches: 0, reverseBlocked: false }, steadyMode = false, f0: F0Solution | undefined, last: ReturnType<typeof outflows> | undefined
@@ -165,7 +165,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     v5 = f2InventoryView(inv5, yy, face5, guesses[0]!, flash, liquids => { const l = slugCatcherLevels(g5, liquids); return { level: l.level_m, interfaceLevel: l.interfaceLevel_m } })
     v2 = f2InventoryView(inv2, yy, face2, guesses[1]!, flash, liquids => {
       const l = vesselLevels(g2, { separationOil_m3: liquids.oil_m3, separationAqueous_m3: liquids.aqueous_m3, oilBay_m3: liquids.oilBay_m3! })
-      weir_m3_per_s = l.weirFlow_m3_per_s
+      weir_m3_per_s = l.weirFlow_m3_per_s; waterInBay_m3 = l.waterInBay_m3
       return { level: l.level_m, interfaceLevel: l.interfaceLevel_m, oilBayLevel: l.oilBayLevel_m }
     })
     guesses = [v5, v2].map(v => ({ pressure_Pa: v!.state.pressure_Pa, temperature_K: v!.state.temperature_K }))
@@ -180,6 +180,16 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     return drawLayer(v, 'aqueous', h, () => ref.flow_m3_per_s * inherentCharacteristic(ref.characteristic, h) / inherentCharacteristic(ref.characteristic, ref.opening_fraction) * share(tag, h, inSeries_m2))
   }
   const travel = (tag: string) => { const k = valveTags.indexOf(tag); return shut[k] === true ? 0 : y[travelAt[k]!]! }
+  /** Where water has run over the weir (validity.ts, `water-over-weir`): the oil outlet draws oil and water by their volumes in the bay. */
+  const mixedBay = (v: F2InventoryView) => inVolume(v.volumeId, () => {
+    const at = { oil: v.state.phases.find(p => p.phase === 'oil'), aqueous: phaseOf(v, 'aqueous') }, bay_mol = y[inv2.offset + nc + 1]!
+    const oil_m3 = at.oil === undefined ? 0 : Math.min(Math.max(bay_mol, 0), at.oil.moles) * at.oil.molarVolume_m3_per_mol, share = oil_m3 / (oil_m3 + waterInBay_m3)
+    const density = share * (at.oil?.massDensity_kg_per_m3 ?? 0) + (1 - share) * at.aqueous.massDensity_kg_per_m3, tag = '20LV2001'
+    const q = heldDropLiquidFlow(heldDropLiquid(tag, dropOf(tag, v.state.pressure_Pa)), travel(tag), density)
+    const oil = at.oil === undefined || share === 0 ? noFlow(nc) : drawPhase(v.state, 'oil', q * share / at.oil.molarVolume_m3_per_mol, bay_mol)
+    const water = drawPhase(v.state, 'aqueous', q * (1 - share) / at.aqueous.molarVolume_m3_per_mol, waterInBay_m3 / at.aqueous.molarVolume_m3_per_mol)
+    return { oil, all: { component_mol_per_s: oil.component_mol_per_s.map((n, i) => n + water.component_mol_per_s[i]!), enthalpy_W: oil.enthalpy_W + water.enthalpy_W } }
+  })
   const drawGas = (v: F2InventoryView, rate_mol_per_s: number) => inVolume(v.volumeId, () => drawPhase(v.state, 'gas', rate_mol_per_s))
   const outflows = () => {
     const [a, b] = [v5!, v2!]
@@ -189,9 +199,10 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     const pv = elements.closed(xv7) || elements.closed(xv9) ? noFlow(nc) : drawGas(a, holdsGas ? gas / phaseOf(a, 'gas').molarMass_kg_per_mol : 0)
     // 20XV5001 and 20XV5002 in series with 20LV5001 and 20LV5002: closed, the link carries nothing (no law evaluated).
     const oil5 = elements.closed(xv1) ? noFlow(nc) : liquid('OP01.S.20LV5001', a, 'oil', travel('OP01.S.20LV5001'), elements.coefficient_m2(xv1)), aq5 = elements.closed(xv2) ? noFlow(nc) : referenced('OP01.S.20LV5002', a, travel('OP01.S.20LV5002'), elements.coefficient_m2(xv2))
-    const oil2 = liquid('20LV2001', b, 'oil', travel('20LV2001'), Infinity, y[inv2.offset + nc + 1]!), water2 = referenced('20LV2002', b, travel('20LV2002'))
+    const bayOil2 = waterInBay_m3 > 0 ? noFlow(nc) : liquid('20LV2001', b, 'oil', travel('20LV2001'), Infinity, y[inv2.offset + nc + 1]!)
+    const { oil: bayOut, all: oil2 } = waterInBay_m3 > 0 ? mixedBay(b) : { oil: bayOil2, all: bayOil2 }, water2 = referenced('20LV2002', b, travel('20LV2002'))
     const mpGas = drawGas(b, mpGas_mol_per_s)
-    return { pv, oil5, aq5, oil2, water2, mpGas, heated: heaterOutlet(heaterAt(heater, elements.heaterTrip(), elements.now()), negate(oil5), oil5.drawnShare) }
+    return { pv, oil5, aq5, oil2, bayOut, water2, mpGas, heated: heaterOutlet(heaterAt(heater, elements.heaterTrip(), elements.now()), negate(oil5), oil5.drawnShare) }
   }
   const entries = (o: ReturnType<typeof outflows>): TrainEntry[] => [feedEntry,
     { streamId: '20PV5001-gas', to: '27VG001', ...negate(o.pv) }, { streamId: '20VA002-gas', to: gasRoute(s1, 'mp-gas').id, ...negate(o.mpGas) },
@@ -248,7 +259,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     crossing = [o.pv, o.oil5, o.aq5, o.heated.flow, o.mpGas, o.oil2, o.water2, ...back] // the heater's duty is in the difference of oil5 and heated
     f2InventoryDerivative(inv5, [inflows.get(config.inletPortId) ?? unsupportedPort(plantId, config.inletPortId), o.pv, o.oil5, o.aq5], dy)
     const oil = v2!.state.phases.find(p => p.phase === 'oil'), overWeir = weir_m3_per_s === 0 || oil === undefined ? 0 : weir_m3_per_s / oil.molarVolume_m3_per_mol // no oil layer (E-14), no flow over the weir
-    f2InventoryDerivative(inv2, [o.heated.flow, o.mpGas, o.oil2, o.water2, ...back], dy, overWeir + o.oil2.component_mol_per_s.reduce((s, n) => s + n, 0))
+    f2InventoryDerivative(inv2, [o.heated.flow, o.mpGas, o.oil2, o.water2, ...back], dy, overWeir + o.bayOut.component_mol_per_s.reduce((s, n) => s + n, 0))
     travels.forEach((t, k) => { dy[travelAt[k]!] = chokeTravelDerivative(t, driven(valveTags[k]!), yy[travelAt[k]!]!) })
   }
   const silviaState = () => ({ drops: [...drops], guesses, demands, outputs, mpGas_mol_per_s, controllers, check, hold, lastRest, f0, run, condensateMax_m3_per_s: condensate.max_m3_per_s, elements: elements.saveState(), measurement: measurement.saveState(), operator: operator.saveState(), faults: faults.saveState(), inletChoke: { sent, chokeFaulted }, safety: armed?.safety.saveState() })
@@ -326,8 +337,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
     },
     setSteady: on => { steadyMode = on },
     keep: () => {
-      const restoreElements = elements.keep(), saved = { v5, v2, weir_m3_per_s, y: Float64Array.from(y), guesses, demands: new Map(demands), outputs: Float64Array.from(outputs), mpGas_mol_per_s, check, steadyMode, f0, last, run: { ...run }, hold, lastRest, shut }
-      return () => { ({ v5, v2, weir_m3_per_s, guesses, mpGas_mol_per_s, check, steadyMode, f0, last, hold, lastRest, shut } = saved); y = Float64Array.from(saved.y); demands = new Map(saved.demands); outputs = Float64Array.from(saved.outputs); Object.assign(run, saved.run); restoreElements() }
+      const restoreElements = elements.keep(), saved = { v5, v2, weir_m3_per_s, waterInBay_m3, y: Float64Array.from(y), guesses, demands: new Map(demands), outputs: Float64Array.from(outputs), mpGas_mol_per_s, check, steadyMode, f0, last, run: { ...run }, hold, lastRest, shut }
+      return () => { ({ v5, v2, weir_m3_per_s, waterInBay_m3, guesses, mpGas_mol_per_s, check, steadyMode, f0, last, hold, lastRest, shut } = saved); y = Float64Array.from(saved.y); demands = new Map(saved.demands); outputs = Float64Array.from(saved.outputs); Object.assign(run, saved.run); restoreElements() }
     },
     saveState: silviaState,
     loadState: (s: ReturnType<typeof silviaState>) => {

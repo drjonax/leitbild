@@ -126,23 +126,29 @@ export const bootInterface = (geometry: ShellGeometry & Partial<VesselGeometry>,
 }
 
 /** Levels and weir overflow (m3/s of oil into the bay) from the liquid volumes. Raises a `ValidityEvent` for E-5
- * (`weir-not-free`, `water-over-weir`), E-6 (`layer-lost`) and E-7 at zero gas space (`gas-space-lost`); where the run goes
- * on over them the levels stay at the bottom or the top, and liquid over the weir levels out between its sides. */
+ * (`weir-flooded`, `water-over-weir`), E-6 (`layer-lost`) and E-7 at zero gas space (`gas-space-lost`); where the run goes
+ * on over them the levels stay at the bottom or the top, liquid over the weir levels out between its sides, and water above the
+ * crest is in the oil bay (`waterInBay_m3`), counts in its level and leaves with the oil. */
 // spec: model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition
 // spec: model/operating-equations.md#validity-limits
-export const vesselLevels = (geometry: VesselGeometry, liquids: VesselLiquids): VesselLevels & { readonly weirFlow_m3_per_s: number } => {
+export const vesselLevels = (geometry: VesselGeometry, liquids: VesselLiquids): VesselLevels & { readonly weirFlow_m3_per_s: number; readonly waterInBay_m3: number } => {
   if (!(liquids.separationOil_m3 >= 0)) warnOrStop('layer-lost', 'oil', `separation-section oil volume ${liquids.separationOil_m3} m3 of ${geometry.vesselTag} is negative`, liquids.separationOil_m3)
-  const { interfaceLevel_m, shellAqueous_m3 } = geometry.boot === undefined
-    ? { interfaceLevel_m: compartmentLevel(geometry, 'separation', liquids.separationAqueous_m3), shellAqueous_m3: liquids.separationAqueous_m3 }
-    : bootInterface(geometry, geometry.boot, liquids.separationAqueous_m3)
-  const level_m = compartmentLevel(geometry, 'separation', shellAqueous_m3 + liquids.separationOil_m3)
-  const oilBayLevel_m = compartmentLevel(geometry, 'oilBay', liquids.oilBay_m3)
   const { weirHeight_m: hw, internalDiameter_m: D } = geometry
-  if (interfaceLevel_m >= hw) warnOrStop('water-over-weir', 'aqueous', `interface ${interfaceLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
-  if (oilBayLevel_m >= hw) warnOrStop('weir-not-free', 'oilBay', `oil bay ${oilBayLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
+  const layer = (aqueous_m3: number) => (geometry.boot === undefined ? { interfaceLevel_m: compartmentLevel(geometry, 'separation', aqueous_m3), shellAqueous_m3: aqueous_m3 } : bootInterface(geometry, geometry.boot, aqueous_m3))
+  let { interfaceLevel_m, shellAqueous_m3 } = layer(liquids.separationAqueous_m3), waterInBay_m3 = 0
+  if (interfaceLevel_m >= hw) {
+    warnOrStop('water-over-weir', 'aqueous', `interface ${interfaceLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
+    // The water above the crest is in the oil bay as far as the bay has room below the crest; past that both sides rise.
+    const above = shellAqueous_m3 - compartmentVolume(geometry, 'separation', hw).volume_m3
+    waterInBay_m3 = Math.max(0, Math.min(above, compartmentVolume(geometry, 'oilBay', hw).volume_m3 - liquids.oilBay_m3));
+    ({ interfaceLevel_m, shellAqueous_m3 } = layer(liquids.separationAqueous_m3 - waterInBay_m3))
+  }
+  const level_m = compartmentLevel(geometry, 'separation', shellAqueous_m3 + liquids.separationOil_m3)
+  const oilBayLevel_m = compartmentLevel(geometry, 'oilBay', liquids.oilBay_m3 + waterInBay_m3)
+  if (oilBayLevel_m >= hw) warnOrStop('weir-flooded', 'oilBay', `oil bay ${oilBayLevel_m} m of ${geometry.vesselTag} at or above the weir crest ${hw} m (E-5)`)
   const crest = 2 * Math.sqrt(hw * (D - hw))
   // Going on with the bay over the crest: the two sides level out, so the head is their difference and may turn.
   const drop = Math.max(level_m, hw) - (goesOn() ? Math.max(oilBayLevel_m, hw) : hw), head = Math.abs(drop)
   const weirFlow_m3_per_s = Math.sign(drop) * geometry.weirDischargeCoefficient_fraction * (2 / 3) * Math.sqrt(2 * standardGravity_m_per_s2) * crest * head ** 1.5 // xbuild:literal OE-07 sharp-crested weir, 2/3 and the 3/2 power
-  return { level_m, interfaceLevel_m, oilBayLevel_m, weirFlow_m3_per_s }
+  return { level_m, interfaceLevel_m, oilBayLevel_m, weirFlow_m3_per_s, waterInBay_m3 }
 }

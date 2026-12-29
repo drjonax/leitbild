@@ -82,7 +82,8 @@ export interface SmallPlant {
   readonly open: (tag: OnOffTag) => void
   /** Demand on 20HV5001. */
   readonly inletChoke: (demand: number) => void
-  readonly manual: (loopTag: string) => void
+  /** `output`: the controller's output from then on; its present one otherwise. */
+  readonly manual: (loopTag: string, output?: number) => void
   readonly auto: (loopTag: string) => void
   readonly events: ReadonlyArray<PlantEvent>
   readonly note: (kind: EventKind, what: string) => void
@@ -245,7 +246,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
       }),
     }
     const loopAt = (tag: string) => { const k = loops.findIndex(l => l.loopTag === tag); return { loop: loops[k]!, state: controllers![k]! } }
-    return { platform, edge: () => edge, state: () => view!.state, read, elements, mode: (tag: string, mode: 'manual' | 'auto') => { const { loop, state } = loopAt(tag); applyWrite(loop, state, { kind: 'mode', mode }, indication(loop.variableId)) }, travels: () => at.map(o => y[o]!) }
+    return { platform, edge: () => edge, state: () => view!.state, read, elements, mode: (tag: string, mode: 'manual' | 'auto', output?: number) => { const { loop, state } = loopAt(tag); applyWrite(loop, state, { kind: 'mode', mode }, indication(loop.variableId)); if (output !== undefined) state.output = output }, travels: () => at.map(o => y[o]!) }
   })()
 
   // ---- the line ----
@@ -276,7 +277,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     close: tag => { const e = hub.elements.get(tag)!; if (e.state.command === 'closed') return; e.state = onOffCommand(e.valve, e.state, 'de-energise', now_s); note('command', `close ${tag}`) },
     open: tag => { const e = hub.elements.get(tag)!; e.state = { travelAtCommand: 1, command: 'open', at_s: now_s }; e.shut = false; note('command', `open ${tag}`) },
     inletChoke: demand => { line!.steady.applyOpenings(Float64Array.of(demand)); note('command', `20HV5001 demand ${demand}`) },
-    manual: tag => { hub.mode(tag, 'manual'); note('command', `${tag} manual`) },
+    manual: (tag, output) => { hub.mode(tag, 'manual', output); note('command', `${tag} manual${output === undefined ? '' : ` at ${output}`}`) },
     auto: tag => { hub.mode(tag, 'auto'); note('command', `${tag} auto`) },
     edge: () => {
       const flows = [...(line === undefined ? [] : source.edge()), ...hub.edge()], mol = new Float64Array(nc)
