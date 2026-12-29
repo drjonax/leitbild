@@ -5,11 +5,10 @@
 // (13XV0002/0003-P{nn}) and the departing ESD valve 13XV0010 (the end link's own valve) are on/off elements; a producer with either, or its choke, at travel 0 at a scan is shut in: no
 // source from that scan on (its choke law is not evaluated; its travel follows its demand), until a scan finds all three
 // off their closed stop, when it flows from the curve again. Logged per scan while
-// armed: each producer's criticality margin x − x_cap (W2-39 evidence); a HY-4 crossing at a choke stops the run (D2-15,
-// D2-54).
+// armed: each producer's criticality margin x − x_cap (W2-39 evidence).
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01ProductionProfilesCg } from '../../blocks/op01-production-profiles-cg.ts'
-import { chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, gammaXT, travelAtScan } from '../equipment/choke.ts'
+import { chokeOf, chokeTravelDerivative, createLawMonitor, gammaXT, travelAtScan } from '../equipment/choke.ts'
 import { curveAt, wellAtPoint, wellChokeFlow, wellCurve, wellPoint, type WellPoint } from '../equipment/well.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryStart, f2InventoryView } from '../inventory/inventory-f2.ts'
@@ -47,7 +46,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   if (wells.some(w => w.moleFraction_mol_per_mol.some((x, i) => x !== wells[0]!.moleFraction_mol_per_mol[i]))) throw new Error(`unsupported: producers of ${plantId} with different wellstreams`)
   const target = op01ProductionProfilesCg.get('plateauGasRatePerWell_Sm3_per_s')
   const face = faceOf(table, manifold.tag), wellFace = faceOf(table, 'OP01.CG.tree-to-choke')
-  const monitor = createLawMonitor(), branches = createStartBranches()
+  const monitor = createLawMonitor()
   // Each producer's master and wing (op01-cg-trees-chokes#valves, {nn} by op01-cg-wells#producerTagRule); no node
   // scans before `arm`, and until then no element moves.
   const treeTag = (service: string) => String(op01CgTreesChokes.get('valves').find(v => v.service === service)?.tag ?? unsupported('a later case', `op01-cg-trees-chokes#valves[service=${service}]`))
@@ -56,10 +55,10 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   const flowing = () => online.filter(k => shut[k] !== true && !isolation[k]!.some(tag => elements.closed(tag)))
   let armed: { readonly truth: ProcessValues; readonly measurement: Measurement; readonly safety: PlatformSafety } | undefined
   let margins = new Map<string, { minimum_fraction: number; lost_s?: number | undefined }>()
-  /** x − x_cap at a producer's choke (x_cap: F_γ x_T capped by the HEM critical ratio on the gas form, that ratio on HEM). */
+  /** x − x_cap at a producer's choke (x_cap: F_γ x_T capped by the HEM critical ratio on the gas form and in the blend, that ratio on HEM). */
   const margin = (p: WellPoint, k: number): number => {
     const at = curveAt(curve, p.rate_Sm3_per_s), x = 1 - view!.state.pressure_Pa / at.inletPressure_Pa
-    return x - (p.regime === 'iec-gas-capped' ? Math.min(gammaXT(at.gamma, chokes[k]!.pressureDropRatioFactor_fraction), at.hemCriticalRatio_fraction) : at.hemCriticalRatio_fraction)
+    return x - (p.regime === 'iec-gas-capped' || p.regime === 'hy4-blend' ? Math.min(gammaXT(at.gamma, chokes[k]!.pressureDropRatioFactor_fraction), at.hemCriticalRatio_fraction) : at.hemCriticalRatio_fraction)
   }
   const prodOut = config.ports.find(p => p.portId === 'prod-out') ?? unsupportedPort(plantId, 'prod-out')
   const outlet = fieldStream('cg-manifold-outlet', pointId)
@@ -76,7 +75,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   const evaluate = (y: Float64Array) => {
     view = f2InventoryView(inventory, y, face, guess, flash)
     guess = { pressure_Pa: view.state.pressure_Pa, temperature_K: view.state.temperature_K }
-    points = active.map(k => wellPoint(wells[k]!, curve, chokes[k]!, y[travelAt[k]!]!, view!.state, gmf => branches.branchOf(chokes[k]!.tag, gmf)))
+    points = active.map(k => wellPoint(wells[k]!, curve, chokes[k]!, y[travelAt[k]!]!, view!.state))
   }
   /** The producers that flow from this scan on, and the wells evaluated anew when that changed. */
   const follow = () => {
@@ -115,8 +114,6 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     started: () => {},
     setSteady: () => {},
     lawRecords: () => monitor.report(),
-    startIntegration: on => branches.set(on),
-    startRecords: () => branches.report(),
     donorSides: () => new Int8Array(0),
     keep: () => {
       const saved = { view, points, demands: Float64Array.from(demands), guess, held: Float64Array.from(held), scans, active, online, shut, margins: new Map(margins) }, restoreMonitor = monitor.keep(), restoreElements = elements.keep()
@@ -157,15 +154,13 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       shut = travelAt.map(o => y[o] === 0)
       follow()
     },
-    evaluate: (_, y) => { evaluate(y); points.forEach((p, j) => branches.record(chokes[active[j]!]!.tag, gasMassFractionAt(p))) },
+    evaluate: (_, y) => evaluate(y),
     derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },
     portVolume: portId => (portId === prodOut.portId && view !== undefined ? { ...portStateOf(plantId, portId, view), portValve: { valveTag: esdv, open: !elements.closed(esdv), travel_fraction: elements.travel(esdv) } } : unsupportedPort(plantId, portId)),
     portDerivative,
     scan: t_s => {
-      scans++; points.forEach((p, j) => monitor.record(chokes[active[j]!]!.tag, gasMassFractionAt(p), scans))
+      scans++; points.forEach((p, j) => monitor.record(chokes[active[j]!]!.tag, gasMassFractionAt(p), scans, false))
       if (armed === undefined) return
-      const crossed = monitor.report().find(r => r.flagged)
-      if (crossed !== undefined) unsupported('CR-39 and CR-42 (HY-4 switch in a case, D2-15, D2-54)', `a crossing of the HY-4 switch at ${crossed.linkId} by t = ${t_s} s`)
       points.forEach((p, j) => { if (p.regime === 'shut') return; const m = margins.get(p.wellId), x = margin(p, active[j]!); margins.set(p.wellId, { minimum_fraction: Math.min(m?.minimum_fraction ?? x, x), lost_s: m?.lost_s ?? (x <= 0 ? t_s : undefined) }) })
       // The elements at this scan, the nodes on this scan's indications; a producer whose master and wing are
       // both off travel 0 flows from this scan on, one with either at 0 is shut in.

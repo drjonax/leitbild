@@ -3,7 +3,7 @@
 // ratio (2/(γ+1))^(γ/(γ−1)) and small-drop limit C√(ρΔp) are closed forms. The PS flash is an ideal-gas test double.
 import { describe, expect, test } from 'bun:test'
 import type { FlashState } from '../properties/uv.ts'
-import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, travelAtScan, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
+import { chokeFlow, chokeOf, chokeTravelDerivative, createLawMonitor, createStartBranches, gasFormShare, travelAtScan, hemChokeFlux, hemCriticalRatio, hemFlow, hemFlux, type Choke, type ChokeCurveProps, type Mixture, type PsFlash } from './choke.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':')[0] } }
 const noHem = (): never => { throw new Error('the gas form reads no HEM inlet') }
@@ -100,9 +100,21 @@ describe('D2-31: HY-4 branch held through init’s start integration only', () =
     b.record('HV-link', 0.81)
     expect(b.report()).toEqual([])
   })
-  test('a held HEM branch at gas mass fraction 0.96 takes HEM; the switch takes the IEC gas form', () => {
-    const inletAt = { ...inlet, inletPressure_Pa: p1, gasMassFraction: 0.96 }
-    expect(chokeFlow(choke, 1, inletAt, p1 * 0.8, () => ({ ps, mixture: gasInlet }), 'hy4-hem-subcritical').regime).toBe('hy4-hem-subcritical')
-    expect(chokeFlow(choke, 1, inletAt, p1 * 0.8, () => ({ ps, mixture: gasInlet })).regime).toBe('iec-gas-capped')
+})
+
+describe('CR-42: HY-4 passes from HEM to the gas form over gas mass fractions 0.80 to 0.90', () => {
+  const flow = (gasMassFraction: number) => chokeFlow(choke, 1, { ...inlet, inletPressure_Pa: p1, gasMassFraction }, p1 * 0.8, () => ({ ps, mixture: gasInlet }))
+  const [hem, gas] = [flow(0.79), flow(0.96)]
+  test('the share: 0 at 0.80, 1/2 at 0.85, 1 at 0.90, flat at both ends', () => {
+    expect([0.5, 0.8, 0.9, 1].map(gasFormShare)).toEqual([0, 0, 1, 1])
+    expect(gasFormShare(0.85)).toBeCloseTo(0.5, 12)
+    expect([gasFormShare(0.8001) / 1e-4, (1 - gasFormShare(0.8999)) / 1e-4].every(slope => slope < 0.04)).toBe(true)
+  })
+  test('the flow: the two forms at the ends and their mean in the middle', () => {
+    expect([hem.regime, gas.regime, flow(0.85).regime]).toEqual(['hy4-hem-subcritical', 'iec-gas-capped', 'hy4-blend'])
+    expect(hem.massFlow_kg_per_s).not.toBeCloseTo(gas.massFlow_kg_per_s, 3)
+    expect(flow(0.8).massFlow_kg_per_s).toBe(hem.massFlow_kg_per_s)
+    expect(flow(0.9).massFlow_kg_per_s).toBe(gas.massFlow_kg_per_s)
+    expect(flow(0.85).massFlow_kg_per_s).toBeCloseTo((hem.massFlow_kg_per_s + gas.massFlow_kg_per_s) / 2, 9)
   })
 })
