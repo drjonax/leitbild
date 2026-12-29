@@ -128,5 +128,16 @@ Each part of the simple Silvia can be changed for a more detailed one later with
 - **Connections.** A stream has a name, a giving and a receiving part, and one part that `sets` its flow. Flows are in kg/s of gas, oil and water, positive from the giver to the receiver. At each connection a part says what it holds there: pressure (Pa), temperature (K), what a draw takes and its density. A valve, pump or pipe lies inside the part that sets the flow.
 - **Tags.** What a part reads (valve travels, running pumps) and what it gives, by the names and units of `kernel/network/variables.ts`, with the pages' volume and valve tags.
 - **Saved values.** Mass of each phase, pressure, temperature, level, speed and valve position, each with its tag and unit. On loading, the masses decide, so that no mass is made or lost; pressure and level follow from them.
+- **Jumps on loading.** A part of another version can find another pressure or level from the same mass. Each such jump is written to the log given to `load`, with the part, the tag, the saved and the new value. Nothing is refused for its size. The same version gives no line.
 - **Not calculated.** A value only a more detailed part has (composition, wall temperature) stands as `not calculated`. Reading it as a number is refused.
 - **The swap test** (`part.test.ts`) changes a part for a second version that keeps its state in another way: same tags, same values, same mass, and a state saved with the one is read by the other.
+
+## 29 Dec 2026: the simplified settings are the default
+
+The owner chose them in SL-223. `simplified` and `fine` are named in `kernel/case/rc47.ts`; `fine` is the plan's settings, unchanged.
+
+- **Which run takes which.** A Run in World, `field-run` and any new field take `simplified`. `run-case` and `restore-check` take `fine`, since the cases' stored references were made with it. `--settings` changes it in `run-case` and `field-run`; in `restore-check` it is the third argument.
+- **Warnings in place of stops** (`kernel/properties/validity.ts`, `warnedReasons`): water below the freezing rule, a line cell full of liquid, a layer or a gas space lost, and the two weir limits. The run goes on, and World gets the signal `petroleum.validity.warning`. The values at such an edge are only roughly right.
+- **What still stops the run at either setting:** a state outside the property table (E-8), a solver that doesn't converge, a negative amount, a value that isn't a number, and everything not built.
+- **One warning per edge and stretch.** An edge is the reason, the volume, the valve if it is in a throat, and the phase or compartment. The same edge again within 60 s is the same entry; another edge is its own entry at once.
+- **Gas blow-by is missing.** A level valve on an empty layer passes nothing. The gas that would follow the liquid out belongs to part C.

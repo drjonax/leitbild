@@ -29,6 +29,7 @@ import { createLineF2 } from '../kernel/network/subsystem-f2-line.ts'
 import { referenceValue, silviaFeedAt } from '../kernel/network/subsystem-f2-silvia-held.ts'
 import { components, f2Idle, f2Scales, faceOf, fieldStream, heatCapacityFlow, massOf, molesOf, openingRoot, portStateOf, travelStops, travelValve, unsupportedPort, type F2Context, type F2Platform, type F2Steady } from '../kernel/network/subsystem-f2.ts'
 import { stateAtPT, type FlashState } from '../kernel/properties/uv.ts'
+import { inVolume } from '../kernel/properties/validity.ts'
 import { loadPropertyTableS2 } from '../kernel/properties/table-s2/adapter.ts'
 
 /** Test values (SI). */
@@ -45,6 +46,7 @@ export const testValues = {
   start: { maxIterations: 100, preIntegration_s: 60 }, // xbuild:literal numerical: the start's Newton cap and short integration
 } as const
 
+export type FeedKind = 'well' | 'dry' | 'condensate'
 export type EventKind = 'command' | 'valve' | 'alarm' | 'trip'
 export interface PlantEvent { readonly t_s: number; readonly kind: EventKind; readonly what: string }
 /** A limit on a truth value, read at every scan; `trip` acts at the scan that finds it. */
@@ -58,14 +60,18 @@ export interface SmallPlantOptions {
   readonly newtonFactor: number
   /** TRIAL: the UV and PS solves' limit as a multiple of RC-47's; they polish to round-off inside it either way. */
   readonly flashFactor?: number | undefined
+  /** The width of the line's end links, Pa (`F2Context`). */
+  readonly donorBlend_Pa?: number | undefined
+  /** Goes on with a warning at an edge (validity.ts, `warnedReasons`) in place of a stop. */
+  readonly warn?: boolean | undefined
   readonly limits: ReadonlyArray<TestLimit>
   readonly integrator: (newton: { readonly tolerance: number; readonly strict?: number | undefined; readonly maxIterations: number; readonly contractionLimit: number }) => F2Integrator
 }
 
 export interface SmallPlant {
   readonly field: ConnectedField
-  /** Feed: share of rf1's rate; `dry` takes the test's dry gas in place of the wellstream. */
-  readonly feed: (share: number, dry?: boolean) => void
+  /** Feed: share of rf1's rate, of the wellstream, the test's dry gas or its flashed-off liquid (`condensate`). */
+  readonly feed: (share: number, kind?: FeedKind) => void
   /** Travel of the source's vent (a 20PV5001 to the vent pressure). */
   readonly vent: (travel: number) => void
   /** Travel of the hub's blowdown valve (a 20PV5001 to the flare pressure). */
@@ -99,8 +105,12 @@ const range = (start: number, length: number) => Array.from({ length }, (_, i) =
 const gasDraw = (link: GasLink, travel: number, at: { state: FlashState; volumeId: string }, table: F2Context['table'], down_Pa: number, check?: DirectionOnlyState): InventoryFlow => {
   const none = { component_mol_per_s: new Float64Array(components().length), enthalpy_W: 0 }
   if (travel === 0 || at.state.pressure_Pa <= down_Pa) return none
-  const kg = gasLinkFlow(link, travel, { state: at.state, face: faceOf(table, at.volumeId) }, down_Pa, check)
-  return kg === 0 ? none : drawPhase(at.state, 'gas', kg / at.state.phases.find(p => p.phase === 'gas')!.molarMass_kg_per_mol)
+  return inVolume(at.volumeId, () => {
+    const gas = at.state.phases.find(p => p.phase === 'gas')
+    if (gas === undefined) return drawPhase(at.state, 'gas', 1) // none to draw: stops (E-7), or warns and gives nothing
+    const kg = gasLinkFlow(link, travel, { state: at.state, face: faceOf(table, at.volumeId) }, down_Pa, check)
+    return kg === 0 ? none : drawPhase(at.state, 'gas', kg / gas.molarMass_kg_per_mol)
+  })
 }
 
 /** What every test platform leaves out: no law records, no saved states, no operator writes. */
@@ -119,15 +129,18 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
   const dry = molesOf(wellstream.massFlow_kg_per_s, names.map(name => (name === 'methane' ? T.dryGasMethane : name === 'ethane' ? 1 - T.dryGasMethane : 0)))
   // The wellstream comes at the wellhead's enthalpy, as over the chokes; the line's own start takes it so.
   const wellhead = fieldStream('cg-wellhead', pointId)
+  const { split } = stateAtPT(face5, well, T.gasBackPressure_Pa, T.dryGasTemperature_K, false), oil = split.moles[split.phases.indexOf('oil')]!, oilMoles = oil.reduce((a, b) => a + b, 0)
+  const condensate = molesOf(wellstream.massFlow_kg_per_s, Array.from(oil, n => n / oilMoles))
   const feeds = {
+    condensate: { component_mol_per_s: condensate, enthalpy_W: stateAtPT(face5, condensate, T.gasBackPressure_Pa, T.dryGasTemperature_K, false).H_J },
     well: { component_mol_per_s: well, enthalpy_W: stateAtPT(faceOf(table, 'OP01.CG.tree-to-choke'), well, wellhead.pressure_Pa, wellhead.temperature_K, false).H_J },
     dry: { component_mol_per_s: dry, enthalpy_W: stateAtPT(faceM, dry, wellstream.pressure_Pa, T.dryGasTemperature_K, false).H_J },
   }
   // The full field's row scales: the Newton limit is a share of them, so it is the same amount here as in the cases. (On the
   // plant's own feed as the scale the limit falls below the rounding of the vessel's internal energy, and no step ends.)
-  const context: F2Context = { table, pointId, flash, scales: f2Scales(table, pointId, op01Rf1S2.get('carlGustafInstance').parameters.producers_count, silviaFeedAt({ streamId: 'wells-inlet', fieldLifePoint: op01Rf1S2.get('silviaInstance').operatingPoint.fieldLifePoint }, pointId, table)) }
+  const context: F2Context = { table, pointId, flash, scales: f2Scales(table, pointId, op01Rf1S2.get('carlGustafInstance').parameters.producers_count, silviaFeedAt({ streamId: 'wells-inlet', fieldLifePoint: op01Rf1S2.get('silviaInstance').operatingPoint.fieldLifePoint }, pointId, table)), donorBlend_Pa: options.donorBlend_Pa }
   const { scales } = context
-  let share = 1, kind: 'well' | 'dry' = 'well', ventTravel = 0, blowTravel = 0, now_s = 0
+  let share = 1, kind: FeedKind = 'well', ventTravel = 0, blowTravel = 0, now_s = 0
   const feedFlow = (): InventoryFlow => ({ component_mol_per_s: feeds[kind].component_mol_per_s.map(v => share * v), enthalpy_W: share * feeds[kind].enthalpy_W })
   const events: PlantEvent[] = []
   const note = (k: EventKind, what: string) => { events.push({ t_s: now_s, kind: k, what }) }
@@ -252,12 +265,12 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
 
   const points = options.limits.map(limit => ({ limit, point: { alarmId: limit.id, tag: limit.id, volumeId: slug, variableId: limit.variableId as VariableId, direction: limit.direction, limit: limit.limit, priority: 'test', active: false, since_s: undefined } satisfies AlarmPoint as AlarmPoint }))
   const field: ConnectedField = createConnectedField(line === undefined ? [hub.platform] : [source.platform, hub.platform], line === undefined ? [] : [line], {
-    integrator: options.integrator({ ...newton, tolerance, ...(options.newtonFactor > 1 ? { strict: newton.tolerance } : {}) }), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId, start: { ...start, tolerance, ...T.start },
+    integrator: options.integrator({ ...newton, tolerance, ...(options.newtonFactor > 1 ? { strict: newton.tolerance } : {}) }), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId, goOnWithWarnings: options.warn === true, start: { ...start, tolerance, ...T.start },
   })
   const states = () => [...(line === undefined ? [] : [source.state()]), hub.state()]
   const plant: SmallPlant = {
     field, events, note,
-    feed: (s, d = false) => { share = s; kind = d ? 'dry' : 'well'; note('command', `feed ${s}${d ? ' (dry gas)' : ''}`) },
+    feed: (s, of = 'well') => { share = s; kind = of; note('command', `feed ${s}${of === 'well' ? '' : of === 'dry' ? ' (dry gas)' : ' (condensate)'}`) },
     vent: travel => { ventTravel = travel; note('command', `vent ${travel}`) },
     blowdown: travel => { blowTravel = travel; note('command', `blowdown valve ${travel}`) },
     close: tag => { const e = hub.elements.get(tag)!; if (e.state.command === 'closed') return; e.state = onOffCommand(e.valve, e.state, 'de-energise', now_s); note('command', `close ${tag}`) },

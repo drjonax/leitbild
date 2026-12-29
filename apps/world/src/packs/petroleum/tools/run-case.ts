@@ -268,9 +268,9 @@ const main = async () => {
   const dirty = git('status', '--porcelain', '--', new URL('../../../', import.meta.url).pathname) // apps/world/src
   if (dirty !== '' && !process.argv.includes('--scratch')) throw new Error(`refused: uncommitted pack code, a receipt names ${commit} (give --scratch for a run that is not pin-valid):\n${dirty}`)
   const option = (name: string) => (process.argv.includes(`--${name}`) ? arg(name) : undefined)
-  // `--settings fine` takes the finer solver settings; other values than a name are a trial, whose receipt is never pin-valid.
-  const trial = option('settings')
-  if (trial !== undefined) useF2Settings(f2SettingsOf(trial))
+  // The cases' stored references were made with the finer solver settings, so a case takes those unless told otherwise
+  // (`--settings simplified`); values without a name are a trial, whose receipt is never pin-valid.
+  useF2Settings(f2SettingsOf(option('settings') ?? 'fine'))
   const settings = f2SettingsInUse()
   if (settings.name === 'other' && !process.argv.includes('--scratch')) throw new Error('refused: settings without a name need --scratch; their receipt is never pin-valid')
   // Row 11's sensitivity runs (1e-15, 1e-13): the split's lower limit, set before any field is built and written to the receipt.

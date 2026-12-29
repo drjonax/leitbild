@@ -1,18 +1,20 @@
 // Restore on the whole connected field (model/computational-design-review.md, Restore (RC-45)): RF-1 at rf1 with its
 // shutdown logic, an operator's commands, a fault and a wellhead shutdown, saved through the Run's store with an order
 // still waiting, and run on both unbroken and from the saved state in a newly built field. They must end bit for bit the
-// same. `bun run tools/restore-check.ts [seconds to the save] [seconds after]`; some minutes, so it isn't a unit test.
+// same. `bun run tools/restore-check.ts [seconds to the save] [seconds after] [settings, fine]`; some minutes, so it isn't a unit test.
 import { deserialize, serialize } from 'node:v8'
 import { readFileSync } from 'node:fs'
-import { connectedFieldAt } from '../kernel/case/rc47.ts'
+import { connectedFieldAt, useF2Settings } from '../kernel/case/rc47.ts'
 import { healthyArming } from '../kernel/logic/safety-node.ts'
 import { f2AlarmIds } from '../kernel/logic/alarm-list.ts'
 import type { ConnectedField, F2RestorePoint } from '../kernel/network/field.ts'
 import type { WriteResult } from '../kernel/network/subsystem.ts'
 import { createCheckpointStore } from '../runtime/checkpoint.ts'
 import { compileRc47, rc47ScenarioPath } from './run-case-rc47.ts'
+import { f2SettingsOf } from './trial-settings.ts'
 
 const [before_s, after_s] = [process.argv[2] ?? 6, process.argv[3] ?? 10].map(Number) as [number, number] // xbuild:literal tool: run lengths, no plant value
+useF2Settings(f2SettingsOf(process.argv[4] ?? 'fine')) // xbuild:literal tool: the argument's place
 const input = await compileRc47(JSON.parse(readFileSync(rc47ScenarioPath, 'utf8')))
 const objects = [...input.platforms.map(p => p.plantId), ...input.connections.map(c => c.itemId)]
 const build = () => connectedFieldAt({ ...input, alarmIds: f2AlarmIds(), pointId: 'rf1' }, { connections: input.connections, mpPressureHeld: true }).field
