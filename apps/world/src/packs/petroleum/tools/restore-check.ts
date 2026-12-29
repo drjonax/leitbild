@@ -25,13 +25,13 @@ const view = (field: ConnectedField) => field.subsystems.map(p => p.truth())
 const a = build(); events(a, 'unbroken'); a.arm(healthyArming())
 const silvia = part(a, 'silvia-hub-f2'), cg = part(a, 'cg-wells-f2')
 a.advance(before_s / 3) // xbuild:literal tool: a third of the way, half and the save
-done('level set point', silvia.write('OP01.S.20LIC5001', { kind: 'set-point', value: 0.95 })) // xbuild:literal tool: a value in the loop's range
-done('a drifting transmitter', silvia.fault!({ tag: 'OP01.S.20LT5001', fault: 'drift', size: 2.8e-5 })) // xbuild:literal tool: a size in the instrument's range
+done('a choke set point', cg.write('OP01.CG.13HIC0004-P02', { kind: 'set-point', value: 0.36 })) // xbuild:literal tool: a value in the loop's range
+done('a stuck valve', silvia.fault!({ tag: 'OP01.S.20XV5001', fault: 'stuck' }))
 done('a wing valve closed', cg.write('OP01.CG.13XV0003-P01', { kind: 'valve', position: 'closed' }))
 a.advance(before_s * 2 / 3) // xbuild:literal tool: as above
 done('wellhead emergency shutdown button', cg.write('OP01.CG.HS.ESD-manual-command', { kind: 'press' }))
 a.advance(before_s)
-done('a loop in manual, waiting at the save', silvia.write('OP01.S.20LIC5002', { kind: 'mode', mode: 'manual', output: 0.3 })) // xbuild:literal tool: an output
+done('a second choke, waiting at the save', cg.write('OP01.CG.13HIC0004-P03', { kind: 'set-point', value: 0.36 })) // xbuild:literal tool: as above
 
 let held = ''
 const store = createCheckpointStore({ load: async () => JSON.parse(held), save: async s => { held = JSON.stringify(s) } })
