@@ -83,13 +83,12 @@ export interface Bdf2Options {
    * step's own balance; the logic scans there every period as always, and the step ends at the first scan that changes
    * anything (alarm, trip, command, valve). A step doubles after a good one. It is halved where Newton fails, or where the
    * change of an inventory's rate over it, times half the step, is above `error_s` seconds of the feed. */
-  readonly trialLongStep?: { readonly maximum_s: number; readonly error_s: number; readonly calmScans: number; readonly limitShare: number; readonly limitWithin_s: number } | undefined
+  readonly trialLongStep?: { readonly maximum_s: number; readonly error_s: number; readonly calmScans: number; readonly limitWithin_s: number } | undefined
 }
 
 /** TRIAL: a long step's error limit (s of the feed), the scans without a change before one starts, and when no long step is
- * taken for a limit of the logic: the value within that share of it, and moving so fast that the time given would cover the
- * distance left. */
-export const trialLongStepDefaults = { error_s: 0.05, calmScans: 10, limitShare: 0.005, limitWithin_s: 10 } as const // xbuild:literal trial settings
+ * taken for a limit of the logic: a value moving so fast that the time given would cover the distance left to it. */
+export const trialLongStepDefaults = { error_s: 0.05, calmScans: 10, limitWithin_s: 10 } as const // xbuild:literal trial settings
 
 /** Convergence diagnostics for the receipt (`diagnostics.integrator`). */
 export interface F2Diagnostics {
@@ -399,12 +398,12 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       }
       /** TRIAL: one long step from scan `from` over at most `most` scans; the scans it covered, 0 where none was possible. */
       const longStep = (from: number, most: number): number => {
-        // No long step where a value near a limit moves fast for the distance left, to it or from it (a long step damps
+        // No long step where a value moves fast for the distance left to a limit, to it or from it (a long step damps
         // a swing, so its next peak could stay under the limit), or could reach one within twice the step at the rate it has.
         const distances = () => system.distances?.() ?? [], start = distances(), last = calm.distances
         const near = (now: { readonly value: number; readonly limit: number }, before: number, over_s: number) => {
           const left = Math.abs(now.value - now.limit), moved = Math.abs(now.value - before)
-          return left <= long!.limitShare * Math.abs(now.limit) && moved > 0 && left * over_s <= moved * long!.limitWithin_s
+          return moved > 0 && left * over_s <= moved * long!.limitWithin_s
         }
         calm.distances = { at: from, values: start.map(d => d.value) }
         if (last !== undefined && last.at < from && start.some((d, i) => near(d, last.values[i]!, (from - last.at) * scanPeriod_s))) { longSteps.nearLimit++; Object.assign(calm, { next: 2, rate: undefined }); return 0 } // xbuild:literal trial, as above

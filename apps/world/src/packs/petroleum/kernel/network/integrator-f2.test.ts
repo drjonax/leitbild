@@ -239,7 +239,7 @@ describe('TRIAL trialLongStep: one step over several scans', () => {
       scale: () => Float64Array.of(1), scan: t => { scans.push(t); if (t > 5.25) tripped = true },
       discrete: () => ({ state: String(tripped), moving: false }), cut: (t, at) => { cuts.push([t, at[0]!]) },
     })
-    const integrator = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, ...(long ? { trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitShare: 0.005, limitWithin_s: 10 } } : {}) })
+    const integrator = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, ...(long ? { trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitWithin_s: 10 } } : {}) })
     // Called in uneven pieces, as a runner does: a piece that ends one scan after a long step costs no calm.
     let steps = 0
     for (const [from, to] of [[0, 1.1], [1.1, 4], [4, 10]] as const) steps += integrator.advance(system, from, to).steps
@@ -262,7 +262,7 @@ describe('TRIAL trialLongStep: one step over several scans', () => {
         state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) }, derivative: (_, x, dy) => { dy[0] = -rate * x[0]! }, scale: () => Float64Array.of(1),
         accepted: t => { steps.push(t) }, discrete: () => ({ state: '', moving: false }), distances: () => limits.map(limit => ({ variableId: 'y', value: y[0]!, limit })),
       })
-      createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitShare: 0.005, limitWithin_s: 10 } }).advance(system, 0, 10)
+      createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitWithin_s: 10 } }).advance(system, 0, 10)
       return steps.filter(t => t > from && t < to)
     }
     expect(at([95]).length).toBeGreaterThanOrEqual(10)
@@ -284,5 +284,20 @@ describe('TRIAL trialLongStep: one step over several scans', () => {
     }
     expect(() => run()).toThrow('negative-amount')
     expect(run(1e-12)).toBeGreaterThan(0)
+  })
+  test('a swing that crosses a limit again at its next peak does so with long steps allowed', () => {
+    // A swing of 5 s about 0, at rest at its first peak; the limit is passed again at the second.
+    const over = (limits: ReadonlyArray<number>) => {
+      let y = Float64Array.of(1, 0), scans = 0
+      const w = 2 * Math.PI / 5
+      const { system } = chain([1, 1], {
+        state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) }, derivative: (_, x, dy) => { dy[0] = w * x[1]!; dy[1] = -w * x[0]! },
+        scan: t => { if (t > 4 && y[0]! >= 0.8) scans++ }, discrete: () => ({ state: '', moving: false }), distances: () => limits.map(limit => ({ variableId: 'y', value: y[0]!, limit })),
+      })
+      createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitWithin_s: 10 } }).advance(system, 0, 6)
+      return scans
+    }
+    expect(over([0.8])).toBeGreaterThan(0)
+    expect(over([])).toBe(0)
   })
 })
