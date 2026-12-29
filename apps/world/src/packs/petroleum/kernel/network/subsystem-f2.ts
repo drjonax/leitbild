@@ -1,6 +1,7 @@
 // F2 parts of the connected field (NUM, case-RC-47 join): what every F2 platform and connection gives the field beyond
 // its port interface (the steady solve's hooks, the pattern, the segment balance) and shared helpers. The Carl-Gustaf
 // platform is in subsystem-f2-cg.ts (split for RC-14).
+import type { LoadJump } from './silvia/part.ts'
 import type { ValidityWarning } from '../properties/validity.ts'
 import type { LinkDrop } from '../equipment/low-drop.ts'
 import { one } from '../../blocks/reader.ts'
@@ -80,6 +81,8 @@ export interface F2Steady {
   readonly discrete?: (() => { readonly state: string; readonly moving: boolean }) | undefined
   /** Edges a part met and went on over in the scans since the last call: a part that steps in its scan has no accepted step. */
   readonly warnings?: (() => ReadonlyArray<ValidityWarning>) | undefined
+  /** Where the last load found another pressure or level than the saved one from the same mass (parts of another version). */
+  readonly loadJumps?: (() => ReadonlyArray<LoadJump>) | undefined
   /** TRIAL (`trialLongStep`): each limit the part's alarms and shutdown nodes read, with the variable's true value now. */
   readonly distances?: (() => ReadonlyArray<LimitDistance>) | undefined
   /** D2-31: init's start integration on or off (HY-4 links keep their t = 0 branch while on), and the links' records. */

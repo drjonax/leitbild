@@ -3,9 +3,11 @@
 // the runtime's own refusal ids (LB-25) and the connected S2 scenario at connect (LB-01). The connection is driven directly, as the runtime hub
 // drives it; the field builder is the real kernel, wrapped by a test double where a validity event must be raised.
 import { describe, expect, test } from 'bun:test'
+import { nowIso } from '../../../core/model/index.ts'
+import { createSimulationClock } from '../../../core/model/time.ts'
 import type { CommandEnvelope, InteractionSignal, IsoTimestamp, OperationalObject, SimulationRunId } from '../../../core/model/index.ts'
 import type { PackScenarioExpansionContext } from '../../../core/packs/protocol.ts'
-import type { PackRuntimeConnection, PackRuntimeEmission } from '../../../simulation/protocol.ts'
+import type { PackRuntimeConnection, PackRuntimeEmission, PackRuntimeEvent } from '../../../simulation/protocol.ts'
 import { op01Icss } from '../blocks/op01-icss.ts'
 import { fieldFromPlatforms } from '../kernel/case/field.ts'
 import type { connectedFieldAt } from '../kernel/case/rc47.ts'
@@ -246,6 +248,26 @@ describe('the connected RF-1 (stage S2) at connect (LB-01)', () => {
     calls.length = 0; held = null
     await (await connect(false, compiled.packConfigs.petroleum)).close()
     expect(calls).toEqual([['built', undefined]])
+  })
+  test('a Run with the separation as parts builds the field so, and a restored one journals where a part of another version found another value', async () => {
+    const compiled = await compile(rf1S2Case.items), chosen: unknown[] = [], signals: PackRuntimeEvent[] = []
+    let held: unknown = null
+    const point = { kind: 'petroleum.f2-restore-point', version: 1, state: {} }, jump = { partId: '20VA002', variableId: 'level.OP01.S.20VA002', unit: 'm', saved: 1.36, loaded: 1.42 }
+    // Test double: the connected field's face to the adapter.
+    const field = { fidelity: 'F2', subsystems: [], time_s: () => 0, subscribe: () => () => {}, advance: () => {}, arm: () => {}, restorePoint: () => point, restore: () => {}, loadJumps: () => [jump] }
+    const config = { ...(compiled.packConfigs.petroleum as object), shutdownLogic: true, separation: 'simple' }
+    const connect = (restored: boolean, runtimeConfig: unknown = config) => createPetroleumPackRuntimeAdapter({ buildConnectedField: ((_: unknown, h: { separation?: unknown }) => { chosen.push(h.separation); return { field } }) as unknown as typeof connectedFieldAt }).connect({
+      simulationRunId: 'run-petroleum-rf1-s2' as SimulationRunId, runtimeStateStore: { load: async () => JSON.parse(JSON.stringify(held)), save: async s => { held = s } }, ...(restored ? { initialObjects: compiled.initialObjects } : {}),
+      scenario: { scenarioId: compiled.id, runtimeIds: ['petroleum.local'], world: compiled.world, initialObjects: compiled.initialObjects, connections: [], runtimeConfig: runtimeConfig as never },
+    })
+    await (await connect(false)).close()
+    const run = await connect(true)
+    run.subscribe(event => { if (event.type === 'event.emission') signals.push(...event.events) })
+    await run.advanceTo!(createSimulationClock({ currentTime: compiled.world.startsAt, updatedAt: nowIso(), paused: false }).read())
+    await run.close()
+    expect(chosen).toEqual([{ mpSeparator: 'simple' }, { mpSeparator: 'simple' }])
+    expect(signals.map(e => (e as { signal: { type: string; payload: unknown } }).signal).map(({ type, payload }) => ({ type, payload }))).toEqual([{ type: 'petroleum.restore.jump', payload: { ...jump, time_s: 0 } }])
+    await expect(connect(false, { ...config, shutdownLogic: undefined })).rejects.toThrow('separation needs shutdownLogic')
   })
   test('a connected field at a template range end is refused by name (a Run builds RF-1 at rf1)', async () => {
     const items = rf1S2Case.items.map(item => (item.id === 'plant:rf1-carl-gustaf' ? { ...item, parameters: { producers_count: 2 } } : item))

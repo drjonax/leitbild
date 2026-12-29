@@ -53,8 +53,8 @@ const emptying_s = 1 // xbuild:literal numerical: an outlet runs dry over about 
 /** `rate_mol_per_s` of `phase` leaving the inventory: component moles at the phase's composition and its molar
  * enthalpy, both signed out (negative). An absent drawn phase is E-6 (liquid) or E-7 (gas); where the run goes on it gives
  * nothing, and one that runs empty gives what it has. `held_mol`: what of the phase the outlet can reach (an oil bay's).
- * NOTE, part C: gas doesn't follow the last liquid out. At a level valve with an empty layer the gas blow-by, which the
- * operator has to see in the vessel downstream, is missing here. */
+ * Gas doesn't follow the last liquid out here: gas blow-by stands in the joined parts (network/silvia: simple-vessel.ts,
+ * hub-inlet.ts), and is missing where Silvia runs without them. */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 // spec: model/operating-equations.md#oe-02-energy-balance-per-volume
 export const drawPhase = (state: FlashState, phase: TablePhase, rate_mol_per_s: number, held_mol?: number): InventoryFlow => {
@@ -76,7 +76,7 @@ export const drawLayer = (view: F2InventoryView, phase: 'oil' | 'aqueous', openi
   if (at === undefined) {
     if (!(opening > 0)) return none(view.state)
     warnOrStop('layer-lost', held_mol === undefined ? phase : 'oilBay', `no ${phase} phase at an open outlet (E-6)`)
-    return { ...none(view.state), drawnShare: 0 } // part C: gas blow-by belongs here (see `drawPhase`)
+    return { ...none(view.state), drawnShare: 0 } // no gas blow-by here (see `drawPhase`)
   }
   return drawPhase(view.state, phase, (flow_m3_per_s(at.massDensity_kg_per_m3) * at.massDensity_kg_per_m3) / at.molarMass_kg_per_mol, held_mol)
 })

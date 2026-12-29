@@ -66,7 +66,7 @@ export interface SilviaPartsConfig {
   readonly alarms?: ReadonlyArray<AlarmRecord> | undefined
 }
 export interface SilviaPartsPlatform extends F2Platform {
-  readonly separation: { readonly parts: JoinedParts; readonly choice: SeparationChoice; /** Where the last load found another pressure or level than the saved. */ readonly jumps: () => ReadonlyArray<LoadJump>; readonly reference: SeparationReference
+  readonly separation: { readonly parts: JoinedParts; readonly choice: SeparationChoice; readonly reference: SeparationReference
     /** What her own wells send besides their steady flow, kg/s (RC-03's surge, a trial's input; not saved). */ readonly surge: (at: (t_s: number) => PhaseValues) => void }
 }
 
@@ -237,12 +237,13 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
     distances: () => [...alarms.limits(), ...(armed?.safety.limits() ?? []), ...psvs.flatMap(v => [v.set_Pa, v.reseatPressure_Pa].map(limit => ({ variableId: v.variableId, limit })))].map(({ variableId, limit }) => ({ variableId, limit, value: (truth ?? values).read(variableId) })),
     safety: () => ({ nodes: armed?.safety.records() ?? [], valves: elements.valves() }),
     warnings: () => { const out = met; met = []; return out },
+    loadJumps: () => jumps,
   }
   const shown = [...(hub === undefined ? [] : (['pressure', 'level', 'interfaceLevel'] as const).map(kind => `${kind}.${hub.volumeId}`)), ...built.parts.flatMap(p => p.tags.gives).filter(tag => /^(pressure|level|interfaceLevel|oilBayLevel|temperature|volumeFlow|flow)\./.test(tag))]
   const portValve = (valveTag: string) => ({ valveTag, open: !elements.closed(valveTag), coefficient_m2: elements.coefficient_m2(valveTag) }), inlet = [xvIn, hipps1, hipps2]
   return {
     plantId, process: 'silvia-hub-f2', ports: config.ports, size: hub?.size ?? 0, steady, values,
-    separation: { parts: joined, choice, jumps: () => jumps, reference, surge: at => { surge = at } },
+    separation: { parts: joined, choice, reference, surge: at => { surge = at } },
     state: () => Float64Array.from(hub?.state() ?? []), setState: yy => hub?.setState(yy),
     evaluate: (_, yy) => hub?.evaluate(yy),
     derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },

@@ -22,6 +22,7 @@ import { op01FireAndGas } from '../../blocks/op01-fire-and-gas.ts'
 import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SEsdSegments } from '../../blocks/op01-s-esd-segments.ts'
 import { op01SEsdSegmentsS5 } from '../../blocks/op01-s-esd-segments-s5.ts'
+import type { LoadJump } from './silvia/part.ts'
 import type { F2AdvanceReport, F2Integrator, JacobianPattern, SavedIteration } from './integrator-f2.ts'
 import { loadTraces, saveTraces } from '../properties/traces.ts'
 import { initF2, type DampedNewtonSettings, type F2Start, type SteadySystem } from './init-f2.ts'
@@ -227,6 +228,8 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
    * An edge is a reason, a volume, the valve if it is in a throat, and the phase, compartment or cell. The same edge met
    * again within a minute is the same stretch; any other edge is its own entry at once. */
   readonly warnings: () => ReadonlyArray<FieldWarning>
+  /** Where the last restore's parts, of another version than the saved, found another pressure or level from the same mass. */
+  readonly loadJumps: () => ReadonlyArray<LoadJump>
   /** Q-LOGSCOPE interim (a): every state of the last accepted evaluation kept in `loggedStates`, marked `sampledAt_s`. */
   readonly sampleLoggedStates: (t_s: number) => void
   /** A read of the running field (a query): `read` runs, then every part's held state, warm-start guesses included,
@@ -514,6 +517,7 @@ export const createConnectedField = (
     droppedPhases: () => dropped.list(),
     absentLayers: () => [...absent],
     warnings: () => warnings.map(w => ({ ...w })),
+    loadJumps: () => parts.flatMap(part => part.steady.loadJumps?.() ?? []),
     sampleLoggedStates: t_s => stateLog.sample(t_s),
     preserve: read => {
       const saved = { y: Float64Array.from(y), last, reading }, restores = parts.map(part => part.steady.keep())

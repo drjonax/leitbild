@@ -29,7 +29,7 @@ import { createCheckpointStore } from './checkpoint.ts'
 import { MS_PER_S, runClockFor, runTimeMapping } from './clock.ts'
 import { petroleumCommandCapabilities, petroleumWrites } from './commands.ts'
 import { fieldClosureQueryId, petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, streamFlowsQueryId } from './ids.ts'
-import { alarmSignal, edgeSignal, validitySignal, waiverSignal, warningSignal } from './projection.ts'
+import { alarmSignal, edgeSignal, loadJumpSignal, validitySignal, waiverSignal, warningSignal } from './projection.ts'
 import { answerFieldClosure, answerPlatformState, answerStreamFlows, fieldClosureCapability, platformState, platformStateCapability, streamFlowsCapability } from './queries.ts'
 
 /** A refusal of the Run's own making, named by its reason id. */
@@ -75,13 +75,13 @@ export const createPetroleumPackRuntimeAdapter = (
       throw new Error('Petroleum kernel checkpoint is missing. Create a new run; the kernel state of this one cannot be reconstructed.')
     }
     if (config.scenario.runtimeConfig === undefined) throw new Error('petroleum: the runtime hub passed no runtime config (LB-18)')
-    const { alarmIds, fidelity, shutdownLogic } = petroleumConfigSchema.parse(config.scenario.runtimeConfig)
+    const { alarmIds, fidelity, shutdownLogic, separation } = petroleumConfigSchema.parse(config.scenario.runtimeConfig)
     const platforms = [...data].map(([plantId, { process, ports }]) => ({ plantId, process, ports }))
     // LB-20: at F0 the K set is read at assembly, so a start outside the table is refused with the event's reason id.
     let field: Field | ConnectedField // S2: connection items build the connected field at F2 as case-RC-47 does
     const connected = () => {
       const connections = [...links.values()].map(fieldConnectionOf), input = { platforms, connections, alarmIds, pointId: runPointOf([...data.values()].map(p => p.parameters)) }, build = options.buildConnectedField ?? connectedFieldAt
-      const { field: built } = shutdownLogic === true ? build(input, { connections, mpPressureHeld: true }) : build(input)
+      const { field: built } = shutdownLogic === true ? build(input, { connections, mpPressureHeld: true, ...(separation === undefined ? {} : { separation: { mpSeparator: separation } }) }) : build(input)
       if (shutdownLogic === true && !restored) built.arm(healthyArming())
       return built
     }
@@ -97,7 +97,8 @@ export const createPetroleumPackRuntimeAdapter = (
     field.subscribe(event => { pending.push(event) })
     const time = runTimeMapping(config.scenario.world.startsAt)
     // LB-21, SE-01: a fresh Run journals every waived refusal and every field-check warning with its first emission (no handler listens at connect).
-    const starting = restored ? [] : [...[...data.values()].flatMap(p => p.fieldCheck.waived.map(w => waiverSignal(config.simulationRunId, time.toRun(0), w))), ...[...links.values()].flatMap(l => l.fieldCheck.warnings.map(w => warningSignal(config.simulationRunId, time.toRun(0), w)))]
+    // A restored one journals each value a part of another version found otherwise from the same mass (SL-227).
+    const starting = restored ? ('loadJumps' in field ? field.loadJumps() : []).map(jump => loadJumpSignal(config.simulationRunId, time, field.time_s(), jump)) : [...[...data.values()].flatMap(p => p.fieldCheck.waived.map(w => waiverSignal(config.simulationRunId, time.toRun(0), w))), ...[...links.values()].flatMap(l => l.fieldCheck.warnings.map(w => warningSignal(config.simulationRunId, time.toRun(0), w)))]
     /** The validity event that stopped the kernel's step (AR-11 V6); from then on the kernel does not advance. */
     let stopped: ValidityEvent | undefined
     const kernelSeconds = (): number => field.time_s()

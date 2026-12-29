@@ -53,7 +53,10 @@ export const petroleumConfigSchema = z.object({
   /** The connected field with its shutdown logic running (trips, buttons, resets); 20VA002's pressure is then held at its
    * set point as in RC-14. Absent, the field runs without it, as RC-47 does. */
   shutdownLogic: z.boolean().optional(),
-}).strict()
+  /** Silvia's separation as joined parts (kernel/network/silvia), 20VA002 in this version; needs `shutdownLogic`. Absent, only
+   * 20VA002 is live and the train beyond stands at the hot reference, as the reference cases run. */
+  separation: z.enum(['simple', 'detailed']).optional(),
+}).strict().refine(c => c.separation === undefined || c.shutdownLogic === true, 'separation needs shutdownLogic')
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
 
 /** The process kinds, exactly the kernel's `PlatformProcess` (the F2 kinds are the connected field's platforms; the

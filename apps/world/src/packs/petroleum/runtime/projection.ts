@@ -6,6 +6,7 @@ import type { AlarmTransition } from '../kernel/logic/alarms.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
 import type { FieldWarning } from '../scenario/connections.ts'
 import type { F2FieldEvent } from '../kernel/network/field.ts'
+import type { LoadJump } from '../kernel/network/silvia/part.ts'
 import { petroleumPackId, type PlatformPackData } from '../scenario/model.ts'
 import type { RunTimeMapping } from './clock.ts'
 import { petroleumAdapterId, petroleumRuntimeId } from './ids.ts'
@@ -53,6 +54,13 @@ export const edgeSignal = (simulationRunId: SimulationRunId, time: RunTimeMappin
   return signal(simulationRunId, at, ['validity', reasonId, volumeId, place, subject, standing ? 'warning' : 'over', at].filter(x => x !== undefined).join(':'), `${petroleumPackId}.validity.warning`, {
     reasonId, message, subject, notShown, standing, time_s, ...(volumeId === undefined ? {} : { volumeId }), ...(place === undefined ? {} : { valveTag: place }),
   })
+}
+
+/** A pressure or level that a part of another version finds otherwise from the saved mass (owner, SL-227), at the restore. */
+// spec: interfaces/io-pack-contract.md#events-plant--io
+export const loadJumpSignal = (simulationRunId: SimulationRunId, time: RunTimeMapping, time_s: number, jump: LoadJump): PackRuntimeEvent => {
+  const at = time.toRun(time_s)
+  return signal(simulationRunId, at, `restore:${jump.partId}:${jump.variableId}:jump:${at}`, `${petroleumPackId}.restore.jump`, { ...jump, time_s })
 }
 
 /** D-19 (LB-21): a refusal the scenario's owner waiver turned into a recorded breach, journaled at the Run's start. */

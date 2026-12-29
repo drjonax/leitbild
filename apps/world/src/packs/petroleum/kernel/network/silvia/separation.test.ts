@@ -52,7 +52,6 @@ describe('the parts alone (a check of the model, not a case)', () => {
     expect(plant.flow('hp-oil')).toMatchObject({ oil: 0, water: 0 })
     let relieved = 0, trip_s = 0, fell = plant.joined.read(hp)
     plant.run(60, t_s => { if (trip_s === 0 && plant.joined.read(mp) >= high) trip_s = t_s; relieved = Math.max(relieved, plant.flow('mp-relief').gas); fell = Math.min(fell, plant.joined.read(hp)) })
-    console.log('blow-by', { trip_s, relieved, mp_Pa: plant.joined.read(mp), fell })
     expect(trip_s).toBeGreaterThan(0); expect(fell).toBeLessThan(plateau.vessels['20VA001'].pressure_Pa)
     expect(Math.abs(plant.joined.mass_kg() - start_kg) / start_kg).toBeLessThan(1e-7)
   })
@@ -60,7 +59,6 @@ describe('the parts alone (a check of the model, not a case)', () => {
     const { plant, set } = emptyBay(), stack = op01DesignBasis.get('pressureStacks').find(s => s.volumeId === '20VA002')!
     set({ 'gasMass.OP01.S.20VA002': plant.joined.read('gasMass.OP01.S.20VA002') * stack.accumulatedPressure_Pa / plant.joined.read(mp) })
     const page = op01SReliefBlowdown.get('psvs').find(v => v.tag === '20PSV2001')!.requiredReliefRate_kg_per_s
-    console.log('blow-by at the accumulated pressure', plant.flow('hp-oil').gas, 'page', page)
     expect(Math.abs(plant.flow('hp-oil').gas / page - 1)).toBeLessThan(0.15)
   })
   test('a relief valve opens at its set pressure, lets the inflow out, and shuts at its reseat pressure', () => {
@@ -68,7 +66,6 @@ describe('the parts alone (a check of the model, not a case)', () => {
     const opened: number[] = [], shut: number[] = []
     let most = 0, was = false, relief = 0
     plant.run(120, () => { const is = plant.relieving.has('20PSV1001'), p = plant.joined.read(hp); if (is && !was) opened.push(p); if (!is && was) shut.push(p); was = is; most = Math.max(most, p); relief = Math.max(relief, plant.flow('hp-relief').gas) })
-    console.log('relief', { opened, shut, most, relief })
     expect(opened.length).toBeGreaterThan(0)
     expect(opened[0]!).toBeGreaterThanOrEqual(setOf('20VA001'))
     expect(shut[0]!).toBeLessThanOrEqual(reliefValves[0]!.reseatPressure_Pa)
@@ -79,7 +76,6 @@ describe('the parts alone (a check of the model, not a case)', () => {
     const plant = rig({ 'travel.20XV1001': 0 })
     let oil = 0
     plant.run(600, () => { oil = Math.max(oil, plant.flow('hp-gas').oil, plant.flow('hp-relief').oil) })
-    console.log('full', { oil, warned: [...plant.warned], hp_Pa: plant.joined.read(hp), y: plant.joined.read('level.20VA001') })
     expect(plant.warned).toContain('gas-space-lost 20VA001')
     expect(oil).toBeGreaterThan(0)
     expect(plant.massError()).toBeLessThan(1e-7)
@@ -163,22 +159,19 @@ describe('one part for another', () => {
     const after = simple.joined.save()
     for (const id of Object.keys(saved)) if (id !== '20VA002') expect(after[id]).toEqual(saved[id]!)
     for (const kind of ['gasMass', 'oilMass', 'waterMass', 'oilBayMass']) expect(simple.joined.read(`${kind}.OP01.S.20VA002`)).toBe(detailed.joined.read(`${kind}.OP01.S.20VA002`))
-    console.log('swap', jumps)
     expect(jumps.length).toBeGreaterThan(0); expect(jumps.every(j => j.partId === '20VA002')).toBe(true)
     expect(() => simple.joined.read('temperature.OP01.S.20VA002')).toThrow('not calculated')
     const back: LoadJump[] = [], again = rig({}, rf1, 'detailed')
     again.joined.load(after, jump => back.push(jump)); again.run(10)
-    console.log('back', back)
     expect(again.massError()).toBeLessThan(1e-3) // of the rig's own start; the run's balance is the next line's
   })
   test("Silvia goes on from another's saved state with the simple part, on her logic", () => {
     const detailed = silviaAlone('late', { mpSeparator: 'detailed' }), simple = silviaAlone('late')
     detailed.run(120); simple.platform.steady.loadState!(structuredClone(detailed.platform.steady.saveState!()) as never)
-    console.log('silvia', simple.platform.separation.jumps())
-    expect(simple.platform.separation.jumps().some(j => j.variableId === mp)).toBe(true)
+    expect(simple.platform.steady.loadJumps!().some(j => j.variableId === mp)).toBe(true)
     const same = silviaAlone('late', { mpSeparator: 'detailed' })
     same.platform.steady.loadState!(structuredClone(detailed.platform.steady.saveState!()) as never)
-    expect(same.platform.separation.jumps()).toEqual([])
+    expect(same.platform.steady.loadJumps!()).toEqual([])
   })
 })
 
