@@ -115,13 +115,19 @@ export const hotReferenceState = (outlets: ReadonlyArray<OutletStream>): { reado
  * other (a trial iterate's) is counted the same way, never dropped. */
 // spec: model/phase-properties.md#online-phase-split
 export const splitPhases = (feed: Float64Array, kset: StateKSet, leftOut?: LeftOut): PhaseSplit => {
-  const stray = kset.ions.find(c => feed[c]! > 0 && !kset.carried.has(c))
-  if (stray !== undefined && !saltIsTrace(feed, kset.ions)) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', `component ${stray} has no K-value and no aqueous phase carries it in cell [${kset.cell.join(', ')}, ${kset.familyId}] (the cell holds no aqueous phase)`)
+  const { ions } = kset
+  let stray = -1
+  for (let k = 0; k < ions.length && stray < 0; k++) if (feed[ions[k]!]! > 0 && !kset.carried.has(ions[k]!)) stray = ions[k]!
+  if (stray >= 0 && !saltIsTrace(feed, ions)) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', `component ${stray} has no K-value and no aqueous phase carries it in cell [${kset.cell.join(', ')}, ${kset.familyId}] (the cell holds no aqueous phase)`)
+  const one = kset.phases.length === 1
+  const out = one ? [] : tracesIn(feed, ions, leftOut)
+  let inSplit = feed
+  if (out.length > 0) { inSplit = Float64Array.from(feed); for (const i of out) inSplit[i] = 0 }
   // Ions the feed does not carry leave the carried map: only an ion in the feed holds the aqueous phase in the split.
-  const out = kset.phases.length === 1 ? [] : tracesIn(feed, kset.ions, leftOut)
-  const inSplit = out.length === 0 ? feed : feed.map((n, i) => (out.includes(i) ? 0 : n))
-  const carried = new Map([...kset.carried].filter(([c]) => inSplit[c]! > 0))
-  const split = { phases: kset.phases, ...(kset.phases.length === 1 ? whole(feed) : splitOnline(inSplit, { ...kset, carried })) }
+  const carried = new Map<number, number>()
+  if (!one) for (const [c, j] of kset.carried) if (inSplit[c]! > 0) carried.set(c, j)
+  const { amounts, moles, iterations } = one ? whole(feed) : splitOnline(inSplit, { outletIds: kset.outletIds, reference: kset.reference, K: kset.K, carried })
+  const split = { phases: kset.phases, amounts, moles, iterations }
   countWithLargest(split, feed, out, kset.ions)
   assertFreezingRule(feed, kset, split)
   return split
@@ -137,13 +143,16 @@ export const splitToOutlets = (feed: Float64Array, node: SplitOutlets): Split =>
   const moles = node.outletPhases.map(() => new Float64Array(feed.length))
   split.phases.forEach((phase, j) => {
     const k = node.outletPhases.findIndex(taken => taken.includes(phase))
-    const present = split.moles[j]!.some(value => value > 0)
+    const x = split.moles[j]!
+    let present = false
+    for (let i = 0; i < x.length && !present; i++) present = x[i]! > 0
     if (k < 0) {
       if (present) unsupported('a later case (an outlet route for a split phase)', `the split finds ${phase} present in cell [${kset.cell.join(', ')}, ${kset.familyId}] and no outlet takes it`)
       return
     }
     if (present) amounts[k]! += split.amounts[j]!
-    split.moles[j]!.forEach((value, i) => { moles[k]![i]! += value })
+    const into = moles[k]!
+    for (let i = 0; i < x.length; i++) into[i]! += x[i]!
   })
   return { amounts, moles, iterations: split.iterations }
 }

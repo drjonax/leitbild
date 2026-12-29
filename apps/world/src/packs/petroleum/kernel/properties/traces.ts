@@ -44,15 +44,22 @@ export const loadTraces = (slices: ReadonlyArray<SubstanceSlice>, saved: Readonl
 
 /** Whether the feed's salt, both ions together, is below the limit: then it needs no water phase to carry it. */
 // spec: model/phase-properties.md#online-phase-split
-export const saltIsTrace = (feed: Float64Array, ions: ReadonlyArray<number>): boolean => ions.reduce((sum, i) => sum + Math.abs(feed[i]!), 0) < limit * feed.reduce((sum, value) => sum + value, 0)
+export const saltIsTrace = (feed: Float64Array, ions: ReadonlyArray<number>): boolean => {
+  let salt = 0
+  for (let k = 0; k < ions.length; k++) salt += Math.abs(feed[ions[k]!]!)
+  return salt < limit * sumOf(feed)
+}
+const sumOf = (feed: Float64Array): number => { let sum = 0; for (let i = 0; i < feed.length; i++) sum += feed[i]!; return sum }
 /** The substances of `feed` that the split leaves out; of the ions a negative amount, and all of a trace of salt. */
 // spec: model/phase-properties.md#online-phase-split
 export const tracesIn = (feed: Float64Array, ions: ReadonlyArray<number>, leftOut: LeftOut | undefined): number[] => {
-  const bar = leftOut === undefined ? limit * feed.reduce((sum, value) => sum + value, 0) : 0
+  const bar = leftOut === undefined ? limit * sumOf(feed) : 0
   const out: number[] = [], salt = saltIsTrace(feed, ions)
   for (let i = 0; i < feed.length; i++) {
     const n = feed[i]!
-    if (n !== 0 && (n < 0 || (ions.includes(i) ? salt : leftOut === undefined ? n < bar : leftOut[i] === 1))) out.push(i)
+    if (n === 0) continue
+    const small = leftOut === undefined ? n < bar : leftOut[i] === 1
+    if (n < 0 || (small !== salt && ions.includes(i) ? salt : small)) out.push(i)
   }
   return out
 }
