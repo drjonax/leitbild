@@ -1,6 +1,7 @@
 // Silvia's separation as parts to join, and the one place where a part is chosen (`SeparationChoice`). The three
 // separators, the coalescer with its pumps, and the edges: wells, hub inlet, compressors, flare, produced water, oil.
 import { op01SCoalescerStabilisation } from '../../../blocks/op01-s-coalescer-stabilisation.ts'
+import { op01SFlare } from '../../../blocks/op01-s-flare.ts'
 import { op01SLpSeparator } from '../../../blocks/op01-s-lp-separator.ts'
 import { vesselGeometry, type ShellGeometry } from '../../equipment/vessel.ts'
 import type { PropertyTableS2 } from '../../properties/table-s2/adapter.ts'
@@ -21,6 +22,12 @@ export const reliefValves = (['20VA001', '20VA002', '20VA003'] as const).flatMap
 export const machines = ['23KA001', '23KA002', '23KA003', '27KA001'] as const
 export const pumps = ['20PA001A', '20PA001B'] as const
 
+/** The largest back pressure at a flare control valve's outlet over the page's cases, held at every flow. */
+const flareBackPressure_Pa = (valve: string): number => {
+  const rows = op01SFlare.get('separatorFlareValveBackPressures').filter(r => r.valveRef.endsWith(`[tag=${valve}]`)).map(r => r.backPressure_Pa)
+  if (rows.length === 0) throw new Error(`unsupported: op01-s-flare#separatorFlareValveBackPressures has no row for ${valve}`)
+  return Math.max(...rows)
+}
 const joins = (id: string, from: string, to: string, sets: 'from' | 'to' = 'from'): StreamConnection => ({ id, from, to, sets })
 
 /** The parts at the reference. `wells` and `hub`: the flows that come in from outside, kg/s, as they stand when asked.
@@ -41,11 +48,11 @@ export const separationParts = (reference: SeparationReference, choice: Separati
     opened(outlet, kg(connection.id), from.pressure_Pa - to_Pa, from.density_kg_per_m3[at])
     return { connection, at, flow: (own, there, read) => outletFlow(outlet, own, there.pressure_Pa, from.gasGamma, read), reads: [...valves, ...inLine].map(tag => `travel.${tag}`) }
   }
-  /** The two ways to the flare: the pressure controller's valve and the relief valves. */
+  /** The two ways to the flare: the pressure controller's valve, against the page's back pressure, and the relief valves. */
   const toFlare = (vessel: keyof typeof relief, short: string, from: typeof hp, valve: string): VesselNozzle[] => {
-    const outlet = outletOf([valve], []), psvs = relief[vessel]
+    const outlet = outletOf([valve], []), psvs = relief[vessel], back_Pa = flareBackPressure_Pa(valve)
     return [
-      { connection: joins(`${short}-flare`, vessel, 'flare'), at: 'gas', flow: (own, there, read) => outletFlow(outlet, own, there.pressure_Pa, from.gasGamma, read), reads: [`travel.${valve}`] },
+      { connection: joins(`${short}-flare`, vessel, 'flare'), at: 'gas', flow: (own, _, read) => outletFlow(outlet, own, back_Pa, from.gasGamma, read), reads: [`travel.${valve}`] },
       { connection: joins(`${short}-relief`, vessel, 'flare'), at: 'gas', flow: (own, _, read) => psvs.reduce((sum, psv) => sum + (read(`travel.${psv.tag}`) === 0 ? 0 : reliefFlow(psv, own, from.gasGamma)), 0), reads: psvs.map(psv => `travel.${psv.tag}`) },
     ]
   }

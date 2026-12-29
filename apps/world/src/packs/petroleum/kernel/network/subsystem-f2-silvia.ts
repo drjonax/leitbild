@@ -29,7 +29,7 @@ import { drawLayer, drawPhase, f2InventoryStart, f2InventoryView } from '../inve
 import { applyWrite, loopRow, rc47LoopTags, scanController, startController, validateWrite, valveDemands, type ControllerState } from '../logic/controllers.ts'
 import { createAlarmList } from '../logic/alarm-list.ts'
 import type { AlarmRecord } from '../logic/alarms.ts'
-import { inletChokeMinimumTravel, permissiveRefusal } from '../logic/permissives.ts'
+import { drainValveRefusal, inletChokeMinimumTravel, permissiveRefusal } from '../logic/permissives.ts'
 import { createMeasurement, type Measurement } from '../measurement/measurement.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
@@ -118,7 +118,7 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
   const operated = (tag: string): OperatorTarget | undefined => {
     const k = loops.findIndex(l => l.loopTag === tag), state = controllers?.[k]
     if (state !== undefined) return { validate: command => validateWrite(loops[k]!, command, state.externalSetPoint), apply: command => { applyWrite(loops[k]!, state, command, measurement.read(loops[k]!.controlledVariableTag)); return loops[k]!.variableId } }
-    if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? undefined : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId)))
+    if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? drainValveRefusal(valve) : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId)))
     return {
       validate: command => {
         if (command.kind !== 'opening') return refuseWrite('mode-not-allowed', `${tag} is set by hand; it takes no ${command.kind} command`)
@@ -420,7 +420,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       // A loop without its reading holds its output.
       controllers?.forEach((c, k) => { if (measurement.read(loops[k]!.controlledVariableTag).quality !== 'unavailable') scanController(loops[k]!, c, measurement.read(loops[k]!.controlledVariableTag), scanPeriod_s); outputs[k] = c.output })
       loops.forEach((l, k) => { for (const d of valveDemands(l, outputs[k]!)) demands.set(d.valveTag, d.demand_fraction) })
-      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
+      elements.supervise()
+      operator.scan(t_s, { indication: measurement.read, conflict: elements.conflicts, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
       const h = travel('OP01.S.20PV5001')
       run.min = Math.min(run.min, h); run.max = Math.max(run.max, h)
     },

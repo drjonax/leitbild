@@ -17,7 +17,7 @@ import { op01ShutdownLevelsCg } from '../../blocks/op01-shutdown-levels-cg.ts'
 import { unsupported } from '../unsupported.ts'
 import { silviaNodeSources } from './inputs.ts'
 import { splitIds } from './live-rows.ts'
-import { ceRowsOf, compileNode, rowTripped, s2BindingOf, type CeRow, type CompiledNode, type CompiledRow, type LogicNodeId, type NotEvaluatedLabel, type PartFidelity } from './ce.ts'
+import { ceRowsOf, compileNode, oneReadingOut, rowTripped, s2BindingOf, type CeRow, type CompiledNode, type CompiledRow, type LogicNodeId, type NotEvaluatedLabel, type PartFidelity } from './ce.ts'
 import type { LogicLimit } from './alarm-list.ts'
 import { isBlowdownLb, levelHierarchy, type ExpectedEndState, type FinalElementRecord, type LatchRecord, type LevelHierarchy, type LevelRow, type PlatformTemplate } from './levels.ts'
 import type { TagBinding, VariableId } from '../measurement/measurement.ts'
@@ -157,7 +157,8 @@ export const scanIndex = (t_s: number, scanPeriod_s: number): number => {
 }
 
 /** Per-well `{nn}` tags expanded over RF-1's producers (op01-cg-wells#producerTagRule; RC-50 holds the same count). */
-const expand = (tag: string): ReadonlyArray<string> => !tag.includes('{nn}') ? [tag]
+// spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
+export const expand = (tag: string): ReadonlyArray<string> => !tag.includes('{nn}') ? [tag]
   : Array.from({ length: op01Rf1S2.get('carlGustafInstance').parameters.producers_count }, (_, i) => tag.replace('{nn}', String(i + 1).padStart(2, '0')))
 const demandable = (action: string): action is 'close' | 'open' | 'trip' => action === 'close' || action === 'open' || action === 'trip'
 const s1Elements = new Set((op01Ce.get('causes') as unknown as ReadonlyArray<CeRow>).flatMap(row => row.effects.map(effect => effect.finalElementTag)))
@@ -195,6 +196,7 @@ export const tripBindingsOf = (nodeIds: ReadonlyArray<LogicNodeId>, fidelity: Pa
     if (binding.kind !== 'indication') continue
     if ((bound.get(binding.tag) ?? binding.variableId) !== binding.variableId) unsupported('code-logic', `safety-node.ts: ${binding.tag} on two variables`)
     bound.set(binding.tag, binding.variableId)
+    if (binding.other !== undefined) bound.set(binding.other.tag, binding.variableId)
   }
   return [...bound].map(([tag, variableId]) => ({ tag, variableId }))
 }
@@ -216,7 +218,7 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
   const statusTerminals = [...new Set(node.rows.flatMap(({ binding }) => binding.kind === 'status' ? [binding.terminal] : binding.kind === 'logic' ? binding.terms.filter(term => term.is === 'switch').map(term => term.tag) : []))]
   let standingSince = new Map<string, number>(), acting = new Set<string>()
   const { given } = platform.fidelity
-  const unavailable = (tag: string) => measurement.read(tag).quality === 'unavailable'
+  const unavailable = (tag: string) => measurement.read(tag).quality === 'unavailable', beyondRange = (tag: string) => measurement.read(tag).quality === 'outside-hard-range'
   /** A cause that is true, and has been for its delay. */
   const stood = (row: CompiledRow, t_s: number): boolean => {
     if (row.delay_s === 0) return true
@@ -266,7 +268,7 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
         const held = measurement.read(tag)
         return held.sampled_s === t_s ? held.value : unsupported('code-logic', `safety-node.ts: ${tag} sampled at ${held.sampled_s} s, scanned at ${t_s} s (sample before scan)`)
       }
-      const read = { indication, pushbutton: (tag: string) => pressed.has(tag), previousStatus: (terminal: string) => previousStatus.get(terminal)!, levelLatched: (lbTag: string) => latches.get(lbTag)?.latched === true, received, unavailable, given, latched: latchedAnywhere }
+      const read = { indication, pushbutton: (tag: string) => pressed.has(tag), previousStatus: (terminal: string) => previousStatus.get(terminal)!, levelLatched: (lbTag: string) => latches.get(lbTag)?.latched === true, received, unavailable, beyondRange, given, latched: latchedAnywhere }
       const causes = node.rows.filter(row => row.binding.kind !== 'level').filter(row => {
         const standing = rowTripped(row, read), { causeId } = row.row
         if (row.delay_s > 0) { if (!standing) standingSince.delete(causeId); else if (!standingSince.has(causeId)) standingSince.set(causeId, t_s) }
@@ -284,7 +286,10 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
     },
     latch: tag => latches.get(tag),
     latched: () => [...latches.values()].filter(l => l.latched),
-    activeCauses: tag => causesOf(tag).filter(r => stood(r, given?.now_s() ?? platform.armed_s) && rowTripped(r, { indication: at => measurement.read(at).value, pushbutton: () => false, previousStatus: terminal => previousStatus.get(terminal)!, levelLatched: () => false, received, unavailable, given, latched: latchedAnywhere })).map(r => r.row.causeId),
+    activeCauses: tag => {
+      const read = { indication: (at: string) => measurement.read(at).value, pushbutton: () => false, previousStatus: (terminal: string) => previousStatus.get(terminal)!, levelLatched: () => false, received, unavailable, beyondRange, given, latched: latchedAnywhere }
+      return causesOf(tag).filter(r => (stood(r, given?.now_s() ?? platform.armed_s) && rowTripped(r, read)) || oneReadingOut(r, read)).map(r => r.row.causeId)
+    },
     cause: causeId => acting.has(causeId),
     resettable: tag => ownLbs.has(tag) || causesOf(tag).length > 0,
     elementsOf: tag => effectsOn(tag).flatMap(r => (r.effect.scdTemplate === 'SB' ? expand(r.effect.finalElementTag) : [])),
@@ -366,7 +371,7 @@ export const createPlatformSafety = (template: PlatformTemplate, arming: SafetyA
       const above = latched().filter(l => l.kind === 'LB' && l.tag !== tag && (isBlowdownLb(tag) ? /\.LB\.(APS|ESD)$/.test(l.tag) : tag.includes('.LB.') ? levels.activates(l.tag).includes(tag) : levelTag(l.tag) && nodes.some(node => node.elementsOf(tag).some(e => holding(e).includes(l.tag)))))
       if (above.length > 0) return refuse('higher-level-latched', `${tag}: ${above.map(l => l.tag).join(', ')} is latched above it; reset that first`)
       const active = nodes.flatMap(node => node.activeCauses(tag))
-      return active.length === 0 ? { ok: true } : refuse('cause-active', `${tag}: ${active.join(', ')} still true`)
+      return active.length === 0 ? { ok: true } : refuse('cause-active', `${tag}: ${active.join(', ')} still true, or one of its readings is out`)
     },
     reset: tag => { for (const node of nodes) node.reset(tag) },
     press: (hsTag, at_s) => { for (const node of nodes) node.press(hsTag, at_s) },

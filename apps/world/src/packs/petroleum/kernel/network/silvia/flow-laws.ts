@@ -15,7 +15,7 @@ import { referenceValue } from '../subsystem-f2-silvia-held.ts'
 import type { Nozzle } from './part.ts'
 import { equipmentAt, streamAt, type SeparationPoint } from './reference.ts'
 
-/** The standard atmosphere, Pa: the pressure of every boundary whose own the pages don't give (produced water, flare). */
+/** The standard atmosphere, Pa: the pressure of every boundary whose own the pages don't give (produced water, the relief valves' outlets). */
 export const standardAtmosphere_Pa = 101325 // xbuild:literal exact by definition (10th CGPM, 1954)
 
 export interface ControlValve { readonly tag: string; readonly flowCoefficientMax_m2: number; readonly characteristic: string; readonly pressureDropRatioFactor_fraction: number; readonly strokeTimeOpen_s: number; readonly strokeTimeClose_s: number; readonly positionerTimeConstant_s: number; readonly failAction: FailAction }

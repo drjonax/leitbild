@@ -13,6 +13,7 @@ import type { ValveFault } from './subsystem.ts'
 import { onOffCoefficient, onOffCommand, onOffMoving, onOffRecord, onOffStopsShort, onOffTravel, onOffValveOf, onOffXgh, onOffXgl, assertWholeStroke, type FailAction, type OnOffCommand, type OnOffState, type OnOffValve, type OnOffValveRecord } from '../equipment/on-off-valve.ts'
 import type { HeaterTrip } from '../equipment/heater.ts'
 import type { PartFidelity } from '../logic/ce.ts'
+import { supervise, supervisedOrder, supervisionAtRest, supervisionReset, type ValveConflict, type ValveSupervision } from '../logic/valve-conflict.ts'
 import type { FinalElementRecord, PlatformTemplate } from '../logic/levels.ts'
 import { armingOn, createPlatformSafety, tripBindingsOf, type FinalElementPort, type PlatformSafety, type SafetyArming } from '../logic/safety-node.ts'
 import { withFailures, type ArmableMeasurement } from '../measurement/injection.ts'
@@ -39,8 +40,14 @@ export interface PlatformElements {
    * follows its orders. The last order stands and is followed when the fault goes. */
   readonly fail: (tag: string, fault: ValveFault | undefined, at_s: number, travel_fraction?: number) => void
   readonly failAction: (tag: string) => FailAction | undefined
+  /** Open, and one that stands shut in normal running (blowdown, drain): the model has no flow through it. */
+  readonly openWithoutFlow: (tag: string) => boolean
   /** The last order to the valve, whatever a fault makes of it. */
   readonly ordered: (tag: string) => OnOffCommand
+  /** The valves' conflicts that stand, not yet reset; found once a scan, after its orders (`supervise`). */
+  readonly conflicts: (tag: string) => ReadonlyArray<ValveConflict>
+  readonly supervise: () => void
+  readonly resetConflicts: (tag: string) => void
   readonly isHeater: (tag: string) => boolean
   /** The operator's start or stop of the heater; a trip that stands is the caller's to check. */
   readonly runHeater: (running: boolean, at_s: number) => void
@@ -55,7 +62,7 @@ export interface PlatformElements {
   readonly saveState: () => SavedElements
   readonly loadState: (saved: SavedElements) => void
 }
-export interface SavedElements { readonly states: Map<string, OnOffState>; readonly trip: HeaterTrip; readonly now: number; readonly faulted?: Map<string, 'open' | 'closed'> | undefined; readonly faults?: Map<string, ValveFault> | undefined }
+export interface SavedElements { readonly states: Map<string, OnOffState>; readonly trip: HeaterTrip; readonly now: number; readonly faulted?: Map<string, 'open' | 'closed'> | undefined; readonly faults?: Map<string, ValveFault> | undefined; readonly supervised?: Map<string, ValveSupervision> | undefined }
 
 /** The on/off elements `valveTags` (and the heater `heaterTag`, Silvia), as in normal running at t = 0: blowdown valves shut, the others open, the heater on. The port answers
  * and takes demands only at the instant the platform is at (`now`); any other instant refuses (SV-03). */
@@ -67,6 +74,7 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
   let trip: HeaterTrip = { heaterTag: heaterTag ?? 'none' }, now = 0
   let faulted = new Map<string, 'open' | 'closed'>() // the standing order of each valve that doesn't follow its orders
   let faults = new Map<string, ValveFault>()
+  let supervised = new Map<string, ValveSupervision>([...valves.values()].filter(v => v.limitSwitchOpenTravel_fraction !== undefined && v.limitSwitchClosedTravel_fraction !== undefined).map(v => [v.tag, supervisionAtRest(v.normallyShut ? 'closed' : 'open')]))
   const order = (tag: string, to: 'open' | 'closed', at_s: number) => { const valve = valveOf(tag); states.set(tag, onOffCommand(valve, states.get(tag)!, (valve.failAction === 'fail-open') === (to === 'open') ? 'de-energise' : 'energise', at_s)) }
   const valveOf = (tag: string) => valves.get(tag) ?? unsupported('a later case', `${tag} is not an on/off element of this platform`)
   const travel = (tag: string) => onOffTravel(valveOf(tag), states.get(tag)!, now)
@@ -81,7 +89,8 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
         return
       }
       if (action === 'trip') unsupported('code-logic', `a ${action} demand on the on/off valve ${tag}`)
-      const to = action === 'close' ? 'closed' : 'open'
+      const to = action === 'close' ? 'closed' : 'open', watched = supervised.get(tag)
+      if (watched !== undefined) supervised.set(tag, supervisedOrder(watched, to, at_s))
       if (faulted.has(tag)) faulted.set(tag, to)
       else if (states.get(valveOf(tag).tag)!.command !== to) order(tag, to, at_s)
     },
@@ -96,13 +105,14 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
       ...(heaterTag === undefined ? [] : [{ tag: heaterTag, action: trip.trippedAt_s === undefined ? 'none' as const : 'trip' as const, element: 'heater' as const, commanded_s: trip.trippedAt_s }]),
     ],
   }
+  const feedback = (tag: string) => (valveOf(tag).limitSwitchClosedTravel_fraction === undefined ? undefined : port.status(`${tag}.BCL`, now) ? 'closed' as const : port.status(`${tag}.BCH`, now) ? 'open' as const : 'between' as const)
   return {
     port,
     closed: tag => travel(tag) === 0,
     travel,
     coefficient_m2: tag => onOffCoefficient(valveOf(tag), travel(tag)),
     moving: tag => onOffMoving(valveOf(tag), states.get(tag)!, now),
-    feedback: tag => (valveOf(tag).limitSwitchClosedTravel_fraction === undefined ? undefined : port.status(`${tag}.BCL`, now) ? 'closed' : port.status(`${tag}.BCH`, now) ? 'open' : 'between'),
+    feedback,
     fault: tag => faults.get(tag),
     signal: { has: tag => tag.startsWith('travel.') && valves.has(tag.slice('travel.'.length)), read: tag => travel(tag.slice('travel.'.length)) },
     heaterTrip: () => (heaterTag === undefined ? unsupported('a later case', 'a heater on this platform') : trip),
@@ -117,15 +127,22 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
       states.set(tag, fault === 'stuck' ? { travelAtCommand: travel(tag), command: 'held', at_s } : onOffCommand(valveOf(tag), states.get(tag)!, 'de-energise', at_s))
     },
     failAction: tag => valves.get(tag)?.failAction,
+    openWithoutFlow: tag => valveOf(tag).normallyShut === true && travel(tag) > 0,
     ordered: tag => faulted.get(tag) ?? states.get(tag)!.command,
+    conflicts: tag => supervised.get(tag)?.raised ?? [],
+    supervise: () => { for (const [tag, s] of supervised) supervised.set(tag, supervise(s, valves.get(tag)!, feedback(tag), now)) },
+    resetConflicts: tag => { const s = supervised.get(tag); if (s !== undefined) supervised.set(tag, supervisionReset(s)) },
     isHeater: tag => tag === heaterTag,
     runHeater: (running, at_s) => { atNow('a command to the heater', at_s); trip = running ? { heaterTag: trip.heaterTag } : trip.trippedAt_s === undefined ? { ...trip, trippedAt_s: at_s } : trip },
     at: t_s => { now = t_s },
     now: () => now,
     valves: () => [...valves.values()].map(v => onOffRecord(v, states.get(v.tag)!)),
-    saveState: () => ({ states, trip, now, faulted: new Map(faulted), faults: new Map(faults) }),
+    saveState: () => ({ states, trip, now, faulted: new Map(faulted), faults: new Map(faults), supervised: new Map(supervised) }),
     // An element the saved state doesn't name keeps its own (a state saved before it was modelled).
-    loadState: s => { ({ trip, now } = s); states = new Map([...states, ...s.states]); faulted = new Map(s.faulted ?? []); faults = new Map(s.faults ?? []) },
+    loadState: s => { ({ trip, now } = s); states = new Map([...states, ...s.states]); faulted = new Map(s.faulted ?? []); faults = new Map(s.faults ?? [])
+      // A state saved before the conflicts were watched: each valve as at rest at its last order.
+      supervised = new Map([...supervised.keys()].map(tag => [tag, s.supervised?.get(tag) ?? supervisionAtRest(faulted.get(tag) ?? (states.get(tag)!.command as 'open' | 'closed'), now)]))
+    },
     keep: () => { const saved = { states: new Map(states), trip, now }; return () => { ({ trip, now } = saved); states = new Map(saved.states) } },
   }
 }

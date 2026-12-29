@@ -17,13 +17,13 @@ import { one } from '../../blocks/reader.ts'
 import { chokeTravelDerivative, travelAtScan } from '../equipment/choke.ts'
 import { heaterOf } from '../equipment/heater.ts'
 import { silviaOnOffTags } from '../equipment/on-off-valve.ts'
-import { createAlarmList } from '../logic/alarm-list.ts'
+import { createAlarmList, pumpFlowTag } from '../logic/alarm-list.ts'
 import type { AlarmRecord } from '../logic/alarms.ts'
 import { givenInputsOf } from '../logic/ce.ts'
 import { applyWrite, levelLoop, scanController, startController, trackingHolds, validateWrite, valveDemands, type ControllerState, type LevelLoop } from '../logic/controllers.ts'
 import { createGivenSignals } from '../logic/given-signals.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
-import { inletChokeMinimumTravel, permissiveRefusal } from '../logic/permissives.ts'
+import { drainValveRefusal, inletChokeMinimumTravel, permissiveRefusal, secondOilValveRefusal } from '../logic/permissives.ts'
 import type { PlatformSafety } from '../logic/safety-node.ts'
 import { bindingOf, createMeasurement, type Measurement, type VariableId } from '../measurement/measurement.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
@@ -49,9 +49,9 @@ const hubLoops = ['OP01.S.20PIC5001', 'OP01.S.20LIC5001', 'OP01.S.20LIC5002'] as
 /** The separation's loops, all of the page's: three pressure masters, six levels, the pumps' least flow. */
 const separationLoops = ['20PIC1001', '20LIC1001', '20LIC1002', '20PIC2001', '20LIC2001', '20LIC2002', '20PIC3001', '20LIC3001', '20LIC4001', '20FIC4001'] as const
 const rowOf = (tag: string): Row => one([...op01LoopsHubInlet.get('loops'), ...op01LoopsSeparation.get('loops')] as ReadonlyArray<Row>, r => r.loopTag === tag, `loop row ${tag}`)
-/** The loop on the variable its set point names; the pumps' flow loop names none, and reads the duty pump's flow. */
+/** The loop on the variable its set point names; the pumps' flow loop names none, and reads their common flow. */
 const loopOf = (tag: string): LevelLoop => {
-  const row = rowOf(tag), at = typeof row.setPointRef === 'string' ? bindingOf(tag, row.setPointRef, true).variableId : `volumeFlow.${pumps[0]}` as const
+  const row = rowOf(tag), at = typeof row.setPointRef === 'string' ? bindingOf(tag, row.setPointRef, true).variableId : `volumeFlow.${pumpFlowTag}` as const
   return levelLoop(row, at === `pressure.${op01SMpSeparator.get('vesselTag')}` ? `pressure.${mp}` : at, true)
 }
 const blocks = [op01DesignBasis, op01HotReference, op01SHpSeparator, op01SMpSeparator, op01SLpSeparator, op01SCoalescerStabilisation, op01SReliefBlowdown].map(block => block.meta.blockSha256.slice(0, 16)).join(' ') // xbuild:literal enough of a hash to tell versions apart
@@ -105,7 +105,9 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
   const wells = (): PhaseValues => { const more = surge?.(now_s); return more === undefined ? own : { gas: own.gas + more.gas, oil: own.oil + more.oil, water: own.water + more.water } }
   const built = separationParts(reference, choice, table, { wells, hub: () => hubFlow, demand_fraction: demands.get(masters[0]!.legs[0]!.valveTag)! })
   for (const [tag] of valves) { const h = built.openings.get(tag) ?? 0; travels.set(tag, h); demands.set(tag, h) }
-  const joined = joinParts(built.parts, { has: id => signalOf(id) !== undefined, read: id => signalOf(id)! })
+  // The second shutdown valve of an oil line stands in the same line as the first: the parts read the less open of the two.
+  const secondIn: Readonly<Record<string, string>> = { 'travel.20XV1001': 'travel.OP01.S.20XV1006', 'travel.20XV2001': 'travel.OP01.S.20XV2006' }
+  const joined = joinParts(built.parts, { has: id => signalOf(id) !== undefined, read: id => Math.min(signalOf(id)!, ...(secondIn[id] === undefined ? [] : [signalOf(secondIn[id]!)!])) })
   const hub = field === undefined || inletPortId === undefined ? undefined : createHubInlet({ field, fieldLifePoint, inletPortId, elements, driven: tag => faults.demand(tag, demands.get(tag) ?? NaN), separator_Pa: () => joined.read(`pressure.${mp}`) })
   const psvs = reliefValves.map(v => ({ ...v, variableId: `pressure.${v.vessel === '20VA002' ? mp : v.vessel}` as VariableId }))
 
@@ -114,6 +116,7 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
       const kind = id.slice(0, id.indexOf('.')), item = volumeOf(id as VariableId)
       if (kind === 'travel' && hub !== undefined && hubValves.some(v => v === item)) return hub.travel(item)
       if (kind === 'status') return signalOf(id) ?? Number(armed?.safety.latch(item)?.latched === true)
+      if (id === `volumeFlow.${pumpFlowTag}`) return pumps.reduce((sum, tag) => sum + joined.read(`volumeFlow.${tag}`), 0)
       return joined.has(id) ? joined.read(id) : signalOf(id) ?? (item === hub?.volumeId ? hub.read(kind) : undefined) ?? unsupportedPort(plantId, id)
     },
   }
@@ -135,6 +138,7 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
     if (!tag.endsWith('.BCH')) return inletChoke === undefined || measurement.read(tag).quality !== undefined ? undefined : measurement.read(tag).value
     return Number(elements.port.status(tag, elements.now()))
   }
+  const bay_m = (vessel: string) => joined.read(`oilBayLevel.${vessel === '20VA002' ? mp : vessel}`)
   const openPermissives: Readonly<Record<string, string>> = { [xvIn]: '20XV5003-restart', [xvLine]: '20XV5004-open', 'OP01.S.20XV5007': '20XV5007-open' }
   const drive = (tag: string): OperatorTarget => ({
     validate: command => {
@@ -149,7 +153,7 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
     const k = loops.findIndex(l => l.loopTag === tag), state = controllers?.[k]
     if (state !== undefined) return { validate: command => validateWrite(loops[k]!, command, state.externalSetPoint), apply: command => { applyWrite(loops[k]!, state, command, measurement.read(loops[k]!.controlledVariableTag)); return loops[k]!.variableId } }
     if ([...machines, ...pumps].some(m => m === tag)) return drive(tag)
-    if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? undefined : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId ?? '')))
+    if (tag !== inletChoke?.valveTag) return shutdownTarget(armed?.safety.shutdown, tag) ?? elementTarget(elements, tag, holding, valve => (openPermissives[valve] === undefined ? secondOilValveRefusal(valve, bay_m) ?? drainValveRefusal(valve) : permissiveRefusal(openPermissives[valve]!, permissiveRead, pointId ?? '')))
     return {
       validate: command => {
         if (command.kind !== 'opening') return refuseWrite('mode-not-allowed', `${tag} is set by hand; it takes no ${command.kind} command`)
@@ -266,7 +270,8 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
         if (reading.quality !== 'unavailable') scanController(l, c, reading, scanPeriod_s, tracks[k])
         for (const d of valveDemands(l, c.output)) demands.set(d.valveTag, d.demand_fraction)
       })
-      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
+      elements.supervise()
+      operator.scan(t_s, { indication: measurement.read, conflict: elements.conflicts, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
     },
     truth: () => ({
       pressures_Pa: Object.fromEntries(shown.filter(id => id.startsWith('pressure.') && (hub?.view() !== undefined || joined.has(id))).map(id => [volumeOf(id as VariableId), values.read(id)])),

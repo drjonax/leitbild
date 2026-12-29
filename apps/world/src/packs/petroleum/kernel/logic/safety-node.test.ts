@@ -147,7 +147,7 @@ describe('SP-03: one measurement per platform, failures armed once, read by the 
     expect(safety.records().find(record => record.nodeId === 'OP01.S.NODE.PSD-1')!.latches.find(latch => latch.tag === 'OP01.S.SB.20VA005-LALL')).toMatchObject({ at_s: 1.0 })
   })
   test('tripBindingsOf: Silvia PSD-1 one binding per tag (20VA002 levels with them under RC-53), CG the two PTs', () => {
-    expect(tripBindingsOf(['OP01.S.NODE.PSD-1'], fidelity).map(b => b.tag).sort()).toEqual(['20LT2004', '20LT2005', '20LT2006', 'OP01.S.20LT5004', 'OP01.S.20LT5005', 'OP01.S.20PT5002'])
+    expect(tripBindingsOf(['OP01.S.NODE.PSD-1'], fidelity).map(b => b.tag).sort()).toEqual(['20LT2003', '20LT2004', '20LT2005', '20LT2006', 'OP01.S.20LT2007', 'OP01.S.20LT2008', 'OP01.S.20LT5004', 'OP01.S.20LT5005', 'OP01.S.20LT5006', 'OP01.S.20LT5007', 'OP01.S.20PT5002', 'OP01.S.20PT5007'] /* two readings a trip */)
     expect(tripBindingsOf(['OP01.S.NODE.HIPPS-1'], fidelity).map(b => b.tag)).toEqual(['OP01.S.20PT5004'])
     expect(tripBindingsOf(['OP01.CG.NODE.PSD-1'], fidelity)).toEqual([{ tag: 'OP01.CG.13PT0011', variableId: 'pressure.OP01.C.rf1-multiphase-pipeline' }, { tag: 'OP01.CG.13PT0009', variableId: 'pressure.OP01.CG.production-manifold' }])
   })

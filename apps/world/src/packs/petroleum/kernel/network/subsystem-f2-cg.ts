@@ -211,7 +211,8 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       armed?.safety.scan(t_s)
       for (const [k, s] of chokeStates) demands[k] = scanPosition(chokeLoops[k]!, s, scanPeriod_s)
       follow()
-      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
+      elements.supervise()
+      operator.scan(t_s, { indication: measurement.read, conflict: elements.conflicts, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
     },
     values: { read: variableId => (variableId.startsWith('status.') ? Number(armed?.safety.latch(variableId.slice('status.'.length))?.latched === true) : variableId === `pressure.${manifold.tag}` && view !== undefined ? view.state.pressure_Pa : unsupportedPort(plantId, variableId)) },
     truth: () => ({ pressures_Pa: view === undefined ? {} : { [manifold.tag]: view.state.pressure_Pa }, 

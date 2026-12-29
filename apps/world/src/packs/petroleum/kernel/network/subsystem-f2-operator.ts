@@ -71,13 +71,14 @@ export const createOperatorSide = (plantId: string, alarms: AlarmList, target: (
 /** An on/off valve or the heater as the operator's target. To its safe position (a blowdown valve: open, any other: shut) a
  * valve always goes, and a drive always stops. The other way is
  * refused while a latched shutdown holds the element (`holding`: rank 1 of the SCD library's precedence), and where the
- * valve's own permissive isn't met (`permissive`: the tag of the term that is false). */
+ * valve's own permissive isn't met (`permissive`: the tag of the term that is false). A reset takes away the valve's conflicts. */
 // spec: control/scd-library.md#precedence
 export const elementTarget = (elements: PlatformElements, tag: string, holding: (tag: string) => ReadonlyArray<string>, permissive: (tag: string) => string | undefined = () => undefined): OperatorTarget | undefined => {
   if (!elements.port.models(tag)) return undefined
   const drive = elements.isHeater(tag), safe = elements.failAction(tag) === 'fail-open' ? 'open' : 'closed'
   return {
     validate: command => {
+      if (command.kind === 'reset' && !drive) return elements.conflicts(tag).length > 0 ? { ok: true } : refuseWrite('not-latched', `${tag} has no conflict to reset`)
       if (command.kind !== (drive ? 'drive' : 'valve')) return refuseWrite('mode-not-allowed', `${tag} takes no ${command.kind} command`)
       if (command.kind === 'drive' ? !command.running : command.kind === 'valve' && command.position === safe) return { ok: true }
       const latched = holding(tag), term = latched.length > 0 || safe === 'open' ? undefined : permissive(tag)
@@ -85,6 +86,7 @@ export const elementTarget = (elements: PlatformElements, tag: string, holding: 
       return term === undefined ? { ok: true } : refuseWrite('open-permissive-false', `${tag} may not open: ${term} is not where its permissive needs it`)
     },
     apply: (command, t_s) => {
+      if (command.kind === 'reset') elements.resetConflicts(tag)
       if (command.kind === 'drive') elements.runHeater(command.running, t_s)
       if (command.kind === 'valve') elements.port.demand(tag, command.position === 'open' ? 'open' : 'close', t_s)
       return undefined
@@ -92,10 +94,11 @@ export const elementTarget = (elements: PlatformElements, tag: string, holding: 
   }
 }
 
-/** What the operator sees of a platform's on/off valves: travel, last order, limit switches, a fault, and the latched shutdowns that hold them. */
+/** What the operator sees of a platform's on/off valves: travel, last order, limit switches, a fault, the latched shutdowns that hold them, and that
+ * the flow through an open blowdown valve isn't calculated. */
 // spec: control/scd-library.md#precedence
 export const elementTruths = (elements: PlatformElements, holding: (tag: string) => ReadonlyArray<string>): ReadonlyArray<ValveTruth> =>
-  elements.valves().map(({ tag }) => ({ tag, travel_fraction: elements.travel(tag), command: elements.ordered(tag), ...(elements.feedback(tag) === undefined ? {} : { feedback: elements.feedback(tag) }), moving: elements.moving(tag), ...(elements.fault(tag) === undefined ? {} : { fault: elements.fault(tag) }), heldBy: holding(tag) }))
+  elements.valves().map(({ tag }) => ({ tag, travel_fraction: elements.travel(tag), command: elements.ordered(tag), ...(elements.feedback(tag) === undefined ? {} : { feedback: elements.feedback(tag) }), moving: elements.moving(tag), ...(elements.fault(tag) === undefined ? {} : { fault: elements.fault(tag) }), heldBy: holding(tag), ...(elements.openWithoutFlow(tag) ? { flow: 'not-calculated' as const } : {}) }))
 
 /** A latched level or single shutdown to reset, or a shutdown pushbutton, as the operator's target. A reset moves nothing.
  * Where the command

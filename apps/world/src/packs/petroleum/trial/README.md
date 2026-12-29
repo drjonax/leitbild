@@ -150,19 +150,19 @@ Every valve of Silvia that the pages give a stroke now travels: position, two li
 **The chain of RC-07 on the whole field** (`part-b-chain.test.ts`): ESD and blowdown in one scan, 3.5 s after the second detector's gas (8.3 s allowed); Carl-Gustaf's PSD 0.1 s later; the 26 valves shut within their limits, the last (`20XV5004`) after 45.1 s; the four blowdown valves open after 18.1 s.
 
 **What part B leaves out, and what the operator therefore can't see:**
-- No flow through a blowdown valve and no gas blow-by: a blowdown shows valves and alarms, no falling pressure.
-- The other rows of `op01-ce-s5` and all of `op01-ce-s6b`: fire, gas in other areas, cooling, instrument air and drains trip nothing.
-- No beam detectors, inhibits, blind groups or stopped logic nodes: their alarms never come in.
-- No single channel of a voted transmitter: the loss of one of the HIPPS's three can't be shown.
-- `43XV0001` has no stroke on its page: its order is logged and no position is shown.
+- *Flow.* None through a blowdown or drain valve, and no gas blow-by. An open blowdown valve shows `flow: not-calculated` in the platform state, so that a pressure that stays up isn't read as a failed blowdown.
+- *Second trips.* `20VA001`, `20VA002` and `20VA003` have trips in `ESD-1` on readings of their own (`cause-and-effect.md`, "Trips in ESD-1"), with their alarms. None is built. Nor are the other rows of `op01-ce-s5` and `-s6b`: fire, gas in other areas, cooling, instrument air and drains trip nothing.
+- *Elements that cases score.* `41HA001` and `41EK0001` (RC-07); `20EK4001`, `57PA001A` and `57PA001B` (RC-05): their orders are logged, nothing moves.
+- *Alarms.* No beam detectors, inhibits, blind groups or stopped nodes. What the pages show as grouped or expected after a trip stands as ordinary alarms, so the list is fuller than the plant's. A valve's external fault and a bad limit switch aren't built.
+- *Readings.* One of the HIPPS's three can't be lost. Of a trip's pair, the 72 h limit, the override and the rules for both levels beyond their range are missing. `20XV5005` and `20XV5006` don't take a closed order when their open end is lost [OA-313].
 
 **Choices where the pages lack a rule:**
 - A vote's confirmation and every other delay start anew when the cause goes, if only for one scan.
-- The fire and gas node and the ESD node act in the same scan. The page's time allows one scan for each.
-- A valve that stops short does so from the side it is on, follows its orders on that side, and has no alarm of its own.
+- A valve that stops short does so from the side it is on, and follows its orders on that side.
 - A failed input makes its term of a derived cause true: with shore power lost, a dead signal from the generator counts as no generator.
 - The vent request before a compressor start isn't built and counts as never given, so a blowdown valve opened by hand gives the PSD.
-- `20PA001-FAL` watches the flow of pump A (`volumeFlow.20PA001A`), which its limit is read from.
+
+The fire and gas node, the ESD node and their outputs act in one scan. That is the page's own rule (`computational-design-review.md`), not a choice.
 
 ## 29 Dec 2026: live simple separation (part C)
 
@@ -174,41 +174,43 @@ Every valve of Silvia that the pages give a stroke now travels: position, two li
 |---|---|---|
 | 10 min at the hot reference, rf1 | largest drift 0.6 % (`20PV2001`'s demand); pressures and levels under 0.03 %; no alarm | 1 % |
 | RC-03's surge, plateau | oil bay 1.685 m, interface 1.061 m, no alarm; back within 1 cm 191 s after the start | 1.684 ± 0.030; 1.061 ± 0.010; 201 ± 19 s |
-| RC-05's event, plateau, faults at 10 s | PAH 21.4 s, PAHH and PSD 24.1 s, `20XV1003` shut 26.6 s; highest 4.51 MPa; relief valve stays shut | PAH to PAHH about 2.1 s (here 2.7); 4.64 MPa |
-| The same on the whole field, rf1, faults at 60 s | PAH 88.7 s, PAHH and PSD 108.8 s, Carl-Gustaf's PSD 108.9 s, `20PA001-FAL` 109.0 s, `20XV1003` shut 111.3 s; highest 4.40 MPa | no figures |
-| RC-12's frozen reading | no alarm; `20PIC1001` controls on its own transmitter | no alarm |
-| Machine stops, plateau | to flare; peaks 4.186, 1.520 and 0.2325 MPa | 4.217, 1.521, 0.232 MPa |
+| RC-05's event, plateau, faults at 10 s | `20XV1004`'s feedback conflict 12.7 s, PAH 21.4 s, PAHH and PSD 24.1 s, `20XV1003` shut 26.6 s, `20PA001-FAL` 39.3 s; highest 4.51 MPa; relief valve stays shut | PAH to PAHH about 2.1 s (here 2.7); 4.64 MPa |
+| The same on the whole field, rf1, faults at 60 s | `20XV1004`'s feedback conflict 62.7 s, PAH 88.7 s, PAHH and PSD 108.8 s, Carl-Gustaf's PSD 108.9 s, `20XV1003` shut 111.3 s, `20PA001-FAL` 124.0 s; highest 4.40 MPa | no figures |
+| RC-12's frozen reading | no alarm; `20PIC1001` controls on its own transmitter; in RC-05's event the second reading trips at the limit | no alarm |
+| Machine stops, plateau | to flare; peaks 4.186, 1.520 and 0.2335 MPa | 4.217, 1.521, 0.232 MPa |
 
 Gas through an empty oil bay of `20VA001` is 20.1 kg/s at the accumulated pressure of `20VA002` (page: 20.3). It is a check of the model on a small plant: the pages forbid it as a case.
 
 **What the simple separation leaves out, and what the operator therefore can't see:**
-- *Separators.* Temperature is held (its alarms never come; a reading is "not calculated") and the split of each stream is the steady state's: no flashing when pressure falls, no foam, emulsion or carry-over. Heat isn't conserved: "not measured".
+- *Separators.* Temperature is held (its alarms never come; a reading is "not calculated") and the split of each stream is the steady state's: no flashing when pressure falls, no foam, emulsion or carry-over. After ESD and blowdown (RC-07) their pressures stay up. Heat isn't conserved: "not measured".
 - *Coalescer and pumps.* The coalescer stays liquid-full, without a pressure of its own; the pumps have no curve and no suction pressure, so `20PT4002`'s trip and cavitation can't be shown, nor gas in a pump.
 - *Compressors (until part D).* Flow is the reference's × demand × pressure ratio, nothing when stopped. No speed, surge, recycle or restart; a stopped machine refuses the start as not built.
-- *Flare, water and neighbours.* The flare is a flow figure without back pressure or drum level. Blowdown valves show travel but pass nothing. `27VG001`'s pressure is held.
-- *Slug catcher.* The detailed one, in the field's solver. A trip of `20HA5001` isn't felt in `20VA002`, whose temperature is held.
+- *Flare, water and neighbours.* The flare is a flow figure without drum level; the back pressure at the three flare valves is the page's largest, held at every flow. `43XV0001` shows its position and can't be opened, since the drum's level isn't calculated. `27VG001`'s pressure is held.
+- *Others.* A trip of `20HA5001` isn't felt in `20VA002`, whose temperature is held. `20EK4001` and `20LIC4004` aren't built, but RC-68 scores both.
 
 **Choices where the pages lack a rule:**
 - Constant compressibility and densities from the steady state. The gas volume is the whole free shell, the room over the oil bay included; RC-05's pressure therefore rises slower than the page's (70 against 89 kPa/s).
 - Each outlet valve has one fixed factor, so that it passes the reference flow at the reference opening.
 - The relief valves use the page's own discharge coefficients, 0.975 for gas and 0.65 for liquid. `20VA002` and `20VA003` have two valves each, and the large one opens at the higher setting. The coefficients, and each valve's area and setting in a pair, stand only in the text (`source`) of the rows in `op01-s-relief-blowdown`; `silvia/flow-laws.ts` reads them there. The large valve reseats by the same share of its setting as the small one.
 - A layer thins out over its last 1 % of volume: there the valve passes liquid and gas by share. Under 1 % gas space the vessel gives `gas-space-lost` and liquid leaves by its gas outlets.
-- Produced water and the flare lines leave to atmospheric pressure.
+- Produced water leaves to atmospheric pressure.
 - A shutdown valve with no flow coefficient on its page counts, in line with a control valve, only as open or shut. Where a machine, a pump or the wells set the flow, its travel scales that flow.
 - Returned liquids count as oil, and follow the gas flow of the machine they come from. The gas of `20VA003` needs both `23KA001` and `23KA002`.
-- Pumps give at most their rated flow, one or two running. `20PA001-FAL` reads pump A only.
-- `20XV1006`, `20XV1007` and `20XV2006` are decided on their pages but not in the blocks the code reads, and aren't built.
+- Pumps give at most their rated flow, one or two running.
+- `20XV1006` and `20XV2006` stand in line with `20XV1001` and `20XV2001`: the flow follows the less open of the two. Both readings of their opening condition are the calculated oil bay. `20XV1007` and `20XV5012` are "decided and not built" on the plant, so they aren't here either.
 
 **Changing `20VA002`:** from the detailed to the simple at rf1 the pressure jumps 0.4 kPa and the level 0.5 mm. At late life, Silvia alone, 8 kPa and 6 cm, since the detailed one's oil has another density there. A restored World Run journals each jump as `petroleum.restore.jump`.
 
 **Speed on this machine, whole field:** 130 to 210 times real time in calm stretches; through the trip 8 times over the whole event and 2.5 in the slowest 10 s.
+
+**After TS's reading of parts B and C** (code `11e70e4`): all pack tests 1 323 pass, none fail, 120 skipped. RC-03, RC-47 at rf1 and RC-14 at rf1 on the simplified settings have the same keys as on `6942962`, and RC-14's list to 2 460 s has the same entries at the same times.
 
 **Open, not from part C:** after a PSD at rf1 the field's solver stopped, and a restored field wasn't bit for bit the unbroken one in a calm stretch. Both are repaired, see below; at the `fine` settings the stop is left.
 
 ## 29 Dec 2026: three repairs
 
 **The stop after a PSD.** The page rule behind it is D-8 (*Bookkeeping and presence*): a vessel gives no phase whose share is at or below 1e-6. After the PSD the oil share in Carl-Gustaf's shut-in manifold falls through it. Just there the flow through `13XV0010` jumped by 0.11 % (3.6989 to 3.6946 kg/s at a drop of 125 Pa, which the blend always has in both directions). When a step's end lay on the jump, Newton went to and fro between oil share 1.0006e-6 and 0.9934e-6, with the manifold's and the first cell's energy rows left at 3.4e-4 against the limit 3.1e-8. A new Jacobian couldn't help.
-- **The rule stands, but which phases are given is chosen at each step's start and held through it,** as the split's trace substances are. The choice is saved with the state..
+- **The rule stands, but which phases are given is chosen at each step's start and held through it,** as the split's trace substances are. The choice is saved with the state.
 - **After it:** RESULTS1
 - **At `fine` the stop is another one and isn't repaired.** The manifold is wet (25 % liquid by mass) and the first cell dry, so the slope of the flow changes where it turns; Newton goes to and fro over zero (drops from -0.2 to +0.005 Pa). The blend of the simplified settings removes that.
 
