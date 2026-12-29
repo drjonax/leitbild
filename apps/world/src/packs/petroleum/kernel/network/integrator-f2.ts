@@ -80,12 +80,13 @@ export interface Bdf2Options {
    * step's own balance; the logic scans there every period as always, and the step ends at the first scan that changes
    * anything (alarm, trip, command, valve). A step doubles after a good one. It is halved where Newton fails, or where the
    * change of an inventory's rate over it, times half the step, is above `error_s` seconds of the feed. */
-  readonly trialLongStep?: { readonly maximum_s: number; readonly error_s: number; readonly calmScans: number; readonly limitShare: number } | undefined
+  readonly trialLongStep?: { readonly maximum_s: number; readonly error_s: number; readonly calmScans: number; readonly limitShare: number; readonly limitWithin_s: number } | undefined
 }
 
-/** TRIAL: a long step's error limit (s of the feed), the scans without a change before one starts, and how near a limit
- * of the logic, as a share of it, no long step is taken. */
-export const trialLongStepDefaults = { error_s: 0.05, calmScans: 10, limitShare: 0.005 } as const // xbuild:literal trial settings
+/** TRIAL: a long step's error limit (s of the feed), the scans without a change before one starts, and when no long step is
+ * taken for a limit of the logic: the value within that share of it, and moving so fast that the time given would cover the
+ * distance left. */
+export const trialLongStepDefaults = { error_s: 0.05, calmScans: 10, limitShare: 0.005, limitWithin_s: 10 } as const // xbuild:literal trial settings
 
 /** Convergence diagnostics for the receipt (`diagnostics.integrator`). */
 export interface F2Diagnostics {
@@ -266,7 +267,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
   if (!(scanPeriod_s > 0 && (stepsPerScan === 1 || stepsPerScan === 2) && newton.tolerance > 0 && Number.isInteger(newton.maxIterations) && newton.maxIterations >= 1 && newton.contractionLimit > 0 && newton.contractionLimit < 1)) throw new Error(`unsupported: F2 integrator options ${JSON.stringify(options)}`)
   const shortStep_s = scanPeriod_s / stepsPerScan, long = options.trialLongStep
   // TRIAL: the scans since anything changed, the next step's scans, the last long step's rate and what the logic stood at.
-  const calm = { scans: 0, next: 2, rate: undefined as Float64Array | undefined, state: undefined as string | undefined } // xbuild:literal trial: the first long step spans two scans
+  const calm = { scans: 0, next: 2, rate: undefined as Float64Array | undefined, state: undefined as string | undefined, distances: undefined as { readonly at: number; readonly values: ReadonlyArray<number> } | undefined } // xbuild:literal trial: the first long step spans two scans
   let cache: { system: ImplicitKernelSystem; colouring: Colouring; pattern: JacobianPattern; band: BandOrder; J?: Float64Array | undefined; lu: Map<number, BandMatrix>; linkColourings: Map<string, Colouring>; fresh: boolean } | undefined
   let loaded: SavedIteration | undefined
   const index = (t_s: number) => Math.floor(t_s / scanPeriod_s + gridSlack)
@@ -394,10 +395,15 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
       }
       /** TRIAL: one long step from scan `from` over at most `most` scans; the scans it covered, 0 where none was possible. */
       const longStep = (from: number, most: number): number => {
-        // No long step where a value stands near a limit, or could reach one within twice the step at the rate it has.
-        const distances = () => system.distances?.() ?? [], near = (d: { readonly value: number; readonly limit: number }) => Math.abs(d.value - d.limit) <= long!.limitShare * Math.abs(d.limit)
-        const start = distances()
-        if (start.some(near)) { longSteps.nearLimit++; Object.assign(calm, { next: 2, rate: undefined }); return 0 } // xbuild:literal trial, as above
+        // No long step where a value near a limit moves fast for the distance left, to it or from it (a long step damps
+        // a swing, so its next peak could stay under the limit), or could reach one within twice the step at the rate it has.
+        const distances = () => system.distances?.() ?? [], start = distances(), last = calm.distances
+        const near = (now: { readonly value: number; readonly limit: number }, before: number, over_s: number) => {
+          const left = Math.abs(now.value - now.limit), moved = Math.abs(now.value - before)
+          return left <= long!.limitShare * Math.abs(now.limit) && moved > 0 && left * over_s <= moved * long!.limitWithin_s
+        }
+        calm.distances = { at: from, values: start.map(d => d.value) }
+        if (last !== undefined && last.at < from && start.some((d, i) => near(d, last.values[i]!, (from - last.at) * scanPeriod_s))) { longSteps.nearLimit++; Object.assign(calm, { next: 2, rate: undefined }); return 0 } // xbuild:literal trial, as above
         for (let m = Math.min(calm.next, most, Math.round(long!.maximum_s / scanPeriod_s)); m >= 2; m = Math.floor(m / 2)) { // xbuild:literal trial: halved
           h = m * scanPeriod_s
           let next: Float64Array
@@ -415,7 +421,7 @@ export const createBdf2Integrator = (options: Bdf2Options): F2Integrator => {
           if (start.length > 0) {
             system.setState(Float64Array.from(next)); (system.evaluateRead ?? system.evaluate)((from + m) * scanPeriod_s, next)
             const end = distances()
-            if (end.some((e, i) => near(e) || Math.abs(e.value - start[i]!.value) >= Math.abs(e.value - e.limit) || (e.value > e.limit) !== (start[i]!.value > e.limit))) { system.setState(Float64Array.from(y)); longSteps.nearLimit++; continue }
+            if (end.some((e, i) => near(e, start[i]!.value, h) || Math.abs(e.value - start[i]!.value) >= Math.abs(e.value - e.limit) || (e.value > e.limit) !== (start[i]!.value > e.limit))) { system.setState(Float64Array.from(y)); longSteps.nearLimit++; continue }
           }
           d.bdf1Steps++; steps++; longSteps.taken++
           system.accepted?.((from + m) * scanPeriod_s, next)
