@@ -23,12 +23,16 @@ export interface AlarmReads {
   readonly indication: (tag: string) => Indication
   readonly latch: (lbTag: string) => LatchRecord | undefined
 }
+/** A value the logic compares a variable with, in the variable's unit. */
+export interface LogicLimit { readonly variableId: VariableId; readonly limit: number }
 export type SavedAlarms = ReadonlyArray<{ readonly alarmId: string; readonly phase: AlarmPhase; readonly since_s?: number | undefined; readonly value?: number | undefined; readonly firstOut?: ReadonlyArray<string> | undefined }>
 export interface AlarmList {
   /** The transmitters the list reads (the platform binds them on its one measurement). */
   readonly bindings: ReadonlyArray<TagBinding>
   /** One scan at `t_s`, after the platform's logic. `causes`: the command applied at this scan per variable (LB-13). */
   readonly scan: (t_s: number, reads: AlarmReads, causes: ReadonlyMap<string, string>) => ReadonlyArray<AlarmTransition>
+  /** TRIAL (the integrator's `trialLongStep`): every value at which an entry comes in or returns. */
+  readonly limits: () => ReadonlyArray<LogicLimit>
   /** Why an alarm can't be acknowledged now; undefined where it can. */
   readonly refusal: (alarmId: string) => { readonly reasonId: AcknowledgeRefusalId; readonly message: string } | undefined
   readonly acknowledge: (alarmId: string, t_s: number, commandId?: string) => AlarmTransition | undefined
@@ -127,6 +131,7 @@ export const createAlarmList = (records: ReadonlyArray<AlarmRecord>): AlarmList 
       if (e.level && !transition.active) e.firstOut = undefined
       return [out]
     }),
+    limits: () => entries.filter(e => !e.level).flatMap(({ point: { variableId, limit, hysteresis, direction } }) => [{ variableId, limit }, ...(hysteresis === 0 ? [] : [{ variableId, limit: direction === 'high' ? limit - hysteresis : limit + hysteresis }])]),
     refusal: alarmId => {
       const phase = find(alarmId)?.point.phase
       if (phase === undefined) return { reasonId: 'unknown-alarm', message: `no alarm ${alarmId} on this platform` }

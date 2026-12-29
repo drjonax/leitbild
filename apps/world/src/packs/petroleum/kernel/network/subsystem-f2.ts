@@ -50,6 +50,12 @@ export interface F2Steady {
   /** Phases, α^g and T (RC-52's window scale NRT, and its MP T log) per volume at the last evaluation. */
   readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<'gas' | 'oil' | 'aqueous'>; readonly gasVolumeFraction: number; readonly lineCell: boolean; readonly dry?: boolean; readonly temperature_K?: number | undefined }>
   readonly balance: () => SegmentBalance
+  /** TRIAL (`trialLongStep`): evaluates only what the logic reads of a connection at a scan inside a long step; what else it
+   * shows then stands as at the step's start. */
+  readonly evaluateRead?: ((y: Float64Array) => void) | undefined
+  /** Testing only (tools/field-run.ts): what the last derivative let across the edge of the part's inventories, but for its
+   * port flows: into it positive, with the heat put in. */
+  readonly crossing?: (() => { readonly flows: ReadonlyArray<InventoryFlow>; readonly heat_W: number }) | undefined
   /** At a scan, on the part's local y: puts a travel at the stop it reaches (E-2, `travelAtScan`). A valve at rest shut
    * passes nothing until the next scan at which it has left the stop. A connection gets its ends' valves, and puts the
    * flow at a face with a closed valve at 0. */
@@ -71,6 +77,8 @@ export interface F2Steady {
   readonly valveRecords?: (() => ValveRecords) | undefined
   /** TRIAL (the integrator's `trialLongStep`): what the part's logic and on/off valves stand at, where `safety` doesn't say. */
   readonly discrete?: (() => { readonly state: string; readonly moving: boolean }) | undefined
+  /** TRIAL (`trialLongStep`): each limit the part's alarms and shutdown nodes read, with the variable's true value now. */
+  readonly distances?: (() => ReadonlyArray<LimitDistance>) | undefined
   /** D2-31: init's start integration on or off (HY-4 links keep their t = 0 branch while on), and the links' records. */
   readonly startIntegration?: ((on: boolean) => void) | undefined
   readonly startRecords?: (() => ReadonlyArray<StartBranchRecord>) | undefined
@@ -104,6 +112,8 @@ export interface F2Steady {
    * first scan at which it was ≤ 0 (lost: flagged, W2-39 evidence). */
   readonly criticality?: (() => ReadonlyArray<{ readonly wellId: string; readonly minimum_fraction: number; readonly lost_s?: number | undefined }>) | undefined
 }
+/** A limit and the value it is compared with, both in the variable's unit. */
+export interface LimitDistance { readonly variableId: string; readonly value: number; readonly limit: number }
 /** A valve inside a connection, operated from the platform at its `to` end (the inlet choke 20HV5001 is the line's tail):
  * its travel at the last scan, and `move`, the opening it is sent to from this scan on. */
 export interface HandValve { readonly valveTag: string; readonly itemId: string; readonly travel: () => number; readonly move: (opening_fraction: number) => void }

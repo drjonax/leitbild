@@ -134,6 +134,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     blocks: [[0, nc + 1, 0, layout.size], ...travelAt.map(o => [o, o + 1, o, o + 1] as const)],
     ends: { [prodOut.portId]: [[0, nc + 1]] },
     phaseState: () => (view === undefined ? [] : [{ volumeId: manifold.tag, phases: view.state.phases.map(p => p.phase), gasVolumeFraction: view.state.gasVolumeFraction, dry: !view.state.held.phases.some(p => p.phase === 'aqueous'), lineCell: false, temperature_K: view.state.temperature_K }]),
+    crossing: () => ({ flows: points.map(p => p.flow), heat_W: 0 }),
     balance: () => ({
       flows: points.filter(p => p.rate_Sm3_per_s > 0).map(p => ({ streamId: `${p.wellId}-wellhead`, from: 'outside' as const, to: 'cg-topsides' as const, flow: p.flow,
         heatCapacity_W_per_K: heatCapacityFlow(wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false), massOf(p.flow)) })),
@@ -179,6 +180,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
       truth = from; measurement = at.measurement
       armed = { safety: at.safety }
     },
+    distances: () => (truth === undefined ? [] : [...alarms.limits(), ...(armed?.safety.limits() ?? [])].map(({ variableId, limit }) => ({ variableId, limit, value: truth!.read(variableId) }))),
     safety: () => ({ nodes: armed?.safety.records() ?? [], valves: elements.valves() }),
     criticality: () => [...margins].map(([wellId, m]) => ({ wellId, ...m })),
     gammaStates: () => points.filter(p => p.rate_Sm3_per_s > 0).map(p => gasGamma(`${chokes[wells.findIndex(w => w.wellId === p.wellId)]!.tag} inlet`, wellFace, stateAtPT(wellFace, p.flow.component_mol_per_s, p.wellheadPressure_Pa, p.wellheadTemperature_K, false))),

@@ -59,7 +59,7 @@ export interface SmallPlantOptions {
   /** TRIAL: the UV and PS solves' limit as a multiple of RC-47's; they polish to round-off inside it either way. */
   readonly flashFactor?: number | undefined
   readonly limits: ReadonlyArray<TestLimit>
-  readonly integrator: (newton: { readonly tolerance: number; readonly maxIterations: number; readonly contractionLimit: number }) => F2Integrator
+  readonly integrator: (newton: { readonly tolerance: number; readonly strict?: number | undefined; readonly maxIterations: number; readonly contractionLimit: number }) => F2Integrator
 }
 
 export interface SmallPlant {
@@ -180,6 +180,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
     const indication = (id: VariableId): Indication => ({ tag: id, variableId: id, value: read(id), sampled_s: now_s })
     const liquid = (tag: string, phase: 'oil' | 'aqueous', h: number): InventoryFlow => drawLayer(view!, phase, h, density => heldDropLiquidFlow(heldDropLiquid(tag, T.liquidDrop_Pa), h, density))
     const none = (): InventoryFlow => ({ component_mol_per_s: new Float64Array(nc), enthalpy_W: 0 })
+    const valueOf = (limit: TestLimit) => (limit.variableId.endsWith(slug) ? read(limit.variableId) : source.platform.values.read(limit.variableId))
     const shut = (tag: OnOffTag) => elements.get(tag)!.shut
     const draws = (yy: Float64Array): InventoryFlow[] => [
       shut(hubValves.gas) ? none() : gasDraw(outlet, yy[at[0]!]!, view!, table, T.gasBackPressure_Pa, check),
@@ -194,7 +195,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
         for (const [tag, e] of elements) if (!e.shut && e.state.command === 'closed' && onOffClosed(e.valve, e.state, t_s)) { e.shut = true; note('valve', `${tag} shut`) }
         controllers?.forEach((c, k) => { scanController(loops[k]!, c, indication(loops[k]!.variableId), field.scanPeriod_s); outputs[k] = c.output })
         for (const p of points) {
-          const change = evaluateAlarm(p.point, p.limit.variableId.endsWith(slug) ? read(p.limit.variableId) : source.platform.values.read(p.limit.variableId), t_s)
+          const change = evaluateAlarm(p.point, valueOf(p.limit), t_s)
           if (change === undefined) continue
           note(change.active && p.limit.trip !== undefined ? 'trip' : 'alarm', `${p.limit.id} ${change.active ? 'on' : 'off'}`)
           if (change.active) p.limit.trip?.(plant)
@@ -224,6 +225,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
         rowOwner: r => (r <= nc ? `${slug}.${r < nc ? `N[${r}]` : 'U'}` : `${tags[at.indexOf(r)]}.h`), scale: () => inventoryScale(layout.size, travels),
         blocks: [[0, nc + 1, 0, layout.size], ...at.map(o => [o, o + 1, o, o + 1] as const)], ends: { in: [[0, nc + 1]] }, phaseState: () => phasesOf(view), endStops: yy => travelStops(tags, at, yy),
         started: () => { evaluate(y); controllers = loops.map((l, k) => startController(l, setPoints[k]!, outputs[k]!, indication(l.variableId))) },
+        distances: () => points.map(({ limit }) => ({ ...limit, value: valueOf(limit) })),
         discrete: () => ({ state: String(events.length), moving: [...elements.values()].some(e => e.state.command === 'closed' && !e.shut) }),
         accepted: () => { check = directionOnlyUpdate(outlet.check!, check, view!.state.pressure_Pa, T.gasBackPressure_Pa) },
         keep: () => { const s = { y: Float64Array.from(y), view, guess, edge, outputs: Float64Array.from(outputs), check }; return () => { ({ y, view, guess, edge, outputs, check } = s) } },
@@ -250,7 +252,7 @@ export const buildSmallPlant = (options: SmallPlantOptions): SmallPlant => {
 
   const points = options.limits.map(limit => ({ limit, point: { alarmId: limit.id, tag: limit.id, volumeId: slug, variableId: limit.variableId as VariableId, direction: limit.direction, limit: limit.limit, priority: 'test', active: false, since_s: undefined } satisfies AlarmPoint as AlarmPoint }))
   const field: ConnectedField = createConnectedField(line === undefined ? [hub.platform] : [source.platform, hub.platform], line === undefined ? [] : [line], {
-    integrator: options.integrator({ ...newton, tolerance }), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId, start: { ...start, tolerance, ...T.start },
+    integrator: options.integrator({ ...newton, tolerance, ...(options.newtonFactor > 1 ? { strict: newton.tolerance } : {}) }), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId, start: { ...start, tolerance, ...T.start },
   })
   const states = () => [...(line === undefined ? [] : [source.state()]), hub.state()]
   const plant: SmallPlant = {

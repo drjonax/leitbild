@@ -17,6 +17,7 @@ import { unsupported } from '../unsupported.ts'
 import { silviaNodeSources } from './inputs.ts'
 import { splitIds } from './live-rows.ts'
 import { ceRowsOf, compileNode, rowTripped, s2BindingOf, type CeRow, type CompiledNode, type CompiledRow, type LogicNodeId, type NotEvaluatedLabel, type PartFidelity } from './ce.ts'
+import type { LogicLimit } from './alarm-list.ts'
 import { levelHierarchy, type ExpectedEndState, type FinalElementRecord, type LatchRecord, type LevelHierarchy, type LevelRow, type PlatformTemplate } from './levels.ts'
 import type { TagBinding, VariableId } from '../measurement/measurement.ts'
 import type { WriteResult } from '../network/subsystem.ts'
@@ -122,6 +123,8 @@ export interface SafetyNode {
 /** A platform's armed nodes in its icss block's `logicNodes` order; `scan(t_k)` runs each node, on consecutive
  * instants of the grid after `armed_s` only. */
 export interface PlatformSafety { readonly scan: (t_s: number) => void; readonly records: () => ReadonlyArray<SafetyNodeRecord>; readonly latch: SafetyNode['latch']; readonly holding: SafetyNode['holding'];
+  /** TRIAL (the integrator's `trialLongStep`): the limits of the armed transmitter rows. */
+  readonly limits: () => ReadonlyArray<LogicLimit>;
   readonly shutdown: ShutdownCommands; readonly saveState: () => SavedSafety; readonly loadState: (saved: SavedSafety) => void }
 /** The operator's reset of a latched LB or SB, and the shutdown pushbuttons, by tag (an LB or SB tag, an HS tag). */
 export interface ShutdownCommands {
@@ -210,6 +213,16 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
   const pressedTags = new Map(node.rows.filter(({ binding }) => binding.kind === 'pushbutton').map(({ row }) => [row.causeId, row.initiatorTag]))
   const presses: Array<CommandEvent & { read: boolean }> = arming.commands.filter(command => pressedTags.has(command.causeId)).map(command => ({ ...command, read: false }))
   const armedPresses = presses.length // the operator's later ones are read at the scan they are given at
+  /** The bits that can hold an element, from the node's rows: they never change, so each tag's are found once. */
+  const holdableBits = new Map<string, ReadonlyArray<string>>()
+  const holdable = (tag: string): ReadonlyArray<string> => {
+    const known = holdableBits.get(tag)
+    if (known !== undefined) return known
+    const bits = [...new Set(node.rows.flatMap(({ row, binding }) => row.effects.filter(e => e.scdTemplate !== 'LB' && demandable(e.action) && expand(e.finalElementTag).includes(tag))
+      .flatMap(e => (binding.kind === 'level' ? [binding.lbTag] : e.scdTemplate === 'SB' ? expand(e.scdTag) : []))))]
+    holdableBits.set(tag, bits)
+    return bits
+  }
   const effectsOn = (tag: string) => node.rows.flatMap(r => r.row.effects.filter(e => (e.scdTemplate === 'LB' || e.scdTemplate === 'SB') && expand(e.scdTag).includes(tag)).map(effect => ({ ...r, effect })))
   const causesOf = (tag: string) => effectsOn(tag).filter(r => r.binding.kind !== 'level' && r.warning === undefined)
   const received = (lbTag: string) => !own.has(lbTag) && platform.remote?.(lbTag) === true
@@ -265,8 +278,7 @@ export const createSafetyNode = (node: CompiledNode, levels: LevelHierarchy, pla
     },
     press: (hsTag, at_s) => { const causeId = [...pressedTags].find(([, tag]) => tag === hsTag)?.[0]; if (causeId !== undefined) presses.push({ causeId, at_s, read: false }); return causeId !== undefined },
     buttons: [...pressedTags.values()],
-    holding: tag => [...new Set(node.rows.flatMap(({ row, binding }) => row.effects.filter(e => e.scdTemplate !== 'LB' && demandable(e.action) && expand(e.finalElementTag).includes(tag))
-      .flatMap(e => (binding.kind === 'level' ? [binding.lbTag] : e.scdTemplate === 'SB' ? expand(e.scdTag) : []))))].filter(bit => latches.get(bit)?.latched === true),
+    holding: tag => holdable(tag).filter(bit => latches.get(bit)?.latched === true),
     saveState: () => ({ latches: [...latches], pending, demanded: [...demanded], warnings: [...warnings], previousStatus, read: presses.slice(0, armedPresses).map(p => p.read) }),
     loadState: s => {
       latches.clear(); demanded.clear(); warnings.clear()
@@ -344,6 +356,7 @@ export const createPlatformSafety = (template: PlatformTemplate, arming: SafetyA
       last = k
       order.forEach((node, i) => node.scan(t_s, order.slice(0, i).flatMap(before => before.latched())))
     },
+    limits: () => compiled.flatMap(node => node.rows.flatMap(({ binding }) => (binding.kind === 'indication' ? [{ variableId: binding.variableId, limit: binding.limit_si }] : []))),
     records: () => nodes.map(node => node.record()),
     holding,
     latch: tag => nodes.map(node => node.latch(tag)).find(record => record !== undefined),

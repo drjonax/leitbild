@@ -110,7 +110,7 @@ export const rc47Settings = () => {
   const { cells: planned } = lineClosureInputs, half = (n: number) => Math.max(1, Math.round(n / (trial.halfLine === 1 ? 2 : 1))) // xbuild:literal trial
   const cells = { ...planned, riserCarlGustaf: half(planned.riserCarlGustaf), seabed: half(planned.seabed), riserSilvia: half(planned.riserSilvia) }, n = Object.values(cells).reduce((a, b) => a + b, 0)
   const tolerance = (tenth * Math.min(...(['rc47FieldMassClosureTolerance_fraction', 'rc47FieldEnergyClosureTolerance_K', 'rc47SegmentMassClosureTolerance_fraction', 'rc47SegmentEnergyClosureTolerance_K'] as const).map(k => op01S2Gates.get(k)))) / (n + 1) // plan-RC-47 Settings: the tenth rule over the largest segment's inventories
-  const newton = { tolerance: tolerance * (trial.newton ?? 1), maxIterations: 4, contractionLimit: 0.5 } // xbuild:literal numerical settings (plan-RC-47 Settings)
+  const newton = { tolerance: tolerance * (trial.newton ?? 1), ...(trial.newton === undefined ? {} : { strict: tolerance }), maxIterations: 4, contractionLimit: 0.5 } // xbuild:literal numerical settings (plan-RC-47 Settings)
   const start = { ...newton, maxIterations: 50, minimumDamping_fraction: 2 ** -6, preIntegration_s: lineClosureInputs.steadyPreIntegration_s } // xbuild:literal numerical settings (plan-RC-47 Settings)
   return { cells, newton, start }
 }

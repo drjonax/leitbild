@@ -15,6 +15,7 @@
 // which the gate holds stale.
 // bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--trace-out <csv> (RC-14)] [--save-states <folder> [--save-every <s>]] [--from-state <file>] [--until <s>] (RC-14, saved states, testing only) [--trace-limit <share> (row 11's sensitivity runs)] [--scratch]
 import { rc14Testing } from './saved-states.ts'
+import { trialSettingsOf } from './trial-settings.ts'
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -267,13 +268,10 @@ const main = async () => {
   const dirty = git('status', '--porcelain', '--', new URL('../../../', import.meta.url).pathname) // apps/world/src
   if (dirty !== '' && !process.argv.includes('--scratch')) throw new Error(`refused: uncommitted pack code, a receipt names ${commit} (give --scratch for a run that is not pin-valid):\n${dirty}`)
   const option = (name: string) => (process.argv.includes(`--${name}`) ? arg(name) : undefined)
-  // TRIAL: `--trial newton=100,flash=10,step=1,blend=1000,lowDrop=100,halfLine=1` (rc47.ts), any of them, never pin-valid.
   const trial = option('trial')
   if (trial !== undefined) {
     if (!process.argv.includes('--scratch')) throw new Error('refused: --trial needs --scratch; its receipt is never pin-valid')
-    const names = ['newton', 'flash', 'step', 'blend', 'lowDrop', 'halfLine'], given = trial.split(',').map(item => item.split('='))
-    if (given.some(([name, value]) => !names.includes(name!) || !(Number(value) > 0))) throw new Error(`unsupported: --trial ${trial}; it takes ${names.join(', ')}, each with a number above 0`)
-    setTrialF2Settings(Object.fromEntries(given.map(([name, value]) => [name, Number(value)])))
+    setTrialF2Settings(trialSettingsOf(trial))
   }
   // Row 11's sensitivity runs (1e-15, 1e-13): the split's lower limit, set before any field is built and written to the receipt.
   const traceLimit = option('trace-limit')

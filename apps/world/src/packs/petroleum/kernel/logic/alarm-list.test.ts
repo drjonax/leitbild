@@ -34,6 +34,7 @@ describe('the alarms of the equipment in F2', () => {
     l.values.set('OP01.S.20LT5001', limit - band / 2); expect(l.scan()).toEqual([])
     l.values.set('OP01.S.20LT5001', limit - band); expect(l.scan()).toEqual(['20VA005-LAH returned normal'])
     expect(l.list.refusal('OP01.S.ALM.none')?.reasonId).toBe('unknown-alarm')
+    expect(l.list.limits()).toEqual([{ variableId: 'level.OP01.S.20VA005' as never, limit }, { variableId: 'level.OP01.S.20VA005' as never, limit: limit - band }])
   })
   test('a trip\'s alarm has no band: it stands at the limit and returns past it', () => {
     const id = 'OP01.S.ALM.20VA005-LAHH', l = listOf('silvia', [id]), limit = op01SHubInlet.get('levelTripHigh_m') as number
