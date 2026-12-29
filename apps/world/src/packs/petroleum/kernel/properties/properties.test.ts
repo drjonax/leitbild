@@ -254,6 +254,12 @@ describe('online split (hand case)', () => {
     expect(split.amounts[2]!).toBeCloseTo(b, 9)
     expect(split.iterations).toBeLessThanOrEqual(12)
   })
+  // The end check (*Online phase split*, Phases present), on a made-up set where the rounds take out a phase whose
+  // Σ x K against the phases left is then 1.33.
+  test('a phase that left but should be there leaves the split without an answer', () => {
+    const K = [Float64Array.of(1, 1, 1), Float64Array.of(18.1, 11.1, 0.429), Float64Array.of(31.6, 0.106, 0.0014)]
+    expect(() => splitOnline(Float64Array.of(0.587, 0.162, 0.0214), { outletIds: ['gas', 'oil', 'aqueous'], reference: 0, K, carried: new Map() })).toThrow('aqueous left the split')
+  })
 })
 
 describe('the S1 table at the pin', () => {
