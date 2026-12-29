@@ -7,7 +7,7 @@ import { ValidityEvent, type ValidityReasonId } from '../properties/validity.ts'
 import type { AdvanceReport, Integrator, IntegratorState, KernelSystem } from './integrator.ts'
 import type { PlatformSubsystem, ProcessValues, SubsystemCheckpoint, SubsystemTruth } from './subsystem.ts'
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
-import { collectPresenceMismatches, createPresenceLog, createStateLog, type FlashState, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from '../properties/uv.ts'
+import { collectPresenceMismatches, createDroppedCount, createPresenceLog, createStateLog, type FlashState, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from '../properties/uv.ts'
 import { unsupported, UnsupportedError } from '../unsupported.ts'
 import type { F2AdvanceReport, F2Integrator, JacobianPattern, SavedIteration } from './integrator-f2.ts'
 import { loadTraces, saveTraces } from '../properties/traces.ts'
@@ -197,6 +197,9 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   readonly presenceMismatches: () => ReadonlyArray<PresenceMismatch>
   /** D2-39: the states the gate re-flashes, from the same accepted evaluations as `presenceMismatches` (createStateLog). */
   readonly loggedStates: () => ReadonlyArray<LoggedStateEntry>
+  /** Run validity (CDR): each phase, with its volume, that the split gave at an accepted state and the balance lacked.
+   * Its length is the count; above 0 no gate key may be read from the run. */
+  readonly droppedPhases: () => ReadonlyArray<string>
   /** Q-LOGSCOPE interim (a): every state of the last accepted evaluation kept in `loggedStates`, marked `sampledAt_s`. */
   readonly sampleLoggedStates: (t_s: number) => void
   /** A read of the running field (a query): `read` runs, then every part's held state, warm-start guesses included,
@@ -274,7 +277,7 @@ export const createConnectedField = (
   let last: { t_s: number; y?: Float64Array; mismatches: ReadonlyArray<PresenceMismatch>; states: ReadonlyArray<LoggedState> } = { t_s: 0, mismatches: [], states: [] }
   let starting = false, reading = false
   const observers = new Set<RunObserver>()
-  const presence = createPresenceLog(), stateLog = createStateLog()
+  const presence = createPresenceLog(), stateLog = createStateLog(), dropped = createDroppedCount()
   const derivative = (t_s: number, x: Float64Array, dy: Float64Array) => {
     last = { t_s, mismatches: [], states: [] }
     const { mismatches, states } = collectPresenceMismatches(() => rhs(t_s, x, dy))
@@ -312,7 +315,7 @@ export const createConnectedField = (
     accepted: (t_s, x) => {
       if (last.y === undefined || last.y.some((v, i) => v !== x[i])) derivative(t_s, x, new Float64Array(size))
       parts.forEach(part => part.steady.accepted?.(t_s))
-      if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s) }
+      if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s); dropped.add(last.states) }
       if (!starting) for (const o of observers) o.accepted?.(t_s, x)
     },
     // The log's evaluation is itself a read: every part's state and warm start are put back after it, so logging changes
@@ -320,7 +323,7 @@ export const createConnectedField = (
     converged: (x, u) => {
       if (reading) return
       const saved = { y: Float64Array.from(y), last }, restores = parts.map(part => part.steady.keep())
-      try { system.steadyResidual(x, u, new Float64Array(size + openings.length)); presence.add(last.mismatches); stateLog.add(last.states) } finally { restores.forEach(r => r()); y = saved.y; last = saved.last }
+      try { system.steadyResidual(x, u, new Float64Array(size + openings.length)); presence.add(last.mismatches); stateLog.add(last.states); dropped.add(last.states) } finally { restores.forEach(r => r()); y = saved.y; last = saved.last }
     },
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
     scan: t_s => platforms.forEach(p => p.scan(t_s, () => {})),
@@ -401,6 +404,7 @@ export const createConnectedField = (
     },
     presenceMismatches: () => presence.states(),
     loggedStates: () => stateLog.states(),
+    droppedPhases: () => dropped.list(),
     sampleLoggedStates: t_s => stateLog.sample(t_s),
     preserve: read => {
       const saved = { y: Float64Array.from(y), last, reading }, restores = parts.map(part => part.steady.keep())

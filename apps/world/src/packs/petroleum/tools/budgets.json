@@ -630,6 +630,7 @@
         "rc47SegmentEnergyClosureError_K"
       ],
       "headings": [
+        "model/computational-design-review.md#run-validity",
         "model/hydraulics.md#hy-4-multiphase-choke",
         "model/operating-equations.md#oe-02-energy-balance-per-volume",
         "model/phase-properties.md#phase-properties-at-runtime"
@@ -927,6 +928,7 @@
         "propertyPhasePresenceMismatch_count"
       ],
       "headings": [
+        "model/computational-design-review.md#run-validity",
         "model/phase-properties.md#phase-properties-at-runtime"
       ],
       "reason": "owner D2-39 (loggedStates), code-rc52"

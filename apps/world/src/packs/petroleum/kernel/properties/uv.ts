@@ -16,7 +16,7 @@ import type { TablePhase } from './table-reader.ts'
 import { presenceOf } from './freezing.ts'
 import { inVolume, ValidityEvent } from './validity.ts'
 import { logMismatch, logState, recordPresenceMismatches, replayPresenceMismatches, type LoggedState, type PresenceMismatch } from './presence-log.ts'
-export { collectPresenceMismatches, createPresenceLog, createStateLog, recordPresenceMismatches, replayPresenceMismatches, unlogged, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from './presence-log.ts'
+export { collectPresenceMismatches, createDroppedCount, createPresenceLog, createStateLog, recordPresenceMismatches, replayPresenceMismatches, unlogged, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from './presence-log.ts'
 import type { LeftOut } from './traces.ts'
 import { unsupported } from '../unsupported.ts'
 
@@ -61,6 +61,12 @@ export interface HeldPhases { readonly split: PhaseSplit; readonly phases: Reado
 
 interface Evaluated { readonly split: PhaseSplit; readonly trace: LoggedState['split']; readonly phases: ReadonlyArray<PhaseAtState>; readonly held: HeldPhases; readonly V: number; readonly H: number; readonly S: number }
 
+let seededDrop: { readonly volumeId: string; readonly phase: TablePhase } | undefined
+/** The seeded fault of the dropped-phase count (testing only): the phase of one volume is left out of its balance, as a
+ * defect would; no argument takes the fault away. */
+// spec: model/computational-design-review.md#run-validity
+export const seedDroppedPhase = (fault?: { readonly volumeId: string; readonly phase: TablePhase }): void => { seededDrop = fault }
+
 let molarMass: Float64Array | undefined
 /** The phases of N at (p, T) on the face; entropy only when `entropy` (the D-31 guard runs on the fields read). D2-70:
  * V, H and S sum every phase of the split that holds moles, a D-8-absent one included (its own moles and composition,
@@ -81,11 +87,12 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
         : phase === 'oil' ? face.propertyAt('oil', 'molarVolume_m3_per_mol', p, T) : Mj / face.propertyAt('aqueous', 'density_kg_per_m3', p, T)
       h = face.propertyAt(phase, 'enthalpy_J_per_kg', p, T) * Mj
     } catch (e) { throw presence(e, face, phase, split.amounts[j]! / total(N), p, T) }
+    const at: PhaseAtState = { phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v }
+    if (!absent[j]) phases.push(at)
+    if (seededDrop !== undefined && seededDrop.phase === phase && seededDrop.volumeId === face.volumeId) return
     V += moles * v; H += moles * h
     if (entropy) S += moles * face.propertyAt(phase, 'entropy_J_per_kg_K', p, T) * Mj
-    const at: PhaseAtState = { phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v }
     held.push(at)
-    if (!absent[j]) phases.push(at)
   })
   const kept = split.phases.flatMap((_, j) => (absent[j] ? [] : [j]))
   return { split: { phases: kept.map(j => split.phases[j]!), amounts: Float64Array.from(kept, j => split.amounts[j]!), moles: kept.map(j => split.moles[j]!), iterations: split.iterations }, trace, phases, held: { split, phases: held }, V, H, S }
@@ -129,7 +136,9 @@ const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeg
 const state = (face: PropertyFace, N: Float64Array, e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number, leftOut?: LeftOut): FlashState => {
   const n = total(N)
   // SR-00: an empty stream (ΣN = 0, an F0 outlet with no moles) has no state to re-flash: nothing is logged.
-  if (n > 0) logState({ volumeId: face.volumeId, familyId: face.familyId, pressure_Pa: p, temperature_K: T, moleFraction_mol_per_mol: Array.from(N, v => v / n), split: e.trace })
+  // Run validity: what the split gave (the trace) against the terms the sums took, not against the routine's own skips.
+  const dropped = e.trace.filter(x => x.beta > 0 && !e.held.phases.some(q => q.phase === x.phase && q.moles > 0)).map(x => x.phase)
+  if (n > 0) logState({ ...(dropped.length === 0 ? {} : { dropped }), volumeId: face.volumeId, familyId: face.familyId, pressure_Pa: p, temperature_K: T, moleFraction_mol_per_mol: Array.from(N, v => v / n), split: e.trace })
   const gas = e.phases.find(phase => phase.phase === 'gas')
   const volume = V_m3 ?? e.V
   return { pressure_Pa: p, temperature_K: T, split: e.split, phases: e.phases, gasVolumeFraction: gas === undefined ? 0 : (gas.moles * gas.molarVolume_m3_per_mol) / volume, iterations, held: e.held, ...(leftOut === undefined ? {} : { leftOut }) }

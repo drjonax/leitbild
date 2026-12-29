@@ -52,9 +52,9 @@ export interface Rc47PointRun {
   readonly diagnostics?: unknown
 }
 
-/** The four closure keys RC-47 measures at every point. */
-export const rc47KeyNames = ['rc47FieldMassClosureError_fraction', 'rc47FieldEnergyClosureError_K', 'rc47SegmentMassClosureError_fraction', 'rc47SegmentEnergyClosureError_K'] as const
-/** A point a validity event stopped (start, run or steady solve): the case did not run there, so its four keys are
+/** The keys RC-47 measures at every point: the four closures, and the phases lost from a balance (CDR, Run validity). */
+export const rc47KeyNames = ['rc47FieldMassClosureError_fraction', 'rc47FieldEnergyClosureError_K', 'rc47SegmentMassClosureError_fraction', 'rc47SegmentEnergyClosureError_K', 'rc47PhaseDroppedFromBalance_count'] as const
+/** A point a validity event stopped (start, run or steady solve): the case did not run there, so its keys are
  * absent with the event's reason (reasonId, volume, text), prefixed by an owner ruling's wording where one names it. */
 export interface Rc47StoppedPoint {
   readonly pointId: string; readonly keys: ReadonlyArray<Rc47Key>
@@ -167,6 +167,7 @@ export const runRc47Point = (input: Rc47PointInput, cpu_s: () => number): Rc47Po
   const line = held.connections.find(c => c.connectionKind === 'multiphase-pipeline')
   const partSegment = new Map<string, Segment>(line === undefined ? [] : [[line.from.plantId, 'cg-topsides'], [line.itemId, 'interfield-line']])
   const gasBranch = new Set(field.parts.flatMap(p => (p.steady.lawRecords().some(r => r.maxGasMassFraction >= hy4GasMassFractionSwitch) && partSegment.has(p.id) ? [partSegment.get(p.id)!] : [])))
+  const dropped = field.droppedPhases()
   const key = (name: string, pick: (i: typeof items[number]) => number, which: (e: string) => boolean): Rc47Key => {
     const chosen = items.filter(i => which(i.element))
     const elements = chosen.map(i => ({ element: i.element, fieldLifePoint: pointId, error: pick(i) }))
@@ -178,6 +179,7 @@ export const runRc47Point = (input: Rc47PointInput, cpu_s: () => number): Rc47Po
     keys: [
       key('rc47FieldMassClosureError_fraction', i => i.mass_fraction, e => e === 'field'), key('rc47FieldEnergyClosureError_K', i => i.energy_K, e => e === 'field'),
       key('rc47SegmentMassClosureError_fraction', i => i.mass_fraction, e => e !== 'field'), key('rc47SegmentEnergyClosureError_K', i => i.energy_K, e => e !== 'field'),
+      { key: 'rc47PhaseDroppedFromBalance_count', status: 'measured', value: dropped.length, elements: [{ element: dropped.length === 0 ? 'field' : dropped.join(', '), fieldLifePoint: pointId, error: dropped.length }] },
     ],
     steadiness: { ...steady.record, preRun: { duration_s: rc47PreRun_s, maxRelativeChange } } as SteadinessRecord,
     run: { simulated_s: rc47PreRun_s, report },
