@@ -1,15 +1,17 @@
 // A platform's alarms at F2: the records of op01-alarms (all slices) that the equipment in F2 can raise, on the engine F1
-// runs (alarms.ts: AS-1 phases, AS-2 acknowledgement, AS-3 return). Four kinds, all read from what the operator's side
+// runs (alarms.ts: AS-1 phases, AS-2 acknowledgement, AS-3 return). Five kinds, all read from what the operator's side
 // reads: a high or low warning and a trip's alarm on their transmitter's indication, a shutdown level's alarm (FO-6) on
 // its LB, with the level's first-out causes, and an alarm on a status: a cause of the cause and effect matrix that acts, the
-// first gas detector, a failed one. A trip's record states no `hysteresis_si`, so none is applied (AP-8: absent,
+// first gas detector, a failed one; and a valve's conflicts (valve-conflict.ts). A trip's record states no `hysteresis_si`, so none is applied (AP-8: absent,
 // not zero): it returns where the value comes back past the limit. A warning whose record is `suppressed` while a level
 // or a low-low trip status stands is taken off the list for that time (TR-4, TR-5). Not built: `grouped` and `expected`
 // (they change how an alarm is shown, not when it comes in), shelving, out of service, and the alarms on the state of the
-// ICSS itself (voted pairs, conflicts, inhibits).
+// ICSS itself (voted pairs, inhibits).
+import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01LoopsSeparation } from '../../blocks/op01-loops-separation.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import { one } from '../../blocks/reader.ts'
+import { silviaOnOffTags } from '../equipment/on-off-valve.ts'
 import { bindingOf, type Indication, type TagBinding, type VariableId } from '../measurement/measurement.ts'
 import { tripBindable, tripBindingOf } from '../measurement/injection.ts'
 import { referenceValue } from '../network/subsystem-f2-silvia-held.ts'
@@ -21,6 +23,8 @@ import { ceRowOf, conditionMet, rowInService, type TripCondition } from './ce.ts
 import type { GivenSignals } from './given-signals.ts'
 import { liveAlarmsAtPin } from './inputs.ts'
 import type { LatchRecord, PlatformTemplate } from './levels.ts'
+import { expand } from './safety-node.ts'
+import type { ValveConflict } from './valve-conflict.ts'
 
 /** What an alarm list reads at a scan: the platform's indications and its shutdown levels. */
 export interface AlarmReads {
@@ -29,6 +33,8 @@ export interface AlarmReads {
   /** Whether a cause of the matrix is acting; absent, none is. */
   readonly cause?: ((causeId: string) => boolean) | undefined
   readonly given?: GivenSignals | undefined
+  /** The conflicts of an on/off valve that stand, not yet reset. */
+  readonly conflict?: ((tag: string) => ReadonlyArray<ValveConflict>) | undefined
 }
 /** A value the logic compares a variable with, in the variable's unit. */
 export interface LogicLimit { readonly variableId: VariableId; readonly limit: number }
@@ -55,7 +61,7 @@ const volumes: Readonly<Record<PlatformTemplate, ReadonlyArray<string>>> = {
   'carl-gustaf': ['OP01.CG.production-manifold', 'OP01.C.rf1-multiphase-pipeline'], // the line's transmitter is Carl-Gustaf's 13PT0011
 }
 /** The transmitter in the pumps' common discharge: the flow of the pump that runs, whichever it is. */
-// spec: systems/separation/coalescer-and-stabilisation.md
+// spec: control/master-alarm-database.md#selected-values
 export const pumpFlowTag = one(op01LoopsSeparation.get('loops') as ReadonlyArray<{ readonly loopTag: string; readonly controlledVariableTag: string }>, l => l.loopTag === '20FIC4001', 'the loop on the pumps\' least flow').controlledVariableTag
 /** With the separation as joined parts (network/silvia/separation.ts), those it computes besides. */
 const separationVolumes = ['20VA001', '20VA003', '20VA004', pumpFlowTag]
@@ -76,9 +82,23 @@ const variableOf = (tag: string, limit: string): VariableId | undefined => {
   } catch { return undefined }
 }
 
+const conflictConditions = { travel: 'faultTravelConflict', feedback: 'faultFeedbackConflict' } as const
+/** Every on/off valve with a stroke, by its tag. */
+const onOffTags = new Set([...silviaOnOffTags(), ...op01CgTreesChokes.get('valves').flatMap(v => expand(`OP01.CG.${v.tag}`))])
+/** The conflict a record tells of, on a valve that the platforms have; it may tell of the valve's other faults too, which aren't built. */
+const conflictOf = ({ tag, condition = '', conditions = [] }: AlarmRecord): ValveConflict | undefined =>
+  (tag === undefined || !onOffTags.has(tag) ? undefined : (['travel', 'feedback'] as const).find(kind => [condition, ...conditions].includes(conflictConditions[kind])))
+/** A record per well for a tag `…-P{nn}` of a conflict. */
+const perWell = (record: AlarmRecord): ReadonlyArray<AlarmRecord> => {
+  const tags = record.tag === undefined ? [] : expand(record.tag)
+  if (tags.length < 2 || conflictOf({ ...record, tag: tags[0] }) === undefined) return [record]
+  return tags.map((tag, k) => ({ ...record, tag, alarmId: expand(record.alarmId)[k]! }))
+}
 /** What an alarm on a status reads: the first detector (`.A`) or a failed one (`.W`) of a fire and gas group, or a cause that
  * acts; undefined where the platform's nodes don't run the cause. A failed detector is not told of once the vote stands. */
-const statusOf = ({ alarmId, tag, condition, candidateFrom }: AlarmRecord): { readonly tag: string; readonly on: (reads: AlarmReads) => boolean } | undefined => {
+const statusOf = (record: AlarmRecord): { readonly tag: string; readonly on: (reads: AlarmReads) => boolean } | undefined => {
+  const { alarmId, tag, condition, candidateFrom } = record, kind = conflictOf(record)
+  if (kind !== undefined) return { tag: `${tag}.${conflictConditions[kind]}`, on: ({ conflict }) => conflict?.(tag!).includes(kind) === true }
   if (!statuses.has(condition ?? '')) return undefined
   const [, group, bit] = /\.FG\.(.+)\.([AW])$/.exec(tag ?? '') ?? [], confirmed = `fg-${group}-confirmed`
   if (group !== undefined) return !rowInService(confirmed) ? undefined : { tag: tag!, on: bit === 'A' ? ({ given }) => given !== undefined && given.votes(group, 'alarm') > 0 : ({ given, cause }) => given !== undefined && given.failed(group) > 0 && cause?.(confirmed) !== true }
@@ -91,9 +111,9 @@ const statuses: ReadonlySet<string> = new Set(['status-true', 'equipment-fault',
  * (its row in op01-ce or op01-ce-s2, its limit bound), so that no alarm tells of an action that no node takes: 20VA002's
  * PAHH is left out while its row is not evaluated (`MP p held (W2-23)`). `separation`: with the separation as parts. */
 // spec: control/master-alarm-database.md#selected-values
-export const f2AlarmRecords = (template: PlatformTemplate, separation = false): ReadonlyArray<AlarmRecord> => liveAlarmsAtPin().filter(record => {
+export const f2AlarmRecords = (template: PlatformTemplate, separation = false): ReadonlyArray<AlarmRecord> => liveAlarmsAtPin().flatMap(perWell).filter(record => {
   const { tag, condition = '', limit, candidateFrom = '' } = record
-  if (statuses.has(condition)) return onPlatform(template, record.alarmId) && statusOf(record) !== undefined
+  if (statuses.has(condition) || conflictOf(record) !== undefined) return onPlatform(template, record.alarmId) && statusOf(record) !== undefined
   if (tag === undefined || !onPlatform(template, tag)) return false
   if (condition === 'shutdown') return levelLb.test(tag)
   if (limit === undefined || !(warnings.has(condition) || trips.has(condition) && (separation || !limit.startsWith('op01-design-basis#')) && /^op01-ce(-s2)?#causes\[/.test(String(candidateFrom)) && tripBindable(limit, separation))) return false

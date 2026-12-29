@@ -1,6 +1,7 @@
 // Part B on Silvia alone, without the line and the integrator: blowdown valves, votes, delays, faults and resets.
 import { describe, expect, test } from 'bun:test'
 import { op01FireAndGas } from '../../blocks/op01-fire-and-gas.ts'
+import { op01Scd } from '../../blocks/op01-scd.ts'
 import { op01SCompression } from '../../blocks/op01-s-compression.ts'
 import { op01SEsdSegments } from '../../blocks/op01-s-esd-segments.ts'
 import { ceRowOf } from '../logic/ce.ts'
@@ -67,6 +68,23 @@ describe('valves', () => {
     s.send(tag, open); s.go(300); expect(s.travel(tag)).toBe(1)
     s.send(tag, close); s.go(300); s.fault({ tag, remove: true }); s.go(300)
     expect(s.seen(tag)).toMatchObject({ travel_fraction: 0, feedback: 'closed' })
+  })
+  test('a valve that leaves its end with no order says so by its feedback conflict; the operator\'s reset takes it away once the valve is back', () => {
+    const s = armed(), tag = '20XV1004', conflict = `${tag}.faultFeedbackConflict`, row = op01SEsdSegments.get('valves').find(v => v.tag === tag)!
+    expect(s.send(tag, reset)).toBe('not-latched')
+    s.fault({ tag, fault: 'no-signal' })
+    const left_s = (1 - row.limitSwitchOpenTravel_fraction!) * row.strokeTimeClose_s!
+    expect(Math.abs(s.until(() => s.alarms().includes(conflict)) * scan - left_s - op01Scd.get('conflictAlarmTimeDelay_s'))).toBeLessThan(2.01 * scan)
+    expect(s.part.truth().alarms.find(a => a.alarmId.endsWith(conflict))).toMatchObject({ tag: conflict, priority: 'high', phase: 'activeUnacknowledged' })
+    s.fault({ tag, remove: true }); s.go(300); expect([s.travel(tag), s.alarms()]).toEqual([1, [conflict]])
+    expect(s.send(tag, reset)).toBe('ok'); s.go(100); expect(s.alarms()).toEqual([])
+  })
+  test('a valve stuck when a shutdown sends it shut gives its travel conflict', () => {
+    const s = armed(), tag = '20XV1003'
+    s.fault({ tag, fault: 'stuck' }); s.go(100); expect(s.alarms()).toEqual([])
+    s.send(ceRowOf('PSD-manual-silvia-cr').initiatorTag, press); s.go(30)
+    expect(s.latched()).toContain(psd); expect(s.alarms()).not.toContain(`${tag}.faultTravelConflict`)
+    s.go(100); expect(s.alarms().filter(a => a!.includes('Conflict'))).toEqual([`${tag}.faultTravelConflict`])
   })
 })
 
@@ -148,6 +166,10 @@ describe('save and restore', () => {
     const s = armed(); s.fault({ tag: '20XV2005', fault: 'stops-short', size: 0.4 }); s.send(button('fa-separation'), press); s.go(70)
     expect(s.travel('20XV1005')).toBeGreaterThan(0.1); expect(s.travel('20XV1005')).toBeLessThan(0.9)
     same(s, 200); expect([s.travel('20XV1005'), s.travel('20XV2005')]).toEqual([1, 0.4])
+  })
+  test('in the middle of a conflict\'s delay', () => {
+    const s = armed(); s.fault({ tag: '20XV1004', fault: 'no-signal' }); s.go(15)
+    same(s, 30); expect(s.alarms()).toContain('20XV1004.faultFeedbackConflict')
   })
   test('in the middle of a delay and of a detector\'s rise', () => {
     const s = armed(); s.fault({ tag: shore, fault: 'given', size: 1 }); s.go(290)

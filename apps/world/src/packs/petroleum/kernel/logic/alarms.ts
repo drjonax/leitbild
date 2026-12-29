@@ -9,6 +9,8 @@ export interface AlarmRecord {
   readonly alarmId: string
   readonly tag?: string | undefined
   readonly condition?: string | undefined
+  /** A record of several conditions; `condition` is its first. */
+  readonly conditions?: ReadonlyArray<string> | undefined
   readonly limit?: string | undefined
   readonly priority?: string | undefined
   /** AS-3 return band in the limit's unit; an MA record without it is refused at F1. */
@@ -125,7 +127,7 @@ export const maAlarm = (record: AlarmRecord, resolveLimit: (reference: string) =
 }
 
 /** Whether `delay_s` has gone since `from_s`, both on the scan grid. */
-// spec: model/operating-equations.md#logic-scans-and-the-discrete-control-law
+// spec: control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation
 export const delayOver = (from_s: number, now_s: number, delay_s: number): boolean => now_s - from_s >= delay_s - 1e-6 // xbuild:literal numerical: far below a scan, above the rounding of two instants
 
 /** One scan on the alarm's indication: AS-1 phase change with AS-3 hysteresis; a transition only on a change of active. A

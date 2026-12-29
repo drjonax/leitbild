@@ -44,6 +44,8 @@ export const pinnedFences = [
   'op01-s-coalescer-stabilisation-s4', 'op01-rc-reference-outputs-s5', 'op01-signals',
   // 29 Dec 2026, part B: the two relays of the cable-loss trip.
   'op01-cg-power',
+  // 29 Dec 2026, TS's reading: the valve conflicts' times, the back pressure at the flare valves, and the flare drum's drain valve.
+  'op01-scd', 'op01-s-flare', 'op01-s-flare-s5',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */

@@ -267,7 +267,8 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
         if (reading.quality !== 'unavailable') scanController(l, c, reading, scanPeriod_s, tracks[k])
         for (const d of valveDemands(l, c.output)) demands.set(d.valveTag, d.demand_fraction)
       })
-      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
+      elements.supervise()
+      operator.scan(t_s, { indication: measurement.read, conflict: elements.conflicts, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
     },
     truth: () => ({
       pressures_Pa: Object.fromEntries(shown.filter(id => id.startsWith('pressure.') && (hub?.view() !== undefined || joined.has(id))).map(id => [volumeOf(id as VariableId), values.read(id)])),

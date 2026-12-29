@@ -157,7 +157,8 @@ export const scanIndex = (t_s: number, scanPeriod_s: number): number => {
 }
 
 /** Per-well `{nn}` tags expanded over RF-1's producers (op01-cg-wells#producerTagRule; RC-50 holds the same count). */
-const expand = (tag: string): ReadonlyArray<string> => !tag.includes('{nn}') ? [tag]
+// spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
+export const expand = (tag: string): ReadonlyArray<string> => !tag.includes('{nn}') ? [tag]
   : Array.from({ length: op01Rf1S2.get('carlGustafInstance').parameters.producers_count }, (_, i) => tag.replace('{nn}', String(i + 1).padStart(2, '0')))
 const demandable = (action: string): action is 'close' | 'open' | 'trip' => action === 'close' || action === 'open' || action === 'trip'
 const s1Elements = new Set((op01Ce.get('causes') as unknown as ReadonlyArray<CeRow>).flatMap(row => row.effects.map(effect => effect.finalElementTag)))

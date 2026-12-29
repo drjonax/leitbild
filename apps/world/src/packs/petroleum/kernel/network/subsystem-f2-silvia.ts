@@ -420,7 +420,8 @@ export const createSilviaF2 = (config: { readonly plantId: string; readonly port
       // A loop without its reading holds its output.
       controllers?.forEach((c, k) => { if (measurement.read(loops[k]!.controlledVariableTag).quality !== 'unavailable') scanController(loops[k]!, c, measurement.read(loops[k]!.controlledVariableTag), scanPeriod_s); outputs[k] = c.output })
       loops.forEach((l, k) => { for (const d of valveDemands(l, outputs[k]!)) demands.set(d.valveTag, d.demand_fraction) })
-      operator.scan(t_s, { indication: measurement.read, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
+      elements.supervise()
+      operator.scan(t_s, { indication: measurement.read, conflict: elements.conflicts, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
       const h = travel('OP01.S.20PV5001')
       run.min = Math.min(run.min, h); run.max = Math.max(run.max, h)
     },

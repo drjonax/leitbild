@@ -1158,6 +1158,13 @@
         "model/reference-cases.md#how-every-case-runs"
       ],
       "reason": "proposed (29 Dec 2026, trial): the scripted client of a case and the comparison of end states"
+    },
+    "kernel/logic/valve-conflict.ts": {
+      "estimate": 40,
+      "headings": [
+        "control/scd-library.md#sbv--onoff-valve-pas-f417"
+      ],
+      "reason": "new (TS's points, 29 Dec 2026): the travel and feedback conflicts of the on/off valves; lead to confirm"
     }
   }
 }
