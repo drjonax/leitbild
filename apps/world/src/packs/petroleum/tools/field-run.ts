@@ -59,7 +59,8 @@ const look = (t_s: number) => {
     }
   }
 }
-const lineMass = () => { const y = field.system.state(); return (field.system.substances ?? []).filter(v => v.volumeId.startsWith(`${pipeline}.`)).reduce((s, v) => s + M.reduce((m, Mi, i) => m + Mi * y[v.at + i]!, 0), 0) }
+const cellPrefix = field.connection(pipeline).cells[0]!.cellId.replace(/[^.]*$/, '')
+const lineMass = () => { const y = field.system.state(); return (field.system.substances ?? []).filter(v => v.volumeId.startsWith(cellPrefix)).reduce((s, v) => s + M.reduce((m, Mi, i) => m + Mi * y[v.at + i]!, 0), 0) }
 const lineStart_kg = lineMass()
 look(t)
 // What crossed the edge, by the integrator's own formulas (BDF1 first in a scan or alone over a long step, then BDF2).
