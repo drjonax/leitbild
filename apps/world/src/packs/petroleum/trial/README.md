@@ -136,7 +136,7 @@ Each part of the simple Silvia can be changed for a more detailed one later with
 
 The owner chose them in SL-226. `simplified` and `fine` are named in `kernel/case/rc47.ts`; `fine` is the plan's settings, unchanged.
 
-- **Which run takes which.** A Run in World, `field-run` and any new field take `simplified`. `run-case` and `restore-check` take `fine`, since the cases' stored references were made with it. `--settings` changes it in `run-case` and `field-run`; in `restore-check` it is the third argument.
+- **Which run takes which.** A Run in World, `run-case`, `field-run` and any new field take `simplified`. The stored references above from before SL-226 were made with `fine`, so a comparison with one asks for it: `run-case --settings fine`. `restore-check` runs both.
 - **RC-48's point runs on the whole line at either setting.** On the half line the start's solver finds no state there. The receipt's row for the point holds its settings.
 - **Warnings in place of stops** (`kernel/properties/validity.ts`, `warnedReasons`): water below the freezing rule, a line cell full of liquid, a layer or a gas space lost, and the two weir limits. The run goes on, and World gets the signal `petroleum.validity.warning`. The values at such an edge are only roughly right, and the warning says what isn't shown. A case with a warning counts none of its keys as measured.
 - **What still stops the run at either setting:** a state outside the property table (E-8), a solver that doesn't converge, a negative amount, a value that isn't a number, and everything not built.
