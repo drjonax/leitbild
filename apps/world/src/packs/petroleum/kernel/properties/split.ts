@@ -32,16 +32,6 @@ const armijo = 1e-4 // xbuild:literal line-search sufficient-decrease constant (
 const decrementMax = 1e-16 // xbuild:literal spec: model/phase-properties.md#online-phase-split, the Newton decrement
 const residualMax = 1e-8 // xbuild:literal the same rule's second half: every phase-fraction residual Σ z (K − 1) / t
 
-const solveLinear = (H: number[][], g: number[]): number[] => {
-  const n = g.length
-  if (n === 1) return [-g[0]! / H[0]![0]!]
-  if (n === 2) {
-    const det = H[0]![0]! * H[1]![1]! - H[0]![1]! * H[1]![0]!
-    return [(-g[0]! * H[1]![1]! + g[1]! * H[0]![1]!) / det, (-g[1]! * H[0]![0]! + g[0]! * H[1]![0]!) / det]
-  }
-  throw new Error(`unsupported: a split with ${n + 1} phases`)
-}
-
 const factor = 2 ** 27 + 1 // xbuild:literal splits a double in two halves (Dekker 1971), not a plant value
 const twoSum = (a: number, b: number): readonly [number, number] => { const s = a + b, v = s - a; return [s, (a - (s - v)) + (b - v)] }
 const twoProduct = (a: number, b: number): readonly [number, number] => {
@@ -99,26 +89,48 @@ const solveInTwoDoubles = (z: Float64Array, K: ReadonlyArray<Float64Array>): { r
   throw new SplitNotConvergedError(`no convergence in ${maxIterations} Newton steps`)
 }
 
+/** The set as the rounds use it: `carriedBy[i]` is the row that carries component i wholly, −1 where none does. */
+interface RoundSet { readonly ids: ReadonlyArray<string>; readonly reference: number; readonly K: ReadonlyArray<Float64Array>; readonly carriedBy: Int8Array }
+const roundSet = (kset: KSet, components: number): RoundSet => {
+  const carriedBy = new Int8Array(components).fill(-1)
+  for (const [i, j] of kset.carried) carriedBy[i] = j
+  return { ids: kset.outletIds, reference: kset.reference, K: kset.K, carriedBy }
+}
+
 /** Drops phase `drop` from a set; where it was the reference, the next phase becomes the reference. */
-const without = (kset: KSet, drop: number): KSet => {
-  const keep = kset.K.map((_, j) => j).filter(j => j !== drop)
-  const reference = drop === kset.reference ? keep[0]! : kset.reference
-  const base = kset.K[reference]!
-  if (keep.some(j => kset.K[j]!.some((value, i) => value > 0 && !(base[i]! > 0)))) unsupported('a later case (D2-27 re-base)', 'the new reference phase holding none of a component another phase holds')
-  const K = keep.map(j => kset.K[j]!.map((value, i) => (base[i]! > 0 ? value / base[i]! : 0)))
-  const carried = new Map([...kset.carried].filter(([, j]) => j !== drop).map(([i, j]) => [i, keep.indexOf(j)]))
-  if ([...kset.carried.values()].includes(drop)) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', 'an absent phase carrying a component held by no other phase')
-  return { outletIds: keep.map(j => kset.outletIds[j]!), reference: keep.indexOf(reference), K, carried }
+const without = (set: RoundSet, drop: number): RoundSet => {
+  const keep: number[] = []
+  for (let j = 0; j < set.K.length; j++) if (j !== drop) keep.push(j)
+  const reference = drop === set.reference ? keep[0]! : set.reference
+  const base = set.K[reference]!, nc = base.length
+  const K = keep.map(j => {
+    const row = set.K[j]!, next = new Float64Array(nc)
+    for (let i = 0; i < nc; i++) {
+      const value = row[i]!, b = base[i]!
+      if (b > 0) next[i] = value / b
+      else if (value > 0) unsupported('a later case (D2-27 re-base)', 'the new reference phase holding none of a component another phase holds')
+    }
+    return next
+  })
+  const carriedBy = new Int8Array(set.carriedBy.length)
+  for (let i = 0; i < carriedBy.length; i++) {
+    const j = set.carriedBy[i]!
+    if (j === drop) unsupported('a later case (an ion with no aqueous phase; D2-27, Q-REBASE)', 'an absent phase carrying a component held by no other phase')
+    carriedBy[i] = j < 0 ? -1 : keep.indexOf(j)
+  }
+  return { ids: keep.map(j => set.ids[j]!), reference: keep.indexOf(reference), K, carriedBy }
 }
 
 /** A phase whose K-values against the reference are all at or below 1 over the feed's components cannot be present;
  * all at or above 1 makes the reference absent. Then the convex problem is unbounded, so the check comes first. */
-const boundAbsent = (feed: Float64Array, kset: KSet): number | undefined => {
-  const active = [...feed.keys()].filter(i => feed[i]! > 0 && !kset.carried.has(i))
-  for (let j = 0; j < kset.K.length; j++) {
-    if (j === kset.reference) continue
-    if (active.every(i => kset.K[j]![i]! <= 1)) return j
-    if (active.every(i => kset.K[j]![i]! >= 1)) return kset.reference
+const boundAbsent = (feed: Float64Array, set: RoundSet): number | undefined => {
+  for (let j = 0; j < set.K.length; j++) {
+    if (j === set.reference) continue
+    const K = set.K[j]!
+    let below = true, above = true
+    for (let i = 0; i < feed.length; i++) if (feed[i]! > 0 && set.carriedBy[i]! < 0) { if (!(K[i]! <= 1)) below = false; if (!(K[i]! >= 1)) above = false }
+    if (below) return j
+    if (above) return set.reference
   }
   return undefined
 }
@@ -133,171 +145,165 @@ const mostNegative = (amounts: Float64Array): number | undefined => {
  * is absent, and the remaining phases are split again so that every mole of feed leaves by a present phase. */
 // spec: model/phase-properties.md#online-phase-split
 export const splitOnline = (feed: Float64Array, kset: KSet): Split => {
-  const split = splitRounds(feed, kset)
-  checkLeft(feed, kset, split)
+  const set = roundSet(kset, feed.length), split = splitRounds(feed, set)
+  checkLeft(feed, set, split)
   return split
 }
 
 const incipientSumMax = 1 + 1e-9 // xbuild:literal spec: model/phase-properties.md#online-phase-split, the end check's limit on Σ x_i K_i
+const holdsMoles = (moles: Float64Array): boolean => { for (let i = 0; i < moles.length; i++) if (moles[i]! > 0) return true; return false }
 
 /** The end check of the rounds: every phase that left satisfies Σ x_i K_i ≤ 1 + 1e-9 against the phases present, x the
  * composition the reference would have there (z_i/t_i, t_i = Σ_j β_j K_ij over the phases present, so it holds also where
  * the reference itself left). A phase above the limit should be there: the split has no answer, it isn't put back. */
-const checkLeft = (feed: Float64Array, kset: KSet, split: Split): void => {
-  if (split.moles.every(moles => moles.some(n => n > 0))) return
-  const active = [...feed.keys()].filter(i => feed[i]! > 0 && !kset.carried.has(i))
-  const held = split.moles.map(moles => active.reduce((sum, i) => sum + moles[i]!, 0))
-  const t = active.map(i => held.reduce((sum, n, j) => (n > 0 ? sum + n * kset.K[j]![i]! : sum), 0))
-  for (let j = 0; j < held.length; j++) {
+const checkLeft = (feed: Float64Array, set: RoundSet, split: Split): void => {
+  const phases = set.K.length
+  let all = true
+  for (let j = 0; j < phases; j++) if (!holdsMoles(split.moles[j]!)) all = false
+  if (all) return
+  const inSplit = (i: number) => feed[i]! > 0 && set.carriedBy[i]! < 0
+  const held = new Float64Array(phases), t = new Float64Array(feed.length)
+  for (let j = 0; j < phases; j++) for (let i = 0; i < feed.length; i++) if (inSplit(i)) held[j]! += split.moles[j]![i]!
+  for (let i = 0; i < feed.length; i++) if (inSplit(i)) for (let j = 0; j < phases; j++) if (held[j]! > 0) t[i]! += held[j]! * set.K[j]![i]!
+  for (let j = 0; j < phases; j++) {
     if (held[j]! > 0) continue
-    const incipient = active.reduce((sum, i, m) => { const K = kset.K[j]![i]!; return K > 0 ? sum + feed[i]! * K / t[m]! : sum }, 0)
-    if (!(incipient <= incipientSumMax)) throw new SplitNotConvergedError(`${kset.outletIds[j]} left the split, but its incipient mole fractions against the phases present sum to ${incipient}, above ${incipientSumMax}`)
+    let incipient = 0
+    for (let i = 0; i < feed.length; i++) if (inSplit(i)) { const K = set.K[j]![i]!; if (K > 0) incipient += feed[i]! * K / t[i]! }
+    if (!(incipient <= incipientSumMax)) throw new SplitNotConvergedError(`${set.ids[j]} left the split, but its incipient mole fractions against the phases present sum to ${incipient}, above ${incipientSumMax}`)
   }
 }
 
-const splitRounds = (feed: Float64Array, kset: KSet): Split => {
-  const bound = boundAbsent(feed, kset)
-  const split = bound === undefined ? splitFixed(feed, kset) : undefined
+const splitRounds = (feed: Float64Array, set: RoundSet): Split => {
+  const bound = boundAbsent(feed, set)
+  const split = bound === undefined ? splitFixed(feed, set) : undefined
   // Of several negative amounts the most negative leaves, one phase a round; at equal amounts the first in the set's
   // order, which is gas, oil, aqueous (k-table.ts).
   const absent = bound ?? mostNegative(split!.amounts)
   if (absent === undefined) return split!
   const iterations = split?.iterations ?? 0
-  if (kset.K.length === 2) {
-    const present = absent === 0 ? 1 : 0
-    const moles = kset.K.map((_, j) => (j === present ? Float64Array.from(feed) : new Float64Array(feed.length)))
-    const amounts = new Float64Array(2)
-    amounts[present] = feed.reduce((sum, value) => sum + value, 0)
-    amounts[absent] = split?.amounts[absent] ?? 0
-    return { amounts, moles, iterations }
+  const phases = set.K.length, amounts = new Float64Array(phases)
+  amounts[absent] = split?.amounts[absent] ?? 0
+  if (phases === 2) {
+    let sum = 0
+    for (let i = 0; i < feed.length; i++) sum += feed[i]!
+    amounts[1 - absent] = sum
+    return { amounts, moles: absent === 0 ? [new Float64Array(feed.length), Float64Array.from(feed)] : [Float64Array.from(feed), new Float64Array(feed.length)], iterations }
   }
-  const reducedSet = without(kset, absent)
-  const reduced = splitRounds(feed, reducedSet)
-  const amounts = new Float64Array(kset.K.length)
-  const moles = kset.K.map(() => new Float64Array(feed.length))
-  kset.outletIds.forEach((id, j) => {
-    const r = reducedSet.outletIds.indexOf(id)
-    if (r < 0) { amounts[j] = split?.amounts[j] ?? 0; return }
+  const reduced = splitRounds(feed, without(set, absent)), moles: Float64Array[] = []
+  for (let j = 0, r = 0; j < phases; j++) {
+    if (j === absent) { moles.push(new Float64Array(feed.length)); continue }
     amounts[j] = reduced.amounts[r]!
-    moles[j]!.set(reduced.moles[r]!)
-  })
+    moles.push(reduced.moles[r++]!)
+  }
   return { amounts, moles, iterations: iterations + reduced.iterations }
 }
 
-// perf-props (D2-36): the same arithmetic as before in the same order (bit-identical β and moles), written as flat
-// loops over the active components with K − 1 and z formed once per split instead of in closures per term.
-const splitFixed = (feed: Float64Array, kset: KSet): Split => {
-  let total = 0
-  for (let i = 0; i < feed.length; i++) total = total + feed[i]!
-  const phases = kset.K.length
-  const free: number[] = []
-  for (let j = 0; j < phases; j++) if (j !== kset.reference) free.push(j)
-  const moles = kset.K.map(() => new Float64Array(feed.length))
-  const amounts = new Float64Array(phases)
-  if (total <= 0) return { amounts, moles, iterations: 0 }
-  const active: number[] = []
-  for (let i = 0; i < feed.length; i++) if (feed[i]! > 0 && !kset.carried.has(i)) active.push(i)
-  let activeTotal = 0
-  for (const i of active) activeTotal = activeTotal + feed[i]!
-  const na = active.length, nf = free.length
-  const z = new Float64Array(na)
-  for (let m = 0; m < na; m++) z[m] = feed[active[m]!]! / activeTotal
-  // km1[a * na + m] = K[free[a]][active[m]] − 1
-  const km1 = new Float64Array(nf * na)
-  for (let a = 0; a < nf; a++) { const K = kset.K[free[a]!]!; for (let m = 0; m < na; m++) km1[a * na + m] = K[active[m]!]! - 1 }
-  const t = (beta: ArrayLike<number>, m: number) => { let sum = 0; for (let a = 0; a < nf; a++) sum = sum + beta[a]! * km1[a * na + m]!; return 1 + sum }
-  // F with a bound on its rounding error: a sum of active.length logarithm terms is exact to within
-  // (active.length + 1) ε Σ |z_i ln t_i| (Higham, Accuracy and Stability of Numerical Algorithms, 2nd ed., 4.2), and each
-  // t_i, a sum of nf products and 1, to within (nf + 1) ε (1 + Σ |β_a (K_ai − 1)|), which moves its logarithm by that over
-  // t_i. Without the second part a K of 1e13 on a trace (rf1's heaviest oil) left the bound below F's own noise, and the
-  // Armijo test halved the last, exact step for ever (RC-14 rf1, the splits saved at the stop: converged, never ended).
-  const F = (beta: ArrayLike<number>): { value: number; rounding: number } => {
-    let value = 0
-    let size = 0, inside = 0
-    for (let m = 0; m < na; m++) {
-      const ti = t(beta, m)
-      if (ti <= 0) return { value: Number.POSITIVE_INFINITY, rounding: 0 }
-      const term = z[m]! * Math.log(ti)
-      value -= term
-      size += Math.abs(term)
-      let parts = 1
-      for (let a = 0; a < nf; a++) parts += Math.abs(beta[a]! * km1[a * na + m]!)
-      inside += z[m]! * parts / ti
-    }
-    return { value, rounding: ((na + 1) * size + (nf + 1) * inside) * Number.EPSILON }
+// The working arrays of one splitFixed (it neither calls itself nor hands them out); they grow with the component set.
+let z = new Float64Array(0), k0 = new Float64Array(0), k1 = new Float64Array(0), active = new Int32Array(0)
+let nf = 0, na = 0, rounding = 0
+/** t of active component m at the free phases' β (b1 unread where one phase is free). */
+const tAt = (b0: number, b1: number, m: number): number => (nf === 1 ? 1 + b0 * k0[m]! : 1 + (b0 * k0[m]! + b1 * k1[m]!))
+// F with a bound on its rounding error (`rounding`, set beside it): a sum of na logarithm terms is exact to within
+// (na + 1) ε Σ |z_i ln t_i| (Higham, Accuracy and Stability of Numerical Algorithms, 2nd ed., 4.2), and each
+// t_i, a sum of nf products and 1, to within (nf + 1) ε (1 + Σ |β_a (K_ai − 1)|), which moves its logarithm by that over
+// t_i. Without the second part a K of 1e13 on a trace (rf1's heaviest oil) left the bound below F's own noise, and the
+// Armijo test halved the last, exact step for ever (RC-14 rf1, the splits saved at the stop: converged, never ended).
+const functionAt = (b0: number, b1: number): number => {
+  let value = 0, size = 0, inside = 0
+  for (let m = 0; m < na; m++) {
+    const q0 = b0 * k0[m]!, q1 = nf === 1 ? 0 : b1 * k1[m]!, ti = nf === 1 ? 1 + q0 : 1 + (q0 + q1), zi = z[m]!
+    if (ti <= 0) { rounding = 0; return Number.POSITIVE_INFINITY }
+    const term = zi * Math.log(ti)
+    value -= term
+    size += Math.abs(term)
+    inside += zi * (1 + Math.abs(q0) + Math.abs(q1)) / ti
   }
-  const shifted = (beta: ArrayLike<number>, alpha: number, step: ArrayLike<number>) => { const out = new Array<number>(nf); for (let a = 0; a < nf; a++) out[a] = beta[a]! + alpha * step[a]!; return out }
+  rounding = ((na + 1) * size + (nf + 1) * inside) * Number.EPSILON
+  return value
+}
+
+// perf-props (D2-36): flat loops over the active components, K − 1 and z formed once per split, the one or two free
+// phases' amounts in scalars: nothing is allocated between the feed and the answer.
+const splitFixed = (feed: Float64Array, set: RoundSet): Split => {
+  const nc = feed.length, phases = set.K.length, moles = set.K.map(() => new Float64Array(nc)), amounts = new Float64Array(phases)
+  let total = 0
+  for (let i = 0; i < nc; i++) total = total + feed[i]!
+  if (total <= 0) return { amounts, moles, iterations: 0 }
+  if (phases !== 2 && phases !== 3) throw new Error(`unsupported: a split with ${phases} phases`) // xbuild:literal one or two free phases
+  if (z.length < nc) { z = new Float64Array(nc); k0 = new Float64Array(nc); k1 = new Float64Array(nc); active = new Int32Array(nc) }
+  const free0 = set.reference === 0 ? 1 : 0, free1 = phases === 2 ? -1 : 3 - set.reference - free0 // xbuild:literal the row numbers 0, 1 and 2 sum to 3
+  let activeTotal = 0
+  na = 0; nf = phases - 1
+  for (let i = 0; i < nc; i++) if (feed[i]! > 0 && set.carriedBy[i]! < 0) { active[na++] = i; activeTotal = activeTotal + feed[i]! }
+  const K0 = set.K[free0]!, K1 = free1 < 0 ? K0 : set.K[free1]!
+  for (let m = 0; m < na; m++) { const i = active[m]!; z[m] = feed[i]! / activeTotal; k0[m] = K0[i]! - 1; k1[m] = K1[i]! - 1 }
   // Start at the centre of the phase simplex (every β = 1/phases), not at β = 0. β = 0 puts the whole feed in the
   // reference phase, where t_i = 1: with the gas as reference and absent, and K against it spanning many decades, each
   // full Newton step from there only about doubles a liquid's β (t_i ≈ 1 + β K_i), so it takes some log2(β* K_max)
   // steps to reach the region where Newton converges quadratically. At the centre t_i = Σ_j K_ij / phases ≥ 1/phases
   // > 0 for every component, inside the domain, and every phase starts at a share the size of its amount.
-  let beta: number[] = free.map(() => 1 / phases)
+  let b0 = 1 / phases, b1 = nf === 1 ? 0 : 1 / phases
   let iterations = 0, atEdge = false, tooCoarse = false
-  const g = new Array<number>(nf), H = free.map(() => new Array<number>(nf))
   for (; iterations < maxIterations; iterations++) {
-    for (let a = 0; a < nf; a++) { g[a] = 0; for (let b = 0; b < nf; b++) H[a]![b] = 0 }
+    let g0 = 0, g1 = 0, h00 = 0, h01 = 0, h10 = 0, h11 = 0
     for (let m = 0; m < na; m++) {
-      const ti = t(beta, m), zi = z[m]!
-      for (let a = 0; a < nf; a++) {
-        const ka = km1[a * na + m]!
-        g[a]! -= zi * ka / ti
-        for (let b = 0; b < nf; b++) H[a]![b]! += zi * ka * km1[b * na + m]! / (ti * ti)
-      }
+      const zi = z[m]!, a = k0[m]!
+      if (nf === 1) { const ti = 1 + b0 * a; g0 -= zi * a / ti; h00 += zi * a * a / (ti * ti); continue }
+      const b = k1[m]!, ti = 1 + (b0 * a + b1 * b), tt = ti * ti
+      g0 -= zi * a / ti; h00 += zi * a * a / tt; h01 += zi * a * b / tt
+      g1 -= zi * b / ti; h10 += zi * b * a / tt; h11 += zi * b * b / tt
     }
-    const step = solveLinear(H, g)
-    let slope = 0
-    for (let a = 0; a < nf; a++) slope = slope + g[a]! * step[a]!
-    const f0 = F(beta)
+    let s0 = 0, s1 = 0
+    if (nf === 1) s0 = -g0 / h00
+    else { const det = h00 * h11 - h01 * h10; s0 = (-g0 * h11 + g1 * h01) / det; s1 = (-g1 * h00 + g0 * h10) / det }
+    const slope = nf === 1 ? g0 * s0 : g0 * s0 + g1 * s1
+    const f0 = functionAt(b0, b1), rounding0 = rounding
     // The page's rule: converged when the Newton decrement is below 1e-16 and every phase-fraction residual (the gradient)
     // is below 1e-8. The decrement alone weighs a phase by its share, and let an oil phase of 1e-11 through 1.2 % wrong
     // (RC-14 rf1, the stop at 286.75 s). A split that does not reach both has no answer. The decrement
     // (about the squared step) stops the loop while the step itself can still be ~√ε, so the last full step is taken
     // (where it keeps every t_i > 0): β is then the round-off root, not wherever the count of steps stopped. Without it
     // β jumps by up to ~1e-8 when that count changes, and the UV solve's (p, T) with it (D2-32, the F2 step's Newton).
-    if (-slope < decrementMax && g.every(residual => Math.abs(residual) < residualMax)) {
-      const last = shifted(beta, 1, step)
-      if (Number.isFinite(F(last).value)) beta = last
+    if (-slope < decrementMax && Math.abs(g0) < residualMax && Math.abs(g1) < residualMax) {
+      if (Number.isFinite(functionAt(b0 + s0, b1 + s1))) { b0 += s0; b1 += s1 }
       break
     }
     // The decrement is met and the step moves no β, but the residual is not met: one double can't hold this β.
-    if (-slope < decrementMax && beta.every((value, a) => value + step[a]! === value)) { tooCoarse = true; break }
+    if (-slope < decrementMax && b0 + s0 === b0 && b1 + s1 === b1) { tooCoarse = true; break }
     // Largest step that keeps every t_i > 0, shortened by the fraction-to-boundary rule (Nocedal and Wright, 16.6).
     let alpha = 1
     for (let m = 0; m < na; m++) {
-      let d = 0
-      for (let a = 0; a < nf; a++) d = d + step[a]! * km1[a * na + m]!
-      if (d < 0) alpha = Math.min(alpha, fractionToBoundary * t(beta, m) / -d)
+      const d = nf === 1 ? s0 * k0[m]! : s0 * k0[m]! + s1 * k1[m]!
+      if (d < 0) alpha = Math.min(alpha, fractionToBoundary * tAt(b0, b1, m) / -d)
     }
     // At the domain's edge with a phase negative: a component with a vanishing feed share and a large K bounds the
     // negative-flash domain (t_i > 0), and the minimum lies within round-off of that bound (a trace of TEG,
     // z = 3.6e-28, K_aq = 5.6e5, bounds the aqueous β of a dry condensate at −3.1e-4, RC-50). The fraction-to-boundary
     // step then only closes 99 % of the gap each time and the gradient never vanishes. The phase is absent; the caller
     // drops it and splits again (splitOnline).
-    if (alpha < Math.sqrt(Number.EPSILON) && (beta.some(value => value < 0) || beta.reduce((sum, value) => sum + value, 0) > 1)) { atEdge = true; break }
+    if (alpha < Math.sqrt(Number.EPSILON) && (b0 < 0 || b1 < 0 || b0 + b1 > 1)) { atEdge = true; break }
     // Armijo, up to the rounding of the two evaluations of F: near the minimum the decrease a Newton step promises
     // (λ²/2, still above the stopping test) can lie below the rounding of F, where the test without it halves an exact
     // step for ever and the solve stalls (20VA004 at F1, fix-split-f1).
-    const armijoHolds = (next: { value: number; rounding: number }) => next.value <= f0.value + armijo * alpha * slope + f0.rounding + next.rounding
-    while (!armijoHolds(F(shifted(beta, alpha, step)))) {
+    for (;;) {
+      const next = functionAt(b0 + alpha * s0, b1 + alpha * s1)
+      if (next <= f0 + armijo * alpha * slope + rounding0 + rounding) break
       alpha /= 2
       if (alpha < Number.EPSILON) { tooCoarse = true; break }
     }
     if (tooCoarse) break
-    beta = shifted(beta, alpha, step)
+    b0 += alpha * s0; b1 += alpha * s1
   }
   // Every split that one double can settle keeps its answer to the last bit; the rest go to the page's two doubles.
-  const precise = tooCoarse || (!atEdge && iterations >= maxIterations) ? solveInTwoDoubles(z, free.map(j => Float64Array.from(active, i => kset.K[j]![i]!))) : undefined
-  if (precise !== undefined) { beta = precise.beta; iterations += precise.iterations }
-  let betaSum = 0
-  for (let a = 0; a < nf; a++) betaSum = betaSum + beta[a]!
-  const betaOf = new Float64Array(phases)
-  for (let j = 0; j < phases; j++) betaOf[j] = j === kset.reference ? precise?.reference ?? 1 - betaSum : beta[free.indexOf(j)]!
-  for (let j = 0; j < phases; j++) amounts[j] = betaOf[j]! * activeTotal
+  const rows = nf === 1 ? [K0] : [K0, K1]
+  const precise = tooCoarse || (!atEdge && iterations >= maxIterations) ? solveInTwoDoubles(z.slice(0, na), rows.map(K => Float64Array.from(active.subarray(0, na), i => K[i]!))) : undefined
+  if (precise !== undefined) { b0 = precise.beta[0]!; b1 = precise.beta[1] ?? 0; iterations += precise.iterations }
+  const reference = precise?.reference ?? 1 - (b0 + b1)
+  for (let j = 0; j < phases; j++) amounts[j] = (j === set.reference ? reference : j === free0 ? b0 : b1) * activeTotal
   for (let m = 0; m < na; m++) {
-    const i = active[m]!, xRef = z[m]! / (precise?.t[m] ?? t(beta, m))
-    for (let j = 0; j < phases; j++) if (amounts[j]! > 0) moles[j]![i] = betaOf[j]! * kset.K[j]![i]! * xRef * activeTotal
+    const i = active[m]!, xRef = z[m]! / (precise?.t[m] ?? tAt(b0, b1, m))
+    for (let j = 0; j < phases; j++) if (amounts[j]! > 0) moles[j]![i] = (j === set.reference ? reference : j === free0 ? b0 : b1) * set.K[j]![i]! * xRef * activeTotal
   }
-  for (const [i, j] of kset.carried) if (feed[i]! > 0) { moles[j]![i] = feed[i]!; amounts[j]! += feed[i]! }
+  for (let i = 0; i < nc; i++) { const j = set.carriedBy[i]!; if (j >= 0 && feed[i]! > 0) { moles[j]![i] = feed[i]!; amounts[j]! += feed[i]! } }
   return { amounts, moles, iterations }
 }

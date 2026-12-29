@@ -10,10 +10,9 @@
 // node they feed, so neither is published (absent, never 0: SE-05) and the segment's W + Q is the sum of the heats.
 import { boundaryLimitedReasons, type F0BoundaryCrossing, type F0BoundaryVolumeId, type InventoryFlow } from '../../inventory/f2-types.ts'
 import type { PropertyFace } from '../../properties/face.ts'
-import { splitToOutlets } from '../../properties/node-split.ts'
 import { stateAtPT } from '../../properties/uv.ts'
 import { ValidityEvent } from '../../properties/validity.ts'
-import { edgeFlow } from './edges.ts'
+import { edgeFlow, trainFlows } from './edges.ts'
 import { sweepExtension } from './extrapolate.ts'
 import type { Train } from './topology.ts'
 
@@ -68,17 +67,9 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
     const state = held(node.id), face = faces(qualified(node.id))
     return { node, state, face, kset: face.ksetAt(state.pressure_Pa, state.temperature_K) }
   })
-  const streams = new Map(train.nodes.flatMap(node => node.outlets.map(outlet => [outlet.streamId, new Float64Array(nc)] as const)))
+  const streams = new Map<string, Float64Array>(train.nodes.flatMap(node => node.outlets.map(outlet => [outlet.streamId, new Float64Array(nc)] as const)))
   const scale = entries.reduce((sum, e) => sum + e.component_mol_per_s.reduce((a, b) => a + b, 0), 0)
-  const fed = new Set<string>()
-  const forward = (id: string): Float64Array => train.edges.filter(edge => edge.from === id && fed.has(edge.id)).reduce((passed, edge) => passed.map((v, i) => v - edgeFlow(edge, streams.get(id)!)[i]!), streams.get(id)!)
-  const feedOf = (id: string): Float64Array => {
-    const feed = new Float64Array(nc)
-    for (const e of entries) if (e.to === id) e.component_mol_per_s.forEach((v, i) => { feed[i]! += v })
-    for (const edge of train.edges) if (edge.to === id) edgeFlow(edge, streams.get(edge.from)!).forEach((v, i) => { feed[i]! += v; if (v > 0) fed.add(edge.id) })
-    for (const other of train.nodes) for (const outlet of other.outlets) if (outlet.to.kind === 'node' && outlet.to.id === id) forward(outlet.streamId).forEach((v, i) => { feed[i]! += v })
-    return feed
-  }
+  const { forward, splitOf } = trainFlows(train, entries, streams)
   const maxSweeps = 4 * train.nodes.length * nc // xbuild:literal bound on substitution sweeps (4 per node and component), as solve.ts
   let sweeps = 0
   const extension = extend(maxSweeps, streams) // fix-rc53-f0: past the bound, extrapolated (train/extrapolate.ts; `extend` a test seam)
@@ -86,8 +77,12 @@ export const solveF0WithBoundaries = (train: Train, entries: ReadonlyArray<Train
     if (sweeps >= extension.bound) throw new ValidityEvent('network-not-converged', `the F0 network with boundaries did not reach a fixed point in ${maxSweeps} sweeps nor in ${maxSweeps} more with dominant-mode extrapolation`)
     change = 0, extension.start(sweeps)
     for (const { node, kset } of nodes) {
-      const split = splitToOutlets(feedOf(node.id), { volumeId: node.id, kset, outletPhases: node.outletPhases })
-      node.outlets.forEach((outlet, j) => { split.moles[j]!.forEach((v, i) => { change = Math.max(change, Math.abs(v - streams.get(outlet.streamId)![i]!)) }); streams.set(outlet.streamId, Float64Array.from(split.moles[j]!)) })
+      const moles = splitOf(node, kset)
+      for (let j = 0; j < node.outlets.length; j++) {
+        const { streamId } = node.outlets[j]!, before = streams.get(streamId)!, now = moles[j]!
+        for (let i = 0; i < nc; i++) change = Math.max(change, Math.abs(now[i]! - before[i]!))
+        streams.set(streamId, now)
+      }
     }
     const rate = Math.min(change / last, 1)
     last = change

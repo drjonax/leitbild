@@ -131,16 +131,23 @@ export type LinkDonor = 'line-cell' | 'vessel'
 /** A line cell's state as it donates: its held split and phases in place of the reported ones. */
 const donated = (state: FlashState): FlashState => ({ ...state, split: state.held.split, phases: state.held.phases })
 
+interface Lumps { readonly gas: PhaseLump; readonly liquid: PhaseLump }
+/** Kept per state: both faces of a cell read them, each for its flows and for its momentum. */
+const lumpsOf = new WeakMap<FlashState, Lumps>()
 /** The cell's gas and its one liquid field (oil and aqueous together, OE-13), by mass, volume, moles and enthalpy, over
  * every phase the cell holds (D2-71). */
-const lumps = (cell: FlashState): { readonly gas: PhaseLump; readonly liquid: PhaseLump } => {
+const lumps = (cell: FlashState): Lumps => {
+  const known = lumpsOf.get(cell)
+  if (known !== undefined) return known
   const { split, phases } = cell.held
   const nc = split.moles[0]!.length
   const lump = (liquid: boolean): PhaseLump => phases.reduce((sum, p) => (p.phase !== 'gas') !== liquid ? sum : {
     mass: sum.mass + p.moles * p.molarMass_kg_per_mol, volume: sum.volume + p.moles * p.molarVolume_m3_per_mol, enthalpy: sum.enthalpy + p.moles * p.molarEnthalpy_J_per_mol,
     moles: sum.moles.map((v, i) => v + split.moles[split.phases.indexOf(p.phase)]![i]!),
   }, { mass: 0, volume: 0, moles: new Float64Array(nc), enthalpy: 0 })
-  return { gas: lump(false), liquid: lump(true) }
+  const made = { gas: lump(false), liquid: lump(true) }
+  lumpsOf.set(cell, made)
+  return made
 }
 
 /** A mass flow (kg/s) of a phase lump as component and enthalpy flows; a flow out of a cell without the phase raises. */
