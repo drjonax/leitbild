@@ -106,3 +106,11 @@ Three repairs at `13XV0010`, all to follow the pages (`1185d99`); no formula or 
 - **A set point on `20LIC5001` stopped the field and no longer does** (`82e4575`): the phase split goes over to two doubles when one can't settle it, as the receipt's solver on the page does.
 - The runner's `--newton`, `--low-drop` and `--refresh-link` are trials, off by default.
 - New rows in `tools/budgets.json` are proposed, not confirmed.
+
+## 29 Dec 2026: the simplifying trials
+
+`a60b34e`, all options off by default. All pack tests: 1 196 pass, none fail. With the options off, RC-03 and RC-47 are unchanged. The gas form at `20HV5001` is built (`6f7a4d3`).
+
+**All five small tests run to their end** with `--blend-donor 1000 --newton 100 --flash 10 --step 1` (vessel-blows-down also with `--warn-freezing`, and without the blend). Open: in valve-shuts the pressure's third crossing of the trip limit is missing with these settings.
+
+**RC-14 at rf1, whole run** with `newton=100,flash=10,blend=1000,step=5,halfLine=1` (`trial-settings-RC-14-rf1.json`). **A trial: the settings aren't approved, and the receipt is never pin-valid.** All five keys are inside: peak 691 Pa from the reference, wells shut 30.1 s after the trip, three counts 0. Trip at 2 427.5 s (2 343.3 with the whole line). 2 460 s in 318 s by the clock.
