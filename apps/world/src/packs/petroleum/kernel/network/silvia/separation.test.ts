@@ -29,7 +29,7 @@ const rig = (given: Readonly<Record<string, number>>, reference = plateau, mpSep
       for (const w of withWarnings(() => {
         const y = joined.state(), at = (d: Float64Array, h: number) => y.map((v, i) => v + h * d[i]!), k1 = slope(y), k2 = slope(at(k1, step_s / 2)), k3 = slope(at(k2, step_s / 2)), k4 = slope(at(k3, step_s))
         joined.setState(y.map((v, i) => v + step_s / 6 * (k1[i]! + 2 * k2[i]! + 2 * k3[i]! + k4[i]!)))
-        for (const v of reliefValves) { const p = joined.read(v.vessel === '20VA002' ? mp : `pressure.${v.vessel}`); if (p >= setOf(v.vessel)) relieving.add(v.tag); else if (p <= v.reseatPressure_Pa) relieving.delete(v.tag) }
+        for (const v of reliefValves) { const p = joined.read(v.vessel === '20VA002' ? mp : `pressure.${v.vessel}`); if (p >= v.set_Pa) relieving.add(v.tag); else if (p <= v.reseatPressure_Pa) relieving.delete(v.tag) }
       }).warnings) warned.add(`${w.reasonId} ${w.volumeId}`)
       each?.(k * step_s)
     }
@@ -71,6 +71,19 @@ describe('the parts alone (a check of the model, not a case)', () => {
     expect(shut[0]!).toBeLessThanOrEqual(reliefValves[0]!.reseatPressure_Pa)
     expect(relief).toBeGreaterThan(plateau.streams['hp-gas']!.gas)
     expect(plant.massError()).toBeLessThan(1e-7)
+  })
+  test('20VA002 and 20VA003 have two relief valves each, and the large one opens at the higher setting only', () => {
+    const area = (tag: string) => op01SReliefBlowdown.get('psvs').find(v => v.tag === tag)!.orificeArea_m2
+    for (const [vessel, tag] of [['20VA002', '20PSV2001'], ['20VA003', '20PSV3001']] as const) {
+      const pair = reliefValves.filter(v => v.vessel === vessel), [small, large] = pair
+      expect(pair.length).toBe(2); expect(small!.tag).toBe(tag); expect(small!.set_Pa).toBe(setOf(vessel))
+      expect(large!.set_Pa).toBeGreaterThan(small!.set_Pa); expect(large!.orificeArea_m2).toBeGreaterThan(small!.orificeArea_m2)
+      expect(large!.reseatPressure_Pa).toBeGreaterThan(small!.reseatPressure_Pa); expect(large!.reseatPressure_Pa).toBeLessThan(small!.set_Pa)
+      expect(Math.abs((small!.orificeArea_m2 + large!.orificeArea_m2) / area(tag) - 1)).toBeLessThan(1e-3)
+    }
+    const [small, large] = reliefValves.filter(v => v.vessel === '20VA002'), flow = (...open: string[]) => rig(Object.fromEntries(open.map(tag => [`travel.${tag}`, 1]))).flow('mp-relief').gas
+    const one = flow(small!.tag), both = flow(small!.tag, large!.tag)
+    expect(flow()).toBe(0); expect(one).toBeGreaterThan(0); expect(both).toBeGreaterThan(3 * one)
   })
   test('a full vessel says so and sends liquid out by its gas outlets', () => {
     const plant = rig({ 'travel.20XV1001': 0 })

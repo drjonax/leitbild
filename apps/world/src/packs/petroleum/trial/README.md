@@ -191,7 +191,7 @@ Gas through an empty oil bay of `20VA001` is 20.1 kg/s at the accumulated pressu
 **Choices where the pages lack a rule:**
 - Constant compressibility and densities from the steady state. The gas volume is the whole free shell, the room over the oil bay included; RC-05's pressure therefore rises slower than the page's (70 against 89 kPa/s).
 - Each outlet valve has one fixed factor, so that it passes the reference flow at the reference opening.
-- The relief valves use the page's 0.84 of the blowdown orifices, since their own row has no coefficient. The two on `20VA002` and on `20VA003` count as one, at the lower set pressure.
+- The relief valves use the page's own discharge coefficients, 0.975 for gas and 0.65 for liquid. `20VA002` and `20VA003` have two valves each, and the large one opens at the higher setting. The coefficients, and each valve's area and setting in a pair, stand only in the text (`source`) of the rows in `op01-s-relief-blowdown`; `silvia/flow-laws.ts` reads them there. The large valve reseats by the same share of its setting as the small one.
 - A layer thins out over its last 1 % of volume: there the valve passes liquid and gas by share. Under 1 % gas space the vessel gives `gas-space-lost` and liquid leaves by its gas outlets.
 - Produced water and the flare lines leave to atmospheric pressure.
 - A shutdown valve with no flow coefficient on its page counts, in line with a control valve, only as open or shut. Where a machine, a pump or the wells set the flow, its travel scales that flow.

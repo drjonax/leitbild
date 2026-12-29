@@ -7,17 +7,17 @@ import type { PropertyTableS2 } from '../../properties/table-s2/adapter.ts'
 import { compression, edgePart, source } from './boundaries.ts'
 import { coalescer, type PumpedValve } from './coalescer.ts'
 import { detailedMp } from './detailed-mp.ts'
-import { controlValveOf, outletFlow, outletOf, reliefFlow, reliefValveOf, standardAtmosphere_Pa, type ControlValve, type Outlet } from './flow-laws.ts'
+import { controlValveOf, outletFlow, outletOf, reliefFlow, reliefValvesOf, standardAtmosphere_Pa, type ControlValve, type Outlet } from './flow-laws.ts'
 import type { PhaseValues, SilviaPart, StreamConnection } from './part.ts'
 import { equipmentAt, streamAt, type SeparationReference } from './reference.ts'
 import { simpleVessel, totalOf, type VesselNozzle, type VesselSpec } from './simple-vessel.ts'
 
 /** Which version of a part stands in the separation. The slug catcher has one version, the detailed one. */
 export interface SeparationChoice { readonly mpSeparator: 'simple' | 'detailed' }
-const relief = { '20VA001': reliefValveOf('20VA001'), '20VA002': reliefValveOf('20VA002'), '20VA003': reliefValveOf('20VA003') } as const
-/** The relief valve of each separator. */
+const relief = { '20VA001': reliefValvesOf('20VA001'), '20VA002': reliefValvesOf('20VA002'), '20VA003': reliefValvesOf('20VA003') } as const
+/** The relief valves of the separators: two on `20VA002` and on `20VA003`, the second at a higher setting. */
 // spec: systems/relief-and-flare/relief-and-blowdown.md#selected-values
-export const reliefValves = (['20VA001', '20VA002', '20VA003'] as const).map(vessel => ({ vessel, ...relief[vessel] }))
+export const reliefValves = (['20VA001', '20VA002', '20VA003'] as const).flatMap(vessel => relief[vessel].map(valve => ({ vessel, ...valve })))
 export const machines = ['23KA001', '23KA002', '23KA003', '27KA001'] as const
 export const pumps = ['20PA001A', '20PA001B'] as const
 
@@ -41,12 +41,12 @@ export const separationParts = (reference: SeparationReference, choice: Separati
     opened(outlet, kg(connection.id), from.pressure_Pa - to_Pa, from.density_kg_per_m3[at])
     return { connection, at, flow: (own, there, read) => outletFlow(outlet, own, there.pressure_Pa, from.gasGamma, read), reads: [...valves, ...inLine].map(tag => `travel.${tag}`) }
   }
-  /** The two ways to the flare: the pressure controller's valve and the relief valve. */
+  /** The two ways to the flare: the pressure controller's valve and the relief valves. */
   const toFlare = (vessel: keyof typeof relief, short: string, from: typeof hp, valve: string): VesselNozzle[] => {
-    const outlet = outletOf([valve], []), psv = relief[vessel]
+    const outlet = outletOf([valve], []), psvs = relief[vessel]
     return [
       { connection: joins(`${short}-flare`, vessel, 'flare'), at: 'gas', flow: (own, there, read) => outletFlow(outlet, own, there.pressure_Pa, from.gasGamma, read), reads: [`travel.${valve}`] },
-      { connection: joins(`${short}-relief`, vessel, 'flare'), at: 'gas', flow: (own, _, read) => (read(`travel.${psv.tag}`) === 0 ? 0 : reliefFlow(psv, own, from.gasGamma)), reads: [`travel.${psv.tag}`] },
+      { connection: joins(`${short}-relief`, vessel, 'flare'), at: 'gas', flow: (own, _, read) => psvs.reduce((sum, psv) => sum + (read(`travel.${psv.tag}`) === 0 ? 0 : reliefFlow(psv, own, from.gasGamma)), 0), reads: psvs.map(psv => `travel.${psv.tag}`) },
     ]
   }
   const c = {

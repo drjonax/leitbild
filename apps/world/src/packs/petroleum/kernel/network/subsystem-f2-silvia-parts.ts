@@ -107,7 +107,7 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
   for (const [tag] of valves) { const h = built.openings.get(tag) ?? 0; travels.set(tag, h); demands.set(tag, h) }
   const joined = joinParts(built.parts, { has: id => signalOf(id) !== undefined, read: id => signalOf(id)! })
   const hub = field === undefined || inletPortId === undefined ? undefined : createHubInlet({ field, fieldLifePoint, inletPortId, elements, driven: tag => faults.demand(tag, demands.get(tag) ?? NaN), separator_Pa: () => joined.read(`pressure.${mp}`) })
-  const psvs = reliefValves.map(v => ({ ...v, variableId: `pressure.${v.vessel === '20VA002' ? mp : v.vessel}` as VariableId, set_Pa: referenceValue(`op01-design-basis#pressureStacks[volumeId=${v.vessel}].psvSetPressure_Pa`) }))
+  const psvs = reliefValves.map(v => ({ ...v, variableId: `pressure.${v.vessel === '20VA002' ? mp : v.vessel}` as VariableId }))
 
   const values: ProcessValues = {
     read: id => {

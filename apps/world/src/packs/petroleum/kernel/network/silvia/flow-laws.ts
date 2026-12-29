@@ -10,6 +10,8 @@ import { op01SReliefBlowdown } from '../../../blocks/op01-s-relief-blowdown.ts'
 import { one } from '../../../blocks/reader.ts'
 import { iecGasFlow, inherentCharacteristic } from '../../equipment/choke.ts'
 import { onOffCoefficient, onOffValveOf, seriesShare, type FailAction, type OnOffValve } from '../../equipment/on-off-valve.ts'
+import { unsupported } from '../../unsupported.ts'
+import { referenceValue } from '../subsystem-f2-silvia-held.ts'
 import type { Nozzle } from './part.ts'
 import { equipmentAt, streamAt, type SeparationPoint } from './reference.ts'
 
@@ -61,16 +63,31 @@ export const outletOf = (valveTags: ReadonlyArray<string>, inLine: ReadonlyArray
   return { valves, inLine, calibration: 1 }
 }
 
-/** A relief valve by the vessel it protects: one row of the page, with the area of both valves where there are two. */
-export interface ReliefValve { readonly tag: string; readonly orificeArea_m2: number; readonly reseatPressure_Pa: number }
+/** One relief valve: open from `set_Pa` until the pressure is down at `reseatPressure_Pa`. */
+export interface ReliefValve { readonly tag: string; readonly orificeArea_m2: number; readonly set_Pa: number; readonly reseatPressure_Pa: number; readonly gasDischarge_fraction: number }
+interface ReliefRow { readonly tag: string; readonly protectedVolumeId: string; readonly orificeArea_m2: number; readonly reseatPressure_Pa: number; readonly source: string }
+const reliefRow = (vessel: string): ReliefRow => one(op01SReliefBlowdown.get('psvs') as ReadonlyArray<ReliefRow>, v => v.protectedVolumeId === vessel, `the relief valve of ${vessel}`)
+/** What only the text of a block's row says: its `source` names the discharge coefficient, and each valve of a pair. */
+const dischargeIn = (row: ReliefRow): number => Number(/\bKd (\d\.\d+)/.exec(row.source)?.[1] ?? unsupported('no case', `${row.tag}, whose row names no discharge coefficient`))
+const pairIn = (row: ReliefRow) => [...row.source.matchAll(/(\S*PSV\d+) letter \w, (\d\.\d+) m2, set at (\d+(?:\.\d+)?) barg/g)].map(([, tag, area, barg]) => ({ tag: tag!, orificeArea_m2: Number(area), set_Pa: Number(barg) * 1e5 + standardAtmosphere_Pa })) // xbuild:literal Pa per bar
+/** The relief valves of a separator, the lowest set first. A pair stands in one row: the keys give the first valve's
+ * pressures and the area of both, the text each valve's own area and setting. Both reseat by the same share. */
 // spec: systems/relief-and-flare/relief-and-blowdown.md#selected-values
-export const reliefValveOf = (vessel: string): ReliefValve => one(op01SReliefBlowdown.get('psvs') as ReadonlyArray<ReliefValve & { readonly protectedVolumeId: string }>, v => v.protectedVolumeId === vessel, `the relief valve of ${vessel}`)
-/** The page gives a discharge coefficient for its blowdown orifices only; the relief valves take the same. */
-const discharge = () => op01SReliefBlowdown.get('blowdownOrifices')[0]!.dischargeCoefficient_fraction
+export const reliefValvesOf = (vessel: string): ReadonlyArray<ReliefValve> => {
+  const row = reliefRow(vessel), set_Pa = referenceValue(`op01-design-basis#pressureStacks[volumeId=${vessel}].psvSetPressure_Pa`), gasDischarge_fraction = dischargeIn(row)
+  const pair = pairIn(row), first = { tag: row.tag, orificeArea_m2: row.orificeArea_m2, set_Pa, reseatPressure_Pa: row.reseatPressure_Pa, gasDischarge_fraction }
+  if (pair.length === 0) return [first]
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-3 * b // xbuild:literal the digits the row's text gives
+  if (pair[0]!.tag !== row.tag || !near(pair[0]!.set_Pa, set_Pa) || !near(pair.reduce((sum, v) => sum + v.orificeArea_m2, 0), row.orificeArea_m2)) unsupported('no case', `${row.tag}, whose row's text and keys differ`)
+  const reseats = (row.reseatPressure_Pa - standardAtmosphere_Pa) / (set_Pa - standardAtmosphere_Pa)
+  return pair.map((v, k) => ({ ...first, ...v, ...(k === 0 ? { set_Pa } : { reseatPressure_Pa: standardAtmosphere_Pa + reseats * (v.set_Pa - standardAtmosphere_Pa) }) }))
+}
+/** Every relief valve's coefficient for liquid: the page has one, in the text of the coalescer's row. */
+const liquidDischarge = () => dischargeIn(reliefRow('20VA004'))
 /** kg/s through an open relief valve: gas at the speed of sound in the throat, liquid by the drop to the atmosphere. */
 // spec: systems/relief-and-flare/relief-and-blowdown.md#equations-and-validity
 export const reliefFlow = (valve: ReliefValve, from: Nozzle, g: number): number => {
-  const area = discharge() * valve.orificeArea_m2, { gas } = from.draw
-  const sonic = area * Math.sqrt(g * from.pressure_Pa * from.density_kg_per_m3 * (2 / (g + 1)) ** ((g + 1) / (g - 1))) // xbuild:literal critical flow of an ideal gas
-  return gas * sonic + (1 - gas) * area * Math.sqrt(2 * Math.max(from.pressure_Pa - standardAtmosphere_Pa, 0) * from.density_kg_per_m3)
+  const { gas } = from.draw
+  const sonic = valve.gasDischarge_fraction * valve.orificeArea_m2 * Math.sqrt(g * from.pressure_Pa * from.density_kg_per_m3 * (2 / (g + 1)) ** ((g + 1) / (g - 1))) // xbuild:literal critical flow of an ideal gas
+  return gas * sonic + (1 - gas) * liquidDischarge() * valve.orificeArea_m2 * Math.sqrt(2 * Math.max(from.pressure_Pa - standardAtmosphere_Pa, 0) * from.density_kg_per_m3)
 }
