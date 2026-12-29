@@ -264,7 +264,7 @@ export interface LinkSide { readonly state: FlashState; readonly face: PropertyF
  * (width + d)²/(4 width) and `b`'s back at (width − d)²/(4 width). The two drops differ by d and meet the one-way law at
  * ±width with its slope, so nothing kinks where the flow turns. Each side gives only what it holds, and what leaves one
  * side enters the other. */
-const blendedLinkFlow = (link: EndLink, a: LinkSide, b: LinkSide, d: number, width: number, travel: number, settings: FlashSettings, branchOf: Parameters<typeof endLinkFlow>[5], inSeries_m2: number): ReturnType<typeof endLinkFlow> & { readonly source: LinkSide } => {
+const blendedLinkFlow = (link: EndLink, a: LinkSide, b: LinkSide, d: number, width: number, travel: number, settings: FlashSettings, branchOf: ((gasMassFraction: number) => MultiphaseLaw | undefined) | undefined, inSeries_m2: number): ReturnType<typeof endLinkFlow> & { readonly source: LinkSide } => {
   const oneWay = (from: LinkSide, drop: number) => endLinkFlow(link, from, { ...from.state, pressure_Pa: from.state.pressure_Pa - drop }, travel, settings, branchOf, inSeries_m2)
   const out = oneWay(a, (width + d) ** 2 / (4 * width)), back = oneWay(b, (width - d) ** 2 / (4 * width)) // xbuild:literal trial, the smooth positive part
   const flow = { component_mol_per_s: out.flow.component_mol_per_s.map((v, i) => v - back.flow.component_mol_per_s[i]!), enthalpy_W: out.flow.enthalpy_W - back.flow.enthalpy_W }
