@@ -3,7 +3,7 @@
 // weir, and the validity events E-5, E-6 and E-7 at zero gas space.
 import { describe, expect, test } from 'bun:test'
 import { compartmentLevel, compartmentVolume, vesselGeometry, vesselLevels, type Compartment, type VesselLiquids } from './vessel.ts'
-import { ValidityEvent } from '../properties/validity.ts'
+import { ValidityEvent, withWarnings } from '../properties/validity.ts'
 
 const hp = vesselGeometry('20VA001')
 const raised = (run: () => unknown): string => {
@@ -70,6 +70,20 @@ describe('OE-07 levels and weir on the HP vessel', () => {
     const found = vesselLevels(hp, liquids)
     expect(found.weirFlow_m3_per_s).toBeCloseTo(expected, 8)
     expect(found.interfaceLevel_m).toBeCloseTo(compartmentLevel(hp, 'separation', liquids.separationAqueous_m3), 12)
+  })
+
+  test('where the run goes on, each of these stops is one warning and the levels stay in the vessel', () => {
+    for (const [, liquids, expected] of levels) {
+      const { value, warnings } = withWarnings(() => vesselLevels(hp, liquids)), reasons = warnings.map(w => `validity ${w.reasonId}`)
+      if (typeof expected === 'string') expect(reasons).toEqual([expected]); else expect(value).toEqual(vesselLevels(hp, liquids))
+      for (const h of [value.level_m, value.interfaceLevel_m, value.oilBayLevel_m]) expect(h >= 0 && h <= hp.internalDiameter_m).toBe(true)
+    }
+  })
+  test('over a drowned weir the two sides level out: no flow at equal levels, the same flow both ways', () => {
+    const flow = (level: number, bay: number) => withWarnings(() => vesselLevels(hp, at(1.06, level, bay))).value.weirFlow_m3_per_s
+    expect(flow(2.2, 2.2)).toBeCloseTo(0, 12)
+    expect(flow(2.1, 2.3)).toBeCloseTo(-flow(2.3, 2.1), 8)
+    expect(flow(2.3, 2.1)).toBeGreaterThan(0)
   })
 
   test('another vessel or head type is refused', () => {

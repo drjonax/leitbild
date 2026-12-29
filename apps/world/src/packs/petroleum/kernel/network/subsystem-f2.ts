@@ -148,7 +148,7 @@ export type F2Platform = ConnectedPlatform & { readonly steady: F2Steady }
 
 /** Field-wide row scales (plan-RC-47 Settings): N rows by the point's field inflow, U rows by Σ ṁ c_p × 1 K. */
 export interface F2Scales { readonly inflow_mol_per_s: number; readonly heatCapacity_W_per_K: number }
-export interface F2Context { readonly table: PropertyTableS2; readonly pointId: string; readonly flash: FlashSettings; readonly scales: F2Scales }
+export interface F2Context { readonly table: PropertyTableS2; readonly pointId: string; readonly flash: FlashSettings; readonly scales: F2Scales; /** The width within which a line's end link carries both sides' fluid at once; none: the page's law. */ readonly donorBlend_Pa?: number | undefined }
 
 // spec: basis/fluid-characterisation.md#component-set-and-index-order
 export const components = (): ReadonlyArray<string> => op01FluidBasis.get('components')

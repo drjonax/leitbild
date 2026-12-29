@@ -59,6 +59,8 @@ export interface F2InventoryView {
 export interface InventoryFlow {
   readonly component_mol_per_s: Float64Array
   readonly enthalpy_W: number
+  /** A draw from a layer that runs empty, where the run goes on: what it gave of what was asked. Absent: all. */
+  readonly drawnShare?: number | undefined
 }
 
 /** D2-08 reason, verbatim; the gate shows `green (boundary-limited)` / `green-ref (boundary-limited)`. */

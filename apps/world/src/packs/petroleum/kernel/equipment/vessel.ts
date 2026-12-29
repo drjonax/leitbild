@@ -94,7 +94,7 @@ export const compartmentVolume = (geometry: ShellGeometry & Partial<VesselGeomet
 export const compartmentLevel = (geometry: ShellGeometry & Partial<VesselGeometry>, compartment: Compartment, volume_m3: number): number => {
   const D = geometry.internalDiameter_m
   const full = compartmentVolume(geometry, compartment, D).volume_m3
-  if (!(volume_m3 >= 0)) { warnOrStop('layer-lost', compartment, `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} is negative`); return 0 }
+  if (!(volume_m3 >= 0)) { warnOrStop('layer-lost', compartment, `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} is negative`, volume_m3); return 0 }
   if (volume_m3 === 0) return 0
   if (!(volume_m3 < full)) { warnOrStop('gas-space-lost', compartment, `${compartment} liquid volume ${volume_m3} m3 of ${geometry.vesselTag} fills the compartment (${full} m3)`); return D }
   let lo = 0
@@ -119,7 +119,7 @@ export const compartmentLevel = (geometry: ShellGeometry & Partial<VesselGeometr
 // spec: model/operating-equations.md#oe-06-boot
 export const bootInterface = (geometry: ShellGeometry & Partial<VesselGeometry>, boot: NonNullable<VesselGeometry['boot']>, aqueous_m3: number): { readonly interfaceLevel_m: number; readonly shellAqueous_m3: number } => {
   const area = Math.PI * boot.internalDiameter_m ** 2 / 4 // xbuild:literal circle area
-  if (!(aqueous_m3 >= 0)) { warnOrStop('layer-lost', 'aqueous', `aqueous volume ${aqueous_m3} m3 of ${geometry.vesselTag} is negative`); return { interfaceLevel_m: -boot.height_m, shellAqueous_m3: 0 } }
+  if (!(aqueous_m3 >= 0)) { warnOrStop('layer-lost', 'aqueous', `aqueous volume ${aqueous_m3} m3 of ${geometry.vesselTag} is negative`, aqueous_m3); return { interfaceLevel_m: -boot.height_m, shellAqueous_m3: 0 } }
   const shellAqueous_m3 = aqueous_m3 - area * boot.height_m
   if (shellAqueous_m3 > 0) return { interfaceLevel_m: compartmentLevel(geometry, 'separation', shellAqueous_m3), shellAqueous_m3 }
   return { interfaceLevel_m: -(boot.height_m - aqueous_m3 / area), shellAqueous_m3: 0 }
@@ -131,7 +131,7 @@ export const bootInterface = (geometry: ShellGeometry & Partial<VesselGeometry>,
 // spec: model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition
 // spec: model/operating-equations.md#validity-limits
 export const vesselLevels = (geometry: VesselGeometry, liquids: VesselLiquids): VesselLevels & { readonly weirFlow_m3_per_s: number } => {
-  if (!(liquids.separationOil_m3 >= 0)) warnOrStop('layer-lost', 'oil', `separation-section oil volume ${liquids.separationOil_m3} m3 of ${geometry.vesselTag} is negative`)
+  if (!(liquids.separationOil_m3 >= 0)) warnOrStop('layer-lost', 'oil', `separation-section oil volume ${liquids.separationOil_m3} m3 of ${geometry.vesselTag} is negative`, liquids.separationOil_m3)
   const { interfaceLevel_m, shellAqueous_m3 } = geometry.boot === undefined
     ? { interfaceLevel_m: compartmentLevel(geometry, 'separation', liquids.separationAqueous_m3), shellAqueous_m3: liquids.separationAqueous_m3 }
     : bootInterface(geometry, geometry.boot, liquids.separationAqueous_m3)

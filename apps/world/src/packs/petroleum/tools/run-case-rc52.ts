@@ -12,7 +12,7 @@ import { rc52Ends, rc52EndsNotRun, type Rc52End, type Rc52EndRun, type Rc52NotRu
 import type { F2AdvanceReport, F2Diagnostics } from '../kernel/network/integrator-f2.ts'
 import { mergeLeftOut } from '../kernel/properties/traces.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
-import { loggedStatesOver, rc47KeysOver, rc47Tables } from './run-case-rc47.ts'
+import { loggedStatesOver, rc47KeysOver, rc47Tables, warned } from './run-case-rc47.ts'
 
 /** `--end`: a comma list of rc52Ends (RC-48 first, D2-41; a ruling comes before RC-49). */
 export const rc52EndsOf = (ends: string | undefined): ReadonlyArray<Rc52End> => {
@@ -116,7 +116,7 @@ export const rc52ReceiptFields = (ends: ReadonlyArray<Rc52EndOutcome>) => {
       ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48 and D2-51: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary (sampledAt_s), and of the states with a phase β within a factor 10 of a D-8 threshold, per volume per window the first and the one closest to a threshold (near-boundary sample (Q-NEARCOST); a steady solve keeps every such state); counts per reason in rc52.ends[].loggedStates_byReason' } } } : {}),
       rc52: { ends: ends.map(o => (notRunOf(o) ? { end: o.end, notRun: o.run.notRun } : ranOf(o) ? rc52EndRecord(o.run) : { end: o.end, stoppedAtStart: true as const })) },
     },
-    diagnostics: { ends: ends.map(o => ({ end: o.end, integrator: ranOf(o) ? mergedDiagnostics(o.run.reports) : undefined, wall_s: o.wall_s, cpu_s: o.cpu_s })) },
+    diagnostics: { ends: ends.map(o => ({ end: o.end, integrator: ranOf(o) ? mergedDiagnostics(o.run.reports) : undefined, ...(ranOf(o) ? warned(o.run) : {}), wall_s: o.wall_s, cpu_s: o.cpu_s })) },
   }
 }
 

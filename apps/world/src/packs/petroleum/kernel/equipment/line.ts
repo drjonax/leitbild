@@ -10,7 +10,7 @@ import type { PropertyFace } from '../properties/face.ts'
 import { solvePS, type FlashSettings, type FlashState } from '../properties/uv.ts'
 import { warnOrStop } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
-import { lowDropFlow, trialDonorBlend_Pa } from './low-drop.ts'
+import { lowDropFlow } from './low-drop.ts'
 import { gammaXT, gasFormShare, hemChokeFlux, hemCriticalRatio, hemFlow, hy4Law, iecGasFlow, inherentCharacteristic, mixtureOfState, type MultiphaseLaw, type PsFlash } from './choke.ts'
 import { colebrook, driftAtFace, homogeneousFriction, type DriftTable } from './drift.ts'
 import { standardGravity_m_per_s2 as g } from './vessel.ts'
@@ -159,7 +159,7 @@ const carried = (lump: PhaseLump, massFlow: number, into: { moles: Float64Array;
 }
 
 const faceState = (face: LineFace, a: FlashState, b: FlashState, W: number, area: number) => {
-  for (const [s, c] of [[a, face.from], [b, face.from + 1]] as const) if (!(s.gasVolumeFraction > 0)) warnOrStop('line-cell-liquid-full', `cell ${c + 1}`, `cell ${c + 1} has gas fraction ${s.gasVolumeFraction} (E-13)`)
+  for (const [s, c] of [[a, face.from], [b, face.from + 1]] as const) if (!(s.gasVolumeFraction > 0)) warnOrStop('line-cell-liquid-full', `cell ${c + 1}`, `cell ${c + 1} has gas fraction ${s.gasVolumeFraction} (E-13)`, s.gasVolumeFraction)
   const [la, lb] = [lumps(a), lumps(b)]
   const density = (l: { gas: PhaseLump; liquid: PhaseLump }) => (l.gas.mass + l.liquid.mass) / (l.gas.volume + l.liquid.volume)
   const meanDensity = (density(la) + density(lb)) / 2
@@ -267,25 +267,26 @@ export const endLinkFlow = (link: EndLink, upstream: { readonly state: FlashStat
 /** One side of an end link: its live state, its face and how it donates. */
 export interface LinkSide { readonly state: FlashState; readonly face: PropertyFace; readonly donor: LinkDonor }
 
-/** TRIAL (`setTrialDonorBlend`): within ±`width` the link carries two streams at once, `a`'s fluid at the drop
+/** The simplified settings (`blend`, rc47.ts): within ±`width` the link carries two streams at once, `a`'s fluid at the drop
  * (width + d)²/(4 width) and `b`'s back at (width − d)²/(4 width). The two drops differ by d and meet the one-way law at
  * ±width with its slope, so nothing kinks where the flow turns. Each side gives only what it holds, and what leaves one
  * side enters the other. */
 const blendedLinkFlow = (link: EndLink, a: LinkSide, b: LinkSide, d: number, width: number, travel: number, settings: FlashSettings, branchOf: ((gasMassFraction: number) => MultiphaseLaw | undefined) | undefined, inSeries_m2: number): ReturnType<typeof endLinkFlow> & { readonly source: LinkSide } => {
   const oneWay = (from: LinkSide, drop: number) => endLinkFlow(link, from, { ...from.state, pressure_Pa: from.state.pressure_Pa - drop }, travel, settings, branchOf, inSeries_m2)
-  const out = oneWay(a, (width + d) ** 2 / (4 * width)), back = oneWay(b, (width - d) ** 2 / (4 * width)) // xbuild:literal trial, the smooth positive part
+  const out = oneWay(a, (width + d) ** 2 / (4 * width)), back = oneWay(b, (width - d) ** 2 / (4 * width)) // xbuild:literal numerical: the smooth positive part
   const flow = { component_mol_per_s: out.flow.component_mol_per_s.map((v, i) => v - back.flow.component_mol_per_s[i]!), enthalpy_W: out.flow.enthalpy_W - back.flow.enthalpy_W }
   return d >= 0 ? { ...out, flow, source: a } : { ...back, flow, source: b }
 }
 
 /** OE-15 at any pressure difference (CR-50): the flow from `a` to `b`, negative when it runs the other way. The side with
  * the higher pressure supplies the pressure, the mixture, the gas mass fraction, the composition and the enthalpy;
- * `source` names it. At zero difference the flow is zero whichever side is asked. */
+ * `source` names it. At zero difference the flow is zero whichever side is asked. `blend_Pa`: within it, both sides'
+ * fluid at once (`blendedLinkFlow`). */
 // spec: model/operating-equations.md#s2-the-interfield-line-as-one-inventory
 // spec: model/valves-and-actuators.md#low-pressure-drop-and-reverse-flow
-export const endLinkFlowEitherWay = (link: EndLink, a: LinkSide, b: LinkSide, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined, inSeries_m2 = Infinity): ReturnType<typeof endLinkFlow> & { readonly source: LinkSide } => {
-  const width = trialDonorBlend_Pa(), d = a.state.pressure_Pa - b.state.pressure_Pa
-  if (width !== undefined && Math.abs(d) < width) return blendedLinkFlow(link, a, b, d, width, travel, settings, branchOf, inSeries_m2)
+export const endLinkFlowEitherWay = (link: EndLink, a: LinkSide, b: LinkSide, travel: number, settings: FlashSettings, branchOf?: (gasMassFraction: number) => MultiphaseLaw | undefined, inSeries_m2 = Infinity, blend_Pa?: number): ReturnType<typeof endLinkFlow> & { readonly source: LinkSide } => {
+  const d = a.state.pressure_Pa - b.state.pressure_Pa
+  if (blend_Pa !== undefined && Math.abs(d) < blend_Pa) return blendedLinkFlow(link, a, b, d, blend_Pa, travel, settings, branchOf, inSeries_m2)
   if (a.state.pressure_Pa >= b.state.pressure_Pa) return { ...endLinkFlow(link, a, b.state, travel, settings, branchOf, inSeries_m2), source: a }
   const back = endLinkFlow(link, b, a.state, travel, settings, branchOf, inSeries_m2)
   return { ...back, flow: { component_mol_per_s: back.flow.component_mol_per_s.map(v => -v), enthalpy_W: -back.flow.enthalpy_W }, source: b }

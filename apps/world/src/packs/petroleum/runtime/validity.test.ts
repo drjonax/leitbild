@@ -90,6 +90,29 @@ describe('a validity event during advance (AR-11 V6, LB-19)', () => {
   })
 })
 
+describe('an edge the kernel goes on over', () => {
+  test('is published as a warning with its place, and the Run goes on', async () => {
+    // Test double: the real F0 field, whose advance also gives one kernel warning.
+    const connection = await connect((platforms, options) => {
+      const field = fieldFromPlatforms(platforms, options), handlers: Array<(event: never) => void> = []
+      return { ...field, subscribe: handler => { handlers.push(handler as never); return field.subscribe(handler) }, advance: to_s => {
+        const report = field.advance(to_s)
+        for (const h of handlers) h({ kind: 'warning', t_s: to_s, last_s: to_s, reasonId: 'layer-lost', volumeId: 'OP01.S.20VA005', subject: 'aqueous', message: 'test double' } as never)
+        return report
+      } }
+    })
+    const emissions: PackRuntimeEmission[] = []
+    connection.subscribe(emission => { emissions.push(emission) })
+    try {
+      await connection.advanceTo!(clockAt(1))
+      expect(signalsOf(emissions).filter(signal => signal.type.startsWith('petroleum.validity.'))).toEqual([expect.objectContaining({
+        type: 'petroleum.validity.warning', at: at(1), payload: { reasonId: 'layer-lost', volumeId: 'OP01.S.20VA005', subject: 'aqueous', message: 'test double', time_s: 1 },
+      })])
+      expect(connection.health!()[0]!.state).toBe('ready')
+    } finally { await connection.close() }
+  })
+})
+
 describe('a start outside the property table (LB-20)', () => {
   test('is refused with code = reasonId', async () => {
     const table = loadPropertyTable()

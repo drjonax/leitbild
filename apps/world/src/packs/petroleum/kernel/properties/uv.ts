@@ -14,7 +14,7 @@ import { molarMassesAtPin } from './molar-mass.ts'
 import { splitPhases, type PhaseSplit } from './node-split.ts'
 import type { TablePhase } from './table-reader.ts'
 import { presenceOf } from './freezing.ts'
-import { inVolume, ValidityEvent } from './validity.ts'
+import { holdWarnings, inVolume, replayWarnings, ValidityEvent, type ValidityWarning } from './validity.ts'
 import { logMismatch, logState, recordPresenceMismatches, replayPresenceMismatches, type LoggedState, type PresenceMismatch } from './presence-log.ts'
 export { collectPresenceMismatches, createDroppedCount, createPresenceLog, createStateLog, recordPresenceMismatches, replayPresenceMismatches, unlogged, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from './presence-log.ts'
 import type { LeftOut } from './traces.ts'
@@ -61,7 +61,7 @@ export interface HeldPhases { readonly split: PhaseSplit; readonly phases: Reado
 
 /** N at one (p, T): the whole split, which of its phases are D-8 absent, the reported phases, those that hold moles, and
  * the sums. What a solved state reports beside them is formed once per solve (`state`). */
-interface Evaluated { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean>; readonly phases: ReadonlyArray<PhaseAtState>; readonly held: ReadonlyArray<PhaseAtState>; readonly V: number; readonly H: number; readonly S: number }
+interface Evaluated { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean>; readonly phases: ReadonlyArray<PhaseAtState>; readonly held: ReadonlyArray<PhaseAtState>; readonly V: number; readonly H: number; readonly S: number; /** Met by this split; a solve's trials meet others. */ readonly warnings: ReadonlyArray<ValidityWarning> }
 
 let seededDrop: { readonly volumeId: string; readonly phase: TablePhase } | undefined
 /** The seeded fault of the dropped-phase count (testing only): the phase of one volume is left out of its balance, as a
@@ -78,7 +78,7 @@ let molarMass: Float64Array | undefined
  * mismatch, never raised. No phase leaves the split, so K is never re-based. */
 const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, entropy: boolean, leftOut?: LeftOut): Evaluated => {
   const M = (molarMass ??= molarMassesAtPin())
-  const split = splitPhases(N, face.ksetAt(p, T), leftOut), n = total(N), phases = split.phases.length
+  const { value: split, warnings } = holdWarnings(() => splitPhases(N, face.ksetAt(p, T), leftOut)), n = total(N), phases = split.phases.length
   const absent: boolean[] = []
   let any = false
   for (let j = 0; j < phases; j++) { const amount = split.amounts[j]!, out = amount > 0 && presenceOf(amount / n) === 'absent'; absent.push(out); if (out) any = true }
@@ -107,7 +107,7 @@ const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, ent
     if (entropy) S += moles * face.propertyAt(phase, 'entropy_J_per_kg_K', p, T) * Mj
     held.push(at)
   }
-  return { split, absent, phases: reported, held, V, H, S }
+  return { split, absent, phases: reported, held, V, H, S, warnings }
 }
 
 /** A present- or boundary-class phase that no table corner carries for properties: the validity event
@@ -129,6 +129,7 @@ const maxLnPStep = 0.5 // xbuild:literal Newton step limit in ln p (numerical sa
 const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeguard across cell kinks), not a plant value
 const state = (face: PropertyFace, N: Float64Array, e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number, leftOut?: LeftOut): FlashState => {
   const n = total(N)
+  replayWarnings(e.warnings)
   // SR-00: an empty stream (ΣN = 0, an F0 outlet with no moles) has no state to re-flash: nothing is logged.
   // The trace gives β per K-set phase, a D-8-absent one flagged `removed` (D-8 absent, kept in the balances: D2-70;
   // D2-39's logged split).
@@ -156,7 +157,7 @@ const fail = (what: string, settings: FlashSettings, detail: string): never => {
  * per value) to a solve kept for the face, its state is returned unchanged, so f at a state that has not moved (the
  * step's predictor at steady state, the scan's evaluation of the accepted state) re-uses its flashes. Per face, keyed by
  * the energy argument; cleared when it holds `memoEntries` (numerical setting). */
-type Memo = { readonly N: Float64Array; readonly a: number; readonly b: number; readonly p: number; readonly T: number; readonly tolerance: number; readonly maxIterations: number; readonly leftOut: LeftOut | undefined; readonly state: FlashState; readonly mismatches: ReadonlyArray<PresenceMismatch>; readonly states: ReadonlyArray<LoggedState> }
+type Memo = { readonly N: Float64Array; readonly a: number; readonly b: number; readonly p: number; readonly T: number; readonly tolerance: number; readonly maxIterations: number; readonly leftOut: LeftOut | undefined; readonly state: FlashState; readonly mismatches: ReadonlyArray<PresenceMismatch>; readonly states: ReadonlyArray<LoggedState>; readonly warnings: ReadonlyArray<ValidityWarning> }
 const memoEntries = 4096 // xbuild:literal numerical: flash memo keys per face and kind before it is cleared
 const memoGuesses = 4 // xbuild:literal numerical: solves kept per key (a guess cycling at round-off between a few (p, T))
 const memos = new WeakMap<PropertyFace, { readonly uv: Map<number, Memo[]>; readonly ps: Map<number, Memo[]> }>()
@@ -166,11 +167,13 @@ const memoised = (table: Map<number, Memo[]>, N: Float64Array, a: number, b: num
   const hit = kept?.find(m => Object.is(m.a, a) && Object.is(m.b, b) && Object.is(m.p, p) && Object.is(m.T, T) && m.tolerance === settings.tolerance && m.maxIterations === settings.maxIterations && m.leftOut === leftOut && m.N.length === N.length && m.N.every((v, i) => Object.is(v, N[i])))
   if (hit !== undefined) {
     replayPresenceMismatches(hit.mismatches, hit.states)
+    replayWarnings(hit.warnings)
     return hit.state
   }
-  const { value, mismatches, states } = recordPresenceMismatches(solve)
+  const { value: { value, mismatches, states }, warnings } = holdWarnings(() => recordPresenceMismatches(solve))
+  replayWarnings(warnings)
   if (kept === undefined && table.size >= memoEntries) table.clear()
-  const entry = { N: Float64Array.from(N), a, b, p, T, tolerance: settings.tolerance, maxIterations: settings.maxIterations, leftOut, state: value, mismatches, states }
+  const entry = { N: Float64Array.from(N), a, b, p, T, tolerance: settings.tolerance, maxIterations: settings.maxIterations, leftOut, state: value, mismatches, states, warnings }
   table.set(a, [entry, ...(table.get(a) ?? []).slice(0, memoGuesses - 1)])
   return value
 }

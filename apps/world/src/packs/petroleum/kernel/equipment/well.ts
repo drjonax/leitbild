@@ -13,6 +13,7 @@ import type { InventoryFlow } from '../inventory/f2-types.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import { solvePS, type FlashSettings, type FlashState } from '../properties/uv.ts'
+import { atValve, holdWarnings, replayWarnings } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
 import { chokeFlow, gammaXT, hemCriticalRatio, mixtureAt, type Choke, type ChokeCurveProps, type ChokeRegime, type HemInlet } from './choke.ts'
 import { bracketedRoot } from './drift.ts'
@@ -75,16 +76,19 @@ export interface WellCurve {
 export const wellCurve = (well: Well, face: PropertyFace, choke: Choke, settings: FlashSettings): WellCurve => {
   const N = Float64Array.from(well.moleFraction_mol_per_mol)
   const ps = (n: Float64Array, s: number, pt: number, t: number) => solvePS(face, n, s, pt, t, settings)
-  const kept = new Map<number, ChokeCurveProps>()
-  const point = (k: number): ChokeCurveProps => kept.get(k) ?? (() => {
+  const kept = new Map<number, ReturnType<typeof holdWarnings<ChokeCurveProps>>>()
+  const read = (k: number): ChokeCurveProps => {
     const at = well.curve[k] ?? unsupported('no case (off the deliverability curve)', `point ${k} of ${well.wellId}`)
     const [p, T] = [at.wellheadPressure_Pa, at.wellheadTemperature_K]
     const mixture = mixtureAt(face, N, p, T), gamma = face.gasGammaAt(p, T).gamma
-    const props = { rate_Sm3_per_s: at.rate_Sm3_per_s, inletPressure_Pa: p, inletDensity_kg_per_m3: mixture.density_kg_per_m3, inletEnthalpy_J_per_kg: mixture.enthalpy_J_per_kg, gamma, gasMassFraction: mixture.gasMassFraction,
+    return { rate_Sm3_per_s: at.rate_Sm3_per_s, inletPressure_Pa: p, inletDensity_kg_per_m3: mixture.density_kg_per_m3, inletEnthalpy_J_per_kg: mixture.enthalpy_J_per_kg, gamma, gasMassFraction: mixture.gasMassFraction,
       hemCriticalRatio_fraction: hemCriticalRatio(ps, mixture, gammaXT(gamma, choke.pressureDropRatioFactor_fraction)) }
-    kept.set(k, props)
-    return props
-  })()
+  }
+  const point = (k: number): ChokeCurveProps => {
+    const known = kept.get(k) ?? kept.set(k, holdWarnings(() => read(k))).get(k)!
+    replayWarnings(known.warnings)
+    return known.value
+  }
   const hem = (q: number): HemInlet => {
     const { k, w } = segmentOf(well.curve.map(c => c.rate_Sm3_per_s), q)
     const [a, b] = [well.curve[k]!, well.curve[k + 1]!]
@@ -122,19 +126,22 @@ export const wellChokeFlow = (curve: WellCurve, choke: Choke, travel_fraction: n
  * points (D2-21: only the points it brackets are read). No flow through a shut choke or into a well: a manifold at or
  * above the closed-in wellhead takes nothing from it. A root past the last point raises (no extrapolation). */
 // spec: systems/wells/carl-gustaf-wells.md#equations-and-validity
-export const wellPoint = (well: Well, curve: WellCurve, choke: Choke, travel_fraction: number, manifold: FlashState): WellPoint => {
+export const wellPoint = (well: Well, curve: WellCurve, choke: Choke, travel_fraction: number, manifold: FlashState): WellPoint => atValve(choke.tag, () => {
   const pm = manifold.pressure_Pa, k = well.massPerStandardVolume_kg_per_Sm3, rates = curve.rates
   const closedIn = well.curve[0]!
   if (travel_fraction === 0 || pm >= closedIn.wellheadPressure_Pa) {
     return { wellId: well.wellId, rate_Sm3_per_s: 0, wellheadPressure_Pa: closedIn.wellheadPressure_Pa, wellheadTemperature_K: closedIn.wellheadTemperature_K, regime: 'shut', flow: { component_mol_per_s: new Float64Array(well.moleFraction_mol_per_mol.length), enthalpy_W: 0 } }
   }
   const excess = (q: number): number => wellChokeFlow(curve, choke, travel_fraction, q, pm).massFlow_kg_per_s - q * k
-  const first = rates.findIndex(r => r > 0) // the lowest flowing point: the colder ones below are read only for a rate below it
-  let [lo, hi] = [first, rates.length - 1]
-  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (excess(rates[mid]!) > 0) lo = mid; else hi = mid }
-  if (lo === first && !(excess(rates[first]!) > 0)) [lo, hi] = [0, first]
-  if (hi === rates.length - 1 && !(excess(rates[hi]!) < 0)) return unsupported('no case (past the curve)', `${well.wellId}: choke flow at the curve's last element exceeds its rate`)
-  const q = bracketedRoot(excess, rates[lo]!, rates[hi]!, rates[hi]! * Number.EPSILON)!
+  // The search reads colder points than the well is at: only its answer's edges count.
+  const [q, lo, hi] = holdWarnings((): readonly [number, number, number] => {
+    const first = rates.findIndex(r => r > 0) // the lowest flowing point: the colder ones below are read only for a rate below it
+    let [lo, hi] = [first, rates.length - 1]
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (excess(rates[mid]!) > 0) lo = mid; else hi = mid }
+    if (lo === first && !(excess(rates[first]!) > 0)) [lo, hi] = [0, first]
+    if (hi === rates.length - 1 && !(excess(rates[hi]!) < 0)) return unsupported('no case (past the curve)', `${well.wellId}: choke flow at the curve's last element exceeds its rate`)
+    return [bracketedRoot(excess, rates[lo]!, rates[hi]!, rates[hi]! * Number.EPSILON)!, lo, hi]
+  }).value
   const [a, b] = [well.curve[lo]!, well.curve[hi]!]
   const flowMoles = q * well.molesPerStandardVolume_mol_per_Sm3
   return {
@@ -142,4 +149,4 @@ export const wellPoint = (well: Well, curve: WellCurve, choke: Choke, travel_fra
     wellheadTemperature_K: a.wellheadTemperature_K + (q - a.rate_Sm3_per_s) / (b.rate_Sm3_per_s - a.rate_Sm3_per_s) * (b.wellheadTemperature_K - a.wellheadTemperature_K),
     flow: { component_mol_per_s: Float64Array.from(well.moleFraction_mol_per_mol, x => flowMoles * x), enthalpy_W: q * k * curveAt(curve, q).inletEnthalpy_J_per_kg },
   }
-}
+})

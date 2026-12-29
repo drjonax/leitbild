@@ -29,7 +29,7 @@ import { createCheckpointStore } from './checkpoint.ts'
 import { MS_PER_S, runClockFor, runTimeMapping } from './clock.ts'
 import { petroleumCommandCapabilities, petroleumWrites } from './commands.ts'
 import { fieldClosureQueryId, petroleumRuntimeId, petroleumRuntimeVersion, platformStateQueryId, streamFlowsQueryId } from './ids.ts'
-import { alarmSignal, validitySignal, waiverSignal, warningSignal } from './projection.ts'
+import { alarmSignal, edgeSignal, validitySignal, waiverSignal, warningSignal } from './projection.ts'
 import { answerFieldClosure, answerPlatformState, answerStreamFlows, fieldClosureCapability, platformState, platformStateCapability, streamFlowsCapability } from './queries.ts'
 
 /** A refusal of the Run's own making, named by its reason id. */
@@ -127,7 +127,7 @@ export const createPetroleumPackRuntimeAdapter = (
       // The kernel's own validity field event is published once, below, from the event it raised.
       emit([
         ...starting.splice(0),
-        ...pending.splice(0).flatMap(event => event.kind !== 'alarm' ? []
+        ...pending.splice(0).flatMap(event => event.kind === 'warning' ? [edgeSignal(config.simulationRunId, time, event)] : event.kind !== 'alarm' ? []
           : [alarmSignal({ simulationRunId: config.simulationRunId, plantId: event.plantId, locationId: data.get(event.plantId)!.controlLocation.inCommand, transition: event.transition, time })]),
         ...(stopped === undefined ? [] : [validitySignal(config.simulationRunId, time, stopped, kernelSeconds())]),
       ])

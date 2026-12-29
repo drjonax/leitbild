@@ -14,6 +14,7 @@ import { drawPhase } from '../inventory/inventory-f2.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { solveUV, stateAtPT, unlogged, type FlashSettings, type FlashState } from '../properties/uv.ts'
+import { inVolume, warnOrStop } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
 import { faceOf, molesOf, negate } from './subsystem-f2.ts'
 
@@ -46,6 +47,7 @@ export const heldPressureDraw = (face: PropertyFace, N: Float64Array, U: number,
 /** The signed rate `heldPressureDraw` checks (same arithmetic): below zero the hold would need an inflow. */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 export const heldPressureRate = (face: PropertyFace, N: Float64Array, U: number, V: number, state: FlashState, rest: InventoryFlow, flash: FlashSettings): number => {
+  if (!state.phases.some(p => p.phase === 'gas')) { inVolume(face.volumeId, () => { warnOrStop('gas-space-lost', 'gas', 'no gas phase to draw (E-7)') }); return 0 } // nothing to hold p with
   const total = N.reduce((a, b) => a + b, 0), gas = negate(drawPhase(state, 'gas', 1))
   const slope = (d: InventoryFlow) => {
     const e = (heldPressureStep * total) / d.component_mol_per_s.reduce((a, b) => a + Math.abs(b), 0)

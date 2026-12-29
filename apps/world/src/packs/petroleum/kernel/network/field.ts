@@ -3,7 +3,7 @@
 // stream), so the edge list is empty; S2 adds the interfield line as edges and inventories, not a new mechanism.
 import type { AlarmTransition } from '../logic/alarms.ts'
 import type { SafetyArming } from '../logic/safety-node.ts'
-import { inVolume, ValidityEvent, withWarnings, type ValidityReasonId, type ValidityWarning } from '../properties/validity.ts'
+import { inVolume, sameEdge, ValidityEvent, withWarnings, type ValidityReasonId, type ValidityWarning } from '../properties/validity.ts'
 import type { AdvanceReport, Integrator, IntegratorState, KernelSystem } from './integrator.ts'
 import type { PlatformSubsystem, ProcessValues, SubsystemCheckpoint, SubsystemTruth } from './subsystem.ts'
 import type { F0Boundary, InventoryFlow } from '../inventory/f2-types.ts'
@@ -195,7 +195,7 @@ export interface ConnectionSubsystem {
 export type F2FieldEvent = FieldEvent | ({ readonly kind: 'warning' } & FieldWarning) | { readonly kind: 'unsupported'; readonly t_s: number; readonly unit: string; readonly message: string }
 
 /** An edge the run went on over (validity.ts, `warnedReasons`): when it was first met at an accepted state, and last. */
-export interface FieldWarning { readonly t_s: number; readonly last_s: number; readonly reasonId: ValidityReasonId; readonly volumeId?: string | undefined; readonly subject: string; readonly message: string }
+export interface FieldWarning extends Omit<ValidityWarning, 'detail'> { readonly t_s: number; readonly last_s: number; readonly message: string }
 
 /** The F2 field: `Field` with the F2 integrator, its start, and the connections' truth. Checkpoint parked (RC-40).
  * NUM additions (case-RC-47): the steady system, each part's F2 hooks, and the segment balance at (y, openings). */
@@ -217,7 +217,9 @@ export interface ConnectedField extends Omit<Field, 'fidelity' | 'advance' | 'su
   /** E-14 `layer-absent`, logged: a vessel's liquid layer absent at the start or gone at an accepted step. A layer whose
    * outlet still drew is E-6 instead, raised before the step is accepted. */
   readonly absentLayers: () => ReadonlyArray<AbsentLayer>
-  /** The warnings of a run that goes on over edges, one entry for each edge and stretch; empty in a run that stops there. */
+  /** The warnings of a run that goes on over edges, one entry for each edge and stretch; empty in a run that stops there.
+   * An edge is a reason, a volume, the valve if it is in a throat, and the phase, compartment or cell. The same edge met
+   * again within a minute is the same stretch; any other edge is its own entry at once. */
   readonly warnings: () => ReadonlyArray<FieldWarning>
   /** Q-LOGSCOPE interim (a): every state of the last accepted evaluation kept in `loggedStates`, marked `sampledAt_s`. */
   readonly sampleLoggedStates: (t_s: number) => void
@@ -256,7 +258,7 @@ export interface SavedField { readonly kind: 'petroleum.f2-test-state'; readonly
 /** `inputs`: the block versions the logic was built from; a state saved under others isn't continued. */
 export interface F2RestorePoint { readonly kind: 'petroleum.f2-restore-point'; readonly version: 1; readonly inputs: string; readonly alarmIds: ReadonlyArray<string>; readonly arming: SafetyArming | undefined; readonly state: SavedField }
 const logicInputs = (): string => [op01Ce, op01CeS2, op01CeCross, op01LoopsHubInlet, op01LoopsSeparation, op01LoopsWells, op01DesignBasisS2].map(block => block.meta.blockSha256.slice(0, 16)).join(' ') // xbuild:literal a short form of each hash
-export interface AbsentLayer { readonly event: 'layer-absent'; readonly t_s: number; readonly volumeId: string; readonly phase: 'oil' | 'aqueous'; readonly reason: 'initialisation' | 'zero volume at the closed stop' }
+export interface AbsentLayer { readonly event: 'layer-absent'; readonly t_s: number; readonly volumeId: string; readonly phase: 'oil' | 'aqueous'; readonly reason: 'initialisation' | 'zero volume at the closed stop' | 'run empty at its open outlet' }
 export interface RunObserver { readonly accepted?: ((t_s: number, y: Float64Array) => void) | undefined; readonly scan?: ((t_s: number) => void) | undefined; /** TRIAL (`trialLongStep`): the step last accepted ends here already. */ readonly cut?: ((t_s: number, y: Float64Array) => void) | undefined }
 
 const refuse = (what: string): never => unsupported('no case (templates/parameters-and-ports.md#what-crossing-a-port-means)', what)
@@ -308,31 +310,35 @@ export const createConnectedField = (
   const presence = createPresenceLog(), stateLog = createStateLog(), dropped = createDroppedCount()
   const vessels = new Set(parts.flatMap(part => (part.steady.inventories ?? []).flatMap(inv => (inv.kind === 'vessel' || inv.kind === 'weir-vessel' ? [inv.volumeId] : []))))
   const absent: AbsentLayer[] = [], layersOf = new Map<string, ReadonlyArray<string>>()
-  const logAbsent = (t_s: number) => {
+  const logAbsent = (t_s: number, met: ReadonlyArray<ValidityWarning>) => {
+    const drawn = (volumeId: string, phase: 'oil' | 'aqueous') => met.some(w => w.reasonId === 'layer-lost' && w.volumeId === volumeId && (w.subject === phase || (phase === 'oil' && w.subject === 'oilBay')))
     for (const v of parts.flatMap(part => part.steady.phaseState())) {
       if (!vessels.has(v.volumeId)) continue
       const before = layersOf.get(v.volumeId)
-      for (const phase of ['oil', 'aqueous'] as const) if (!v.phases.includes(phase) && (before === undefined || before.includes(phase))) absent.push({ event: 'layer-absent', t_s, volumeId: v.volumeId, phase, reason: before === undefined ? 'initialisation' : 'zero volume at the closed stop' })
+      for (const phase of ['oil', 'aqueous'] as const) if (!v.phases.includes(phase) && (before === undefined || before.includes(phase))) absent.push({ event: 'layer-absent', t_s, volumeId: v.volumeId, phase, reason: before === undefined ? 'initialisation' : drawn(v.volumeId, phase) ? 'run empty at its open outlet' : 'zero volume at the closed stop' })
       layersOf.set(v.volumeId, v.phases)
     }
   }
   // Warnings in place of stops, from the end of the start on: a start at an edge is a wrong input.
   let goesOn = false
   const warnings: Array<{ -readonly [K in keyof FieldWarning]: FieldWarning[K] }> = [], sameStretch_s = 60 // xbuild:literal a warning that comes back within a minute is the same entry
-  const over = <T>(run: () => T, warned: (w: ValidityWarning) => void = () => {}): T => (goesOn ? withWarnings(warned, run) : run())
+  const met = <T>(run: () => T): ReturnType<typeof withWarnings<T>> => (goesOn ? withWarnings(run) : { value: run(), warnings: [] })
+  const over = <T>(run: () => T): T => met(run).value
+  // An accepted step's warnings wait for the scan that completes it: a long step may be cut before its end, and a stop
+  // puts the field back at its last completed scan.
+  let waiting: Array<readonly [number, ReadonlyArray<ValidityWarning>]> = []
   const logWarnings = (t_s: number, met: ReadonlyArray<ValidityWarning>) => {
-    for (const { reasonId, volumeId, subject, detail } of met) {
-      const known = warnings.findLast(w => w.reasonId === reasonId && w.volumeId === volumeId && w.subject === subject)
+    for (const { detail, ...edge } of met) {
+      const known = warnings.filter(w => sameEdge(w, edge)).at(-1)
       if (known !== undefined && t_s - known.last_s <= sameStretch_s) { known.last_s = t_s; continue }
-      const entry = { t_s, last_s: t_s, reasonId, volumeId, subject, message: detail }
+      const entry = { t_s, last_s: t_s, ...edge, message: detail }
       warnings.push(entry)
       for (const handler of handlers) handler({ kind: 'warning', ...entry })
     }
   }
   const derivative = (t_s: number, x: Float64Array, dy: Float64Array) => {
     last = { t_s, mismatches: [], states: [] }
-    const warned: ValidityWarning[] = []
-    const { mismatches, states } = collectPresenceMismatches(() => over(() => rhs(t_s, x, dy), w => { warned.push(w) }))
+    const { value: { mismatches, states }, warnings: warned } = met(() => collectPresenceMismatches(() => rhs(t_s, x, dy)))
     last = { t_s, y: Float64Array.from(x), mismatches, states, warned }
   }
   const endsOf = (j: number) => { const { c, from, to } = joined[j]!; return { from: from.portVolume(c.from.portId), to: to.portVolume(c.to.portId) } }
@@ -367,15 +373,15 @@ export const createConnectedField = (
     // per-step hook (SE-04) and the state's presence mismatches into the log (NUM-02; not in the start integration).
     accepted: (t_s, x) => {
       if (last.y === undefined || last.y.some((v, i) => v !== x[i])) derivative(t_s, x, new Float64Array(size))
-      parts.forEach(part => part.steady.accepted?.(t_s))
-      if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s); dropped.add(last.states); logAbsent(t_s) }
-      if (!starting) logWarnings(t_s, last.warned ?? [])
+      const { warnings: here } = met(() => parts.forEach(part => part.steady.accepted?.(t_s))), warned = [...last.warned ?? [], ...here]
+      if (!starting) { presence.add(last.mismatches); stateLog.add(last.states, t_s); dropped.add(last.states); logAbsent(t_s, warned) }
+      if (!starting && warned.length > 0) waiting.push([t_s, warned])
       if (!starting) for (const o of observers) o.accepted?.(t_s, x)
     },
     // TRIAL (the integrator's `trialLongStep`).
     discrete: () => { const all = platforms.map(standingOf); return { state: all.map(a => `${a.state} ${a.moving}`).join('|'), moving: all.some(a => a.moving) } },
     distances: () => platforms.flatMap(p => p.steady.distances?.() ?? []),
-    cut: (t_s, x) => { for (const o of observers) o.cut?.(t_s, x) },
+    cut: (t_s, x) => { waiting = []; for (const o of observers) o.cut?.(t_s, x) },
     // The log's evaluation is itself a read: every part's state and warm start are put back after it, so logging changes
     // no later evaluation (a run and a query of it take the same path).
     converged: (x, u) => {
@@ -467,7 +473,7 @@ export const createConnectedField = (
   let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedWith: SafetyArming | undefined
   const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
   const scan = system.scan
-  const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); completed = { t_s, y: system.state() }; for (const o of observers) o.scan?.(t_s) } }
+  const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); if (waiting.length > 0 && waiting.at(-1)![0] <= t_s) { waiting.forEach(([at, met]) => { logWarnings(at, met) }); waiting = [] } completed = { t_s, y: system.state() }; for (const o of observers) o.scan?.(t_s) } }
   const alarmIds = () => platforms.flatMap(p => p.truth().alarms.map(alarm => alarm.alarmId)).sort()
   const field: ConnectedField = {
     subsystems: platforms, fidelity: 'F2', scanPeriod_s: integrator.scanPeriod_s, properties, start, system, parts, get,
@@ -482,6 +488,7 @@ export const createConnectedField = (
       } catch (error) {
         if (!(error instanceof ValidityEvent || error instanceof UnsupportedError)) throw error
         const at = last.t_s
+        waiting = []
         system.setState(completed.y)
         derivative(completed.t_s, completed.y, new Float64Array(size)) // views and truth back at the completed scan (no law record)
         time_s = completed.t_s
@@ -515,7 +522,7 @@ export const createConnectedField = (
       if (time_s !== 0 || stopped !== undefined) refuse(`loading a saved state at ${time_s} s, after the first advance`)
       loadTraces(substances, saved.traces)
       system.setState(saved.y)
-      for (const p of parts) (p.steady.loadState ?? refuse(`loading the state of ${p.id}`))(saved.parts[p.id] as never)
+      over(() => { for (const p of parts) (p.steady.loadState ?? refuse(`loading the state of ${p.id}`))(saved.parts[p.id] as never) })
       integrator.loadState(saved.iteration)
       time_s = saved.time_s; completed = { t_s: time_s, y: system.state() }
     },
@@ -548,7 +555,7 @@ export const createConnectedField = (
       if (next.scanPeriod_s !== integrator.scanPeriod_s) refuse(`a restart onto a scan period of ${next.scanPeriod_s} s (the field scans at ${integrator.scanPeriod_s} s)`)
       const x = system.state(), takers = parts.flatMap((part, k) => (part.steady.step === undefined ? [] : [k]))
       if (takers.length !== 1) refuse(`a ${step.kind} step taken by ${takers.length} parts`)
-      parts[takers[0]!]!.steady.step!(step, slice(x, takers[0]!))
+      over(() => parts[takers[0]!]!.steady.step!(step, slice(x, takers[0]!)))
       system.setState(x)
       system.evaluate(time_s, x)
       derivative(time_s, x, new Float64Array(size))

@@ -56,23 +56,52 @@ export class ValidityEvent extends Error {
 /** The edges a run may go on over with a warning (owner, SL-223): freezing water, a line cell or vessel full of liquid, a layer
  * run empty, no gas space, and in a weir vessel the liquid over the weir that comes before a full vessel. */
 export const warnedReasons = ['aqueous-freezing', 'line-cell-liquid-full', 'layer-lost', 'gas-space-lost', 'weir-not-free', 'water-over-weir'] as const satisfies ReadonlyArray<ValidityReasonId>
-export interface ValidityWarning { readonly reasonId: ValidityReasonId; readonly volumeId?: string | undefined; /** What in the volume: a phase, a compartment, a cell. */ readonly subject: string; readonly detail: string }
-let sink: ((warning: ValidityWarning) => void) | undefined, volumeNow: string | undefined
+export interface ValidityWarning {
+  readonly reasonId: ValidityReasonId
+  readonly volumeId?: string | undefined
+  /** The valve whose throat it is; absent for what a volume holds. */
+  readonly place?: string | undefined
+  /** What in the volume: a phase, a compartment, a cell. */
+  readonly subject: string
+  readonly detail: string
+}
+const none: ReadonlyArray<ValidityWarning> = []
+let met: ValidityWarning[] | undefined, volumeNow: string | undefined // `met`: undefined where an edge stops
+/** Whether two warnings are of the same edge. */
+// spec: model/phase-properties.md#online-phase-split
+export const sameEdge = (a: Omit<ValidityWarning, 'detail'>, b: Omit<ValidityWarning, 'detail'>): boolean => a.reasonId === b.reasonId && a.volumeId === b.volumeId && a.place === b.place && a.subject === b.subject
+const meet = (warning: ValidityWarning): void => { if (!met!.some(w => sameEdge(w, warning))) met!.push(warning) }
 /** Whether the evaluation under way goes on over an edge. */
 // spec: model/phase-properties.md#online-phase-split
-export const goesOn = (): boolean => sink !== undefined
-/** Runs `run` with warnings in place of stops at `warnedReasons`; without a `warned` they stop, whatever is outside. */
+export const goesOn = (): boolean => met !== undefined
+/** Runs `run` with warnings in place of stops at `warnedReasons`, and gives the edges it met, each once. */
 // spec: model/phase-properties.md#online-phase-split
-export const withWarnings = <T>(warned: ((warning: ValidityWarning) => void) | undefined, run: () => T): T => {
-  const before = sink
-  sink = warned
-  try { return run() } finally { sink = before }
+export const withWarnings = <T>(run: () => T): { readonly value: T; readonly warnings: ReadonlyArray<ValidityWarning> } => {
+  const before = met, own: ValidityWarning[] = met = []
+  try { return { value: run(), warnings: own.length === 0 ? none : own } } finally { met = before }
 }
-/** At an edge: raises the validity event, or warns where the run goes on. The caller then returns its value at the edge. */
+/** Keeps back the edges `run` meets: a search passes states that aren't its answer, and a kept result was met before. Where
+ * edges stop, `run` stops at them as always. */
 // spec: model/phase-properties.md#online-phase-split
-export const warnOrStop = (reasonId: typeof warnedReasons[number], subject: string, detail: string): void => {
-  if (sink === undefined) throw new ValidityEvent(reasonId, detail)
-  sink({ reasonId, volumeId: volumeNow, subject, detail })
+export const holdWarnings = <T>(run: () => T): ReturnType<typeof withWarnings<T>> => (met === undefined ? { value: run(), warnings: none } : withWarnings(run))
+/** The edges kept back, met now: the first stops where edges stop. */
+// spec: model/phase-properties.md#online-phase-split
+export const replayWarnings = (warnings: ReadonlyArray<ValidityWarning>): void => {
+  for (const w of warnings) { if (met === undefined) throw new ValidityEvent(w.reasonId, w.detail, w.volumeId); meet(w) }
+}
+/** Runs `run` for a valve: the edges in its throat name it, apart from those of the volume it draws from. */
+// spec: model/phase-properties.md#online-phase-split
+export const atValve = <T>(valveTag: string, run: () => T): T => {
+  const { value, warnings } = holdWarnings(run)
+  if (warnings.length > 0) replayWarnings(warnings.map(w => ({ place: valveTag, ...w })))
+  return value
+}
+/** At an edge: raises the validity event, or warns where the run goes on. The caller then returns its value at the edge.
+ * `value`: what was found outside its range; not a number, it is a defect and stops the run whatever the setting. */
+// spec: model/phase-properties.md#online-phase-split
+export const warnOrStop = (reasonId: typeof warnedReasons[number], subject: string, detail: string, value = 0): void => {
+  if (met === undefined || Number.isNaN(value)) throw new ValidityEvent(reasonId, detail)
+  meet({ reasonId, volumeId: volumeNow, subject, detail })
 }
 
 // spec: model/phase-properties.md#online-phase-split

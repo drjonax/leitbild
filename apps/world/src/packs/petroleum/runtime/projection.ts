@@ -5,6 +5,7 @@ import type { PackRuntimeEvent } from '../../../simulation/protocol.ts'
 import type { AlarmTransition } from '../kernel/logic/alarms.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
 import type { FieldWarning } from '../scenario/connections.ts'
+import type { F2FieldEvent } from '../kernel/network/field.ts'
 import { petroleumPackId, type PlatformPackData } from '../scenario/model.ts'
 import type { RunTimeMapping } from './clock.ts'
 import { petroleumAdapterId, petroleumRuntimeId } from './ids.ts'
@@ -42,6 +43,15 @@ export const validitySignal = (simulationRunId: SimulationRunId, time: RunTimeMa
   const at = time.toRun(time_s)
   return signal(simulationRunId, at, `validity:${event.reasonId}:${at}`, `${petroleumPackId}.validity.event`, {
     reasonId: event.reasonId, message: event.detail, time_s, ...(event.volumeId === undefined ? {} : { volumeId: event.volumeId }),
+  })
+}
+
+/** An edge the kernel went on over (owner, SL-223): the values there are only roughly right. */
+// spec: interfaces/io-pack-contract.md#events-plant--io
+export const edgeSignal = (simulationRunId: SimulationRunId, time: RunTimeMapping, event: Extract<F2FieldEvent, { kind: 'warning' }>): PackRuntimeEvent => {
+  const at = time.toRun(event.t_s), { reasonId, message, volumeId, place, subject, t_s } = event
+  return signal(simulationRunId, at, ['validity', reasonId, volumeId, place, subject, 'warning', at].filter(x => x !== undefined).join(':'), `${petroleumPackId}.validity.warning`, {
+    reasonId, message, subject, time_s: t_s, ...(volumeId === undefined ? {} : { volumeId }), ...(place === undefined ? {} : { valveTag: place }),
   })
 }
 

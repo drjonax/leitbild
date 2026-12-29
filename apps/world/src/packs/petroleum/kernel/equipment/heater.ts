@@ -22,9 +22,11 @@ export const heaterOf = (heaterTag: string, pointId: string): Heater => {
   return { heaterTag, duty_W: row.duty_W }
 }
 
+/** `drawnShare`: where the layer upstream runs empty (inventory-f2.ts), the duty falls with the flow, so that no heat goes
+ * into a stream that isn't there. */
 // spec: connections/hub-inlet-and-slug-catcher.md#equations-and-validity
-export const heaterOutlet = (heater: Heater, inlet: InventoryFlow): HeaterOutlet => {
-  const duty_W = heater.duty_W
+export const heaterOutlet = (heater: Heater, inlet: InventoryFlow, drawnShare = 1): HeaterOutlet => {
+  const duty_W = heater.duty_W * drawnShare
   return { flow: { component_mol_per_s: inlet.component_mol_per_s, enthalpy_W: inlet.enthalpy_W + duty_W }, duty_W }
 }
 

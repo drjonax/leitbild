@@ -13,12 +13,12 @@ import { op01S2Gates } from '../../blocks/op01-s2-gates.ts'
 import { op01Rf1S2 } from '../../blocks/op01-rf1-s2.ts'
 import { op01TemplateParametersS2 } from '../../blocks/op01-template-parameters-s2.ts'
 import { hy4GasMassFractionSwitch, type StartBranchRecord } from '../equipment/choke.ts'
-import { setTrialDonorBlend, setTrialLowDropLimit } from '../equipment/low-drop.ts'
+import { setTrialLowDropLimit } from '../equipment/low-drop.ts'
 import type { DirectionOnlySetting } from '../equipment/valve.ts'
 import type { F0BoundaryVolumeId } from '../inventory/f2-types.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { steadySolve, type DampedNewtonSettings, type SteadinessRecord, type StartResidual } from '../network/init-f2.ts'
-import type { ConnectedField } from '../network/field.ts'
+import type { ConnectedField, FieldWarning } from '../network/field.ts'
 import { trialLongStepDefaults, type F2AdvanceReport } from '../network/integrator-f2.ts'
 import { massOf, type Segment, type SegmentBalance } from '../network/subsystem-f2.ts'
 import type { HeldHeatEntry } from '../network/train/boundary.ts'
@@ -45,6 +45,8 @@ export interface Rc47PointRun {
   readonly presenceMismatches: ReadonlyArray<PresenceMismatch>
   /** D2-39: the accepted states the gate re-flashes (the steady solve's included). */
   readonly loggedStates: ReadonlyArray<LoggedStateEntry>
+  /** The edges the run went on over (simplified settings); empty with the fine ones. */
+  readonly warnings?: ReadonlyArray<FieldWarning> | undefined
   /** D2-31: each HY-4 link's branch held through init's start integration and its gas mass fraction range there. */
   readonly startIntegration: ReadonlyArray<StartBranchRecord>
   /** D2-29 (SE-R06): the F0 train's implied heat per node at the steady state, unevaluable nodes marked. */
@@ -124,11 +126,10 @@ export const rc47Settings = (trial: F2Settings = chosen) => {
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
 export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item>; readonly online?: ReadonlyArray<boolean>; readonly mpPressureHeld?: true } = input) => {
   const trial = chosen, { cells, newton, start } = rc47Settings(trial)
-  setTrialDonorBlend(trial.blend)
   setTrialLowDropLimit(trial.lowDrop)
   const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
   const options: ConnectedFieldOptions = {
-    alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers, online: held.online, mpPressureHeld: held.mpPressureHeld, goOnWithWarnings: trial.warn === 1,
+    alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers, online: held.online, mpPressureHeld: held.mpPressureHeld, goOnWithWarnings: trial.warn === 1, donorBlend_Pa: trial.blend,
     integrator: { scanPeriod_s, stepsPerScan: 2, newton, ...(trial.step === undefined ? {} : { trialLongStep: { maximum_s: trial.step, ...trialLongStepDefaults } }) }, flash: { tolerance: flashTolerance * (trial.flash ?? 1), maxIterations: uvIterations },
   }
   return { field: fieldFromConnectedPlatforms(input.platforms, held.connections.map(c => connectionInstanceOf(c)), options), options }
@@ -197,7 +198,7 @@ export const runRc47Point = (input: Rc47PointInput, cpu_s: () => number): Rc47Po
     return { key: name, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements, label: 'lead criterion (W2-01)', boundaryLimited: true, ...(labels.length > 0 ? { labels } : {}) }
   }
   return {
-    pointId, tableSha256: options.propertyTable.sha256, presenceMismatches: field.presenceMismatches(), loggedStates: field.loggedStates(), startIntegration: field.parts.flatMap(p => p.steady.startRecords?.() ?? []), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
+    pointId, tableSha256: options.propertyTable.sha256, presenceMismatches: field.presenceMismatches(), loggedStates: field.loggedStates(), warnings: field.warnings(), startIntegration: field.parts.flatMap(p => p.steady.startRecords?.() ?? []), boundary: ['OP01.S.20VA002', 'OP01.S.27VG001'], start: field.start.residual,
     keys: [
       key('rc47FieldMassClosureError_fraction', i => i.mass_fraction, e => e === 'field'), key('rc47FieldEnergyClosureError_K', i => i.energy_K, e => e === 'field'),
       key('rc47SegmentMassClosureError_fraction', i => i.mass_fraction, e => e !== 'field'), key('rc47SegmentEnergyClosureError_K', i => i.energy_K, e => e !== 'field'),

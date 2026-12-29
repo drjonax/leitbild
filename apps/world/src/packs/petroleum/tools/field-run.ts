@@ -110,7 +110,7 @@ const substances = names.map((name, i) => ({ name, content_mol: mol0[i]!, in_mol
 const kg = (f: (i: number) => number) => names.reduce((s, _, i) => s + f(i) * M[i]!, 0)
 const longSteps = reports.reduce((a, r) => { const l = (r as { diagnostics: { longSteps?: Record<string, number> } }).diagnostics.longSteps ?? {}; for (const [k, v] of Object.entries(l)) a[k] = (a[k] ?? 0) + v; return a }, {} as Record<string, number>)
 const result = {
-  settings, from_s, to_s: field.time_s(), stop, cpu_s, partCpu_s: cpu() - cpu0, longSteps, entries,
+  settings, from_s, to_s: field.time_s(), stop, cpu_s, partCpu_s: cpu() - cpu0, longSteps, entries, warnings: field.warnings(),
   balance: {
     content_kg: kg(i => mol0[i]!), end_kg: kg(i => end.mol[i]!), in_kg: kg(i => in_mol[i]!), net_kg: kg(i => now.mol[i]!), error_kg: kg(i => end.mol[i]! - mol0[i]! - now.mol[i]!),
     content_J: J0, end_J: end.J, gross_J: in_J, net_J: now.J, error_J: end.J - J0 - now.J, substances,
@@ -121,4 +121,5 @@ if (arg('trace') !== undefined) writeFileSync(arg('trace')!, `${traced.join('\n'
 if (arg('save') !== undefined) writeFileSync(arg('save')!, serialize({ field: field.saveState(), entries, mol0, J0, mol: now.mol, J: now.J, in_mol, in_J, ends: [...ends], latched: [...latched], cpu_s } satisfies Kept))
 console.log(`${from_s} to ${field.time_s().toFixed(1)} s in ${(cpu() - cpu0).toFixed(1)} s${stop === undefined ? '' : `; STOPPED ${stop}`}; long steps ${JSON.stringify(longSteps)}`) // xbuild:literal digits shown
 console.log(`mass error ${result.balance.error_kg.toExponential(2)} kg of ${result.balance.content_kg.toFixed(0)} kg; energy error ${result.balance.error_J.toExponential(2)} J`) // xbuild:literal digits shown
+for (const w of field.warnings()) console.log(`${w.t_s.toFixed(1).padStart(8)} s  warning   ${w.reasonId} at ${w.place ?? w.volumeId}, ${w.subject}, to ${w.last_s.toFixed(1)} s: ${w.message}`) // xbuild:literal report width
 for (const e of entries) console.log(`${e.t_s.toFixed(1).padStart(8)} s  ${e.kind.padEnd(8)}  ${e.what}`) // xbuild:literal report width

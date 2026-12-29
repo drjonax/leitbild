@@ -21,7 +21,7 @@ import type { SafetyArming } from '../kernel/logic/safety-node.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { UnsupportedError } from '../kernel/unsupported.ts'
-import { compileRc47, loggedStatesOver, rc47Tables } from './run-case-rc47.ts'
+import { compileRc47, loggedStatesOver, rc47Tables, warned } from './run-case-rc47.ts'
 import { mergedDiagnostics } from './run-case-rc52.ts'
 import { cpuSeconds, type CaseOutcome } from './run-case.ts'
 
@@ -103,7 +103,7 @@ export const transientReceiptFields = (caseId: TransientCaseId, all: ReadonlyArr
       ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48 and D2-51: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary and at the run end (sampledAt_s)' } } } : {}),
       [caseId === 'RC-53' ? 'rc53' : 'rc14']: { points: runs.map(r => ({ pointId: r.pointId, simulated_s: r.simulated_s, start: r.start, valves: r.safety.valves, log: r.log, ...('trace' in r && r.trace !== undefined ? { trace: r.trace } : {}) })) },
     },
-    diagnostics: { points: all.map((r, k) => ({ pointId: r.pointId, ...(ran(r) ? { integrator: mergedDiagnostics(r.reports) } : {}), ...timing[k] })) },
+    diagnostics: { points: all.map((r, k) => ({ pointId: r.pointId, ...(ran(r) ? { integrator: mergedDiagnostics(r.reports), ...warned(r) } : {}), ...timing[k] })) },
   }
 }
 

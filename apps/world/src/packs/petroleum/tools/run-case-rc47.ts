@@ -12,6 +12,7 @@ import { op01PropertyMethodS2 } from '../blocks/op01-property-method-s2.ts'
 import { phasePropertiesTableS2Meta } from '../blocks/phase-properties-table-s2.ts'
 import { propertyDerivationBasis, propertyDerivationBasisMeta } from '../blocks/property-derivation-basis.ts'
 import { openingFlagAbove as flagAbove, type CaseReceipt } from '../gates/receipt.ts'
+import type { FieldWarning } from '../kernel/network/field.ts'
 import { stoppedPointOf, type Rc47Key, type Rc47PointInput, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
 import { hy4GasMassFractionSwitch } from '../kernel/equipment/choke.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
@@ -57,6 +58,8 @@ export const loggedStatesOver = (runs: ReadonlyArray<Pick<Rc47PointRun, 'pointId
   const states = runs.flatMap(run => run.loggedStates.map(s => ({ pointId: run.pointId, volumeId: s.volumeId, familyId: s.familyId, pressure_Pa: s.pressure_Pa, temperature_K: s.temperature_K, moleFraction_mol_per_mol: [...s.moleFraction_mol_per_mol], split: s.split.map(x => ({ ...x })), evaluations: s.evaluations, ...(s.sampledAt_s === undefined ? {} : { sampledAt_s: s.sampledAt_s }) })))
   return states.length === 0 ? {} : { loggedStates: { label: 'logged runtime states (D2-39)' as const, components: [...op01FluidBasis.require('components', 'the component order of the logged states') as ReadonlyArray<string>], output: 'presence-check.json' as const, states } }
 }
+/** A run's edges gone over (validity.ts, `warnedReasons`), for a receipt's diagnostics; nothing where it met none. */
+export const warned = (run: { readonly warnings?: ReadonlyArray<FieldWarning> | undefined }) => ((run.warnings ?? []).length > 0 ? { warnings: run.warnings } : {})
 const ran = (run: Rc47PointRun | Rc47StoppedPoint): run is Rc47PointRun => !('stopped' in run)
 
 const maxOf = (values: ReadonlyArray<number>): number => values.reduce((a, b) => Math.max(a, b), 0)
@@ -128,7 +131,7 @@ export const rc47ReceiptFields = (all: ReadonlyArray<Rc47PointRun | Rc47StoppedP
       : { pointId: run.pointId, nodeId: q.nodeId, status: q.status, streamId: q.streamId, reads: q.streamId.startsWith(`${q.nodeId}-`) ? 'outlet' as const : 'inflow' as const, reasonId: q.reasonId, detail: q.detail, pressure_Pa: q.pressure_Pa, temperature_K: q.temperature_K }))) },
     ...loggedStatesOver(runs),
     presenceMismatches: runs.flatMap(run => run.presenceMismatches.map(m => ({ pointId: run.pointId, ...m, phases: m.phases.map(x => ({ ...x })) }))),
-    diagnostics: { points: runs.map((run, k) => ({ pointId: run.pointId, integrator: run.run.report.diagnostics, perf: { simulated_s: run.run.simulated_s, wall_s: wall_s[k], cpu_s: cpu_s[k], ...run.run.report }, kernel: run.diagnostics })), stopped: stopped.map(run => ({ pointId: run.pointId, wall_s: allWall_s[all.indexOf(run)], cpu_s: allCpu_s[all.indexOf(run)] })) },
+    diagnostics: { points: runs.map((run, k) => ({ pointId: run.pointId, integrator: run.run.report.diagnostics, perf: { simulated_s: run.run.simulated_s, wall_s: wall_s[k], cpu_s: cpu_s[k], ...run.run.report }, kernel: run.diagnostics, ...warned(run) })), stopped: stopped.map(run => ({ pointId: run.pointId, wall_s: allWall_s[all.indexOf(run)], cpu_s: allCpu_s[all.indexOf(run)] })) },
   }
 }
 

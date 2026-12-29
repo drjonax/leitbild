@@ -14,11 +14,12 @@ import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { chokeTravelDerivative, createLawMonitor, createStartBranches, travelAtScan } from '../equipment/choke.ts'
 import { bracketedRoot, buildDriftTable, type DriftTable } from '../equipment/drift.ts'
 import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, switchesLaw, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type EndLink, type LineParameters, type LinkSide } from '../equipment/line.ts'
-import { lowDropLimit_Pa, trialDonorBlend_Pa, type LinkDrop } from '../equipment/low-drop.ts'
+import { lowDropLimit_Pa, type LinkDrop } from '../equipment/low-drop.ts'
 import { f2InventoryDerivative, f2StateLayout, type F2InventoryView, type InventoryFlow } from '../inventory/f2-types.ts'
 import { f2InventoryView } from '../inventory/inventory-f2.ts'
 import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
+import { atValve } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
 import type { ConnectionSubsystem, PortConnection } from './field.ts'
 import { lineStartAtArrival } from './line-start.ts'
@@ -34,7 +35,7 @@ export const createLineF2 = (config: {
   readonly itemId: string; readonly from: PortConnection['from']; readonly to: PortConnection['to']; readonly line: LineParameters; readonly cells: LineClosureInputs['cells']
   readonly volumes: { readonly from: string; readonly to: string }; readonly segments: { readonly from: Segment; readonly line: Segment; readonly to: Segment }
 }, context: F2Context): F2Connection => {
-  const { table, pointId, flash, scales } = context, { line, volumes, segments } = config
+  const { table, pointId, flash, scales, donorBlend_Pa } = context, { line, volumes, segments } = config
   const nc = components().length
   const geometry = lineGeometry(line, config.cells, lineClosureInputs)
   const lineFace = faceOf(table, line.itemId), fromFace = faceOf(table, volumes.from), toFace = faceOf(table, volumes.to)
@@ -107,13 +108,13 @@ export const createLineF2 = (config: {
     const dropOf = (a: number, b: number, shut = false): LinkDrop => ({ drop_Pa: shut ? 0 : a - b, limit_Pa: lowDropLimit_Pa() })
     last = {
       from: head.flow, to: tail.flow, sources: [head.source, tail.source], gmf: [head.gasMassFraction, tail.gasMassFraction], loss, closed, closedFrom,
-      drops: trialDonorBlend_Pa() !== undefined ? [] : [dropOf(ends.from.state.pressure_Pa, views[0]!.state.pressure_Pa, closedFrom), dropOf(views[N - 1]!.state.pressure_Pa, ends.to.state.pressure_Pa, closed)],
+      drops: donorBlend_Pa !== undefined ? [] : [dropOf(ends.from.state.pressure_Pa, views[0]!.state.pressure_Pa, closedFrom), dropOf(views[N - 1]!.state.pressure_Pa, ends.to.state.pressure_Pa, closed)],
     }
     return { from: negate(head.flow), to: tail.flow }
   }
   /** OE-15 at an end link (D2-31 holds the start integration's branch). */
   const linkFlow = (link: EndLink, a: LinkSide, b: LinkSide, travel: number, inSeries_m2?: number) =>
-    endLinkFlowEitherWay(link, a, b, travel, flash, gmf => branches.branchOf(`${link.valveTag}-link`, gmf), inSeries_m2)
+    atValve(link.valveTag, () => endLinkFlowEitherWay(link, a, b, travel, flash, gmf => branches.branchOf(`${link.valveTag}-link`, gmf), inSeries_m2, donorBlend_Pa))
   /** A link's flow times c_p of what it carries: the source's phases, a line cell's held ones (D2-71). */
   const drawnCapacity = (end: 0 | 1, flow: InventoryFlow): number => {
     const from = last.sources?.[end] ?? { state: views[N - 1]!.state, face: lineFace, donor: 'line-cell' as const }

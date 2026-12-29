@@ -17,7 +17,7 @@
 // closed → PAHH, totals, pre-trip, rise rate over PAH–PAHH against the block's, criticality, HY-4 ranges, XGL times,
 // the max over all cells, last closure to the confirmed maximum, to the stop or to the cap, logged states (D2-51),
 // the MP hold's switches (D2-66).
-import type { SavedField } from '../network/field.ts'
+import type { FieldWarning, SavedField } from '../network/field.ts'
 import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
@@ -169,6 +169,8 @@ export interface Rc14PointRun {
   readonly end?: { readonly rule: Rc14EndRule; readonly t_s: number; readonly confirmedBy: Rc14Confirmation } | undefined
   readonly log: Readonly<Record<string, unknown>>
   readonly loggedStates: ReadonlyArray<LoggedStateEntry>
+  /** The edges the run went on over (simplified settings); empty with the fine ones. */
+  readonly warnings?: ReadonlyArray<FieldWarning> | undefined
   readonly tableSha256: string
   readonly stopped?: Rc14Stop | undefined
   /** D2-68: present when the maximum is not confirmed and the last wing or master closed. */
@@ -274,7 +276,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const xv3 = valves.find(v => v.tag === 'OP01.S.20XV5003')?.closed_s
   const t90 = one(op01SignalsS2.get('signals') as ReadonlyArray<{ tagId: string; responseTime_s?: number }>, s => s.tagId === 'OP01.CG.13PT0011', 'op01-signals-s2 row OP01.CG.13PT0011').responseTime_s
   return {
-    pointId: point, keys, start: field.start.residual, reports, simulated_s, safety: { nodes, valves }, loggedStates: field.loggedStates(), tableSha256: options.propertyTable.sha256,
+    pointId: point, keys, start: field.start.residual, reports, simulated_s, safety: { nodes, valves }, loggedStates: field.loggedStates(), warnings: field.warnings(), tableSha256: options.propertyTable.sha256,
     ...(confirmed === undefined || confirmedBy === undefined ? {} : { end: { rule: endRule, t_s: confirmed, confirmedBy } }), ...(stopped === undefined ? {} : { stopped }),
     ...(confirmed === undefined && isolated !== undefined ? { trace: rc14Trace(isolated, samples) } : {}),
     phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
