@@ -2,8 +2,10 @@
 // the next (zero-order hold); lag and noise are cut (REL plan-2). Fixed binding: a tag is bound to the variable its
 // referencing key names (level, interface and oil-bay keys of 20VA001, 20VA002 and 20VA005; pressure stacks, S1 and
 // S2); any other key raises. F2 volume ids: OP01.S.20VA002 (op01-s-mp-separator's vessel at F2) and OP01.S.20VA005.
+import { op01SCoalescerStabilisation } from '../../blocks/op01-s-coalescer-stabilisation.ts'
 import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
+import { op01SLpSeparator } from '../../blocks/op01-s-lp-separator.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
 import type { ProcessValues } from '../network/subsystem.ts'
 
@@ -28,12 +30,14 @@ export interface Measurement {
   readonly loadState: (saved: ReadonlyArray<Indication>) => void
 }
 
-const vesselKey = /^(op01-s-hp-separator|op01-s-mp-separator|op01-s-hub-inlet)#(oilBayLevel|interfaceLevel|level)(AlarmLow|Normal|AlarmHigh)_m$/
+const vesselKey = /^(op01-s-hp-separator|op01-s-mp-separator|op01-s-lp-separator|op01-s-coalescer-stabilisation|op01-s-hub-inlet)#(oilBayLevel|interfaceLevel|level)(AlarmLow|Normal|AlarmHigh)_m$/
 const stackKey = /^op01-design-basis(?:-s2)?#pressureStacks(?:S2)?\[volumeId=([^\]]+)\]\.[A-Za-z]+_Pa$/
 /** The kernel volume of each vessel block: 20VA001 at F1 (its S1 id), 20VA002 and 20VA005 at F2 (instance ids). */
 const vesselVolume: Readonly<Record<string, () => string>> = {
   'op01-s-hp-separator': () => op01SHpSeparator.get('vesselTag'),
   'op01-s-mp-separator': () => `OP01.S.${op01SMpSeparator.get('vesselTag')}`,
+  'op01-s-lp-separator': () => op01SLpSeparator.get('vesselTag'),
+  'op01-s-coalescer-stabilisation': () => op01SCoalescerStabilisation.get('coalescerTag'),
   'op01-s-hub-inlet': () => op01SHubInlet.get('vesselTag'),
 }
 

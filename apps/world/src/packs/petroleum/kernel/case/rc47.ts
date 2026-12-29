@@ -20,6 +20,7 @@ import { controlNodeScanPeriodAtPin } from '../logic/inputs.ts'
 import { steadySolve, type DampedNewtonSettings, type SteadinessRecord, type StartResidual } from '../network/init-f2.ts'
 import type { ConnectedField, FieldWarning } from '../network/field.ts'
 import { trialLongStepDefaults, type F2AdvanceReport } from '../network/integrator-f2.ts'
+import type { SeparationChoice } from '../network/silvia/separation.ts'
 import { massOf, type Segment, type SegmentBalance } from '../network/subsystem-f2.ts'
 import type { HeldHeatEntry } from '../network/train/boundary.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
@@ -129,12 +130,12 @@ export const rc47Settings = (trial: F2Settings = chosen) => {
 export const settingsAt = (pointId: string): F2Settings => { const { halfLine, ...whole } = chosen; return pointId === 'RC-48' && halfLine === 1 ? whole : chosen }
 /** The connected field at a point with plan-RC-47's numerical settings: the case's run and the Run's runtime build it alike. */
 // spec: model/reference-cases.md#rc-47-field-and-segment-closure
-export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item>; readonly online?: ReadonlyArray<boolean>; readonly mpPressureHeld?: true } = input) => {
+export const connectedFieldAt = (input: Rc47PointInput, held: { readonly producers?: number; readonly connections: ReadonlyArray<Item>; readonly online?: ReadonlyArray<boolean>; readonly mpPressureHeld?: true; readonly separation?: SeparationChoice | undefined } = input) => {
   const trial = settingsAt(input.pointId), { cells, newton, start } = rc47Settings(trial)
   setTrialLowDropLimit(trial.lowDrop)
   const table = loadPropertyTableS2(), scanPeriod_s = controlNodeScanPeriodAtPin()
   const options: ConnectedFieldOptions = {
-    alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers, online: held.online, mpPressureHeld: held.mpPressureHeld, goOnWithWarnings: trial.warn === 1, donorBlend_Pa: trial.blend,
+    alarmIds: input.alarmIds, propertyTable: table, pointId: input.pointId, cells, start, producers: held.producers, online: held.online, mpPressureHeld: held.mpPressureHeld, separation: held.separation, goOnWithWarnings: trial.warn === 1, donorBlend_Pa: trial.blend,
     integrator: { scanPeriod_s, stepsPerScan: 2, newton, ...(trial.step === undefined ? {} : { trialLongStep: { maximum_s: trial.step, ...trialLongStepDefaults } }) }, flash: { tolerance: flashTolerance * (trial.flash ?? 1), maxIterations: uvIterations },
   }
   return { field: fieldFromConnectedPlatforms(input.platforms, held.connections.map(c => connectionInstanceOf(c)), options), options }

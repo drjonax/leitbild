@@ -54,14 +54,14 @@ export const withFailures = (measurement: Measurement): ArmableMeasurement => {
   }
 }
 
-const tripKey = /^(op01-s-mp-separator#|op01-s-hub-inlet#)(oilBayLevel|interfaceLevel|level)Trip(?:Low|High)_m$/
-const stackKey = /^op01-design-basis-s2#pressureStacksS2\[volumeId=[^\]]+\]\.trip(?:Low|High)Pressure_Pa$/
+const tripKey = /^(op01-s-hp-separator#|op01-s-mp-separator#|op01-s-lp-separator#|op01-s-coalescer-stabilisation#|op01-s-hub-inlet#)(oilBayLevel|interfaceLevel|level)Trip(?:Low|High)_m$/
+const stackKey = /^op01-design-basis(?:-s2#pressureStacksS2|#pressureStacks)\[volumeId=[^\]]+\]\.trip(?:Low|High)Pressure_Pa$/
 
 /** Whether `tripBindingOf` binds `limit` (an F2 volume's trip key; the part's truth may still lack the variable). */
 // spec: interfaces/signal-register.md#measurements-and-states
 export const tripBindable = (limit: string): boolean => stackKey.test(limit) || tripKey.test(limit)
 
-/** A safety-node transmitter's binding by its row's `limit`: a 20VA005 or 20VA002 trip key, or an S2 pressure stack
+/** A safety-node transmitter's binding by its row's `limit`: a separation or slug-catcher vessel's trip key, or a pressure stack
  * (the line's: its first cell from the `from` end, 13PT0011, Q-PLAN14-2 (a)). Any other key is refused. */
 // spec: interfaces/signal-register.md#measurements-and-states
 // spec: connections/multiphase-pipeline.md#measurement-control-and-failure

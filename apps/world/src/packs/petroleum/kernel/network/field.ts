@@ -482,7 +482,7 @@ export const createConnectedField = (
   let time_s = 0, stopped: ValidityEvent | UnsupportedError | undefined, completed = { t_s: 0, y: system.state() }, armedWith: SafetyArming | undefined
   const get = (plantId: string) => platforms.find(p => p.plantId === plantId) ?? refuse(`no platform ${plantId} in this field`)
   const scan = system.scan
-  const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); if (waiting.length > 0 && waiting.at(-1)![0] <= t_s) { waiting.forEach(([at, met]) => { logWarnings(at, met) }); waiting = [] } endWarnings(t_s); completed = { t_s, y: system.state() }; for (const o of observers) o.scan?.(t_s) } }
+  const run: SteadySystem = { ...system, scan: t_s => { scan(t_s); for (const part of parts) { const own = part.steady.warnings?.() ?? []; if (own.length > 0) logWarnings(t_s, own) } if (waiting.length > 0 && waiting.at(-1)![0] <= t_s) { waiting.forEach(([at, met]) => { logWarnings(at, met) }); waiting = [] } endWarnings(t_s); completed = { t_s, y: system.state() }; for (const o of observers) o.scan?.(t_s) } }
   const alarmIds = () => platforms.flatMap(p => p.truth().alarms.map(alarm => alarm.alarmId)).sort()
   const field: ConnectedField = {
     subsystems: platforms, fidelity: 'F2', scanPeriod_s: integrator.scanPeriod_s, properties, start, system, parts, get,

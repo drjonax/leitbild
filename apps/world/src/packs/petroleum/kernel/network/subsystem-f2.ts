@@ -1,6 +1,7 @@
 // F2 parts of the connected field (NUM, case-RC-47 join): what every F2 platform and connection gives the field beyond
 // its port interface (the steady solve's hooks, the pattern, the segment balance) and shared helpers. The Carl-Gustaf
 // platform is in subsystem-f2-cg.ts (split for RC-14).
+import type { ValidityWarning } from '../properties/validity.ts'
 import type { LinkDrop } from '../equipment/low-drop.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
@@ -77,6 +78,8 @@ export interface F2Steady {
   readonly valveRecords?: (() => ValveRecords) | undefined
   /** TRIAL (the integrator's `trialLongStep`): what the part's logic and on/off valves stand at, where `safety` doesn't say. */
   readonly discrete?: (() => { readonly state: string; readonly moving: boolean }) | undefined
+  /** Edges a part met and went on over in the scans since the last call: a part that steps in its scan has no accepted step. */
+  readonly warnings?: (() => ReadonlyArray<ValidityWarning>) | undefined
   /** TRIAL (`trialLongStep`): each limit the part's alarms and shutdown nodes read, with the variable's true value now. */
   readonly distances?: (() => ReadonlyArray<LimitDistance>) | undefined
   /** D2-31: init's start integration on or off (HY-4 links keep their t = 0 branch while on), and the links' records. */

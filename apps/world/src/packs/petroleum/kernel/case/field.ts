@@ -28,6 +28,8 @@ import { f2Scales } from '../network/subsystem-f2.ts'
 import { createCarlGustafF2 } from '../network/subsystem-f2-cg.ts'
 import { createLineF2 } from '../network/subsystem-f2-line.ts'
 import { createSilviaF2 } from '../network/subsystem-f2-silvia.ts'
+import { createSilviaParts } from '../network/subsystem-f2-silvia-parts.ts'
+import type { SeparationChoice } from '../network/silvia/separation.ts'
 import { silviaFeedAt } from '../network/subsystem-f2-silvia-held.ts'
 import { lineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline.ts'
@@ -165,6 +167,8 @@ export interface ConnectedFieldOptions {
   readonly online?: ReadonlyArray<boolean> | undefined
   /** RC-52 (D2-40): 20VA002's p held in the run, the MP gas draw the unknown (`MP p held (W2-23)`); D2-17's held rate otherwise. */
   readonly mpPressureHeld?: true | undefined
+  /** Silvia's separation as joined parts, each in the version chosen; absent, her one detailed separator and steady train. */
+  readonly separation?: SeparationChoice | undefined
   /** The simplified settings' width of the line's end links, Pa (`F2Context`); the page's law otherwise. */
   readonly donorBlend_Pa?: number | undefined
   /** The run goes on with a warning at the edges of `warnedReasons` (validity.ts); it stops there otherwise. */
@@ -219,8 +223,9 @@ export const fieldFromConnectedPlatforms = (platforms: ReadonlyArray<PlatformIns
   const onLine = options.online?.filter(on => on).length ?? producers
   const context = { table, pointId: options.pointId, flash: options.flash, scales: f2Scales(table, options.pointId, onLine, silviaFeed), donorBlend_Pa: options.donorBlend_Pa }
   const ports = (p: PlatformInstance) => p.ports.map(port => ({ ...portOf(port), ...(port.feed === undefined ? {} : { at: { kind: 'node' as const, id: silviaFeed.node } }) }))
-  const carlGustaf = createCarlGustafF2({ plantId: cg.plantId, ports: ports(cg), producers, online: options.online, alarms: f2AlarmsOf(options.alarmIds, 'carl-gustaf') }, context)
-  const hub = createSilviaF2({ plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, feed, mpPressureHeld: options.mpPressureHeld, alarms: f2AlarmsOf(options.alarmIds, 'silvia') }, context)
+  const carlGustaf = createCarlGustafF2({ plantId: cg.plantId, ports: ports(cg), producers, online: options.online, alarms: f2AlarmsOf(options.alarmIds, 'carl-gustaf', options.separation !== undefined) }, context)
+  const at = { plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, alarms: f2AlarmsOf(options.alarmIds, 'silvia', options.separation !== undefined) }
+  const hub = options.separation === undefined ? createSilviaF2({ ...at, feed, mpPressureHeld: options.mpPressureHeld }, context) : createSilviaParts({ ...at, fieldLifePoint: feed.fieldLifePoint, separation: options.separation }, { table, field: context })
   const lineF2 = createLineF2({ itemId: item.itemId, from: { plantId: cg.plantId, portId: item.from.portIds[0]! }, to: { plantId: silvia.plantId, portId: item.to.portIds[0]! }, line, cells: options.cells,
     volumes: { from: 'OP01.CG.production-manifold', to: 'OP01.S.20VA005' }, segments: { from: 'cg-topsides', line: 'interfield-line', to: 'hub-inlet-train' } }, context)
   return createConnectedField([carlGustaf, hub], [lineF2], { integrator: createBdf2Integrator(options.integrator), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId: options.pointId, start: options.start, goOnWithWarnings: options.goOnWithWarnings })

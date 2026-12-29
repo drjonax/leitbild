@@ -14,7 +14,7 @@ export type Calculated<T> = T | typeof notCalculated
 
 export const phases = ['gas', 'oil', 'water'] as const
 export type Phase = typeof phases[number]
-export type PhaseValues = Readonly<Record<Phase, number>>
+export type PhaseValues<T = number> = Readonly<Record<Phase, T>>
 
 /** A stream between two parts. `sets`: the end whose part computes the flow (a valve's part, or a pump's downstream). */
 export interface StreamConnection { readonly id: string; readonly from: string; readonly to: string; readonly sets: 'from' | 'to' }
@@ -61,7 +61,8 @@ export interface SilviaPart {
   readonly nozzles: (y: Float64Array) => Nozzles
   /** The flows of the connections it sets. `read`: the signals of `tags.reads`. */
   readonly streams: (nozzles: Nozzles, read: (tag: string) => number) => Streams
-  readonly derivative: (streams: Streams, dy: Float64Array) => void
+  /** `y`: its slice, the one the streams were found from. */
+  readonly derivative: (streams: Streams, dy: Float64Array, y: Float64Array) => void
   readonly value: (y: Float64Array, tag: string) => number
   /** Every tag of `gives` and `notCalculated`; `load` takes what any part of the same id saved. */
   readonly save: () => ReadonlyArray<SavedValue>
@@ -148,7 +149,7 @@ export const joinParts = (parts: ReadonlyArray<SilviaPart>, signal: { readonly h
   return {
     size, state, read, has: tag => giver.has(tag),
     setState: y => parts.forEach((part, k) => part.setState(slice(y, k))),
-    derivative: (y, dy) => { const streams = flows(y); parts.forEach((part, k) => part.derivative(streams, slice(dy, k))) },
+    derivative: (y, dy) => { const streams = flows(y); parts.forEach((part, k) => part.derivative(streams, slice(dy, k), slice(y, k))) },
     streams: () => flows(state()),
     mass_kg: () => parts.reduce((sum, part) => sum + part.massTags.reduce((n, tag) => n + read(tag), 0), 0),
     save: () => Object.fromEntries(parts.map(part => [part.partId, part.save()])),

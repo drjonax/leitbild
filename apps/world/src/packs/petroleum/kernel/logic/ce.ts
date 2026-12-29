@@ -8,9 +8,8 @@ import { op01CeCross } from '../../blocks/op01-ce-cross.ts'
 import { op01CeS2 } from '../../blocks/op01-ce-s2.ts'
 import { op01CeS5 } from '../../blocks/op01-ce-s5.ts'
 import { op01CgPower } from '../../blocks/op01-cg-power.ts'
-import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
-import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
+import { referenceValue } from '../network/subsystem-f2-silvia-held.ts'
 import { unsupported } from '../unsupported.ts'
 import { tripBindable, tripBindingOf } from '../measurement/injection.ts'
 import type { VariableId } from '../measurement/measurement.ts'
@@ -109,19 +108,7 @@ const nodeOf = (row: CeRow): string | undefined => /\[nodeId=([^\]]+)\]$/.exec(r
 const effectTemplates = new Set(['LB', 'SB', 'SBV', 'SBE', 'KB'])
 const effectTerminals = new Set(['X', 'LSL', 'LSH'])
 const tripConditions = new Set<string>(['PAHH', 'PALL', 'LAHH', 'LALL', 'TAHH'])
-const vesselKey = /^(op01-s-hub-inlet|op01-s-mp-separator)#(\w+_m)$/
-const stackS2Key = /^op01-design-basis-s2#pressureStacksS2\[volumeId=([^\]]+)\]\.(\w+_Pa)$/
 const stackS1Key = /^op01-design-basis#pressureStacks\[volumeId=([^\]]+)\]\./
-
-/** The value a bound row's `limit` names (op01-s-hub-inlet, op01-s-mp-separator, op01-design-basis-s2's S2 stacks). */
-const limitValue = (limit: string): number => {
-  const vessel = vesselKey.exec(limit)
-  const stack = stackS2Key.exec(limit)
-  const stacks = op01DesignBasisS2.get('pressureStacksS2') as ReadonlyArray<Readonly<Record<string, unknown>>>
-  const block = vessel?.[1] === 'op01-s-mp-separator' ? op01SMpSeparator : op01SHubInlet
-  const value = vessel !== null ? block.require(vessel[2] as never, limit) : stack !== null ? one(stacks, item => item.volumeId === stack[1], `pressure stack ${stack[1]}`)[stack[2]!] : undefined
-  return typeof value === 'number' ? value : unsupported('code-logic', `ce.ts: the limit ${limit} (absent or not a number)`)
-}
 
 /** The rows whose `logicNode` names `nodeId`, from the three C&E blocks, in matrix order. */
 // spec: safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix
@@ -188,13 +175,15 @@ export const s2BindingOf = (fidelity: PartFidelity): BindingResolver => row => {
   }
   if (condition === 'TAHH' && limit.startsWith('op01-s-hub-inlet#')) return { kind: 'not-evaluated', reason: `${tag}: no element temperature is computed (PH flash parked)`, label: 'heater element TSHH not evaluated (REL plan-rc53)' }
   if (stackS1Key.exec(limit)?.[1] === op01SMpSeparator.get('vesselTag')) {
+    const live = `pressure.OP01.S.${op01SMpSeparator.get('vesselTag')}` as const // the separation as parts: the vessel's own gas volume
+    if (!fidelity.mpPressureHeld && fidelity.computes(live)) return { kind: 'indication', tag, variableId: live, condition: condition as TripCondition, limit_si: referenceValue(limit), label: row.voting === '1oo1' ? undefined : 'MooN on one indication (no channel faults)' }
     if (!fidelity.mpPressureHeld) return unsupported('code-logic', `ce.ts: ${row.causeId} with MP p live (the binding waits on CR-43)`)
     return { kind: 'not-evaluated', reason: `${limit}: MP p held at its set point (D2-40)`, label: 'MP p held (W2-23)', boundaryLimited: true }
   }
   const variableId = tripBindable(limit) ? tripBindingOf(tag, limit).variableId : undefined
   if (variableId === undefined || !fidelity.computes(variableId)) return { kind: 'not-evaluated', reason: `${limit}: ${variableId ?? 'no variable'} not in the part's truth (F0)`, label: 'F0 initiator not evaluated (Q2)' }
   const label = row.voting === '1oo1' ? undefined : 'MooN on one indication (no channel faults)' as const
-  return { kind: 'indication', tag, variableId, condition: condition as TripCondition, limit_si: limitValue(limit), label }
+  return { kind: 'indication', tag, variableId, condition: condition as TripCondition, limit_si: referenceValue(limit), label }
 }
 
 /** Compile a node: each row through `resolve`; refused (`unsupported`) if a row is on another node, or an effect's

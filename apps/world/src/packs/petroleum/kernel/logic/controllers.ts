@@ -26,6 +26,7 @@ export interface ControllerState {
 }
 
 export interface SplitRangeLeg {
+  /** A valve, or the loop that a leg to a machine cascades to. */
   readonly valveTag: string
   readonly outputStart_fraction: number
   readonly outputEnd_fraction: number
@@ -79,8 +80,9 @@ export const levelLoop = (element: Readonly<Record<string, unknown>>, variableId
   const legs: ReadonlyArray<SplitRangeLeg> = structure === 'single'
     ? manipulated.length === 1 ? [{ valveTag: manipulated[0]!, outputStart_fraction: outputLow, outputEnd_fraction: outputHigh }] : need('manipulatedTags', () => false)
     : need<ReadonlyArray<Record<string, unknown>>>('splitRange', Array.isArray).map(leg => {
-      if (typeof leg.valveTag !== 'string' || !isNumber(leg.outputStart_fraction) || !isNumber(leg.outputEnd_fraction)) return need('splitRange', () => false)
-      return { valveTag: leg.valveTag, outputStart_fraction: leg.outputStart_fraction as number, outputEnd_fraction: leg.outputEnd_fraction as number }
+      const valveTag = leg.valveTag ?? leg.cascadeToLoopTag // a leg to a machine's own loop: its demand, as a valve's
+      if (typeof valveTag !== 'string' || !isNumber(leg.outputStart_fraction) || !isNumber(leg.outputEnd_fraction)) return need('splitRange', () => false)
+      return { valveTag, outputStart_fraction: leg.outputStart_fraction as number, outputEnd_fraction: leg.outputEnd_fraction as number }
     })
   return {
     loopTag, variableId, legs,

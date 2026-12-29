@@ -52,6 +52,8 @@ const volumes: Readonly<Record<PlatformTemplate, ReadonlyArray<string>>> = {
   silvia: ['OP01.S.20VA005', 'OP01.S.20VA002'],
   'carl-gustaf': ['OP01.CG.production-manifold', 'OP01.C.rf1-multiphase-pipeline'], // the line's transmitter is Carl-Gustaf's 13PT0011
 }
+/** With the separation as joined parts (network/silvia/separation.ts), those it computes besides. */
+const separationVolumes = ['20VA001', '20VA003', '20VA004', '20PA001A']
 const warnings: ReadonlySet<string> = new Set(['LAH', 'LAL', 'PAH', 'PAL', 'FAL', 'TAL'])
 const trips: ReadonlySet<string> = new Set(['PAHH', 'PALL', 'LAHH', 'LALL'])
 const levelLb = /\.LB\.(PSD|ESD|APS)$/
@@ -82,26 +84,26 @@ const statuses: ReadonlySet<string> = new Set(['status-true', 'equipment-fault',
 
 /** The alarm records of a platform's F2 equipment. A trip's alarm counts only where the safety nodes can run its cause
  * (its row in op01-ce or op01-ce-s2, its limit bound), so that no alarm tells of an action that no node takes: 20VA002's
- * PAHH is left out while its row is not evaluated (`MP p held (W2-23)`). */
+ * PAHH is left out while its row is not evaluated (`MP p held (W2-23)`). `separation`: with the separation as parts. */
 // spec: control/master-alarm-database.md#selected-values
-export const f2AlarmRecords = (template: PlatformTemplate): ReadonlyArray<AlarmRecord> => liveAlarmsAtPin().filter(record => {
+export const f2AlarmRecords = (template: PlatformTemplate, separation = false): ReadonlyArray<AlarmRecord> => liveAlarmsAtPin().filter(record => {
   const { tag, condition = '', limit, candidateFrom = '' } = record
   if (statuses.has(condition)) return onPlatform(template, record.alarmId) && statusOf(record) !== undefined
   if (tag === undefined || !onPlatform(template, tag)) return false
   if (condition === 'shutdown') return levelLb.test(tag)
-  if (limit === undefined || !(warnings.has(condition) || trips.has(condition) && /^op01-ce(-s2)?#causes\[/.test(String(candidateFrom)) && tripBindable(limit))) return false
+  if (limit === undefined || !(warnings.has(condition) || trips.has(condition) && (separation || !limit.startsWith('op01-design-basis#')) && /^op01-ce(-s2)?#causes\[/.test(String(candidateFrom)) && tripBindable(limit))) return false
   const variableId = variableOf(tag, limit)
-  return variableId !== undefined && volumes[template].includes(volumeOf(variableId))
+  return variableId !== undefined && [...volumes[template], ...(separation && template === 'silvia' ? separationVolumes : [])].includes(volumeOf(variableId))
 })
 /** Every alarm id a connected field at F2 can carry, Carl-Gustaf's first. */
 // spec: control/master-alarm-database.md#selected-values
-export const f2AlarmIds = (): ReadonlyArray<string> => (['carl-gustaf', 'silvia'] as const).flatMap(template => f2AlarmRecords(template).map(record => record.alarmId))
+export const f2AlarmIds = (separation = false): ReadonlyArray<string> => (['carl-gustaf', 'silvia'] as const).flatMap(template => f2AlarmRecords(template, separation).map(record => record.alarmId))
 /** A platform's records among the chosen `alarmIds`; an id that no F2 platform can raise is refused. */
 // spec: control/master-alarm-database.md#selected-values
-export const f2AlarmsOf = (alarmIds: ReadonlyArray<string>, template: PlatformTemplate): ReadonlyArray<AlarmRecord> => {
-  const strange = alarmIds.filter(id => !f2AlarmIds().includes(id))
+export const f2AlarmsOf = (alarmIds: ReadonlyArray<string>, template: PlatformTemplate, separation = false): ReadonlyArray<AlarmRecord> => {
+  const strange = alarmIds.filter(id => !f2AlarmIds(separation).includes(id))
   if (strange.length > 0) return unsupported('a later case', `alarms ${strange.join(', ')} at F2 (not on equipment in F2, or not evaluated there)`)
-  return f2AlarmRecords(template).filter(record => alarmIds.includes(record.alarmId))
+  return f2AlarmRecords(template, separation).filter(record => alarmIds.includes(record.alarmId))
 }
 
 const pointOf = (record: AlarmRecord): StatefulAlarmPoint => {
