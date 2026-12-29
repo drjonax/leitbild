@@ -1,6 +1,6 @@
 // A platform's final elements and safety arming at F2 (PRC/FA, valves lane, xbuild 2026-12-12-s2; interfaces §11–§14).
-// The on/off elements a platform models (Silvia: 20XV5001/5002/5003; Carl-Gustaf: each producer's master and wing,
-// instance tags) and Silvia's heater, as the safety node's `FinalElementPort`: a demand arrives at its release scan, at
+// The on/off elements a platform models (Silvia: 20XV5001 to 5004 and 5007; Carl-Gustaf: 13XV0010 and each producer's
+// master and wing, instance tags) and Silvia's heater, as the safety node's `FinalElementPort`: a demand arrives at its release scan, at
 // the instant the platform is scanning (`at`), and moves the element by its fail action (on-off-valve.ts) or trips the
 // heater (latched); the first demand per tag is kept (SP-05). The process reads an element at the last scan instant,
 // held to the next (outputs held, OE E-3): closed means travel 0 there, so the link carries nothing from that scan on,
@@ -8,7 +8,7 @@
 // expansion, SV-04): a pattern, or a tag the platform does not model, is not modelled here and the node refuses it
 // unless logic-only (SP-01). Arming: the node's share of the arming is `armingOn`'s alone (SV-01), the transmitters
 // bound are `tripBindingsOf` under the part's fidelity (SV-02), on one measurement its loops read too (SV-07).
-import { onOffClosed, onOffCommand, onOffRecord, onOffValveOf, onOffXgl, assertWholeStroke, type OnOffState, type OnOffValve, type OnOffValveRecord } from '../equipment/on-off-valve.ts'
+import { onOffCoefficient, onOffCommand, onOffRecord, onOffTravel, onOffValveOf, onOffXgl, assertWholeStroke, type OnOffState, type OnOffValve, type OnOffValveRecord } from '../equipment/on-off-valve.ts'
 import type { HeaterTrip } from '../equipment/heater.ts'
 import type { PartFidelity } from '../logic/ce.ts'
 import type { FinalElementRecord, PlatformTemplate } from '../logic/levels.ts'
@@ -22,6 +22,9 @@ export interface PlatformElements {
   readonly port: FinalElementPort
   /** Travel 0 at the last scan instant (held to the next); every element is open before any demand. */
   readonly closed: (tag: string) => boolean
+  /** Travel, and C f(h) in the element's link, at the last scan instant. */
+  readonly travel: (tag: string) => number
+  readonly coefficient_m2: (tag: string) => number
   readonly heaterTrip: () => HeaterTrip
   /** The scan instant the platform is scanning (before its safety nodes release their demands at it). */
   readonly at: (t_s: number) => void
@@ -34,7 +37,7 @@ export interface PlatformElements {
   readonly saveState: () => SavedElements
   readonly loadState: (saved: SavedElements) => void
 }
-export interface SavedElements { readonly states: Map<string, OnOffState>; readonly trip: HeaterTrip; readonly now: number; readonly shut: Set<string> }
+export interface SavedElements { readonly states: Map<string, OnOffState>; readonly trip: HeaterTrip; readonly now: number }
 
 /** The on/off elements `valveTags` (and the heater `heaterTag`, Silvia), all open and running at t = 0. The port answers
  * and takes demands only at the instant the platform is at (`now`); any other instant refuses (SV-03). */
@@ -43,8 +46,9 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
   const valves = new Map<string, OnOffValve>(valveTags.map(tag => [tag, onOffValveOf(tag)]))
   for (const v of valves.values()) assertWholeStroke(v, scanPeriod_s)
   let states = new Map<string, OnOffState>(valveTags.map(tag => [tag, { travelAtCommand: 1, command: 'open', at_s: 0 }]))
-  let trip: HeaterTrip = { heaterTag: heaterTag ?? 'none' }, now = 0, shut = new Set<string>()
+  let trip: HeaterTrip = { heaterTag: heaterTag ?? 'none' }, now = 0
   const valveOf = (tag: string) => valves.get(tag) ?? unsupported('a later case', `${tag} is not an on/off element of this platform`)
+  const travel = (tag: string) => onOffTravel(valveOf(tag), states.get(tag)!, now)
   const atNow = (what: string, t_s: number) => { if (t_s !== now) unsupported('code-logic', `${what} at ${t_s} s while the platform scans at ${now} s`) }
   const port: FinalElementPort = {
     models: tag => tag === heaterTag || valves.has(tag),
@@ -55,8 +59,9 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
         if (trip.trippedAt_s === undefined) trip = { heaterTag: tag, trippedAt_s: at_s }
         return
       }
-      if (action !== 'close') unsupported('code-logic', `a ${action} demand on the on/off valve ${tag}`)
-      if (states.get(tag)?.command !== 'closed') states.set(tag, onOffCommand(valveOf(tag), states.get(tag)!, 'de-energise', at_s))
+      if (action === 'trip') unsupported('code-logic', `a ${action} demand on the on/off valve ${tag}`)
+      const valve = valveOf(tag), to = action === 'close' ? 'closed' : 'open'
+      if (states.get(tag)!.command !== to) states.set(tag, onOffCommand(valve, states.get(tag)!, (valve.failAction === 'fail-open') === (to === 'open') ? 'de-energise' : 'energise', at_s))
     },
     status: (terminal, t_s) => {
       atNow(`the status ${terminal}`, t_s)
@@ -70,14 +75,17 @@ export const createPlatformElements = (valveTags: ReadonlyArray<string>, heaterT
   }
   return {
     port,
-    closed: tag => shut.has(tag),
+    closed: tag => travel(tag) === 0,
+    travel,
+    coefficient_m2: tag => onOffCoefficient(valveOf(tag), travel(tag)),
     heaterTrip: () => (heaterTag === undefined ? unsupported('a later case', 'a heater on this platform') : trip),
-    at: t_s => { now = t_s; shut = new Set([...valves.values()].filter(v => onOffClosed(v, states.get(v.tag)!, t_s)).map(v => v.tag)) },
+    at: t_s => { now = t_s },
     now: () => now,
     valves: () => [...valves.values()].map(v => onOffRecord(v, states.get(v.tag)!)),
-    saveState: () => ({ states, trip, now, shut }),
-    loadState: s => { ({ states, trip, now, shut } = s) },
-    keep: () => { const saved = { states: new Map(states), trip, now, shut: new Set(shut) }; return () => { ({ trip, now } = saved); states = new Map(saved.states); shut = new Set(saved.shut) } },
+    saveState: () => ({ states, trip, now }),
+    // An element the saved state doesn't name keeps its own (a state saved before it was modelled).
+    loadState: s => { ({ trip, now } = s); states = new Map([...states, ...s.states]) },
+    keep: () => { const saved = { states: new Map(states), trip, now }; return () => { ({ trip, now } = saved); states = new Map(saved.states) } },
   }
 }
 

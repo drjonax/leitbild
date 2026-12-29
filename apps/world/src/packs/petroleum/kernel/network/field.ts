@@ -148,9 +148,12 @@ export const createField = (
 // edge as a pressure or a rate: a flow at either edge comes from the pressures on both sides of the link.
 
 /** A platform's state behind a connected port at the current evaluation: never a set point. */
-/** `portValve` (interfaces-rc53): the platform's on/off valve at the port (20XV5003 at Silvia's inlet), owned by the
- * platform; the connection's end link reads only `open` (closed: zero flow at any Δp, no law evaluated). */
-export interface PortVolumeState { readonly plantId: string; readonly portId: string; readonly volumeId: string; readonly state: FlashState; readonly portValve?: { readonly valveTag: string; readonly open: boolean } | undefined }
+/** `portValve` (interfaces-rc53): the platform's on/off valve at the port (13XV0010 at Carl-Gustaf's outlet, 20XV5003 at
+ * Silvia's inlet), owned by the platform; the connection's end link reads it (closed: zero flow at any Δp, no law
+ * evaluated). `lineValve`: one of the platform's that sits inside the connection (20XV5004). */
+export interface PortVolumeState { readonly plantId: string; readonly portId: string; readonly volumeId: string; readonly state: FlashState; readonly portValve?: PortValve | undefined; readonly lineValve?: PortValve | undefined }
+/** An on/off valve as a connection reads it: travel and C f(h) at the last scan. */
+export interface PortValve { readonly valveTag: string; readonly open: boolean; readonly travel_fraction?: number | undefined; readonly coefficient_m2?: number | undefined }
 
 /** An F2 platform subsystem: a `PlatformSubsystem` whose ports expose live volumes and take link flows. */
 export interface ConnectedPlatform extends PlatformSubsystem {
@@ -280,13 +283,14 @@ export const createConnectedField = (
     const { mismatches, states } = collectPresenceMismatches(() => rhs(t_s, x, dy))
     last = { t_s, y: Float64Array.from(x), mismatches, states }
   }
+  const endsOf = (j: number) => { const { c, from, to } = joined[j]!; return { from: from.portVolume(c.from.portId), to: to.portVolume(c.to.portId) } }
   const rhs = (t_s: number, x: Float64Array, dy: Float64Array) => {
     const xs = parts.map((_, k) => slice(x, k)), dys = parts.map((_, k) => slice(dy, k))
     platforms.forEach((p, k) => p.evaluate(t_s, xs[k]!))
     const inflows = platforms.map(() => new Map<string, InventoryFlow>())
     joined.forEach(({ c, from, to }, j) => {
       const k = platforms.length + j
-      const flows = c.derivative(t_s, xs[k]!, { from: from.portVolume(c.from.portId), to: to.portVolume(c.to.portId) }, dys[k]!)
+      const flows = c.derivative(t_s, xs[k]!, endsOf(j), dys[k]!)
       inflows[platforms.indexOf(from)]!.set(c.from.portId, flows.from)
       inflows[platforms.indexOf(to)]!.set(c.to.portId, flows.to)
     })
@@ -323,11 +327,11 @@ export const createConnectedField = (
       try { system.steadyResidual(x, u, new Float64Array(size + openings.length)); presence.add(last.mismatches); stateLog.add(last.states) } finally { restores.forEach(r => r()); y = saved.y; last = saved.last }
     },
     evaluate: (t_s, x) => { platforms.forEach((p, k) => p.evaluate(t_s, slice(x, k))); connections.forEach((c, j) => c.evaluate(t_s, slice(x, platforms.length + j))) },
-    // The platforms' logic, then each part's travels that reach a stop at this scan (E-2).
+    // The platforms' logic, then what comes to rest at this scan (E-2).
     scan: t_s => {
       platforms.forEach(p => p.scan(t_s, () => {}))
       const x = Float64Array.from(y)
-      parts.forEach((part, k) => part.steady.rest?.(slice(x, k)))
+      parts.forEach((part, k) => part.steady.rest?.(slice(x, k), k < platforms.length ? undefined : endsOf(k - platforms.length)))
       if (x.some((v, i) => v !== y[i])) system.setState(x)
     },
     pattern: () => pattern,

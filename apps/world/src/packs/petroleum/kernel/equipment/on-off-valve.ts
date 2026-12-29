@@ -1,18 +1,19 @@
 // The on/off valve element (TS; interface by SE, xbuild 2026-12-12-s2, unit `interfaces-rc53`; owner Q-PLAN53-4 (a),
-// REL plan-rc53-rc13-rc14). 20XV5001, 20XV5002, 20XV5003 (op01-s-hub-inlet#shutdownValves) and each producer's wing
-// and master (op01-cg-trees-chokes#valves, per-well tags expanded): no flowCoefficientMax_m2 is used (W2-47). Travel is
-// a closed-form function of time from the last command (a ramp at the stroke rate, from the travel at the command),
-// not a state of y. The element adds no resistance while travel > 0; at travel 0 it is closed: zero flow at any Δp, no
-// flow law evaluated. Commands leave a safety node at a scan and every stroke is a whole number of scan periods (the
-// guard), so travel 0 falls on a scan instant, where the integrator already restarts (BDF1, history discarded): no
-// E-2 location (re-parked to the first stop off the grid). De-energise closes; energise, fail-open and the opening ramp
-// are parked (REL valves-rc53: no case resets, every row is fail-closed). XGL from travel; XGH cut.
+// REL plan-rc53-rc13-rc14): the hub-inlet shutdown valves (op01-s-hub-inlet#shutdownValves, op01-s-esd-segments-s5), the
+// departing ESD valve and each producer's wing and master (op01-cg-trees-chokes#valves, per-well tags expanded). Travel
+// is a closed-form function of time from the last command (a ramp at the stroke rate towards the commanded end, from the
+// travel at the command), not a state of y. The process reads it at the last scan and holds it to the next: at travel 0
+// the element is closed, zero flow at any Δp, no flow law evaluated; above 0 its C f(h) enters its link's series
+// (`onOffCoefficient`). Commands leave at a scan and a full stroke is a whole number of scan periods (the guard), so a
+// full stroke ends on a scan, where the integrator already restarts (BDF1, history discarded); a reversed one is read at
+// the scan after its end. De-energise drives to the fail end, energise away from it. XGL from travel; XGH cut.
 import { op01CgTreesChokes } from '../../blocks/op01-cg-trees-chokes.ts'
 import { op01SEsdSegmentsS5 } from '../../blocks/op01-s-esd-segments-s5.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
 import { unsupported } from '../unsupported.ts'
+import { inherentCharacteristic } from './choke.ts'
 
-export const onOffLabel = 'on-off without C (Q-PLAN53-4)'
+export const onOffLabel = 'on-off without C (Q-PLAN53-4)' // the receipts' label; the travel, and so the keys, still take no C
 
 export type FailAction = 'fail-closed' | 'fail-open' | 'fail-in-place'
 
@@ -23,15 +24,20 @@ export interface OnOffValve {
   readonly strokeTimeOpen_s: number
   readonly strokeTimeClose_s: number
   readonly failAction: FailAction
+  readonly characteristic: string
+  /** Absent on 20XV5007's row: that valve adds no resistance while open. */
+  readonly flowCoefficientMax_m2?: number | undefined
   readonly limitSwitchClosedTravel_fraction?: number | undefined
   readonly label: typeof onOffLabel
 }
 
+/** Where the last command sends the valve; `held`: a valve that fails in place and has lost its signal. */
+export type OnOffCommand = 'open' | 'closed' | 'held'
 /** The element's discrete state: the travel at the last command, the command and its instant (a release scan). */
-export interface OnOffState { readonly travelAtCommand: number; readonly command: 'open' | 'closed'; readonly at_s: number }
+export interface OnOffState { readonly travelAtCommand: number; readonly command: OnOffCommand; readonly at_s: number }
 
 /** A valve's record for the receipt and the case measures (closed-form instants, not scan-quantised). */
-export interface OnOffValveRecord { readonly tag: string; readonly command: 'open' | 'closed'; readonly commanded_s?: number | undefined; readonly closed_s?: number | undefined; readonly xgl_s?: number | undefined; readonly label: typeof onOffLabel }
+export interface OnOffValveRecord { readonly tag: string; readonly command: OnOffCommand; readonly commanded_s?: number | undefined; readonly opened_s?: number | undefined; readonly closed_s?: number | undefined; readonly xgl_s?: number | undefined; readonly label: typeof onOffLabel }
 
 // Grid instants (k × scan) and command + stroke are two roundings of one instant: they agree within this slack.
 const gridSlack = 1e-9 // xbuild:literal numerical: relative float slack on grid instants, not a plant value
@@ -50,8 +56,8 @@ export const onOffValveOf = (tag: string): OnOffValve => {
   const row = rows[0]!
   const stroke = (key: string): number => typeof row[key] === 'number' && row[key] > 0 ? row[key] : unsupported('code-on-off-valve', `${tag}.${key} (absent or not positive)`)
   const failAction = failActions.find(f => f === row.failAction) ?? unsupported('code-on-off-valve', `${tag}.failAction ${String(row.failAction)}`)
-  const xgl = row.limitSwitchClosedTravel_fraction
-  return { tag, strokeTimeOpen_s: stroke('strokeTimeOpen_s'), strokeTimeClose_s: stroke('strokeTimeClose_s'), failAction, limitSwitchClosedTravel_fraction: typeof xgl === 'number' ? xgl : undefined, label: onOffLabel }
+  const xgl = row.limitSwitchClosedTravel_fraction, C = row.flowCoefficientMax_m2
+  return { tag, strokeTimeOpen_s: stroke('strokeTimeOpen_s'), strokeTimeClose_s: stroke('strokeTimeClose_s'), failAction, characteristic: String(row.characteristic), flowCoefficientMax_m2: typeof C === 'number' ? C : undefined, limitSwitchClosedTravel_fraction: typeof xgl === 'number' ? xgl : undefined, label: onOffLabel }
 }
 
 /** The guard: each stroke time is a whole number of `scanPeriod_s` (within floating-point slack), else `unsupported`
@@ -64,26 +70,35 @@ export const assertWholeStroke = (valve: OnOffValve, scanPeriod_s: number): void
   }
 }
 
-/** De-energise (a safety-node demand) moves a fail-closed valve to closed. Parked (REL valves-rc53): `energise` (no
- * case resets), a fail-open element (every on/off row is fail-closed) and with them the opening ramp. A fail action
- * that is not a travel end (`fail-in-place`) cannot take a close demand: refused. */
+/** De-energise (a safety-node demand, or the signal lost) sends the valve to its fail end, or holds it where it is when it
+ * fails in place; energise sends it to the other end. A valve under way turns at once, from the travel it has. */
 // spec: model/valves-and-actuators.md#fail-position
+// spec: model/valves-and-actuators.md#onoff-valves
 export const onOffCommand = (valve: OnOffValve, state: OnOffState, demand: 'de-energise' | 'energise', at_s: number): OnOffState => {
-  if (demand === 'energise') unsupported('a later case (reset)', `energising ${valve.tag} (parked, REL valves-rc53)`)
-  if (valve.failAction === 'fail-in-place') unsupported('code-on-off-valve', `a close demand on ${valve.tag}, which fails in place`)
-  if (valve.failAction === 'fail-open') unsupported('a later case (a fail-open element)', `de-energising ${valve.tag} (parked, REL valves-rc53)`)
-  return { travelAtCommand: onOffTravel(valve, state, at_s), command: 'closed', at_s }
+  if (demand === 'energise' && valve.failAction === 'fail-in-place') unsupported('code-on-off-valve', `energising ${valve.tag}, which fails in place: neither end is its energised one`)
+  const command = valve.failAction === 'fail-in-place' ? 'held' : (valve.failAction === 'fail-open') === (demand === 'de-energise') ? 'open' : 'closed'
+  return { travelAtCommand: onOffTravel(valve, state, at_s), command, at_s }
 }
 
-/** Travel at `t_s`: held while open (opening ramp parked); after a close, the stroke rate from `travelAtCommand`, and 0
- * from the closed-form end of stroke within the grid slack, so a closure on t_k = k · scanPeriod_s reads closed there (SP-08). */
+/** Travel at `t_s`: from `travelAtCommand` at the stroke rate of the commanded direction, and exactly at the end from the
+ * closed-form end of stroke within the grid slack, so a closure on t_k = k · scanPeriod_s reads closed there (SP-08). */
 // spec: model/valves-and-actuators.md#onoff-valves
 export const onOffTravel = (valve: OnOffValve, state: OnOffState, t_s: number): number => {
   if (!(t_s >= state.at_s)) unsupported('code-on-off-valve', `the travel of ${valve.tag} at ${t_s} s, before its command at ${state.at_s} s`)
-  if (state.command === 'open') return state.travelAtCommand
-  const end = endOfStroke(valve, state, 0)
-  return t_s >= end - gridSlack * Math.max(1, end) ? 0 : state.travelAtCommand - (t_s - state.at_s) / valve.strokeTimeClose_s
+  if (state.command === 'held') return state.travelAtCommand
+  const to = state.command === 'open' ? 1 : 0
+  if (reached(instantOf(valve, state, to), t_s)) return to
+  return state.command === 'open' ? state.travelAtCommand + (t_s - state.at_s) / valve.strokeTimeOpen_s : state.travelAtCommand - (t_s - state.at_s) / valve.strokeTimeClose_s
 }
+
+/** C f(h) of the element in its link's 1/C² sum, m2; Infinity (no resistance) for a row without a coefficient. */
+// spec: model/valves-and-actuators.md#series-links
+export const onOffCoefficient = (valve: OnOffValve, travel_fraction: number): number =>
+  valve.flowCoefficientMax_m2 === undefined ? Infinity : valve.flowCoefficientMax_m2 * inherentCharacteristic(valve.characteristic, travel_fraction)
+
+/** C_link / C of a valve of coefficient `C_m2` with `inSeries_m2` in its line (1/C² sum). */
+// spec: model/valves-and-actuators.md#series-links
+export const seriesShare = (C_m2: number, inSeries_m2: number): number => (1 + (C_m2 / inSeries_m2) ** 2) ** (-1 / 2)
 
 /** Closed (travel exactly 0): the link carries zero flow and no law is evaluated. */
 // spec: model/operating-equations.md#events-at-choke-and-valve-closure
@@ -92,20 +107,23 @@ export const onOffClosed = (valve: OnOffValve, state: OnOffState, t_s: number): 
 /** The closed limit switch (`<tag>.BCL`): travel ≤ `limitSwitchClosedTravel_fraction`; a valve without XGL refuses. */
 // spec: model/valves-and-actuators.md#switches
 export const onOffXgl = (valve: OnOffValve, state: OnOffState, t_s: number): boolean => {
-  const end = endOfStroke(valve, state, xglFraction(valve))
-  return state.command === 'closed' ? t_s >= end - gridSlack * Math.max(1, end) : onOffTravel(valve, state, t_s) <= xglFraction(valve)
+  const travel = xglFraction(valve)
+  return state.command === 'closed' ? reached(instantOf(valve, state, travel), t_s) : onOffTravel(valve, state, t_s) <= travel
 }
 
-/** The record: the closed-form instants of travel 0 and XGL after the last close command. */
+/** The record: the closed-form instants after the last command of travel 0 and XGL, or of travel 1. */
 // spec: model/valves-and-actuators.md#switches
 export const onOffRecord = (valve: OnOffValve, state: OnOffState): OnOffValveRecord => {
   const base: OnOffValveRecord = { tag: valve.tag, command: state.command, label: onOffLabel }
-  if (state.command === 'open') return base
+  if (state.command === 'held') return { ...base, commanded_s: state.at_s }
+  if (state.command === 'open') return state.travelAtCommand === 1 ? base : { ...base, commanded_s: state.at_s, opened_s: instantOf(valve, state, 1) }
   const xgl = valve.limitSwitchClosedTravel_fraction
-  return { ...base, commanded_s: state.at_s, closed_s: endOfStroke(valve, state, 0), xgl_s: xgl === undefined ? undefined : endOfStroke(valve, state, xgl) }
+  return { ...base, commanded_s: state.at_s, closed_s: instantOf(valve, state, 0), xgl_s: xgl === undefined ? undefined : instantOf(valve, state, xgl) }
 }
 
-/** The instant a close command brings travel to `travel` (the command instant if already there). */
-const endOfStroke = (valve: OnOffValve, state: OnOffState, travel: number): number => state.at_s + Math.max(0, state.travelAtCommand - travel) * valve.strokeTimeClose_s
+/** The instant the last command brings travel to `travel` (the command instant if it is there or past it already). */
+const instantOf = (valve: OnOffValve, state: OnOffState, travel: number): number =>
+  state.at_s + (state.command === 'open' ? Math.max(0, travel - state.travelAtCommand) * valve.strokeTimeOpen_s : Math.max(0, state.travelAtCommand - travel) * valve.strokeTimeClose_s)
+const reached = (instant_s: number, t_s: number): boolean => t_s >= instant_s - gridSlack * Math.max(1, instant_s)
 
 const xglFraction = (valve: OnOffValve): number => valve.limitSwitchClosedTravel_fraction ?? unsupported('code-on-off-valve', `the XGL of ${valve.tag} (no closed limit switch on its row)`)

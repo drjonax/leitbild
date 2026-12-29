@@ -2,7 +2,7 @@
 // manifold (one `manifold` inventory) fed by its producers through their chokes (algebraic wells, one travel state per
 // choke), its port `prod-out` the manifold itself. Nothing crosses its port as a pressure or a rate: the connection's
 // end link takes the manifold's live state. Armed (interfaces §11–§13, plan-RC-14): each producer's master and wing
-// (13XV0002/0003-P{nn}) are on/off elements; a producer with either at travel 0 at a scan has no source from that scan
+// (13XV0002/0003-P{nn}) and the departing ESD valve 13XV0010 (the end link's own valve) are on/off elements; a producer with either at travel 0 at a scan has no source from that scan
 // on (its choke law is not evaluated; its travel keeps its demand, as an off-line producer). Logged per scan while
 // armed: each producer's criticality margin x − x_cap (W2-39 evidence); a HY-4 crossing at a choke stops the run (D2-15,
 // D2-54).
@@ -50,7 +50,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
   // scans before `arm`, and until then no element moves.
   const treeTag = (service: string) => String(op01CgTreesChokes.get('valves').find(v => v.service === service)?.tag ?? unsupported('a later case', `op01-cg-trees-chokes#valves[service=${service}]`))
   const isolation = wells.map(w => ['master', 'wing'].map(service => `OP01.CG.${treeTag(service).replace('{nn}', w.wellId.slice(-2))}`))
-  const scanPeriod_s = controlNodeScanPeriodAtPin(), elements = createPlatformElements(isolation.flat(), undefined, scanPeriod_s)
+  const scanPeriod_s = controlNodeScanPeriodAtPin(), esdv = `OP01.CG.${treeTag('departing-esdv')}`, elements = createPlatformElements([...isolation.flat(), esdv], undefined, scanPeriod_s)
   let armed: { readonly truth: ProcessValues; readonly measurement: Measurement; readonly safety: PlatformSafety } | undefined
   let margins = new Map<string, { minimum_fraction: number; lost_s?: number | undefined }>()
   /** x − x_cap at a producer's choke (x_cap: F_γ x_T capped by the HEM critical ratio on the gas form, that ratio on HEM). */
@@ -143,7 +143,7 @@ export const createCarlGustafF2 = (config: { readonly plantId: string; readonly 
     setState: y => { held = Float64Array.from(y) },
     evaluate: (_, y) => { evaluate(y); points.forEach((p, j) => branches.record(chokes[active[j]!]!.tag, gasMassFractionAt(p))) },
     derivative: () => { throw new Error('unsupported: an F2 platform takes its derivative through portDerivative') },
-    portVolume: portId => (portId === prodOut.portId && view !== undefined ? portStateOf(plantId, portId, view) : unsupportedPort(plantId, portId)),
+    portVolume: portId => (portId === prodOut.portId && view !== undefined ? { ...portStateOf(plantId, portId, view), portValve: { valveTag: esdv, open: !elements.closed(esdv), travel_fraction: elements.travel(esdv) } } : unsupportedPort(plantId, portId)),
     portDerivative,
     scan: t_s => {
       scans++; points.forEach((p, j) => monitor.record(chokes[active[j]!]!.tag, gasMassFractionAt(p), scans))

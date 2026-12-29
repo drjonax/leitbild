@@ -1,6 +1,7 @@
 // The interfield line as the connection subsystem of an F2 field (NUM, case-RC-47 join). N pipe-cell inventories,
 // one W_f state per face (OE-14), the arrival valve 20HV5001's travel (the end link it sits in belongs to the line);
-// the departing ESD valve is open and carries no state. Per right-hand side: the cells' UV solves, the face fluxes and
+// the on/off valves (13XV0010 at the departure, 20XV5003 in series at the arrival, 20XV5004 at the riser top) belong to
+// the platforms and carry no state here. Per right-hand side: the cells' UV solves, the face fluxes and
 // momentum (equipment/line.ts, HY-7 by drift.ts), OE-16 heat loss, and the two OE-15 end links against the live port
 // volumes the field passes in: what the line returns is the flow into each platform, never a pressure or a rate set
 // at a platform edge. The (a) drift table is built once, at the point. The end links search no HEM critical ratio
@@ -63,9 +64,12 @@ export const createLineF2 = (config: {
   const scanPeriod_s = controlNodeScanPeriodAtPin()
   const hvTravel = travelValve('OP01.S.20HV5001', hvRow), monitor = createLawMonitor(), branches = createStartBranches()
   const target = arrival.pressure_Pa
+  const noFlow = { flow: emptyFlow(nc), gasMassFraction: NaN, source: undefined }
+  // 20XV5004 sits between Silvia's riser and the topsides spool.
+  const valveFace = N - config.cells.spoolSilvia - 1
   let views: F2InventoryView[] = [], guesses = geometry.cells.map(() => ({ pressure_Pa: NaN, temperature_K: NaN }))
   let startManifold: FlashState | undefined, demand = NaN, donors = new Int8Array(2 * geometry.faces.length), scans = 0, y0 = new Float64Array(layout.size), shut = false // 20HV5001 at rest shut at the last scan
-  let last: { from: InventoryFlow; to: InventoryFlow; sources: readonly [LinkSide, LinkSide | undefined] | undefined; gmf: [number, number]; loss: number; closed?: boolean; drops: ReadonlyArray<LinkDrop> } = { from: emptyFlow(nc), to: emptyFlow(nc), sources: undefined, gmf: [NaN, NaN], loss: 0, drops: [] }
+  let last: { from: InventoryFlow; to: InventoryFlow; sources: readonly [LinkSide | undefined, LinkSide | undefined] | undefined; gmf: [number, number]; loss: number; closed?: boolean; closedFrom?: boolean; drops: ReadonlyArray<LinkDrop> } = { from: emptyFlow(nc), to: emptyFlow(nc), sources: undefined, gmf: [NaN, NaN], loss: 0, drops: [] }
   const evaluate = (y: Float64Array) => {
     views = layout.inventories.map((inv, k) => f2InventoryView(inv, y, lineFace, guesses[k]!, flash))
     guesses = views.map(v => ({ pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K }))
@@ -75,19 +79,22 @@ export const createLineF2 = (config: {
     const into: InventoryFlow[][] = views.map(() => [])
     geometry.faces.forEach((face, f) => {
       const [a, b] = [views[f]!.state, views[f + 1]!.state], W = y[layout.faces[f]!.offset]!
+      const valve = f === valveFace ? ends.to.lineValve : undefined
+      if (valve?.open === false) { dy[layout.faces[f]!.offset] = 0; return } // a wall: W = 0 (`rest`) and held
       const flux = faceFlux(face, geometry, a, b, W, drift)
       for (const part of [flux.gas, flux.liquid]) { into[f + 1]!.push(part); into[f]!.push(negate(part)) }
       donors[2 * f] = flux.donor.convective === 'from' ? 1 : -1
       donors[2 * f + 1] = flux.donor.drift === 'from' ? 1 : -1
-      dy[layout.faces[f]!.offset] = faceMomentumDerivative(face, geometry, a, b, W, drift)
+      dy[layout.faces[f]!.offset] = faceMomentumDerivative(face, geometry, a, b, W, drift, valve?.coefficient_m2)
     })
     let loss = 0
     geometry.cells.forEach((cell, k) => { const q = cellHeatLoss(geometry, cell, views[k]!.state.temperature_K); loss += q; into[k]!.push({ component_mol_per_s: new Float64Array(nc), enthalpy_W: -q }) })
     const cellSide = (k: number): LinkSide => ({ state: views[k]!.state, face: lineFace, donor: 'line-cell' })
-    const head = linkFlow(links.from, { state: ends.from.state, face: fromFace, donor: 'vessel' }, cellSide(0), 1)
-    // interfaces §12: the platform's port valve (20XV5003) closed: zero flow at any Δp, no law evaluated.
+    // interfaces §12: a platform's port valve (13XV0010, 20XV5003) closed: zero flow at any Δp, no law evaluated.
+    const closedFrom = ends.from.portValve?.open === false
+    const head = closedFrom ? noFlow : linkFlow(links.from, { state: ends.from.state, face: fromFace, donor: 'vessel' }, cellSide(0), ends.from.portValve?.travel_fraction ?? 1)
     const closed = ends.to.portValve?.open === false || shut
-    const tail = closed ? { flow: emptyFlow(nc), gasMassFraction: NaN, source: undefined } : linkFlow(links.to, cellSide(N - 1), { state: ends.to.state, face: toFace, donor: 'vessel' }, y[hv]!)
+    const tail = closed ? noFlow : linkFlow(links.to, cellSide(N - 1), { state: ends.to.state, face: toFace, donor: 'vessel' }, y[hv]!, ends.to.portValve?.coefficient_m2)
     into[0]!.push(head.flow)
     into[N - 1]!.push(negate(tail.flow))
     layout.inventories.forEach((inv, k) => f2InventoryDerivative(inv, into[k]!, dy))
@@ -95,14 +102,14 @@ export const createLineF2 = (config: {
     // CR-50's Newton rule reads each link's difference; a closed link keeps its place with none.
     const dropOf = (a: number, b: number, shut = false): LinkDrop => ({ drop_Pa: shut ? 0 : a - b, limit_Pa: lowDropLimit_Pa() })
     last = {
-      from: head.flow, to: tail.flow, sources: [head.source, tail.source], gmf: [head.gasMassFraction, tail.gasMassFraction], loss, closed,
-      drops: [dropOf(ends.from.state.pressure_Pa, views[0]!.state.pressure_Pa), dropOf(views[N - 1]!.state.pressure_Pa, ends.to.state.pressure_Pa, closed)],
+      from: head.flow, to: tail.flow, sources: [head.source, tail.source], gmf: [head.gasMassFraction, tail.gasMassFraction], loss, closed, closedFrom,
+      drops: [dropOf(ends.from.state.pressure_Pa, views[0]!.state.pressure_Pa, closedFrom), dropOf(views[N - 1]!.state.pressure_Pa, ends.to.state.pressure_Pa, closed)],
     }
     return { from: negate(head.flow), to: tail.flow }
   }
   /** OE-15 at an end link (D2-31 holds the start integration's branch). */
-  const linkFlow = (link: EndLink, a: LinkSide, b: LinkSide, travel: number) =>
-    endLinkFlowEitherWay(link, a, b, travel, flash, gmf => branches.branchOf(`${link.valveTag}-link`, gmf))
+  const linkFlow = (link: EndLink, a: LinkSide, b: LinkSide, travel: number, inSeries_m2?: number) =>
+    endLinkFlowEitherWay(link, a, b, travel, flash, gmf => branches.branchOf(`${link.valveTag}-link`, gmf), inSeries_m2)
   /** A link's flow times c_p of what it carries: the source's phases, a line cell's held ones (D2-71). */
   const drawnCapacity = (end: 0 | 1, flow: InventoryFlow): number => {
     const from = last.sources?.[end] ?? { state: views[N - 1]!.state, face: lineFace, donor: 'line-cell' as const }
@@ -115,7 +122,7 @@ export const createLineF2 = (config: {
   const blocks: PatternBlock[] = [[hv, hv + 1, hv, hv + 1], [...cell(N - 1), hv, hv + 1]]
   geometry.cells.forEach((_, k) => { for (const j of [k - 1, k, k + 1]) if (j >= 0 && j < N) blocks.push([...cell(k), ...cell(j)]); for (const f of [k - 1, k]) if (f >= 0 && f < N - 1) blocks.push([...cell(k), faceAt(f), faceAt(f) + 1]) })
   geometry.faces.forEach((_, f) => { blocks.push([faceAt(f), faceAt(f) + 1, cell(f)[0], cell(f + 1)[1]], [faceAt(f), faceAt(f) + 1, faceAt(f), faceAt(f) + 1]) })
-  const lineState = () => ({ guesses, demand, donors, scans, gmf: last.gmf, closed: last.closed ?? false, monitor: monitor.saveState() })
+  const lineState = () => ({ guesses, demand, donors, scans, gmf: last.gmf, closed: last.closed ?? false, closedFrom: last.closedFrom ?? false, monitor: monitor.saveState() })
   const steady: F2Steady = {
     inventories: layout.inventories,
     openings: [{ valveTag: 'OP01.S.20HV5001', target: { kind: 'pressure', volumeId: geometry.cells[N - 1]!.cellId, ref: `op01-field-hot-reference#fieldStreams[streamId=line-arrival,pointId=${pointId}].pressure_Pa` } }],
@@ -176,7 +183,10 @@ export const createLineF2 = (config: {
       ],
       heats: [{ segment: segments.line, label: 'OE-16 heat loss to sea', W: -last.loss }],
     }),
-    rest: y => { y[hv] = travelAtScan(hvTravel, demand, y[hv]!, scanPeriod_s) },
+    rest: (y, ends) => {
+      y[hv] = travelAtScan(hvTravel, demand, y[hv]!, scanPeriod_s)
+      if (ends?.to.lineValve?.open === false) y[layout.faces[valveFace]!.offset] = 0
+    },
     endStops: y => travelStops(['OP01.S.20HV5001'], [hv], y),
     started: () => {},
     setSteady: () => {},
@@ -192,7 +202,7 @@ export const createLineF2 = (config: {
     loadState: (s: ReturnType<typeof lineState>) => {
       ;({ demand, donors, scans } = s)
       monitor.loadState(s.monitor)
-      last = { ...last, gmf: s.gmf, closed: s.closed }
+      last = { ...last, gmf: s.gmf, closed: s.closed, closedFrom: s.closedFrom }
       guesses = s.guesses; evaluate(y0); guesses = s.guesses
     },
     startPorts: () => (startManifold === undefined ? [] : [{ side: 'from' as const, state: startManifold }]),
@@ -207,8 +217,8 @@ export const createLineF2 = (config: {
       evaluate(y)
       // D2-15's case record counts the case only (its scans from the case's start); the start integration's range is
       // D2-31's record.
-      if (!branches.active()) { scans++; monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans, switchesLaw(links.from)); if (last.closed !== true) monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans, switchesLaw(links.to)) }
-      branches.record(`${links.from.valveTag}-link`, last.gmf[0]); if (last.closed !== true) branches.record(`${links.to.valveTag}-link`, last.gmf[1])
+      if (!branches.active()) { scans++; if (last.closedFrom !== true) monitor.record(`${links.from.valveTag}-link`, last.gmf[0], scans, switchesLaw(links.from)); if (last.closed !== true) monitor.record(`${links.to.valveTag}-link`, last.gmf[1], scans, switchesLaw(links.to)) }
+      if (last.closedFrom !== true) branches.record(`${links.from.valveTag}-link`, last.gmf[0]); if (last.closed !== true) branches.record(`${links.to.valveTag}-link`, last.gmf[1])
     },
     truth: () => ({
       cells: views.map(v => ({ cellId: v.volumeId, pressure_Pa: v.state.pressure_Pa, temperature_K: v.state.temperature_K, gasVolumeFraction: v.state.gasVolumeFraction })),
