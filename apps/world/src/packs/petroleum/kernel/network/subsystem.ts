@@ -58,7 +58,8 @@ export interface LoopTruth { readonly loopTag: string; readonly variableId: Vari
 /** F2: a valve as the platform holds it: its travel, the last order to an on/off valve, what its limit switches say, whether
  * it is on its way, its fault, and the latched shutdowns that hold it. `flow`: said of an open blowdown or drain valve, through
  * which the model lets nothing pass, so that a pressure that stays up isn't read as a failed blowdown. */
-export interface ValveTruth { readonly tag: string; readonly travel_fraction: number; readonly command?: string | undefined; readonly feedback?: 'open' | 'closed' | 'between' | undefined; readonly moving?: boolean | undefined; readonly fault?: ValveFault | undefined; readonly heldBy?: ReadonlyArray<string> | undefined; readonly flow?: 'not-calculated' | undefined }
+export interface ValveTruth { readonly tag: string; readonly travel_fraction: number; readonly command?: string | undefined; readonly feedback?: 'open' | 'closed' | 'between' | undefined; readonly moving?: boolean | undefined; readonly fault?: ValveFault | undefined; readonly heldBy?: ReadonlyArray<string> | undefined; readonly flow?: 'not-calculated' | undefined
+  /** Through an open blowdown valve, where it is calculated, and the volume it empties. */ readonly flow_kg_per_s?: number | undefined; readonly empties?: string | undefined }
 /** `variableId`: the variable the alarm watches; `limit` is in its `unit` (`quantityOf`, HF-14). */
 export interface AlarmTruth {
   readonly alarmId: string; readonly tag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly direction: 'high' | 'low'

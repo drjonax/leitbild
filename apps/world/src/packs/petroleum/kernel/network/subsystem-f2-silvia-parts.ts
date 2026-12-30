@@ -109,6 +109,11 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
   const secondIn: Readonly<Record<string, string>> = { 'travel.20XV1001': 'travel.OP01.S.20XV1006', 'travel.20XV2001': 'travel.OP01.S.20XV2006' }
   const joined = joinParts(built.parts, { has: id => signalOf(id) !== undefined, read: id => Math.min(signalOf(id)!, ...(secondIn[id] === undefined ? [] : [signalOf(secondIn[id]!)!])) })
   const hub = field === undefined || inletPortId === undefined ? undefined : createHubInlet({ field, fieldLifePoint, inletPortId, elements, driven: tag => faults.demand(tag, demands.get(tag) ?? NaN), separator_Pa: () => joined.read(`pressure.${mp}`) })
+  // What a blowdown gives is shown once its valve has let gas out, and stays shown; before that a shut-in section's pressure
+  // isn't calculated (its machine runs), and a separator's temperature is held.
+  const start_kg = new Map(built.sections.filter(s => s.trapped).map(s => [s.volumeId, joined.read(`gasMass.${s.volumeId}`)] as const))
+  const opened = (s: typeof built.sections[number]) => elements.travel(s.valveTag) > 0 || (s.trapped ? joined.read(`gasMass.${s.volumeId}`) !== start_kg.get(s.volumeId) : joined.read(`wallTemperature.${s.volumeId}`) !== joined.read(`temperature.${s.volumeId}`))
+  const emptying = (tag: string) => { const s = built.sections.find(at => at.valveTag === tag); return s === undefined ? undefined : { flow_kg_per_s: joined.read(`flow.${tag}`), empties: s.volumeId } }
   const psvs = reliefValves.map(v => ({ ...v, variableId: `pressure.${v.vessel === '20VA002' ? mp : v.vessel}` as VariableId }))
 
   const values: ProcessValues = {
@@ -243,7 +248,8 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
     warnings: () => { const out = met; met = []; return out },
     loadJumps: () => jumps,
   }
-  const shown = [...(hub === undefined ? [] : (['pressure', 'level', 'interfaceLevel'] as const).map(kind => `${kind}.${hub.volumeId}`)), ...built.parts.flatMap(p => p.tags.gives).filter(tag => /^(pressure|level|interfaceLevel|oilBayLevel|temperature|volumeFlow|flow)\./.test(tag))]
+  const gives = [...(hub === undefined ? [] : (['pressure', 'level', 'interfaceLevel'] as const).map(kind => `${kind}.${hub.volumeId}`)), ...built.parts.flatMap(p => p.tags.gives).filter(tag => /^(pressure|level|interfaceLevel|oilBayLevel|temperature|wallTemperature|volumeFlow|flow)\./.test(tag))] as ReadonlyArray<VariableId>
+  const ofSection = new Map(built.sections.flatMap(s => [...(s.trapped ? ['pressure'] : []), 'temperature', 'wallTemperature'].map(kind => [`${kind}.${s.volumeId}`, s] as const).concat([[`flow.${s.valveTag}`, s]])))
   const portValve = (valveTag: string) => ({ valveTag, open: !elements.closed(valveTag), coefficient_m2: elements.coefficient_m2(valveTag) }), inlet = [xvIn, hipps1, hipps2]
   return {
     plantId, process: 'silvia-hub-f2', ports: config.ports, size: hub?.size ?? 0, steady, values,
@@ -273,15 +279,18 @@ export const createSilviaParts = (config: SilviaPartsConfig, context: { readonly
       elements.supervise()
       operator.scan(t_s, { indication: measurement.read, conflict: elements.conflicts, latch: tag => armed?.safety.latch(tag), cause: id => armed?.safety.cause(id) === true, given }, emit)
     },
-    truth: () => ({
+    truth: () => {
+      const shown = ofSection.size === 0 ? gives : gives.filter(id => { const s = ofSection.get(id); return s === undefined || opened(s) })
+      return {
       pressures_Pa: Object.fromEntries(shown.filter(id => id.startsWith('pressure.') && (hub?.view() !== undefined || joined.has(id))).map(id => [volumeOf(id as VariableId), values.read(id)])),
       values: hub !== undefined && hub.view() === undefined ? [] : shown.map(id => variableValue(id as VariableId, values.read(id))),
       loops: loops.map((l, k) => ({ loopTag: l.loopTag, variableId: l.variableId, volumeId: volumeOf(l.variableId), unit: String(rows[k]!.unit), rangeLow: l.setPointRangeLow_si, rangeHigh: l.setPointRangeHigh_si, setPoint: controllers?.[k]?.setPoint ?? setPoints[k]!, ...(controllers?.[k]?.externalSetPoint === undefined ? {} : { externalSetPoint: controllers[k]!.externalSetPoint }), mode: controllers?.[k]?.mode ?? 'auto', output_fraction: controllers?.[k]?.output ?? 0 })),
-      valves: [...(hub === undefined ? [] : hubValves), ...valves.keys()].map((tag): ReturnType<typeof elementTruths>[number] => ({ tag, travel_fraction: values.read(`travel.${tag}`) })).concat(inletChoke === undefined ? [] : [{ tag: inletChoke.valveTag, travel_fraction: inletChoke.travel() }], psvs.map(({ tag }) => ({ tag, travel_fraction: Number(relieving.has(tag)), command: relieving.has(tag) ? 'open' : 'closed' })), elementTruths(elements, holding)),
+      valves: [...(hub === undefined ? [] : hubValves), ...valves.keys()].map((tag): ReturnType<typeof elementTruths>[number] => ({ tag, travel_fraction: values.read(`travel.${tag}`) })).concat(inletChoke === undefined ? [] : [{ tag: inletChoke.valveTag, travel_fraction: inletChoke.travel() }], psvs.map(({ tag }) => ({ tag, travel_fraction: Number(relieving.has(tag)), command: relieving.has(tag) ? 'open' : 'closed' })), elementTruths(elements, holding, emptying)),
       shutdowns: shutdownTruths(armed?.safety.shutdown),
       drives: [{ tag: heaterTag, running: elements.heaterTrip().trippedAt_s === undefined, heldBy: holding(heaterTag) }, ...[...machines, ...pumps].map(tag => ({ tag, running: !stopped.has(tag), heldBy: holding(tag) }))],
       alarms: alarms.truth(),
-    }),
+      }
+    },
     ...f2Idle(plantId), write: operator.write, fault: faults.command, acknowledge: operator.acknowledge,
   }
 }

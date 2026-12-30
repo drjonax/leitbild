@@ -3,7 +3,7 @@
 // settings can be compared. A long run goes in parts: `--save` writes the end, `--from` goes on there.
 // Usage (from apps/world): bun run src/packs/petroleum/tools/field-run.ts --until <s> [--arming rc14|healthy]
 //   [--settings <name or values>] [--from <file>] [--save <file>] [--out <json>] [--trace <csv>] [--act <t>:<tag>:<what>:<value>,…]
-//   [--separation simple|detailed]: Silvia's separation as joined parts, with 20VA002 in that version. `what`: set-point, stop, press (a button), surge (RC-03's),
+//   [--separation simple|detailed]: Silvia's separation as joined parts, with 20VA002 in that version; [--blowdown simple] beside it: the sections empty through their holes. `what`: set-point, stop, press (a button), surge (RC-03's),
 //   or a fault (drift, frozen, stuck, no-signal).
 import { readFileSync, writeFileSync } from 'node:fs'
 import { cpuUsage } from 'node:process'
@@ -30,7 +30,7 @@ const cpu = () => { const { user, system } = cpuUsage(); return (user + system) 
 const until_s = Number(arg('until')), settings = f2SettingsOf(arg('settings') ?? 'simplified')
 if (!(until_s > 0)) throw new Error('--until <s> is required')
 useF2Settings(settings)
-const mpSeparator = arg('separation'), separation = mpSeparator === 'simple' || mpSeparator === 'detailed' ? { mpSeparator } as const : undefined
+const mpSeparator = arg('separation'), separation = mpSeparator === 'simple' || mpSeparator === 'detailed' ? { mpSeparator, ...(arg('blowdown') === 'simple' ? { blowdown: 'simple' } as const : {}) } as const : undefined
 const input = await compileRc47(JSON.parse(readFileSync(rc47ScenarioPath, 'utf8')))
 const { field } = connectedFieldAt({ ...input, alarmIds: f2AlarmIds(separation !== undefined), pointId: 'rf1' }, { connections: input.connections, mpPressureHeld: true, separation })
 field.arm(arg('arming') === 'rc14' ? rc14Arming() : healthyArming())

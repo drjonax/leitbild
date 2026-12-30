@@ -46,6 +46,8 @@ export const pinnedFences = [
   'op01-cg-power',
   // 29 Dec 2026, TS's reading: the valve conflicts' times, the back pressure at the flare valves, and the flare drum's drain valve.
   'op01-scd', 'op01-s-flare', 'op01-s-flare-s5',
+  // 30 Dec 2026, the simple blowdown: the hole of the inlet gas line, the vessels' steel, and the settle-out states.
+  'op01-s-relief-s5', 'op01-design-basis-s5', 'op01-s-recompression', 'op01-s-export-compressor',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */

@@ -24,9 +24,10 @@ const outputSchema = z.object({
   values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level', 'travel', 'status', 'mass', 'temperature', 'speed', 'flow', 'volume-flow']), unit: z.string(), value: finite }).strict()),
   setPoints: z.record(z.string(), finite),
   loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite, externalSetPoint: finite.optional(), mode: z.string().optional(), output_fraction: finite.optional() }).strict()),
-  /** F2: each valve's travel, an on/off valve's last order and the latched shutdowns that hold it; the drives. `flow`: a
-   * blowdown valve that is open passes nothing in the model, so the pressure behind it stays up though the valve works. */
-  valves: z.array(z.object({ tag: z.string(), travel_fraction: finite, command: z.string().optional(), feedback: z.enum(['open', 'closed', 'between']).optional(), moving: z.boolean().optional(), fault: z.enum(['stuck', 'no-signal', 'stops-short']).optional(), heldBy: z.array(z.string()).optional(), flow: z.literal('not-calculated').optional() }).strict()).optional(),
+  /** F2: each valve's travel, an on/off valve's last order and the latched shutdowns that hold it; the drives. A blowdown valve
+   * that is open: `flow_kg_per_s` to the flare from the volume it `empties`, whose pressure falls in `pressures_Pa`; or, where
+   * the model passes nothing through it, `flow`, so that a pressure that stays up isn't read as a valve that failed. */
+  valves: z.array(z.object({ tag: z.string(), travel_fraction: finite, command: z.string().optional(), feedback: z.enum(['open', 'closed', 'between']).optional(), moving: z.boolean().optional(), fault: z.enum(['stuck', 'no-signal', 'stops-short']).optional(), heldBy: z.array(z.string()).optional(), flow: z.literal('not-calculated').optional(), flow_kg_per_s: finite.optional(), empties: z.string().optional() }).strict()).optional(),
   /** F2: the latched shutdown levels and single shutdowns, with the causes that latched each first. */
   shutdowns: z.array(z.object({ tag: z.string(), at_s: finite.optional(), firstOut: z.array(z.string()), activatedBy: z.string().optional() }).strict()).optional(),
   drives: z.array(z.object({ tag: z.string(), running: z.boolean(), heldBy: z.array(z.string()) }).strict()).optional(),

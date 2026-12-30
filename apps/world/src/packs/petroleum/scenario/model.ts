@@ -56,7 +56,10 @@ export const petroleumConfigSchema = z.object({
   /** Silvia's separation as joined parts (kernel/network/silvia), 20VA002 in this version; needs `shutdownLogic`. Absent, only
    * 20VA002 is live and the train beyond stands at the hot reference, as the reference cases run. */
   separation: z.enum(['simple', 'detailed']).optional(),
-}).strict().refine(c => c.separation === undefined || c.shutdownLogic === true, 'separation needs shutdownLogic')
+  /** The simple blowdown (kernel/network/silvia/blowdown.ts): an open blowdown valve empties its section to the flare. Needs the
+   * simple separation. Absent, the valve opens and the pressure behind it stays up. */
+  blowdown: z.enum(['simple']).optional(),
+}).strict().refine(c => c.separation === undefined || c.shutdownLogic === true, 'separation needs shutdownLogic').refine(c => c.blowdown === undefined || c.separation === 'simple', "blowdown needs separation 'simple'")
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
 
 /** The process kinds, exactly the kernel's `PlatformProcess` (the F2 kinds are the connected field's platforms; the

@@ -3,6 +3,9 @@
 // (`MP p held (W2-23)`), the F0 nodes' held (p, T) and Silvia's own feed into the F0 train. fix-rc53-hold (D2-66): the
 // signed rate and the direction-only hold's switch rule for armed runs.
 import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
+import { op01SExportCompressor } from '../../blocks/op01-s-export-compressor.ts'
+import { op01SRecompression } from '../../blocks/op01-s-recompression.ts'
+import { op01SSeparation } from '../../blocks/op01-s-separation.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
@@ -23,15 +26,15 @@ import { unsupported } from '../unsupported.ts'
 import { faceOf, molesOf, negate } from './subsystem-f2.ts'
 
 type Row = Readonly<Record<string, unknown>>
-const blocks: Readonly<Record<string, { readonly get: (key: never) => unknown }>> = { 'op01-design-basis': op01DesignBasis, 'op01-design-basis-s2': op01DesignBasisS2, 'op01-s-hub-inlet': op01SHubInlet, 'op01-s-hp-separator': op01SHpSeparator, 'op01-s-mp-separator': op01SMpSeparator, 'op01-s-lp-separator': op01SLpSeparator, 'op01-s-coalescer-stabilisation': op01SCoalescerStabilisation, 'op01-s-scrubbers-coolers': op01SScrubbersCoolers }
-/** A set-point reference `<fence>#<key>` or `<fence>#<array>[<field>=<value>].<key>` read through its block. */
+const blocks: Readonly<Record<string, { readonly get: (key: never) => unknown }>> = { 'op01-design-basis': op01DesignBasis, 'op01-design-basis-s2': op01DesignBasisS2, 'op01-s-hub-inlet': op01SHubInlet, 'op01-s-hp-separator': op01SHpSeparator, 'op01-s-mp-separator': op01SMpSeparator, 'op01-s-lp-separator': op01SLpSeparator, 'op01-s-coalescer-stabilisation': op01SCoalescerStabilisation, 'op01-s-scrubbers-coolers': op01SScrubbersCoolers, 'op01-s-separation': op01SSeparation, 'op01-s-recompression': op01SRecompression, 'op01-s-export-compressor': op01SExportCompressor }
+/** A set-point reference `<fence>#<key>` or `<fence>#<array>[<field>=<value>,…].<key>` read through its block. */
 // spec: model/hot-reference.md#valve-openings-and-controller-outputs
 export const referenceValue = (ref: string): number => {
-  const m = /^([a-z0-9-]+)#([A-Za-z0-9_]+)(?:\[([A-Za-z]+)=([^\]]+)\]\.([A-Za-z0-9_]+))?$/.exec(ref)
+  const m = /^([a-z0-9-]+)#([A-Za-z0-9_]+)(?:\[([A-Za-z]+=[^\]]+)\]\.([A-Za-z0-9_]+))?$/.exec(ref)
   const block = m === null ? undefined : blocks[m[1]!]
   if (m === null || block === undefined) throw new Error(`unsupported: set-point reference ${ref} is not read at F2 in RC-47`)
-  const [, , key, field, match, leaf] = m
-  const value = field === undefined ? block.get(key as never) : (one(block.get(key as never) as ReadonlyArray<Row>, r => String(r[field]) === match, ref) as Row)[leaf!]
+  const [, , key, match, leaf] = m, fields = match?.split(',').map(part => part.split('=') as [string, string])
+  const value = fields === undefined ? block.get(key as never) : (one(block.get(key as never) as ReadonlyArray<Row>, r => fields.every(([field, is]) => String(r[field]) === is), ref) as Row)[leaf!]
   if (typeof value !== 'number') throw new Error(`unsupported: ${ref} is not a number`)
   return value
 }
