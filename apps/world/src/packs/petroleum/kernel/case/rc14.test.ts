@@ -54,8 +54,9 @@ describeCase('the peak key and the CR-50 stop (D2-54, D2-65)', () => {
     const hy4: Rc52Stop = { kind: 'unsupported', unit: 'CR-39 and CR-42 (HY-4 switch in a case, D2-15, D2-54)', message: 'x', t_s: 9 }
     expect(rc14StopOf(hy4)).toBe(hy4)
   })
+  // The page's approved peaks (reference-cases.md#rc14, CR-51, OA-101): 6.6132 MPa at rf1, 6.6607 MPa at RC-50.
   test('confirmed fall: measured |peak − reference| at the point', () => {
-    expect(rc14PeakKey('rf1', 6.75e6, true, undefined)).toMatchObject({ status: 'measured', value: 19000, elements: [{ element: 'OP01.C.rf1-multiphase-pipeline', fieldLifePoint: 'rf1', error: 19000 }], labels: ['bound reference (W2-39, CR-51)', 'T90 not modelled (logged)'] })
+    expect(rc14PeakKey('rf1', 6.75e6, true, undefined)).toMatchObject({ status: 'measured', value: 136800, elements: [{ element: 'OP01.C.rf1-multiphase-pipeline', fieldLifePoint: 'rf1', error: 136800 }], labels: ['bound reference (W2-39, CR-51)', 'T90 not modelled (logged)'] })
   })
   test('cap reached, peak absent: \'maximum not confirmed: cap (D2-41)\', the cap a D2-54 stop', () => {
     const stop = rc14CapStop(rc14Cap(), 3600)
@@ -65,14 +66,14 @@ describeCase('the peak key and the CR-50 stop (D2-54, D2-65)', () => {
     expect(rc14PeakCapReason).toBe('maximum not confirmed: cap (D2-41)')
   })
   test('a plateau confirmed: the peak (the maximum, the plateau value) is measured', () => {
-    expect(rc14PeakKey('rf1', 6.75e6, true, undefined)).toMatchObject({ status: 'measured', value: 19000 })
+    expect(rc14PeakKey('rf1', 6.75e6, true, undefined)).toMatchObject({ status: 'measured', value: 136800 })
   })
   test('CR-50 stop before confirmation: absent with the owner\'s wording', () => {
     expect(rc14PeakKey('RC-50', 7.1e6, false, rc14StopOf(cr50))).toEqual({ key: 'rc14LinePeakPressureError_Pa', status: 'absent', reason: rc14PeakNotConfirmed })
     expect(rc14PeakNotConfirmed).toBe('maximum not confirmed: stopped at the departure link, CR-50')
   })
   test('CR-50 stop after confirmation: still measured', () => {
-    expect(rc14PeakKey('RC-50', 7.0e6, true, rc14StopOf(cr50))).toMatchObject({ status: 'measured', value: 11000 })
+    expect(rc14PeakKey('RC-50', 7.0e6, true, rc14StopOf(cr50))).toMatchObject({ status: 'measured', value: 339300 })
   })
 })
 
@@ -106,8 +107,8 @@ describeCase('the trace after the last closure (D2-68)', () => {
 })
 
 describeCase('arming and keys over points', () => {
-  test('arming: four nodes, the received input stuck from 0, the PSD press at 0', () => {
-    expect(rc14Arming()).toMatchObject({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1'], failures: [], received: [{ failureId: 'hub-to-cg-shutdown-signal-failed', from_s: 0 }], commands: [{ causeId: 'PSD-manual-silvia-cr', at_s: 0 }] })
+  test('arming: five nodes, the HIPPS on its own (CR-24), the received input stuck from 0, the PSD press at 0', () => {
+    expect(rc14Arming()).toMatchObject({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1'], failures: [], received: [{ failureId: 'hub-to-cg-shutdown-signal-failed', from_s: 0 }], commands: [{ causeId: 'PSD-manual-silvia-cr', at_s: 0 }] })
   })
   test('peak and isolation: the largest over points; counts summed; absent at a point stays absent', () => {
     const m = (key: string, value: number, pointId: string): Rc14Key => ({ key, status: 'measured', value, elements: [{ fieldLifePoint: pointId, error: value }] })
