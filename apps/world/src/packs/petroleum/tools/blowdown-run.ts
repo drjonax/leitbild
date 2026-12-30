@@ -15,7 +15,6 @@ import { loadPropertyTableS2 } from '../kernel/properties/table-s2/adapter.ts'
 
 export interface SectionRun { readonly valveTag: string; readonly volumeId: string; readonly start_Pa: number; readonly peak_kg_per_s: number; readonly toTarget_s: number | undefined; readonly leastGas_K: number | undefined; readonly leastWall_K: number | undefined; readonly curve: ReadonlyArray<readonly [t_s: number, pressure_Pa: number]>; readonly massError: number }
 /** Every section emptied side by side for `until_s`: each stands alone, since every other valve is shut and the back pressure is held. */
-// spec: systems/relief-and-flare/relief-and-blowdown.md#verification-cases
 export const emptySections = (until_s: number, opening_s = 0, fromSetting = false, step_s = 0.1): ReadonlyArray<SectionRun> => { // xbuild:literal the scan period
   const table = loadPropertyTableS2(), reference = separationReference({ fieldLifePoint: 'plateau' }, table), none = { gas: 0, oil: 0, water: 0 }
   const { parts, sections } = separationParts(reference, { mpSeparator: 'simple', blowdown: 'simple' }, table, { wells: () => none, hub: () => none, demand_fraction: 1 })

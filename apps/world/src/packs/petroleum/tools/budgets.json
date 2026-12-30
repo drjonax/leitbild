@@ -881,7 +881,7 @@
         "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
         "model/hot-reference.md#valve-openings-and-controller-outputs",
         "model/hot-reference.md#hot-reference-point-and-field-life-points",
-        "templates/parameters-and-ports.md#what-crossing-a-port-means"
+        "templates/parameters-and-ports.md#what-crossing-a-port-means", "systems/gas-compression/export-compressor.md#selected-values", "systems/gas-compression/recompression-stages.md#selected-values", "systems/separation/train-overview.md#topology-and-interfaces"
       ],
       "reason": "split of subsystem-f2-silvia.ts before the RC-53/RC-14 wiring (valves lane, 2026-12-12-s2; plan-RC-53 'split first'): bodies moved unchanged; lead to confirm | REL valves-rc53: 70 confirmed, headings trimmed to the moved bodies"
     },
@@ -1141,9 +1141,9 @@
         "model/hot-reference.md#vessel-contents-at-the-start",
         "model/hot-reference.md#valve-openings-and-controller-outputs",
         "systems/relief-and-flare/relief-and-blowdown.md#selected-values",
-        "systems/relief-and-flare/relief-and-blowdown.md#equations-and-validity"
+        "systems/relief-and-flare/relief-and-blowdown.md#equations-and-validity", "systems/relief-and-flare/relief-and-blowdown.md#equipment-and-sizing-basis", "systems/relief-and-flare/flare-system.md#selected-values", "safety/esd-and-blowdown.md#segments-of-the-s1-train", "safety/esd-and-blowdown.md#blowdown-valves", "model/thermal.md#tw-1-fluid-side-energy-balance-with-wall-heat", "model/thermal.md#tw-3-wall-conduction-through-the-thickness", "model/thermal.md#tw-4-inner-film-coefficient-gas-wetted-wall", "model/phase-properties.md#phase-properties-at-runtime", "basis/design-basis.md#selected-values", "systems/gas-compression/train-overview.md#selected-values", "systems/gas-compression/scrubbers-and-coolers.md#selected-values"
       ],
-      "reason": "proposed (29 Dec 2026, trial): the simple Silvia, its parts and the interface between them; part C adds the separation"
+      "reason": "proposed (29 Dec 2026, trial): the simple Silvia, its parts and the interface between them; part C adds the separation; the simple blowdown adds its headings"
     },
     "kernel/network/subsystem-f2-silvia-parts.ts": {
       "estimate": 280,
