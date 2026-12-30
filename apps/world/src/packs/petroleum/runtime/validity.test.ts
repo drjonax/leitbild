@@ -268,6 +268,9 @@ describe('the connected RF-1 (stage S2) at connect (LB-01)', () => {
     expect(chosen).toEqual([{ mpSeparator: 'simple' }, { mpSeparator: 'simple' }])
     expect(signals.map(e => (e as { signal: { type: string; payload: unknown } }).signal).map(({ type, payload }) => ({ type, payload }))).toEqual([{ type: 'petroleum.restore.jump', payload: { ...jump, time_s: 0 } }])
     await expect(connect(false, { ...config, shutdownLogic: undefined })).rejects.toThrow('separation needs shutdownLogic')
+    chosen.length = 0; await (await connect(false, { ...config, blowdown: 'simple' })).close()
+    expect(chosen).toEqual([{ mpSeparator: 'simple', blowdown: 'simple' }])
+    for (const separation of [undefined, 'detailed']) await expect(connect(false, { ...config, separation, blowdown: 'simple' })).rejects.toThrow("blowdown needs separation 'simple'")
   })
   test('a connected field at a template range end is refused by name (a Run builds RF-1 at rf1)', async () => {
     const items = rf1S2Case.items.map(item => (item.id === 'plant:rf1-carl-gustaf' ? { ...item, parameters: { producers_count: 2 } } : item))

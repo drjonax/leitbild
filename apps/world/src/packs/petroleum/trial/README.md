@@ -150,7 +150,7 @@ Every valve of Silvia that the pages give a stroke now travels: position, two li
 **The chain of RC-07 on the whole field** (`part-b-chain.test.ts`): ESD and blowdown in one scan, 3.5 s after the second detector's gas (8.3 s allowed); Carl-Gustaf's PSD 0.1 s later; the 26 valves shut within their limits, the last (`20XV5004`) after 45.1 s; the four blowdown valves open after 18.1 s.
 
 **What part B leaves out, and what the operator therefore can't see:**
-- *Flow.* None through a blowdown or drain valve, and no gas blow-by. An open blowdown valve shows `flow: not-calculated` in the platform state, so that a pressure that stays up isn't read as a failed blowdown.
+- *Flow.* None through a blowdown or drain valve, and no gas blow-by. An open blowdown valve shows `flow: not-calculated` in the platform state, so that a pressure that stays up isn't read as a failed blowdown. (30 Dec: calculated where the simple blowdown is on, see the last part.)
 - *Second trips.* `20VA001`, `20VA002` and `20VA003` have trips in `ESD-1` on readings of their own (`cause-and-effect.md`, "Trips in ESD-1"), with their alarms. None is built. Nor are the other rows of `op01-ce-s5` and `-s6b`: fire, gas in other areas, cooling, instrument air and drains trip nothing.
 - *Elements that cases score.* `41HA001` and `41EK0001` (RC-07); `20EK4001`, `57PA001A` and `57PA001B` (RC-05): their orders are logged, nothing moves.
 - *Alarms.* No beam detectors, inhibits, blind groups or stopped nodes. What the pages show as grouped or expected after a trip stands as ordinary alarms, so the list is fuller than the plant's. A valve's external fault and a bad limit switch aren't built.
@@ -182,7 +182,7 @@ The fire and gas node, the ESD node and their outputs act in one scan. That is t
 Gas through an empty oil bay of `20VA001` is 20.1 kg/s at the accumulated pressure of `20VA002` (page: 20.3). It is a check of the model on a small plant: the pages forbid it as a case.
 
 **What the simple separation leaves out, and what the operator therefore can't see:**
-- *Separators.* Temperature is held (its alarms never come; a reading is "not calculated") and the split of each stream is the steady state's: no flashing when pressure falls, no foam, emulsion or carry-over. After ESD and blowdown (RC-07) their pressures stay up. Heat isn't conserved: "not measured".
+- *Separators.* Temperature is held (its alarms never come; a reading is "not calculated") and the split of each stream is the steady state's: no flashing when pressure falls, no foam, emulsion or carry-over. After ESD and blowdown (RC-07) their pressures stay up. (Not where the simple blowdown is on.) Heat isn't conserved: "not measured".
 - *Coalescer and pumps.* The coalescer stays liquid-full, without a pressure of its own; the pumps have no curve and no suction pressure, so `20PT4002`'s trip and cavitation can't be shown, nor gas in a pump.
 - *Compressors (until part D).* Flow is the reference's × demand × pressure ratio, nothing when stopped. No speed, surge, recycle or restart; a stopped machine refuses the start as not built.
 - *Flare, water and neighbours.* The flare is a flow figure without drum level; the back pressure at the three flare valves is the page's largest, held at every flow. `43XV0001` shows its position and can't be opened, since the drum's level isn't calculated. `27VG001`'s pressure is held.
@@ -217,3 +217,40 @@ Gas through an empty oil bay of `20VA001` is 20.1 kg/s at the accumulated pressu
 **Restore in a calm stretch.** The count of calm scans, the next step's length, the last long step's rate, what the logic stood at and the last distances to the limits are saved. `restore-check` also saves at 30 s in a run where nothing happens: bit for bit the same at 90 s, 12 long steps in each (without the repair 12 against 16). Saved in RC-05's event while an alarm's delay or a valve conflict's delay runs, and with a conflict raised, it is the same too.
 
 **Relief valves:** two each on `20VA002` and `20VA003`, see the choices of part C above.
+
+## 30 Dec 2026: simple blowdown
+
+An open blowdown valve empties its section to the flare. In World: `blowdown: 'simple'` beside `separation: 'simple'`; `field-run --separation simple --blowdown simple`. The one place of choice is `SeparationChoice`; without it every result is as before. The part is `kernel/network/silvia/blowdown.ts`: `20VA001`, `20VA002` and `20VA003` empty their own gas, and ten sections of trapped gas are parts of their own (nine in the compression area, and the inlet gas line). The valve shows `flow_kg_per_s` and the volume it `empties`; that volume's pressure falls, and gas and wall temperature are shown.
+
+**What it leaves out, and what the operator therefore can't see:**
+- *Boil-off.* No gas comes out of the liquid when the pressure falls, so `20VA001` and `20VA002` empty much faster than on the page. Don't judge the 900 s limit by this part.
+- *The start and the walls.* A machine counts as stopped at the trip, and its loop starts at the page's settle-out pressure. No pressure is shown for a trapped section before its valve opens. One temperature for a whole shell, so no cold spots; pipes have no temperature (`not calculated`), since no block has their steel.
+- *The rest.* `20XV5008` (slug catcher) still shows `flow: not-calculated`: it stands in the field's solver, which has no wall heat. `27XV2005` and `27XV3005` aren't in the simulator. No cause that opens the whole compression area is built, so its valves open only by hand.
+- *Alarms.* The pages have no low-pressure alarm on `20VA001`, `20VA002` or `20VA003`, so nothing sounds as they empty.
+- *The flare* has no drum level, noise or heat. Its back pressure is the page's largest, held at every flow, so a section ends at 137 kPa (115 in the compression area), not at the atmosphere.
+
+**Each section alone, shut in at t = 0 with its hole fully open** (`tools/blowdown-run.ts`, a trial, never "passed"). Time to 690 kPa gauge and peak flow, here against the page:
+
+| Section | Time, s | Peak, kg/s |
+|---|---|---|
+| `20VA001` | 390 / 792 (-51 %) | 2.55 / 2.62 |
+| `20VA002` | 293 / 448 (-34 %) | 1.01 / 1.02 |
+| `20VA003` | under it from the start | 0.052 / 0.056 |
+| stage 3 loop | 342 / 417 (-18 %) | 0.169 / 0.169 |
+| export loop | 531 / 606 (-12 %) | 1.070 / 1.070 |
+| stage 2 to 3; stage 3 to export; export discharge | 249 / 255; 504 / 516; 465 / 481 | 0.019 / 0.020; 0.129 / 0.129; 0.111 / 0.112 |
+| inlet gas line | 428 / 444 | 0.228 / 0.235 |
+| the other four in the compression area | under it from the start | 2 to 5 % low |
+| separation area (three vessels); compression area, sum of peaks | | 3.61 / 3.70; 1.58 / 1.58 |
+
+From the relief settings, as the holes are chosen, `20VA001` takes 444 s (page 846) and `20VA002` 525 s (page 678).
+
+**RC-07 on the whole field, rf1, one hour:** second detector at 90.0 s; ESD, PSD and the area's blowdown in one scan at 93.5 s; Carl-Gustaf's PSD 93.6 s; `20XV1005`, `20XV2005`, `20XV3005` and `20XV5010` fully open at 111.6 s; last shutdown valve (`20XV5004`) shut at 138.6 s. At 120 s the four pass 3.6 kg/s together. `20VA002` is under 690 kPa gauge by 410 s, `20VA001` by 520 s, the inlet gas line by 540 s. The alarms are the same, at the same times, as with the blowdown off. Mass error 3.6e-16 in the parts, 4.8e-13 in the field. 3 600 s take 111 s (33 times real time), 2.3 times in the slowest 10 s, just as with it off.
+
+**Choices where the pages lack a rule:**
+- The flow follows the valve's travel in a straight line, as in the receipts. A half-open valve gives half the flow; in the plant it gives more.
+- The gas keeps the compressibility, heat capacity and viscosity it starts with. Its heat conductivity is in no table, so it comes from Eucken's formula. The steel's 450 J/(kg K) stands only in the text of `model/thermal.md`.
+- The gas temperature of a separator is held until its blowdown valve first lets gas out, so that part C's behaviour is unchanged before that.
+- A state saved without the blowdown isn't read by a Run that has it: it says which part is missing.
+
+**Values.** The blocks this part reads are the same at the code's pin and on today's pages. Six others differ and were left: `op01-alarms-s6b`, `op01-ce-s6b`, `op01-icss-s6b`, `op01-rc-reference-outputs`, `op01-rc-reference-outputs-s2` and `op01-s-esd-segments-s6b`. RC-06's curves in `op01-rc-reference-outputs` rest on older holes, so they aren't used as a yardstick.
