@@ -243,7 +243,7 @@ An open blowdown valve empties its section to the flare. In World: `blowdown: 's
 | the other four in the compression area | under it from the start | 2 to 5 % low |
 | separation area (three vessels); compression area, sum of peaks | | 3.61 / 3.70; 1.58 / 1.58 |
 
-From the relief settings, as the holes are chosen, `20VA001` takes 444 s (page 846) and `20VA002` 525 s (page 678).
+The gap is the boil-off: in the page's run `20VA001` gives 1 045 kg to the flare in 900 s, but holds 674 kg of gas at the start. From the relief settings, as the holes are chosen, `20VA001` takes 444 s (page 846) and `20VA002` 525 s (page 678).
 
 **RC-07 on the whole field, rf1, one hour:** second detector at 90.0 s; ESD, PSD and the area's blowdown in one scan at 93.5 s; Carl-Gustaf's PSD 93.6 s; `20XV1005`, `20XV2005`, `20XV3005` and `20XV5010` fully open at 111.6 s; last shutdown valve (`20XV5004`) shut at 138.6 s. At 120 s the four pass 3.6 kg/s together. `20VA002` is under 690 kPa gauge by 410 s, `20VA001` by 520 s, the inlet gas line by 540 s. The alarms are the same, at the same times, as with the blowdown off. Mass error 3.6e-16 in the parts, 4.8e-13 in the field. 3 600 s take 111 s (33 times real time), 2.3 times in the slowest 10 s, just as with it off.
 
