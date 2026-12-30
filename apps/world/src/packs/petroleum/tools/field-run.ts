@@ -51,6 +51,8 @@ const pipeline = input.connections.find(c => c.connectionKind === 'multiphase-pi
 const lineFlows = () => field.parts.find(p => p.id === pipeline)!.steady.balance().flows.map(f => massOf(f.flow)) // the end links', in and out, as the last derivative has them
 const lineIn = kept?.lineIn ?? [0, 0], lineAt: Array<{ readonly t_s: number; readonly in_kg_per_s: number; readonly out_kg_per_s: number }> = kept?.lineAt ?? []
 const ends = new Map(kept?.ends ?? []), latched = new Set(kept?.latched ?? []), traced: string[] = []
+/** With the blowdown on: every ten seconds each open blowdown valve, what it empties, and that volume's pressure. */
+const emptied: Array<{ readonly t_s: number; readonly of: ReadonlyArray<{ readonly valve: string; readonly volume: string; readonly pressure_Pa: number; readonly flow_kg_per_s: number; readonly temperatures_K: ReadonlyArray<unknown> }> }> = []
 const note = (t_s: number, kind: Entry['kind'], what: string) => { entries.push({ t_s: Number(t_s.toFixed(1)), kind, what }) } // xbuild:literal the scan grid
 field.subscribe(e => { if (e.kind === 'alarm') note(e.transition.at_s, 'alarm', `${e.transition.alarmId} ${e.transition.change}`) })
 const look = (t_s: number) => {
@@ -88,6 +90,11 @@ field.watch({
     const [into, out] = lineFlows() as [number, number]
     lineIn[0]! += field.scanPeriod_s * into; lineIn[1]! += field.scanPeriod_s * out
     if (Math.abs(t_s - Math.round(t_s)) < 1e-6) lineAt.push({ t_s: Math.round(t_s), in_kg_per_s: into, out_kg_per_s: out }) // xbuild:literal each second
+    if (separation?.blowdown !== undefined && Math.abs(t_s / 10 - Math.round(t_s / 10)) < 1e-6) { // xbuild:literal every ten seconds
+      const { values = [], valves = [], pressures_Pa } = field.subsystems.find(p => p.process === 'silvia-hub-f2')!.truth()
+      const open = valves.filter(v => v.empties !== undefined)
+      if (open.length > 0) emptied.push({ t_s: Math.round(t_s), of: open.map(v => ({ valve: v.tag, volume: v.empties!, pressure_Pa: pressures_Pa[v.empties!]!, flow_kg_per_s: v.flow_kg_per_s!, temperatures_K: values.filter(x => /^(wallT|t)emperature\./.test(x.variableId) && x.variableId.endsWith(`.${v.empties}`)).map(x => x.value) })) })
+    }
     if (arg('trace') === undefined) return
     const s = field.subsystems.map(p => p.truth()), row: Record<string, number> = { t_s }
     for (const { pressures_Pa, loops, valves } of s) {
@@ -128,7 +135,7 @@ const substances = names.map((name, i) => ({ name, content_mol: mol0[i]!, in_mol
 const kg = (f: (i: number) => number) => names.reduce((s, _, i) => s + f(i) * M[i]!, 0)
 const longSteps = reports.reduce((a, r) => { const l = (r as unknown as { diagnostics: { longSteps?: Record<string, number> } }).diagnostics.longSteps ?? {}; for (const [k, v] of Object.entries(l)) a[k] = (a[k] ?? 0) + v; return a }, {} as Record<string, number>)
 const result = {
-  settings, from_s, to_s: field.time_s(), stop, cpu_s, partCpu_s: cpu() - cpu0, longSteps, entries, line: { mass_kg: lineMass(), start_kg: lineStart_kg, in_kg: lineIn[0], out_kg: lineIn[1], each: lineAt }, warnings: field.warnings(),
+  settings, from_s, to_s: field.time_s(), stop, cpu_s, partCpu_s: cpu() - cpu0, longSteps, entries, ...(emptied.length === 0 ? {} : { emptied }), line: { mass_kg: lineMass(), start_kg: lineStart_kg, in_kg: lineIn[0], out_kg: lineIn[1], each: lineAt }, warnings: field.warnings(),
   balance: {
     content_kg: kg(i => mol0[i]!), end_kg: kg(i => end.mol[i]!), in_kg: kg(i => in_mol[i]!), net_kg: kg(i => now.mol[i]!), error_kg: kg(i => end.mol[i]! - mol0[i]! - now.mol[i]!),
     content_J: J0, end_J: end.J, gross_J: in_J, net_J: now.J, error_J: end.J - J0 - now.J, substances,
