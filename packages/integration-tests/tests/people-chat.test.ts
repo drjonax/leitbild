@@ -225,14 +225,20 @@ describe('People and direct chat through the Host', () => {
     const { joinPerson, sync, invoke, run } = await startPlatform()
     const anna = await joinPerson()
     const screen = crypto.randomUUID()
-    const first = await sync(anna.token, screen)
+    // For its first 30 s the process reports presence as warming, and the end of that answers every waiting sync.
+    // Hold only after it, so this test does not depend on when in the run it starts.
+    let first = await sync(anna.token, screen)
+    while (first.presenceWarming) {
+      await Bun.sleep(500)
+      first = await sync(anna.token, screen)
+    }
     const started = performance.now()
     const held = await invoke('agents.people.sync', {
       token: anna.token, screen, viewing: run, waitMs: 12_000, after: first.cursor, storeId: first.storeId, view: first.view,
     })
     expect(held.status).toBe(200)
     expect(performance.now() - started).toBeGreaterThan(11_000)
-  }, 60_000)
+  }, 90_000)
 
   test('deleting the Workspace answers a pending sync and removes the People file', async () => {
     const { baseUrl, workspaceId, joinPerson, sync, invoke, run } = await startPlatform()
