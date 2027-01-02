@@ -1,7 +1,7 @@
 {
   "note": "Machine form of the module budgets in petroKB xbuild/runs/2026-12-09-s1/plan.md, written by the lead. A module is a path prefix under the pack; the longest matching prefix wins. `headings` are the only `spec:` targets the module may name; an entry without `#` admits every heading of that page. `estimate` is lines of non-test code; the check fails past 1.5x. Plumbing modules have no headings and may export without spec lines.",
   "run": "2026-12-12-s2",
-  "pin": "4594eb4dd33579a39763d2a0d3c3a50027a8063e",
+  "pin": "0d4b4c79659bcadb1079baa7fe2677edf25c038c",
   "modules": {
     "scenario/": {
       "estimate": 1100,
@@ -42,6 +42,7 @@
         "field/reference-configurations.md#rf-1",
         "interfaces/control-location-state.md#states",
         "templates/parameters-and-ports.md#connection-parameter-ranges-in-s2",
+        "templates/parameters-and-ports.md#ports",
         "templates/parameters-and-ports.md#ports-in-s2"
       ],
       "reason": "plan 2026-12-12-s2 (lead, interfaces unit): S2 field rules (split into field-rules/ per group) | REL assembly-s2: 1100"
@@ -58,7 +59,7 @@
       ]
     },
     "kernel/properties/": {
-      "estimate": 420,
+      "estimate": 430,
       "keys": [
         "RC-01"
       ],
@@ -69,7 +70,7 @@
         "model/phase-properties.md#phase-presence",
         "model/phase-properties.md#stream-families"
       ],
-      "reason": "repin-3: per-state K-value set from the S1 table (owner 11 Dec 2026), +220"
+      "reason": "repin-3: per-state K-value set from the S1 table (owner 11 Dec 2026), +220; code trial row 11 (27 Dec 2026): the split's left-out substances and the rounding bound, +10"
     },
     "kernel/network/": {
       "estimate": 400,
@@ -93,6 +94,19 @@
       ],
       "note": "400 from 350 (lead, RC-02): recycle routing at early and late life; split into inventory modules at plan-RC-03"
     },
+    "kernel/logic/live-rows.ts": {
+      "estimate": 60,
+      "keys": [
+        "RC-01",
+        "RC-03",
+        "RC-14"
+      ],
+      "headings": [
+        "control/master-alarm-database.md#s5-sequence-closure-and-system-records",
+        "control/icss-architecture.md#s5-nodes-failures-and-interlocks"
+      ],
+      "reason": "trial on baseline/S7a, unit 2: rows of one register over several blocks"
+    },
     "kernel/logic/": {
       "estimate": 150,
       "keys": [
@@ -101,7 +115,9 @@
       "headings": [
         "model/hot-reference.md#how-the-balance-is-built",
         "control/master-alarm-database.md#selected-values",
-        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation"
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "safety/fire-and-gas.md#voting",
+        "model/instrumentation.md#measurement-chain"
       ]
     },
     "kernel/case/rc01.ts": {
@@ -284,6 +300,18 @@
       ],
       "headings": []
     },
+    "kernel/properties/traces.ts": {
+      "estimate": 155,
+      "keys": [
+        "RC-14"
+      ],
+      "headings": [
+        "basis/fluid-characterisation.md#component-set-and-index-order",
+        "model/computational-design-review.md#field-coupling-and-integrator",
+        "model/phase-properties.md#online-phase-split"
+      ],
+      "reason": "code trial row 11 (owner's order of 27 Dec 2026): the phase split's lower limit and the Jacobian's test step; words in rows-trial.md until the gate text"
+    },
     "kernel/properties/table-reader.ts": {
       "estimate": 140,
       "plumbing": true,
@@ -338,6 +366,7 @@
     "kernel/inventory/": {
       "estimate": 350,
       "headings": [
+        "model/operating-equations.md#validity-limits",
         "model/operating-equations.md#events-and-restart-from-the-conserved-state",
         "model/operating-equations.md#initialisation-from-the-hot-reference",
         "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
@@ -389,6 +418,7 @@
     "kernel/logic/controllers.ts": {
       "estimate": 170,
       "headings": [
+        "control/loops-separation.md#trip-law-a-floor",
         "control/loops-hub-inlet.md#loops-of-the-hub-inlet",
         "control/loops-separation.md#level-and-interface-loops",
         "control/loops-separation.md#selected-values",
@@ -397,6 +427,56 @@
         "systems/separation/hp-separator.md#control"
       ],
       "reason": "plan-RC-03 | serves rc03PeakLevelError_m, rc03SettlingTimeError_s | REL plan-rc03 applied | REL plan-rc47 (2026-12-12-s2)"
+    },
+    "kernel/logic/alarm-list.ts": {
+      "estimate": 160,
+      "headings": [
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "control/master-alarm-database.md#selected-values"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 17): the F2 platforms' alarms on the F1 engine; lead to confirm | TS's points, 29 Dec 2026: 130 to 160 proposed, lead to confirm"
+    },
+    "kernel/logic/position-loop.ts": {
+      "estimate": 60,
+      "headings": [
+        "control/loops-wells.md#choke-loop"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 18): the choke loops of Carl-Gustaf; lead to confirm"
+    },
+    "kernel/logic/permissives.ts": {
+      "estimate": 55,
+      "headings": [
+        "control/icss-architecture.md#interlocks",
+        "safety/cause-and-effect.md#the-matrix"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 18): the hub inlet's open permissives; lead to confirm"
+    },
+    "kernel/measurement/faults.ts": {
+      "estimate": 90,
+      "headings": [
+        "model/instrumentation.md#failures-that-can-be-injected",
+        "model/instrumentation.md#faults"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 16): transmitter faults on demand; lead to confirm"
+    },
+    "kernel/network/subsystem-f2-faults.ts": {
+      "estimate": 75,
+      "headings": [
+        "model/valves-and-actuators.md#failure-modes",
+        "model/instrumentation.md#failures-that-can-be-injected"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 16): faults on an F2 platform; lead to confirm"
+    },
+    "kernel/network/subsystem-f2-operator.ts": {
+      "estimate": 150,
+      "headings": [
+        "control/alarm-philosophy.md#alarm-states-acknowledgement-and-presentation",
+        "control/scd-library.md#precedence",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "model/valves-and-actuators.md#failure-modes",
+        "safety/shutdown-hierarchy.md#latching-first-out-and-reset"
+      ],
+      "reason": "new (operator lane, 29 Dec 2026, audit 17, 18, 15, 16): commands, acknowledgements, resets and faults of an F2 platform; lead to confirm"
     },
     "kernel/logic/alarms.ts": {
       "estimate": 145,
@@ -604,6 +684,7 @@
         "rc47SegmentEnergyClosureError_K"
       ],
       "headings": [
+        "model/computational-design-review.md#run-validity",
         "model/hydraulics.md#hy-4-multiphase-choke",
         "model/operating-equations.md#oe-02-energy-balance-per-volume",
         "model/phase-properties.md#phase-properties-at-runtime"
@@ -800,7 +881,7 @@
         "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
         "model/hot-reference.md#valve-openings-and-controller-outputs",
         "model/hot-reference.md#hot-reference-point-and-field-life-points",
-        "templates/parameters-and-ports.md#what-crossing-a-port-means"
+        "templates/parameters-and-ports.md#what-crossing-a-port-means", "systems/gas-compression/export-compressor.md#selected-values", "systems/gas-compression/recompression-stages.md#selected-values", "systems/separation/train-overview.md#topology-and-interfaces"
       ],
       "reason": "split of subsystem-f2-silvia.ts before the RC-53/RC-14 wiring (valves lane, 2026-12-12-s2; plan-RC-53 'split first'): bodies moved unchanged; lead to confirm | REL valves-rc53: 70 confirmed, headings trimmed to the moved bodies"
     },
@@ -824,7 +905,7 @@
       "reason": "split of subsystem-f2.ts for RC-14 (valves lane, 2026-12-12-s2; plan-RC-14 FA row 'split first'): the Carl-Gustaf platform (about 120 moved) + producer source 0 at a closed master or wing, criticality log; lead to confirm | REL valves-rc53: 160 confirmed, headings trimmed to the part's"
     },
     "kernel/network/subsystem-f2-safety.ts": {
-      "estimate": 100,
+      "estimate": 110,
       "keys": [
         "rc53SifResponseExceedanceError_s",
         "rc53CheckError_count",
@@ -835,7 +916,7 @@
       "headings": [
         "model/operating-equations.md#logic-scans-and-the-discrete-control-law"
       ],
-      "reason": "new (valves lane, 2026-12-12-s2): the platforms' FinalElementPort over the on/off elements and HX-6, and arming (shared by Silvia and Carl-Gustaf); lead to confirm | REL valves-rc53: 100 confirmed; rc14ShutdownLevelError_count (the CG PAHH binding raises OP01.CG.LB.PSD)"
+      "reason": "new (valves lane, 2026-12-12-s2): the platforms' FinalElementPort over the on/off elements and HX-6, and arming (shared by Silvia and Carl-Gustaf); lead to confirm | REL valves-rc53: 100 confirmed; rc14ShutdownLevelError_count (the CG PAHH binding raises OP01.CG.LB.PSD) | TS's points, 29 Dec 2026: 100 to 110 proposed, lead to confirm"
     },
     "kernel/network/sparse.ts": {
       "estimate": 120,
@@ -901,6 +982,7 @@
         "propertyPhasePresenceMismatch_count"
       ],
       "headings": [
+        "model/computational-design-review.md#run-validity",
         "model/phase-properties.md#phase-properties-at-runtime"
       ],
       "reason": "owner D2-39 (loggedStates), code-rc52"
@@ -925,7 +1007,7 @@
         "rc14ShutdownLevelError_count"
       ],
       "headings": [
-        "safety/cause-and-effect.md#the-s2-matrix",
+        "safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix",
         "safety/shutdown-hierarchy.md#latching-first-out-and-reset",
         "safety/sif-register.md#inlet-train-sifs-s2",
         "safety/sif-register.md#response-time-against-process-safety-time",
@@ -945,10 +1027,12 @@
         "rc14ShutdownLevelError_count"
       ],
       "headings": [
-        "safety/cause-and-effect.md#the-s2-matrix",
-        "safety/cause-and-effect.md#how-the-s2-rows-are-built",
+        "safety/cause-and-effect.md#the-carl-gustaf-and-hub-inlet-matrix",
+        "safety/cause-and-effect.md#how-the-carl-gustaf-and-hub-inlet-rows-are-built",
         "safety/cause-and-effect.md#the-matrix",
-        "safety/cause-and-effect.md#how-the-matrix-is-built"
+        "safety/cause-and-effect.md#how-the-matrix-is-built",
+        "safety/cause-and-effect.md#what-the-s5-rows-hold",
+        "safety/cause-and-effect.md#how-a-pair-acts"
       ],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 140 (op01-ce has op01-ce-s2's row shape: S1 and CG rows are data) | REL logic-rc53: 155 (limitValue reads two fences; CeRow and NotEvaluatedLabel one field per line)"
     },
@@ -964,12 +1048,13 @@
         "safety/shutdown-hierarchy.md#carl-gustaf-levels",
         "safety/shutdown-hierarchy.md#silvia-level-actions-s2",
         "safety/shutdown-hierarchy.md#latching-first-out-and-reset",
-        "safety/shutdown-hierarchy.md#which-causes-raise-which-level"
+        "safety/shutdown-hierarchy.md#which-causes-raise-which-level",
+        "safety/shutdown-hierarchy.md#silvia-levels"
       ],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 120 (level hierarchy and the shared end-state comparison)"
     },
     "kernel/equipment/on-off-valve.ts": {
-      "estimate": 110,
+      "estimate": 120,
       "keys": [
         "rc53SifResponseExceedanceError_s",
         "rc53CheckError_count",
@@ -983,9 +1068,12 @@
         "model/valves-and-actuators.md#switches",
         "connections/hub-inlet-and-slug-catcher.md#protection",
         "systems/wells/trees-and-chokes.md#protection",
-        "model/operating-equations.md#events-at-choke-and-valve-closure"
+        "model/operating-equations.md#events-at-choke-and-valve-closure",
+        "safety/esd-and-blowdown.md#valves",
+        "safety/esd-and-blowdown.md#valve-data",
+        "model/valves-and-actuators.md#failure-modes"
       ],
-      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel) | REL valves-rc53: 110 (the CG {nn} resolution; energise, fail-open and the opening ramp parked)"
+      "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: 100 (closed-form travel, no E-2, XGH cut; Silvia S1 PSD elements logic-only, no travel) | REL valves-rc53: 110 (the CG {nn} resolution; energise, fail-open and the opening ramp parked) | TS's points, 29 Dec 2026: 110 to 120 proposed, lead to confirm"
     },
     "kernel/case/rc53.ts": {
       "estimate": 175,
@@ -1034,6 +1122,60 @@
       ],
       "headings": [],
       "reason": "interfaces-rc53 (SE), REL plan-rc53-rc13-rc14: one dispatcher for RC-53 and RC-14 (130, replaces 2 x 100)"
+    },
+    "kernel/network/silvia/": {
+      "estimate": 750,
+      "headings": [
+        "templates/parameters-and-ports.md#what-crossing-a-port-means",
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume",
+        "model/operating-equations.md#oe-02-energy-balance-per-volume",
+        "model/operating-equations.md#oe-05-level-and-volume-of-a-horizontal-vessel",
+        "model/operating-equations.md#oe-07-weir-overflow-and-the-oil-bay-partition",
+        "model/valves-and-actuators.md#control-valves",
+        "model/valves-and-actuators.md#onoff-valves",
+        "model/valves-and-actuators.md#liquid-flow",
+        "model/valves-and-actuators.md#gas-and-vapour-flow",
+        "model/valves-and-actuators.md#fail-position",
+        "model/hot-reference.md#hot-reference-point-and-field-life-points",
+        "model/hot-reference.md#vessel-contents-at-the-start",
+        "model/hot-reference.md#valve-openings-and-controller-outputs",
+        "systems/relief-and-flare/relief-and-blowdown.md#selected-values",
+        "systems/relief-and-flare/relief-and-blowdown.md#equations-and-validity", "systems/relief-and-flare/relief-and-blowdown.md#equipment-and-sizing-basis", "systems/relief-and-flare/flare-system.md#selected-values", "safety/esd-and-blowdown.md#segments-of-the-s1-train", "safety/esd-and-blowdown.md#blowdown-valves", "model/thermal.md#tw-1-fluid-side-energy-balance-with-wall-heat", "model/thermal.md#tw-3-wall-conduction-through-the-thickness", "model/thermal.md#tw-4-inner-film-coefficient-gas-wetted-wall", "model/phase-properties.md#phase-properties-at-runtime", "basis/design-basis.md#selected-values", "systems/gas-compression/train-overview.md#selected-values", "systems/gas-compression/scrubbers-and-coolers.md#selected-values"
+      ],
+      "reason": "proposed (29 Dec 2026, trial): the simple Silvia, its parts and the interface between them; part C adds the separation; the simple blowdown adds its headings"
+    },
+    "kernel/network/subsystem-f2-silvia-parts.ts": {
+      "estimate": 280,
+      "headings": [
+        "systems/separation/train-overview.md#topology-and-interfaces",
+        "model/operating-equations.md#logic-scans-and-the-discrete-control-law",
+        "templates/parameters-and-ports.md#what-crossing-a-port-means"
+      ],
+      "reason": "proposed (29 Dec 2026, trial): Silvia's platform on the joined parts (part C)"
+    },
+    "kernel/case/script.ts": {
+      "estimate": 80,
+      "headings": [
+        "model/reference-cases.md#how-every-case-runs"
+      ],
+      "reason": "proposed (29 Dec 2026, trial): the scripted client of a case and the comparison of end states"
+    },
+    "kernel/logic/valve-conflict.ts": {
+      "estimate": 40,
+      "headings": [
+        "control/scd-library.md#sbv--onoff-valve-pas-f417"
+      ],
+      "reason": "new (TS's points, 29 Dec 2026): the travel and feedback conflicts of the on/off valves; lead to confirm"
+    },
+    "kernel/logic/trip-pairs.ts": {
+      "estimate": 40,
+      "headings": [
+        "safety/cause-and-effect.md#the-pairs",
+        "safety/cause-and-effect.md#how-a-pair-acts",
+        "safety/cause-and-effect.md#both-readings-beyond-the-range-on-the-side-that-does-not-trip"
+      ],
+      "reason": "new (TS's points, 29 Dec 2026): the two readings of a trip and their vote; lead to confirm"
     }
   }
 }

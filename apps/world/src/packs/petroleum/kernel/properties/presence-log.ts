@@ -18,7 +18,10 @@ let collecting: Log | undefined
 /** D2-39: a solved state as the gate re-flashes it: volume and face family, (p, T), the exact N/ΣN the split received
  * (ions included), and β per phase of the K-set from the one split; `removed`: D-8 absent at that β, kept in the balances
  * (V, U, S), not reported and drawn by no outlet (D2-70; under D2-27 it was taken out and re-split). */
-export interface LoggedState { readonly volumeId: string; readonly familyId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly moleFraction_mol_per_mol: ReadonlyArray<number>; readonly split: ReadonlyArray<{ readonly phase: TablePhase; readonly beta: number; readonly removed?: true }> }
+export interface LoggedState { readonly volumeId: string; readonly familyId: string; readonly pressure_Pa: number; readonly temperature_K: number; readonly moleFraction_mol_per_mol: ReadonlyArray<number>; readonly split: ReadonlyArray<{ readonly phase: TablePhase; readonly beta: number; readonly removed?: true }>
+  /** Phases the split gives an amount above zero whose moles, volume and energy did not enter the volume's balance
+   * (`phaseDropped`); absent where there is none. A defect of the code, never a state of the run. */
+  readonly dropped?: ReadonlyArray<TablePhase> | undefined }
 let logging: LoggedState[] | undefined
 /** A solved state into the enclosing collection (if any). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
@@ -59,6 +62,13 @@ export const recordPresenceMismatches = <T>(evaluate: () => T): { readonly value
 export const replayPresenceMismatches = (mismatches: ReadonlyArray<PresenceMismatch>, states: ReadonlyArray<LoggedState> = []): void => {
   if (collecting !== undefined) for (const m of mismatches) merge(collecting, m)
   logging?.push(...states)
+}
+/** An owner's count of the phases lost from the balance over its accepted states: the split's phases against the terms
+ * that entered the balance (LoggedState.dropped), one exception per volume and phase. Above 0 the run is invalid. */
+// spec: model/computational-design-review.md#run-validity
+export const createDroppedCount = () => {
+  const lost = new Set<string>()
+  return { add: (states: ReadonlyArray<LoggedState>): void => { for (const s of states) for (const phase of s.dropped ?? []) lost.add(`${s.volumeId} ${phase}`) }, list: (): ReadonlyArray<string> => [...lost] }
 }
 /** An owner's log of accepted states (D2-30: per distinct state; a repeat adds nothing). */
 // spec: model/phase-properties.md#phase-properties-at-runtime

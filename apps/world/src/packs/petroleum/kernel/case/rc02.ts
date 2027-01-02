@@ -4,7 +4,7 @@
 // The envelope count (unit 3b) is measured on the F1 kernel, one run per point: the HP levels from the run's truth, the
 // booster flow from the network where no imposed edge draws on it, both sampled at every scan (SE-33); every other
 // variable is held, so imposed (Q7(a)).
-import { op01Alarms } from '../../blocks/op01-alarms.ts'
+import { liveAlarmsAtPin } from '../logic/inputs.ts'
 import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { op01RcReferenceOutputs } from '../../blocks/op01-rc-reference-outputs.ts'
@@ -42,7 +42,7 @@ export const rc02Keys = (views: ReadonlyArray<CaseMassView>): ReadonlyArray<Case
   if (points.join() !== rc02Points().join()) throw new Error(`unsupported: RC-02 runs at ${rc02Points().join(', ')}; the views are at ${points.join(', ')}`)
   return [
     overPoints('rc02MassClosureError_fraction', views, massClosureKey),
-    overPoints('rc02MassRateError_fraction', views, massRateKey),
+    overPoints('rc02MassRateError_fraction', views, (key, view) => massRateKey(key, view)),
     { key: 'rc02PressureError_Pa', status: 'absent', reason: pressureHeld },
     { key: 'rc02TemperatureError_K', status: 'absent', reason: temperatureHeld },
     { key: 'rc02EnvelopeError_count', status: 'absent', reason: 'F0 holds every envelope variable at its set point and has no holdup for levels; measured on the F1 kernel in unit case-RC-02-envelope-F1 (owner Q7)' },
@@ -65,7 +65,7 @@ const envelopeVariables = (): ReadonlyArray<EnvelopeVariable> => one((op01RcRefe
   group => group.measuredKey === 'op01-s1-gates#rc02EnvelopeError_count', 'op01-rc-reference-outputs#rc02 envelope').items.flatMap(item => item.variables ?? [])
 /** [low, high] of a variable from its alarms' conditions (…H high, …L low); a missing side is unbounded. */
 const envelopeOf = (variable: EnvelopeVariable, point: string) => variable.limits.reduce((env, limit, k) => {
-  const condition = String(one(op01Alarms.get('alarms') as ReadonlyArray<{ readonly alarmId: string; readonly condition?: string }>, a => a.alarmId === variable.alarmIds[k], `alarm ${variable.alarmIds[k]}`).condition)
+  const condition = String(one(liveAlarmsAtPin(), a => a.alarmId === variable.alarmIds[k], `alarm ${variable.alarmIds[k]}`).condition)
   if (!/[HL]$/.test(condition)) throw new Error(`unsupported: ${variable.alarmIds[k]} condition ${condition} is neither high nor low`)
   return condition.endsWith('H') ? { ...env, high: resolve(limit, point) } : { ...env, low: resolve(limit, point) }
 }, { low: -Infinity, high: Infinity })

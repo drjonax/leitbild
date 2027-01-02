@@ -25,7 +25,7 @@ import { endStateErrors, expectedEndState, type EndStateError, type ExpectedEndS
 import { boundaryLimitedItems, type SafetyArming, type SafetyNodeRecord } from '../logic/safety-node.ts'
 import type { OnOffValveRecord } from '../equipment/on-off-valve.ts'
 import { failHigh } from '../measurement/injection.ts'
-import type { ConnectedField } from '../network/field.ts'
+import type { ConnectedField, FieldWarning } from '../network/field.ts'
 import type { F2AdvanceReport } from '../network/integrator-f2.ts'
 import type { StartResidual } from '../network/init-f2.ts'
 import type { LoggedStateEntry } from '../properties/uv.ts'
@@ -62,6 +62,8 @@ export interface Rc53Run {
   readonly safety: { readonly nodes: ReadonlyArray<SafetyNodeRecord>; readonly valves: ReadonlyArray<OnOffValveRecord> }
   readonly log: Readonly<Record<string, unknown>>
   readonly loggedStates: ReadonlyArray<LoggedStateEntry>
+  /** The edges the run went on over (simplified settings); empty with the fine ones. */
+  readonly warnings?: ReadonlyArray<FieldWarning> | undefined
   readonly tableSha256: string
   readonly stopped?: Rc53Stop | undefined
 }
@@ -77,7 +79,7 @@ export const rc53RunLength_s = (): number => { const row = lall(); return second
 /** The arming at t = 0⁺: OP01.S.NODE.PSD-1 (and ESD-1 as data); `failHigh('OP01.S.20LT5001', 0)`; no command. */
 // spec: model/reference-cases.md#rc-53-cfg-2-inlet-train-gas-blowby-primary-layer
 // spec: connections/hub-inlet-and-slug-catcher.md#protection
-export const rc53Arming = (): SafetyArming => ({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1'], failures: [failHigh('OP01.S.20LT5001', 0)], received: [], commands: [] })
+export const rc53Arming = (): SafetyArming => ({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1'], failures: [failHigh('OP01.S.20LT5001', 0)], received: [], commands: [] })
 
 /** The SIF key's value: (closure − detection) − processSafetyTime_s, floored at 0; `closed_s` undefined (no closure in
  * the run) counts as `runLength_s`; `detected_s` undefined (LALL never reached) is refused as a check failure. */
@@ -183,7 +185,7 @@ export const runRc53 = (input: Omit<Rc47PointInput, 'pointId'>, cpu_s: () => num
   const half = mpReference / 2 // xbuild:literal owner Q-PLAN53-6 (a): "flag a rise below half of it" (quoted)
   const t90 = one(op01SignalsS2.get('signals') as ReadonlyArray<{ tagId: string; responseTime_s?: number }>, s => s.tagId === 'OP01.S.20LT5004', 'op01-signals-s2 row OP01.S.20LT5004').responseTime_s
   return {
-    keys, start: field.start.residual, reports, simulated_s, safety, loggedStates: field.loggedStates(), tableSha256: options.propertyTable.sha256, ...(stopped === undefined ? {} : { stopped }),
+    keys, start: field.start.residual, reports, simulated_s, safety, loggedStates: field.loggedStates(), warnings: field.warnings(), tableSha256: options.propertyTable.sha256, ...(stopped === undefined ? {} : { stopped }),
     phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
     log: {
       runLength_s, sif: { detected_s: detected, closed_s: closed, closedRecorded_s: closedAt(), xgl_s: safety.valves.find(v => v.tag === xv)?.xgl_s, processSafetyTime_s: pst, t90_s: t90, label: 'T90 not modelled (logged)' },

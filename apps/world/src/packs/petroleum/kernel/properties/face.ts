@@ -74,6 +74,10 @@ export interface PropertyFace {
   readonly presenceAt: (pressure_Pa: number, temperature_K: number) => FacePresence
   /** One field of one phase at (p, T), at the table's node compositions. The guard runs on this field only. */
   readonly propertyAt: (phase: TablePhase, field: FaceField, pressure_Pa: number, temperature_K: number) => number
+  /** field(a) − field(b) of one phase, a and b each (p, T), on `propertyAt`'s own route but subtracted term by term, so
+   * that it keeps its digits where a and b are close; undefined where the route has no common edge (the caller then
+   * subtracts the values). Optional: a face without it is subtracted by value. */
+  readonly differenceAt?: (phase: TablePhase, field: CaloricField, a: readonly [number, number], b: readonly [number, number]) => number | undefined
   /** c_p of `phase` at (p, T); the D-31 guard covers the enthalpy corners it differences. */
   readonly heatCapacityAt: (phase: TablePhase, pressure_Pa: number, temperature_K: number) => HeatCapacity
   /** The gas phase's derived c_p, c_v and γ at (p, T) (every F2 gas flow law's γ). */

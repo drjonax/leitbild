@@ -15,7 +15,7 @@ import { derivedGammaLabel, type FaceField, type PresenceFlag, type PropertyFace
 import { isBelowFreezingAqueousNode } from '../freezing.ts'
 import { loadPropertyTable } from '../table-reader.ts'
 import { inVolume, ValidityEvent } from '../validity.ts'
-import { assertCellClean, cellLnK, locateCell, presentBlend, type S2Cell } from './stencil.ts'
+import { assertCellClean, blendDifference, cellLnK, locateCell, presentBlend, type S2Cell } from './stencil.ts'
 
 /** The S2 table as the adapter holds it: the generated payload (blocks/phase-properties-table-s2.ts, families as
  * `ShapedFamilyS2`) and the volume-to-family map of `op01-property-method-s2#streamFamilies` (W2-06). The adapter is
@@ -100,6 +100,8 @@ export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray
   const missing = table.components.filter(name => !components.includes(name))
   if (missing.length > 0) throw new Error(`unsupported: table components ${missing.join(', ')} are not in the component set`)
   const ions = components.flatMap((_, c) => (index[c]! < 0 ? [c] : []))
+  // The ions' carrier per row the aqueous phase has in the split; the first entry: no aqueous phase.
+  const ionsIn: ReadonlyArray<ReadonlyMap<number, number>> = [-1, 0, 1, 2].map(aqueous => new Map(aqueous < 0 ? [] : ions.map(c => [c, aqueous] as const))) // xbuild:literal the row numbers
   const water = components.indexOf('water')
   const fieldNames = meta.propFields as ReadonlyArray<FaceField>
   const cellAt = (p: number, T: number): S2Cell => locateCell(family, table.grid, p, T)
@@ -117,10 +119,13 @@ export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray
       const cell = cellAt(p, T)
       assertCellClean(cell, 'any')
       const { phases, lnK } = cellLnK(cell, table.grid, width)
-      const K = lnK.map((row, j) => Float64Array.from(components, (_, c) => (index[c]! < 0 ? 0 : j === 0 ? 1 : Math.exp(row[index[c]!]!))))
-      const aqueous = phases.indexOf('aqueous')
+      const K = lnK.map((row, j) => {
+        const values = new Float64Array(index.length)
+        for (let c = 0; c < values.length; c++) { const at = index[c]!; if (at >= 0) values[c] = j === 0 ? 1 : Math.exp(row[at]!) }
+        return values
+      })
       return {
-        outletIds: phases, phases, reference: 0, K, carried: new Map(aqueous < 0 ? [] : ions.map(c => [c, aqueous] as const)), familyId, cell: [cell.i, cell.j] as const,
+        outletIds: phases, phases, reference: 0, K, carried: ionsIn[phases.indexOf('aqueous') + 1]!, familyId, cell: [cell.i, cell.j] as const,
         ions, temperature_K: T, belowFreezingAqueousCorner: hasBelowFreezingAqueousCorner(cell, table.grid.temperature_K), water: water < 0 ? undefined : water,
       }
     }),
@@ -133,6 +138,7 @@ export const s2PropertyFace = (table: PropertyTableS2, components: ReadonlyArray
       const { value } = blend(phase, field, p, T)
       return field === 'viscosity_Pa_s' ? Math.exp(value) : value
     }),
+    differenceAt: (phase, field, a, b) => inVolume(volumeId, () => blendDifference(cellAt(...a), cellAt(...b), table.grid, phase, field, fieldNames.indexOf(field), a, b)),
     heatCapacityAt,
     gasGammaAt: (p, T) => inVolume(volumeId, () => {
       // NUM-03 (D2-13): one basis, per mole of the gas phase on the route. Molar volume v = Z R T/p and molar enthalpy

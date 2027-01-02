@@ -14,6 +14,7 @@ import type { PropertyFace } from '../properties/face.ts'
 import type { FlashState } from '../properties/uv.ts'
 import { unsupported } from '../unsupported.ts'
 import { iecGasFlow, inherentCharacteristic } from './choke.ts'
+import { lowDropFlow } from './low-drop.ts'
 
 /** A valve as the travel and held-drop laws read it, from the vessel block's `valves[]` and the hot reference. */
 export interface HeldDropValve {
@@ -45,9 +46,11 @@ const outletStream = (volumeId: string, point: string, phase: Liquid) => one(op0
 
 /** The valve `tag` of `volumeId`'s vessel block at `fieldLifePoint`, its reference flow from the outlet stream's
  * moles times the liquid molar volume on `table`'s face of the volume; refuses a characteristic other than linear, a
- * missing actuator key, and a reference flow shared with another valve open at the point (not attributable). */
+ * missing actuator key, and a reference flow shared with an open valve of another characteristic or F_L (not attributable). */
 // spec: model/valves-and-actuators.md#control-valves
 // spec: model/valves-and-actuators.md#inherent-characteristics
+// spec: model/valves-and-actuators.md#liquid-flow
+// spec: systems/separation/hp-separator.md#selected-values
 export const heldDropValve = (volumeId: string, tag: string, fieldLifePoint: string, table: PropertyTable): HeldDropValve => {
   if (op01SHpSeparator.get('vesselTag') !== volumeId) throw new Error(`unsupported: no vessel block with valves is built for ${volumeId} at F1-RC03 (op01-s-hp-separator only)`)
   const valves = op01SHpSeparator.get('valves') as ReadonlyArray<Readonly<Record<string, unknown>>>
@@ -61,14 +64,18 @@ export const heldDropValve = (volumeId: string, tag: string, fieldLifePoint: str
   }
   const opening = (t: unknown) => one(op01HotReference.get('equipment'), e => e.tag === t && e.fieldLifePoint === fieldLifePoint, `op01-hot-reference#equipment[tag=${String(t)},fieldLifePoint=${fieldLifePoint}]`).valveOpening_fraction as number
   const sharing = valves.filter(v => v.tag !== tag && v.service === element.service && opening(v.tag) > 0)
-  if (sharing.length > 0 && opening(tag) > 0) throw new Error(`unsupported: ${tag} and ${sharing.map(v => String(v.tag)).join(', ')} share the ${phase} outlet flow at ${fieldLifePoint}; the held-drop reference is not attributable`)
+  // Linear valves in parallel from one volume to one outlet, with one F_L, see one Δp_s and ρ₁: each takes C_max·h of the sum.
+  const unlike = sharing.filter(v => v.characteristic !== 'linear' || v.pressureRecoveryFactor_fraction !== element.pressureRecoveryFactor_fraction || typeof v.flowCoefficientMax_m2 !== 'number')
+  if (unlike.length > 0 && opening(tag) > 0) throw new Error(`unsupported: ${tag} and ${unlike.map(v => String(v.tag)).join(', ')} share the ${phase} outlet flow at ${fieldLifePoint} and differ in characteristic or F_L; the held-drop reference is not attributable`)
+  const open = (v: Readonly<Record<string, unknown>>): number => (v.flowCoefficientMax_m2 as number) * opening(v.tag)
+  const share = sharing.length === 0 || opening(tag) === 0 ? 1 : number('flowCoefficientMax_m2') * opening(tag) / [element, ...sharing].reduce((sum, v) => sum + open(v), 0)
   const [stream, molarMass, water] = [outletStream(volumeId, fieldLifePoint, phase), molarMassesAtPin(), outletStream(volumeId, fieldLifePoint, 'aqueous').moleFraction_mol_per_mol]
   const aqueousMolarMass = water.reduce((sum, x, i) => sum + x * molarMass[i]!, 0) / water.reduce((sum, x) => sum + x, 0)
   const v = phaseMolarVolumesAt(familyOfVolume(table, volumeId), table.layout.grid, stream.pressure_Pa, stream.temperature_K, aqueousMolarMass)
   const moles = molarFlowOf(stream[massFlow[phase]], stream.moleFraction_mol_per_mol, molarMass)
   return {
     tag, phase, positionerTimeConstant_s: number('positionerTimeConstant_s'), strokeTimeOpen_s: number('strokeTimeOpen_s'), strokeTimeClose_s: number('strokeTimeClose_s'),
-    referenceFlow_m3_per_s: moles * (phase === 'oil' ? v.oil_m3_per_mol : v.aqueous_m3_per_mol), referenceOpening_fraction: opening(tag),
+    referenceFlow_m3_per_s: share * moles * (phase === 'oil' ? v.oil_m3_per_mol : v.aqueous_m3_per_mol), referenceOpening_fraction: opening(tag),
   }
 }
 
@@ -170,7 +177,7 @@ const elementCoefficient = (link: GasLink, element: string): { readonly C: numbe
 
 /** Mass flow of the upstream gas phase, kg/s, at the control valve's travel; 0 while the check is closed or the drop is
  * reversed behind a check. A series of more than one resistance has no x_T (raises, CR-39); so does a link without a check
- * at Δp ≤ 0 (reverse flow, plan-RC-13). */
+ * at Δp ≤ 0 (reverse flow, plan-RC-13). Below Δp_reg CR-50's cubic. */
 // spec: model/valves-and-actuators.md#gas-and-vapour-flow
 // spec: model/valves-and-actuators.md#check-valves
 export const gasLinkFlow = (link: GasLink, travel_fraction: number, upstream: { readonly state: FlashState; readonly face: PropertyFace }, downstream_Pa: number, check?: DirectionOnlyState): number => {
@@ -184,5 +191,6 @@ export const gasLinkFlow = (link: GasLink, travel_fraction: number, upstream: { 
   const gas = upstream.state.phases.find(p => p.phase === 'gas')
   if (gas === undefined) return unsupported('a later case (no gas at a gas outlet)', link.linkId)
   const f = inherentCharacteristic(String(control.row.characteristic), travel_fraction)
-  return iecGasFlow(control.C * f, numberOf(control.row, 'pressureDropRatioFactor_fraction', link.elements[0]!), upstream.face.gasGammaAt(p1, T).gamma, p1, gas.massDensity_kg_per_m3, x)
+  const xT = numberOf(control.row, 'pressureDropRatioFactor_fraction', link.elements[0]!), gamma = upstream.face.gasGammaAt(p1, T).gamma
+  return lowDropFlow(p1 - downstream_Pa, drop => iecGasFlow(control.C * f, xT, gamma, p1, gas.massDensity_kg_per_m3, drop === p1 - downstream_Pa ? x : drop / p1))
 }

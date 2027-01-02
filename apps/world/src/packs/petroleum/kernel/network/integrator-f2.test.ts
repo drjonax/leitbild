@@ -1,10 +1,13 @@
 // The F2 integrator at its boundary: colouring of a banded pattern, and the BDF1-then-BDF2 recurrence per scan on a
 // linear stiff chain (hand case: y' = −λ y gives y₁ = y₀/(1 + λh), y₂ = (4/3 y₁ − 1/3 y₀)/(1 + 2/3 λh)), Jacobian
-// reuse across scans, the E-1 and E-12 counts, and the refusals (Newton failing after a refresh, E-2 in RC-47).
+// reuse across scans, the E-1 and E-12 counts, E-2 at a valve's stops, and the refusal (Newton failing after a refresh).
 import { describe, expect, test } from 'bun:test'
+import { chokeTravelDerivative, travelAtScan, type Choke } from '../equipment/choke.ts'
+import { lowDropFlow } from '../equipment/low-drop.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { UnsupportedError } from '../unsupported.ts'
-import { colourColumns, createBdf2Integrator, type ImplicitKernelSystem, type JacobianPattern } from './integrator-f2.ts'
+import { travelStops } from './subsystem-f2.ts'
+import { colourColumns, colouredJacobian, createBdf2Integrator, type ImplicitKernelSystem, type JacobianPattern } from './integrator-f2.ts'
 
 const banded = (size: number, half: number): JacobianPattern => {
   const columnStart = new Int32Array(size + 1), rows: number[] = []
@@ -98,11 +101,27 @@ describe('createBdf2Integrator', () => {
   })
 
   test.each([
-    ['E-2 at a valve stop', { endStops: () => [{ valveTag: '20LV5001', stop: 'closed' as const }] }, 'case-RC-53'],
     ['an event function', { events: () => new Float64Array(1) }, 'event location'],
   ])('%s is refused in RC-47', (_, extra, message) => {
     const { system } = chain([1], extra)
     expect(() => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.1)).toThrow(message)
+  })
+
+  test('E-2: a valve shuts, rests at 0 and opens again; the Jacobian is new at each change, the run goes on', () => {
+    const choke = { tag: 'V', strokeTime_s: 60, positionerTimeConstant_s: 0.1 } as Choke
+    let y = Float64Array.of(0.01), demand = 0
+    const { system } = chain([1], {
+      state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+      derivative: (_, x, dy) => { dy[0] = chokeTravelDerivative(choke, demand, x[0]!) }, endStops: x => travelStops(['V'], [0], x),
+      scan: () => { y[0] = travelAtScan(choke, demand, y[0]!, 0.1) },
+    })
+    const run = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton })
+    const shutting = run.advance(system, 0, 2)
+    expect([y[0], shutting.diagnostics.refreshes.event]).toEqual([0, 1])
+    demand = 1
+    const opening = run.advance(system, 2, 3)
+    expect(y[0]).toBeCloseTo(1 / 60, 12)
+    expect(opening.diagnostics.refreshes.event).toBe(1)
   })
 
   test('checkpoint is parked', () => {
@@ -152,5 +171,145 @@ describe('D2-33: Newton trial iterates outside a law’s domain are backtracked,
     const report = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton }).advance(system, 0, 0.1)
     expect(y()[0]).toBeCloseTo(1 / 21, 12)
     expect([report.diagnostics.bdf2Steps, report.diagnostics.predictorFallbacks, report.diagnostics.dampedIterates]).toEqual([1, 1, 0])
+  })
+})
+
+describe('CR-50: a link carried from beyond Δp_reg lands on zero and takes the slope there', () => {
+  // One link's difference d, fed and drained at a flow that holds 9 Pa: d' = K (√9 − W(d)), W = √d above Δp_reg = 5 Pa and
+  // the page's cubic below. From 86 Pa the first update lands on zero. With the slope from beyond Δp_reg kept there, the
+  // iterates go back and forth between zero and tens of pascals and never settle (RC-14's stop at 2 373.45 s).
+  test.each([86, 37, 1000])('from %p Pa one long step settles at the root of the step equation', (start: number) => {
+    const K = 1e5, root = 9, h = 0.1
+    let y = Float64Array.of(start), last = start
+    const flow = (d: number) => Math.sign(d) * lowDropFlow(Math.abs(d), Math.sqrt)
+    const { system } = chain([1], {
+      state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+      derivative: (_, x, dy) => { last = x[0]!; dy[0] = K * (Math.sqrt(root) - flow(x[0]!)) },
+      scale: () => Float64Array.of(K), linkDrops: () => [{ drop_Pa: last, limit_Pa: 5 }],
+    })
+    const { diagnostics } = createBdf2Integrator({ scanPeriod_s: h, stepsPerScan: 1, newton }).advance(system, 0, h)
+    expect(diagnostics.shortenedToZero).toBeGreaterThan(0)
+    // the step's own equation, d − start = K h (√9 − √d)
+    expect(Math.abs((y[0]! - start) / (K * h) - (Math.sqrt(root) - Math.sqrt(y[0]!)))).toBeLessThan(1e-11)
+  })
+
+  // Inside Δp_reg an update may carry the link over zero. The side it comes to has its own slope, here 50 against 1: with
+  // the first side's slope kept, the next update goes back, the refresh comes there, and the step never ends (the small
+  // tests flow-reverses and valve-shuts, at the line's departure link).
+  test('an update over zero inside Δp_reg takes the slope of the side it came to', () => {
+    const K = 1e5, h = 0.1
+    let y = Float64Array.of(-0.03), last = y[0]!
+    const { system } = chain([1], {
+      state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+      derivative: (_, x, dy) => { last = x[0]!; dy[0] = K * (1 - (last > 0 ? 50 * last : last)) },
+      scale: () => Float64Array.of(K), linkDrops: () => [{ drop_Pa: last, limit_Pa: 5 }],
+    })
+    const { diagnostics } = createBdf2Integrator({ scanPeriod_s: h, stepsPerScan: 1, newton }).advance(system, 0, h)
+    expect(y[0]!).toBeCloseTo(0.02, 5)
+    expect(diagnostics.jacobianBuilds).toBe(2)
+  })
+
+  // The two sides' fluids give two slopes, here 1 and 3. The probe is 0.1 Pa and the iterate 0.03 Pa from zero (as in
+  // RC-14 at 2 373.7 s): a probe over zero would mix them.
+  test.each([[0.03, 1, 1], [-0.03, 3, 1], [0.03, 1, -1], [-0.03, 3, -1]] as const)('at %p Pa the probe stays on its side: slope %p', (at, slope, direction) => {
+    let last = 0
+    const J = colouredJacobian(1, (x, out) => { last = x[0]!; out[0] = last > 0 ? last : 3 * last }, Float64Array.of(at), banded(1, 0), colourColumns(banded(1, 0)), () => 0.1 * direction, () => [{ drop_Pa: last, limit_Pa: 5 }])
+    expect(J[0]).toBeCloseTo(slope, 12)
+  })
+
+  // A substance the line's cell hardly holds cannot be probed downwards (flow-reverses stopped on it at 93.7 s).
+  test('where the probe behind leaves the domain, the forward one is shortened to stay on its side', () => {
+    let last = 0
+    const J = colouredJacobian(1, (x, out) => {
+      if (x[0]! < 0) throw new ValidityEvent('outside-table', 'below zero')
+      last = 0.03 - x[0]!; out[0] = last > 0 ? last : 3 * last
+    }, Float64Array.of(0), banded(1, 0), colourColumns(banded(1, 0)), () => 0.1, () => [{ drop_Pa: last, limit_Pa: 5 }])
+    expect(J[0]).toBeCloseTo(-1, 12)
+  })
+})
+
+describe('TRIAL trialLongStep: one step over several scans', () => {
+  // y' = −0.01 y, and from the scan at 5.3 s on (a trip) y' = −1.
+  const run = (long: boolean) => {
+    let y = Float64Array.of(100), tripped = false
+    const scans: number[] = [], cuts: Array<readonly [number, number]> = []
+    const { system } = chain([1], {
+      state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) },
+      derivative: (_, x, dy) => { dy[0] = tripped ? -1 : -0.01 * x[0]! },
+      scale: () => Float64Array.of(1), scan: t => { scans.push(t); if (t > 5.25) tripped = true },
+      discrete: () => ({ state: String(tripped), moving: false }), cut: (t, at) => { cuts.push([t, at[0]!]) },
+    })
+    const integrator = createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, ...(long ? { trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitWithin_s: 10 } } : {}) })
+    // Called in uneven pieces, as a runner does: a piece that ends one scan after a long step costs no calm.
+    let steps = 0
+    for (const [from, to] of [[0, 1.1], [1.1, 4], [4, 10]] as const) steps += integrator.advance(system, from, to).steps
+    return { y: y[0]!, scans, cuts, steps }
+  }
+  test('the logic still scans every period, the step ends at the scan that changes something, and far fewer steps are taken', () => {
+    const [fine, long] = [run(false), run(true)]
+    expect(long.scans).toHaveLength(100)
+    long.scans.forEach((t, k) => expect(t).toBeCloseTo(fine.scans[k]!, 9))
+    expect(long.cuts.map(c => c[0].toFixed(1))).toEqual(['5.3'])
+    expect(long.steps).toBeLessThan(45)
+    expect(Math.abs(long.y - fine.y)).toBeLessThan(0.02)
+  })
+  test('a value near a limit, or that a long step would take across one, is followed in short steps', () => {
+    // y' = −0.01 y from 100; the limit 95 is crossed at 5.13 s.
+    const at = (limits: ReadonlyArray<number>, rate = 0.01, [from, to] = [4.65, 5.65]) => {
+      let y = Float64Array.of(100)
+      const steps: number[] = []
+      const { system } = chain([1], {
+        state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) }, derivative: (_, x, dy) => { dy[0] = -rate * x[0]! }, scale: () => Float64Array.of(1),
+        accepted: t => { steps.push(t) }, discrete: () => ({ state: '', moving: false }), distances: () => limits.map(limit => ({ variableId: 'y', value: y[0]!, limit })),
+      })
+      createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 1, newton, trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitWithin_s: 10 } }).advance(system, 0, 10)
+      return steps.filter(t => t > from && t < to)
+    }
+    expect(at([95]).length).toBeGreaterThanOrEqual(10)
+    expect(at([]).length).toBeLessThan(4)
+    // As near, but so slow that the limit is 15 s or more away: long steps.
+    expect(at([99.75], 0.0001, [5, 10]).length).toBeLessThan(10)
+  })
+  test('a step that a loose limit ends with a nearly absent substance below zero is solved again to the strict one', () => {
+    // The second of two substances, 1e-6 of 1000 mol, decays at 40 1/s: BDF2 starts from an extrapolation below zero,
+    // which the loose limit takes as solved.
+    const run = (strict?: number) => {
+      let y = Float64Array.of(1000, 1e-6)
+      const { system } = chain([1, 1], {
+        state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) }, derivative: (_, x, dy) => { dy[0] = 0; dy[1] = -40 * x[1]! },
+        substances: [{ key: {}, volumeId: 'v', at: 0, nc: 2 }],
+      })
+      createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton: { ...newton, tolerance: 3.3e-5, ...(strict === undefined ? {} : { strict }) } }).advance(system, 0, 0.1)
+      return y[1]!
+    }
+    expect(() => run()).toThrow('negative-amount')
+    expect(run(1e-12)).toBeGreaterThan(0)
+  })
+  test('a swing that crosses a limit again at its next peak does so with long steps allowed', () => {
+    // A swing of 5 s about 0, at rest at its first peak; the limit is passed again at the second.
+    const over = (limits: ReadonlyArray<number>) => {
+      let y = Float64Array.of(1, 0), scans = 0
+      const w = 2 * Math.PI / 5
+      const { system } = chain([1, 1], {
+        state: () => Float64Array.from(y), setState: next => { y = Float64Array.from(next) }, derivative: (_, x, dy) => { dy[0] = w * x[1]!; dy[1] = -w * x[0]! },
+        scan: t => { if (t > 4 && y[0]! >= 0.8) scans++ }, discrete: () => ({ state: '', moving: false }), distances: () => limits.map(limit => ({ variableId: 'y', value: y[0]!, limit })),
+      })
+      createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitWithin_s: 10 } }).advance(system, 0, 6)
+      return scans
+    }
+    expect(over([0.8])).toBeGreaterThan(0)
+    expect(over([])).toBe(0)
+  })
+  test('a new integrator with the saved calm takes the same steps to the same bits; without it, others', () => {
+    const run = (saving: 'none' | 'calm' | 'matrix') => {
+      const { system, y } = chain([0.01, 0.02], { discrete: () => ({ state: '', moving: false }) })
+      const make = () => createBdf2Integrator({ scanPeriod_s: 0.1, stepsPerScan: 2, newton, trialLongStep: { maximum_s: 1, error_s: 0.05, calmScans: 10, limitWithin_s: 10 } }), first = make()
+      first.advance(system, 0, 3)
+      let next = first
+      if (saving !== 'none') { const saved = structuredClone(first.saveState()); next = make(); next.loadState(saving === 'calm' ? saved : { entries: saved.entries, fresh: saved.fresh }) }
+      return { taken: next.advance(system, 3, 8).diagnostics.longSteps!.taken, y: [...y()] }
+    }
+    expect(run('calm')).toEqual(run('none'))
+    expect(run('matrix').y).not.toEqual(run('none').y)
   })
 })

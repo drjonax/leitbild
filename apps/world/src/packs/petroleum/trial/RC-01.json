@@ -1,0 +1,372 @@
+{
+  "case": "RC-01",
+  "pin": "2666bd54599c33d62b1465ccbc1668fef44e7e4f",
+  "leitbild": {
+    "commit": "e1ec2ff8fa3ee434e8434cf8d3be134a6632fa83"
+  },
+  "fidelity": "F0",
+  "consumedPages": [
+    {
+      "page": "basis/design-basis.md",
+      "sha256": "b57dfb3f8ed5272b67709377252e3934791d5812d96d99ce661db31660e70552"
+    },
+    {
+      "page": "basis/fluid-characterisation.md",
+      "sha256": "de470d5b6f66dabb8948e2fe2eb6377a224a3a01a95be26a0ad8d81b6779bb92"
+    },
+    {
+      "page": "basis/production-profiles.md",
+      "sha256": "9a62e604fcf967dc7eeb6de42e12acc53d5dcedf431d0f1a738b8c0b8e04d1f8"
+    },
+    {
+      "page": "calc/phase-properties-table-s1/table.json",
+      "sha256": "dae180844eb2aa7036fefa4b59020ef1e0e8a8ca6845edca2007a0fe24c07e37"
+    },
+    {
+      "page": "connections/hub-inlet-and-slug-catcher.md",
+      "sha256": "513e37281fa1a183d538589cce5e39298ca1e900854e56ebb9eb706db3219a77"
+    },
+    {
+      "page": "connections/multiphase-pipeline.md",
+      "sha256": "3dc16d8efb1f75e7da6d34c199c5eb3419269c7bbe308e3906dcec225b4513f7"
+    },
+    {
+      "page": "control/icss-architecture.md",
+      "sha256": "d64d7a0ec94e16eca96ac967a7cfd1aab93e6f433e4cb016789851656fe8b4dd"
+    },
+    {
+      "page": "control/loops-separation.md",
+      "sha256": "68a6a8e4dcebdc398e5534ad1f6bcc75a802ace55b70b7421b99495455372f3d"
+    },
+    {
+      "page": "control/master-alarm-database.md",
+      "sha256": "8b84fa6a3b401d8df38e76de13fea37a905ebcd1826ca3c644dc436c67e41a64"
+    },
+    {
+      "page": "field/connection-items.md",
+      "sha256": "153bac6c7e9c12ab57109ece8b9e97d8e35977c253936277554e96a77959ac5d"
+    },
+    {
+      "page": "field/reference-configurations.md",
+      "sha256": "9e083b619ab96a3b17443f13dae4cc4424ff3dc81e6466664e7203a6f15334a3"
+    },
+    {
+      "page": "interfaces/control-location-state.md",
+      "sha256": "deccd23260f1408cef3c4f909098c30ac3ec78f1304fdcac1bd384c5efa6b1c6"
+    },
+    {
+      "page": "model/hot-reference.md",
+      "sha256": "426f7adce4985fb8fb55e50cf928eb0108f8acfe27b2e04fabd6329208e9f552"
+    },
+    {
+      "page": "model/phase-properties.md",
+      "sha256": "179cef160e8716d7fd6cf6c6bcca2f301b4486622f7929ae4e24e47a7a8e5278"
+    },
+    {
+      "page": "model/reference-cases.md",
+      "sha256": "329aa8970702bf8c2c11025b0a1f480ad90ba3b8ba80a014e7c80da21cfcb934"
+    },
+    {
+      "page": "systems/gas-compression/anti-surge.md",
+      "sha256": "873836ce3afd6522b54401f3580cb7eb5cd3e36d3a1fe13ff64f1429a84c98a9"
+    },
+    {
+      "page": "systems/gas-compression/scrubbers-and-coolers.md",
+      "sha256": "16ff78a6a7f8c742ee8839649e9c59733acc3a54f0306629d165b9499f87a17f"
+    },
+    {
+      "page": "systems/gas-compression/train-overview.md",
+      "sha256": "e4b482571e03d55914b55d68f98e2833540ab2a56678462d2975ef9c57ebc268"
+    },
+    {
+      "page": "systems/meg/regeneration-and-reclamation.md",
+      "sha256": "2c64a0633ccb2a4ae84da2d2cfac80f257612d71f33bbb007ef3351438e08592"
+    },
+    {
+      "page": "systems/separation/coalescer-and-stabilisation.md",
+      "sha256": "ad3ab0c3c8778f17560d1751bc0410d162bd3cf4b40e8857a07cad496de4c3c4"
+    },
+    {
+      "page": "systems/separation/train-overview.md",
+      "sha256": "f4bfd0e0941a12df76af5b3bac24addf6edba0c75314ec62fd62be7d80e9c7ed"
+    },
+    {
+      "page": "templates/parameters-and-ports.md",
+      "sha256": "39d59ebce453071390fca0d1818358c48bc19d66ce233658782254a72861f2b1"
+    }
+  ],
+  "commands": [],
+  "keys": [
+    {
+      "key": "rc01MassClosureError_fraction",
+      "status": "measured",
+      "value": 4.1446724048963547e-16,
+      "elements": [
+        {
+          "element": "separation",
+          "fieldLifePoint": "plateau",
+          "error": 4.0459188506072083e-16
+        },
+        {
+          "element": "gas-compression",
+          "fieldLifePoint": "plateau",
+          "error": 1.9866367581346928e-16
+        },
+        {
+          "element": "s1-train",
+          "fieldLifePoint": "plateau",
+          "error": 4.1446724048963547e-16
+        }
+      ]
+    },
+    {
+      "key": "rc01EnergyClosureError_fraction",
+      "status": "absent",
+      "reason": "F0 has no energy balance: it holds temperatures at the hot reference of the feed's field-life point; the energy balance comes with F1 (plan-RC-03)"
+    },
+    {
+      "key": "rc01MassRateError_fraction",
+      "status": "measured",
+      "value": 0.07995824323219405,
+      "elements": [
+        {
+          "element": "wells-inlet",
+          "fieldLifePoint": "plateau",
+          "error": 0
+        },
+        {
+          "element": "20VA001-gas",
+          "fieldLifePoint": "plateau",
+          "error": 0.00047644665441765873
+        },
+        {
+          "element": "20VA001-oil",
+          "fieldLifePoint": "plateau",
+          "error": 0.00005556418526040983
+        },
+        {
+          "element": "20VA001-water",
+          "fieldLifePoint": "plateau",
+          "error": 0.0009576403952981904
+        },
+        {
+          "element": "20VA002-gas",
+          "fieldLifePoint": "plateau",
+          "error": 0.0029606570488866155
+        },
+        {
+          "element": "20VA002-oil",
+          "fieldLifePoint": "plateau",
+          "error": 0.00011059895139385165
+        },
+        {
+          "element": "20VA003-gas",
+          "fieldLifePoint": "plateau",
+          "error": 0.012943890626374752
+        },
+        {
+          "element": "20VA003-liquid",
+          "fieldLifePoint": "plateau",
+          "error": 0.00016953559905595586
+        },
+        {
+          "element": "20PA001A-suction",
+          "fieldLifePoint": "plateau",
+          "error": 0.00016953559905595586
+        },
+        {
+          "element": "20PA001A-discharge",
+          "fieldLifePoint": "plateau",
+          "error": 0.00016953559905595586
+        },
+        {
+          "element": "20VA004-oil",
+          "fieldLifePoint": "plateau",
+          "error": 0.00015985323451970677
+        },
+        {
+          "element": "20VA004-water",
+          "fieldLifePoint": "plateau",
+          "error": 0.016332852947736117
+        },
+        {
+          "element": "20VA002-water",
+          "fieldLifePoint": "plateau",
+          "error": 0.006801099385054341
+        },
+        {
+          "element": "stage-1-to-stage-2",
+          "fieldLifePoint": "plateau",
+          "error": 0.013181911217601499
+        },
+        {
+          "element": "stage-2-to-stage-3",
+          "fieldLifePoint": "plateau",
+          "error": 0.0041421146846824025
+        },
+        {
+          "element": "stage-3-to-export",
+          "fieldLifePoint": "plateau",
+          "error": 0.0014970709735771324
+        },
+        {
+          "element": "23VG001-gas",
+          "fieldLifePoint": "plateau",
+          "error": 0.013181911217601499
+        },
+        {
+          "element": "23VG001-liquid",
+          "fieldLifePoint": "plateau",
+          "error": 0.00005722023094642828
+        },
+        {
+          "element": "23KA001-discharge",
+          "fieldLifePoint": "plateau",
+          "error": 0.013181911217601499
+        },
+        {
+          "element": "23VG002-gas",
+          "fieldLifePoint": "plateau",
+          "error": 0.008784654806755858
+        },
+        {
+          "element": "23VG002-liquid",
+          "fieldLifePoint": "plateau",
+          "error": 0.024685335647822333
+        },
+        {
+          "element": "23KA002-discharge",
+          "fieldLifePoint": "plateau",
+          "error": 0.008784654806755858
+        },
+        {
+          "element": "23VG003-gas",
+          "fieldLifePoint": "plateau",
+          "error": 0.00655482577666019
+        },
+        {
+          "element": "23VG003-liquid",
+          "fieldLifePoint": "plateau",
+          "error": 0.07995824323219405
+        },
+        {
+          "element": "23KA003-discharge",
+          "fieldLifePoint": "plateau",
+          "error": 0.00655482577666019
+        },
+        {
+          "element": "27VG001-gas",
+          "fieldLifePoint": "plateau",
+          "error": 0.0008982578515624002
+        },
+        {
+          "element": "27VG001-liquid",
+          "fieldLifePoint": "plateau",
+          "error": 0.013753497440612241
+        },
+        {
+          "element": "27KA001-discharge",
+          "fieldLifePoint": "plateau",
+          "error": 0.0008982578515624002
+        },
+        {
+          "element": "gas-export",
+          "fieldLifePoint": "plateau",
+          "error": 0.0008982578515624002
+        }
+      ]
+    },
+    {
+      "key": "rc01PressureError_Pa",
+      "status": "absent",
+      "reason": "F0 holds pressures at their loop set points (W-07); measuring them would measure the input; a solved pressure needs F1 and the property table"
+    },
+    {
+      "key": "rc01TemperatureError_K",
+      "status": "absent",
+      "reason": "F0 holds temperatures at the hot reference of the feed's field-life point; measuring them would measure the input; solved temperatures come with F1 (plan-RC-03)"
+    }
+  ],
+  "perf": {
+    "simulated_s": 600,
+    "wall_s": 0.477800708,
+    "cpu_s": 0.730887,
+    "scans": 6000,
+    "restarts": 0
+  },
+  "waivers": [
+    {
+      "code": "fluid_not_covered",
+      "rule": "AR-11",
+      "plantId": "plant:rf1-carl-gustaf",
+      "scope": "instance",
+      "message": "fluid_not_covered: fluid FL-CG-A is not covered by property receipt receipt:phase-properties-table-s1",
+      "decision": "Owner, 11 Dec 2026 (D-19): S1 sends no stream into Carl-Gustaf, so FL-CG-A outside the S1 property table is waived for Carl-Gustaf only; run-scoped, removed when the S2 table covers FL-CG-A. Silvia keeps the full AR-11 check"
+    },
+    {
+      "code": "topology_outlet_unconnected",
+      "rule": "AR-01",
+      "plantId": "plant:rf1-carl-gustaf",
+      "scope": "field",
+      "message": "topology_outlet_unconnected: wellhead plant:rf1-carl-gustaf production outlet prod-out is not connected to a hub inlet",
+      "decision": "Owner, 9 Dec 2026: S1 has no connection items; the Silvia outlets end at boundaries (xbuild 2026-12-09-s1, W-04)"
+    },
+    {
+      "code": "no_control_path",
+      "rule": "AR-10",
+      "plantId": "plant:rf1-carl-gustaf",
+      "scope": "field",
+      "message": "no_control_path: platform plant:rf1-carl-gustaf has no communications path to a control location",
+      "decision": "Owner, 9 Dec 2026: Carl-Gustaf has no process until S2 (owner decision 1)"
+    }
+  ],
+  "diagnostics": {
+    "entryMass_kg_per_s": 102.861119,
+    "systems": [
+      {
+        "system": "separation",
+        "in_kg_per_s": 105.371772691901,
+        "out_kg_per_s": 105.37177269190104
+      },
+      {
+        "system": "gas-compression",
+        "in_kg_per_s": 17.8830561966257,
+        "out_kg_per_s": 17.883056196625702
+      },
+      {
+        "system": "s1-train",
+        "in_kg_per_s": 102.861119,
+        "out_kg_per_s": 102.86111900000004
+      }
+    ],
+    "zeroReferenceFlow": [
+      "23VG001-liquid"
+    ],
+    "platforms": [
+      {
+        "plantId": "plant:rf1-silvia",
+        "process": "s1-train",
+        "ports": 10
+      },
+      {
+        "plantId": "plant:rf1-carl-gustaf",
+        "process": "none",
+        "ports": 6
+      }
+    ],
+    "alarms": [
+      {
+        "alarmId": "OP01.S.ALM.20VA001-PAH",
+        "tag": "20PT1002",
+        "variableId": "pressure.20VA001",
+        "volumeId": "20VA001",
+        "unit": "Pa",
+        "direction": "high",
+        "active": false,
+        "limit": 4201325,
+        "priority": "urgent"
+      }
+    ],
+    "events": []
+  }
+}

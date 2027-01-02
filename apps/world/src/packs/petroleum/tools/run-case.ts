@@ -13,7 +13,9 @@
 // run through tools/run-case-s2-transient.ts (RC-14 refuses until the owner rules its cap, Q-CASE14-1).
 // SE-R04: a receipt is refused from a tree with uncommitted pack code; `--scratch` writes it marked `leitbild.dirty`,
 // which the gate holds stale.
-// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--trace-out <csv> (RC-14)] [--scratch]
+// bun run src/packs/petroleum/tools/run-case.ts --case <a caseRegistry id> [--substeps 2] [--point <ids>] [--end <RC-52 ends>] [--scenario <json>] [--rc47 <receipt>] [--junit <file>] [--trace-out <csv> (RC-14)] [--save-states <folder> [--save-every <s>]] [--from-state <file>] [--until <s>] (RC-14, saved states, testing only) [--trace-limit <share> (row 11's sensitivity runs)] [--scratch]
+import { rc14Testing } from './saved-states.ts'
+import { f2SettingsOf } from './trial-settings.ts'
 import { join } from 'node:path'
 import { cpuUsage } from 'node:process'
 import type { OperationalObject } from '../../../core/model/index.ts'
@@ -33,9 +35,10 @@ import type { F1TrainSubsystem } from '../kernel/network/subsystem-f1.ts'
 import type { FieldEvent } from '../kernel/network/field.ts'
 import type { NetworkFlows } from '../kernel/network/train/solve.ts'
 import { loadPropertyTable, type PropertyTable } from '../kernel/properties/table-reader.ts'
+import { setTraceLimit, traceRule } from '../kernel/properties/traces.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
-import { runRc47Point, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
+import { f2SettingsInUse, runRc47Point, useF2Settings, type Rc47PointRun, type Rc47StoppedPoint } from '../kernel/case/rc47.ts'
 import { compileRc47, rc47Points, rc47ReceiptFields, rc47ScenarioPath, rc47Stopped, rc47Tables, type RunRc47Point } from './run-case-rc47.ts'
 import { rangeEndCases, rangeEndOutcome } from './run-case-range-ends.ts'
 import { rc52Ends, rc52EndsNotRun, runRc52End, type Rc52EndRun } from '../kernel/case/rc52.ts'
@@ -187,7 +190,7 @@ export const caseRegistry: Readonly<Record<string, CaseEntry>> = {
   },
   // interfaces-rc53 §16: the S2 transient cases through tools/run-case-s2-transient.ts.
   'RC-53': { scenario: rc47ScenarioPath, run: async ({ scenario }) => transientOutcome(scenario, transientCase('RC-53'), ['rf1']) },
-  'RC-14': { points: rc14Points, scenario: rc47ScenarioPath, run: async ({ scenario, points, option }) => transientOutcome(scenario, transientCase('RC-14', { traceOut: option('trace-out') }), points) },
+  'RC-14': { points: rc14Points, scenario: rc47ScenarioPath, run: async ({ scenario, points, option }) => transientOutcome(scenario, transientCase('RC-14', { traceOut: option('trace-out'), testing: rc14Testing(option) }), points) },
   ...Object.fromEntries(rangeEndCases.map(caseId => [caseId, { scenario: rc47ScenarioPath, run: context => rangeEndOutcome(caseId, context) } satisfies CaseEntry])),
 }
 
@@ -265,6 +268,14 @@ const main = async () => {
   const dirty = git('status', '--porcelain', '--', new URL('../../../', import.meta.url).pathname) // apps/world/src
   if (dirty !== '' && !process.argv.includes('--scratch')) throw new Error(`refused: uncommitted pack code, a receipt names ${commit} (give --scratch for a run that is not pin-valid):\n${dirty}`)
   const option = (name: string) => (process.argv.includes(`--${name}`) ? arg(name) : undefined)
+  // A case runs on the default settings; a comparison with a stored reference made on the finer ones asks for them
+  // (`--settings fine`). Values without a name are a trial, whose receipt is never pin-valid.
+  useF2Settings(f2SettingsOf(option('settings') ?? 'simplified'))
+  const settings = f2SettingsInUse()
+  if (settings.name === 'other' && !process.argv.includes('--scratch')) throw new Error('refused: settings without a name need --scratch; their receipt is never pin-valid')
+  // Row 11's sensitivity runs (1e-15, 1e-13): the split's lower limit, set before any field is built and written to the receipt.
+  const traceLimit = option('trace-limit')
+  if (traceLimit !== undefined) setTraceLimit(Number(traceLimit))
   const { runs, end_s, keys, diagnostics, inputFiles = [], receipt } = await entry.run({ scenario, substeps, points, option, commit })
   const perf = perfOf(runs, end_s)
   const total = (name: 'simulated_s' | 'wall_s' | 'cpu_s' | 'scans' | 'restarts') => perf.reduce((sum, row) => sum + row[name], 0)
@@ -284,7 +295,7 @@ const main = async () => {
   console.log(JSON.stringify(caseReceiptSchema.passthrough().parse({
     case: caseId.replace(/-envelope$/, ''),
     pin: pins[0],
-    leitbild: { commit, ...(dirty === '' ? {} : { dirty: true as const }) },
+    leitbild: { commit, ...(dirty === '' && settings.name !== 'other' ? {} : { dirty: true as const }) },
     fidelity: receipt?.fidelity ?? runs[0]!.field.fidelity,
     consumedPages: [...pages].sort().map(([page, sha256]) => ({ page, sha256 })),
     commands: rc01Commands,
@@ -292,6 +303,8 @@ const main = async () => {
     ...(receipt === undefined ? { waivers: runs[0]!.waivers } : {}),
     perf: receipt?.perf ?? { simulated_s: total('simulated_s'), wall_s: total('wall_s'), cpu_s: total('cpu_s'), scans: total('scans'), restarts: total('restarts') },
     ...receipt?.fields,
+    traceRule: { ...traceRule(), ruled: traceLimit === undefined },
+    ...((receipt?.fidelity ?? runs[0]!.field.fidelity) === 'F2' ? { numericalSettings: settings } : {}),
     diagnostics,
   }), null, 2))
 }

@@ -24,7 +24,7 @@ const toy = (b: number[], reference: ReferenceStream[], carriedAs: Record<string
   entryStreamId: 'feed',
   fieldLifePoint: 'plateau',
   reference,
-  systems: [{ system: 'tank', holdsStreams: true, in: [boundaryStream], out: ['a', 'b'] }],
+  systems: [{ system: 'tank', in: [boundaryStream], out: ['a', 'b'] }],
   carriedAs,
   imposed,
 })
@@ -36,14 +36,14 @@ describeCase('RC-01 mass keys on a hand case', () => {
     { name: 'exact', view: toy([0, 5], ref(0.02, 0.08)), closure: 0, rate: 0, worst: 'feed' },
     { name: 'reference a off by 25 %', view: toy([0, 5], ref(0.025, 0.08)), closure: 0, rate: 0.2, worst: 'a' },
     { name: 'kernel loses 1 mol/s CH4', view: toy([0, 4], ref(0.02, 0.08)), closure: 0.16, rate: 0.2, worst: 'b' },
-    { name: 'zero reference flow: over the holding system mass in (0.1)', view: toy([0, 5], ref(0, 0.08)), closure: 0, rate: 0.2, worst: 'a' },
+    { name: 'zero reference flow: over the denominator the page states (0.1)', view: toy([0, 5], ref(0, 0.08)), closure: 0, rate: 0.2, worst: 'a' },
     { name: 'a stream carried as a boundary', view: toy([0, 5], ref(0.02, 0.08, [{ streamId: 'top-line', massFlow_kg_per_s: 0.016 }]), { 'top-line': [{ boundary: 'top' }] }), closure: 0, rate: 0.25, worst: 'top-line' },
     // Recycle r (2 mol/s CH4, 0.032 kg/s) imposed, drawn from b: the line past the tap carries b less r = 0.048 kg/s.
     { name: 'a line past an imposed recycle tap', view: toy([0, 5], ref(0.02, 0.08, [{ streamId: 'r', massFlow_kg_per_s: 0.032 }, { streamId: 'line', massFlow_kg_per_s: 0.04 }]), { line: [{ forward: 'b' }] }, [{ streamId: 'r', drawnFrom: 'b' }]), closure: 0, rate: 0.2, worst: 'line' },
   ]
   for (const row of rows) test(row.name, () => {
     const closure = massClosureKey('closure', row.view)
-    const rate = massRateKey('rate', row.view)
+    const rate = massRateKey('rate', row.view, new Map([['a', 0.1]].filter(() => row.name.startsWith('zero')) as [string, number][]))
     if (closure.status !== 'measured' || rate.status !== 'measured') throw new Error('expected measured keys')
     expect(closure.value).toBeCloseTo(row.closure, 12)
     expect(closure.elements).toEqual([{ element: 'tank', fieldLifePoint: 'plateau', error: closure.value }])
@@ -53,11 +53,10 @@ describeCase('RC-01 mass keys on a hand case', () => {
     expect(rate.elements.filter(e => e.imposed === true).map(e => e.element)).toEqual(row.view.imposed.map(r => r.streamId))
   })
   test('a reference stream the kernel does not carry makes the key absent, naming it', () => {
-    expect(() => massRateKey('rate', toy([0, 5], ref(0.02, 0.08, [{ streamId: 'ghost', massFlow_kg_per_s: 1 }])))).toThrow('wiring: the kernel does not carry ghost')
+    expect(() => massRateKey('rate', toy([0, 5], ref(0.02, 0.08, [{ streamId: 'ghost', massFlow_kg_per_s: 1 }])), new Map())).toThrow('wiring: the kernel does not carry ghost')
   })
-  test('a zero-flow stream no stream-holding system releases is refused', () => {
-    const view = { ...toy([0, 5], ref(0.02, 0)), systems: [{ system: 'whole', holdsStreams: false, in: [boundaryStream], out: ['a', 'b'] }] }
-    expect(() => massRateKey('rate', view)).toThrow('unsupported: zero-flow stream b')
+  test('a zero-flow stream without a stated denominator is refused', () => {
+    expect(() => massRateKey('rate', toy([0, 5], ref(0.02, 0)), new Map())).toThrow('denominator_kg_per_s at plateau (absent')
   })
 })
 

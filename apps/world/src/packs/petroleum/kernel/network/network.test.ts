@@ -161,7 +161,7 @@ describe('F0 recycle edges at early and late life (imposed total, composition fr
   test.each([
     ['an absent opening, not taken as shut', { ...early, equipment: opening('20FV4001', undefined) }, '20FV4001 opening absent at early'],
     ['a recycle stream at a shut valve', { ...early, equipment: opening('23FV1001', 0) }, 'valve 23FV1001 at opening 0 with a recycle stream'],
-    ['an open valve without a recycle stream', { ...early, streams: early.streams.filter(s => s.streamId !== '27FV1001-recycle') }, 'valve 27FV1001 at opening 0.317722 without a recycle stream'],
+    ['an open valve without a recycle stream', { ...early, streams: early.streams.filter(s => s.streamId !== '27FV1001-recycle') }, `valve 27FV1001 at opening ${early.equipment.find(item => item.tag === '27FV1001')!.valveOpening_fraction} without a recycle stream`],
     ['a recycle valve no machine and no minimum-flow loop routes', { ...early, recycleValveTags: [...early.recycleValveTags, '99FV9999'], streams: [...early.streams, stray] }, 'unsupported: recycle valve 99FV9999 is routed by no machine'],
   ])('refused: %s', (_, at, message) => {
     expect(() => assembleTrain(at)).toThrow(message)

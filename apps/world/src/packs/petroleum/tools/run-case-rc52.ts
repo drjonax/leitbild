@@ -10,8 +10,9 @@
 import type { CaseReceipt } from '../gates/receipt.ts'
 import { rc52Ends, rc52EndsNotRun, type Rc52End, type Rc52EndRun, type Rc52NotRun, type Rc52Stop } from '../kernel/case/rc52.ts'
 import type { F2AdvanceReport, F2Diagnostics } from '../kernel/network/integrator-f2.ts'
+import { mergeLeftOut } from '../kernel/properties/traces.ts'
 import type { ValidityEvent } from '../kernel/properties/validity.ts'
-import { loggedStatesOver, rc47KeysOver, rc47Tables } from './run-case-rc47.ts'
+import { loggedStatesOver, rc47KeysOver, measuredKeys, rc47Tables, warned } from './run-case-rc47.ts'
 
 /** `--end`: a comma list of rc52Ends (RC-48 first, D2-41; a ruling comes before RC-49). */
 export const rc52EndsOf = (ends: string | undefined): ReadonlyArray<Rc52End> => {
@@ -27,10 +28,11 @@ export const mergedDiagnostics = (reports: ReadonlyArray<F2AdvanceReport>): F2Di
   const appearance = new Map(a.phaseAppearance.map(p => [p.volumeId, p.count]))
   for (const p of b.phaseAppearance) appearance.set(p.volumeId, (appearance.get(p.volumeId) ?? 0) + p.count)
   return {
-    ...sum({ bdf1Steps: a.bdf1Steps, bdf2Steps: a.bdf2Steps, newtonIterations: a.newtonIterations, residualEvaluations: a.residualEvaluations, jacobianBuilds: a.jacobianBuilds, jacobianReuses: a.jacobianReuses, dampedIterates: a.dampedIterates, predictorFallbacks: a.predictorFallbacks }, { bdf1Steps: b.bdf1Steps, bdf2Steps: b.bdf2Steps, newtonIterations: b.newtonIterations, residualEvaluations: b.residualEvaluations, jacobianBuilds: b.jacobianBuilds, jacobianReuses: b.jacobianReuses, dampedIterates: b.dampedIterates, predictorFallbacks: b.predictorFallbacks }),
+    ...sum({ bdf1Steps: a.bdf1Steps, bdf2Steps: a.bdf2Steps, newtonIterations: a.newtonIterations, residualEvaluations: a.residualEvaluations, jacobianBuilds: a.jacobianBuilds, jacobianReuses: a.jacobianReuses, dampedIterates: a.dampedIterates, shortenedToZero: a.shortenedToZero, predictorFallbacks: a.predictorFallbacks }, { bdf1Steps: b.bdf1Steps, bdf2Steps: b.bdf2Steps, newtonIterations: b.newtonIterations, residualEvaluations: b.residualEvaluations, jacobianBuilds: b.jacobianBuilds, jacobianReuses: b.jacobianReuses, dampedIterates: b.dampedIterates, shortenedToZero: b.shortenedToZero, predictorFallbacks: b.predictorFallbacks }),
     maxNewtonIterationsPerStep: Math.max(a.maxNewtonIterationsPerStep, b.maxNewtonIterationsPerStep), worstContraction: Math.max(a.worstContraction, b.worstContraction), maxScaledResidual: Math.max(a.maxScaledResidual, b.maxScaledResidual),
     refreshes: sum(a.refreshes, b.refreshes), donorSwitches: sum(a.donorSwitches, b.donorSwitches),
     phaseAppearance: [...appearance].map(([volumeId, count]) => ({ volumeId, count })), minimumGasFraction: Math.min(a.minimumGasFraction, b.minimumGasFraction),
+    ...(a.leftOut === undefined || b.leftOut === undefined ? {} : { leftOut: mergeLeftOut(a.leftOut, b.leftOut) }),
   }
 }, undefined)
 
@@ -102,7 +104,7 @@ export const rc52ReceiptFields = (ends: ReadonlyArray<Rc52EndOutcome>) => {
   const notRun = ends.filter(notRunOf).map(o => ({ pointId: o.end, ruling: o.run.notRun.ruling, reason: o.run.notRun.reason }))
   const logged = loggedStatesOver(runs.map(o => ({ pointId: o.end, loggedStates: o.run.loggedStates })))
   return {
-    fidelity: 'F2', keys: rc52KeysOver(ends), perf, tables: rc47Tables(runs.map(o => o.run.tableSha256)),
+    fidelity: 'F2', keys: measuredKeys(rc52KeysOver(ends), runs.map(o => o.run)), perf, tables: rc47Tables(runs.map(o => o.run.tableSha256)),
     fields: {
       ...(runs.length === 0 ? {} : { boundary: { fidelity: 'F0' as const, nodes: [
         { volumeId: 'OP01.S.20VA002' as const, reason: 'flow across the F0 boundary at 20VA002' as const },
@@ -114,7 +116,7 @@ export const rc52ReceiptFields = (ends: ReadonlyArray<Rc52EndOutcome>) => {
       ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48 and D2-51: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary (sampledAt_s), and of the states with a phase β within a factor 10 of a D-8 threshold, per volume per window the first and the one closest to a threshold (near-boundary sample (Q-NEARCOST); a steady solve keeps every such state); counts per reason in rc52.ends[].loggedStates_byReason' } } } : {}),
       rc52: { ends: ends.map(o => (notRunOf(o) ? { end: o.end, notRun: o.run.notRun } : ranOf(o) ? rc52EndRecord(o.run) : { end: o.end, stoppedAtStart: true as const })) },
     },
-    diagnostics: { ends: ends.map(o => ({ end: o.end, integrator: ranOf(o) ? mergedDiagnostics(o.run.reports) : undefined, wall_s: o.wall_s, cpu_s: o.cpu_s })) },
+    diagnostics: { ends: ends.map(o => ({ end: o.end, integrator: ranOf(o) ? mergedDiagnostics(o.run.reports) : undefined, ...(ranOf(o) ? warned(o.run) : {}), wall_s: o.wall_s, cpu_s: o.cpu_s })) },
   }
 }
 

@@ -14,9 +14,10 @@ import { molarMassesAtPin } from './molar-mass.ts'
 import { splitPhases, type PhaseSplit } from './node-split.ts'
 import type { TablePhase } from './table-reader.ts'
 import { presenceOf } from './freezing.ts'
-import { inVolume, ValidityEvent } from './validity.ts'
+import { holdWarnings, inVolume, replayWarnings, ValidityEvent, type ValidityWarning } from './validity.ts'
 import { logMismatch, logState, recordPresenceMismatches, replayPresenceMismatches, type LoggedState, type PresenceMismatch } from './presence-log.ts'
-export { collectPresenceMismatches, createPresenceLog, createStateLog, recordPresenceMismatches, replayPresenceMismatches, unlogged, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from './presence-log.ts'
+export { collectPresenceMismatches, createDroppedCount, createPresenceLog, createStateLog, recordPresenceMismatches, replayPresenceMismatches, unlogged, type LoggedState, type LoggedStateEntry, type PresenceMismatch } from './presence-log.ts'
+import type { LeftOut } from './traces.ts'
 import { unsupported } from '../unsupported.ts'
 
 /** Newton settings of a UV or PH solve; no default (absent is absent). `tolerance` is on the scaled residuals
@@ -49,60 +50,64 @@ export interface FlashState {
    * properties D2-70 evaluates (the phases V, U and S sum). Read only where a line cell donates (its face fluxes and a
    * line end link it feeds); reporting, the presence count, the log and vessel draws read `split` and `phases`. */
   readonly held: HeldPhases
+  /** The substances the time step leaves out of this volume's split (traces.ts): what is drawn from it is split by the
+   * same choice (a link's HEM throat). */
+  readonly leftOut?: LeftOut | undefined
 }
 
 /** Every phase of the online split, D-8 class aside: `split` is the whole split (Σ moles = N), `phases` those of its
  * phases that hold moles, in split order. */
 export interface HeldPhases { readonly split: PhaseSplit; readonly phases: ReadonlyArray<PhaseAtState> }
 
-interface Evaluated { readonly split: PhaseSplit; readonly trace: LoggedState['split']; readonly phases: ReadonlyArray<PhaseAtState>; readonly held: HeldPhases; readonly V: number; readonly H: number; readonly S: number }
+/** N at one (p, T): the whole split, which of its phases are D-8 absent, the reported phases, those that hold moles, and
+ * the sums. What a solved state reports beside them is formed once per solve (`state`). */
+interface Evaluated { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean>; readonly phases: ReadonlyArray<PhaseAtState>; readonly held: ReadonlyArray<PhaseAtState>; readonly V: number; readonly H: number; readonly S: number; /** Met by this split; a solve's trials meet others. */ readonly warnings: ReadonlyArray<ValidityWarning> }
+
+let seededDrop: { readonly volumeId: string; readonly phase: TablePhase } | undefined
+/** The seeded fault of the dropped-phase count (testing only): the phase of one volume is left out of its balance, as a
+ * defect would; no argument takes the fault away. */
+// spec: model/computational-design-review.md#run-validity
+export const seedDroppedPhase = (fault?: { readonly volumeId: string; readonly phase: TablePhase }): void => { seededDrop = fault }
 
 let molarMass: Float64Array | undefined
 /** The phases of N at (p, T) on the face; entropy only when `entropy` (the D-31 guard runs on the fields read). D2-70:
  * V, H and S sum every phase of the split that holds moles, a D-8-absent one included (its own moles and composition,
- * read on the same route as any phase); the returned split and phases are the reported ones (D-8 absent dropped). */
-const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, entropy: boolean): Evaluated => {
+ * read on the same route as any phase; ions it alone carries stay in it). D-8 decides only presence (amends D2-27; page
+ * *Phase properties at runtime* item 6): an absent phase is not reported, no vessel outlet draws it (a line cell's donation
+ * carries it: `held`, D2-71), and where the table holds it present at a corner of the cell the state is logged as a
+ * mismatch, never raised. No phase leaves the split, so K is never re-based. */
+const evaluate = (face: PropertyFace, N: Float64Array, p: number, T: number, entropy: boolean, leftOut?: LeftOut): Evaluated => {
   const M = (molarMass ??= molarMassesAtPin())
-  const { split, absent, trace } = d8Trace(face, N, p, T)
+  const { value: split, warnings } = holdWarnings(() => splitPhases(N, face.ksetAt(p, T), leftOut)), n = total(N), phases = split.phases.length
+  const absent: boolean[] = []
+  let any = false
+  for (let j = 0; j < phases; j++) { const amount = split.amounts[j]!, out = amount > 0 && presenceOf(amount / n) === 'absent'; absent.push(out); if (out) any = true }
+  if (any) {
+    const { corners } = face.presenceAt(p, T)
+    split.phases.forEach((phase, j) => { if (absent[j] && corners[phase].includes('present')) logMismatch(face, phase, 'absent', split.amounts[j]! / n, p, T) })
+  }
   let V = 0, H = 0, S = 0
-  const phases: PhaseAtState[] = [], held: PhaseAtState[] = []
-  split.phases.forEach((phase, j) => {
-    const x = split.moles[j]!
-    const moles = x.reduce((sum, n) => sum + n, 0)
-    if (!(split.amounts[j]! > 0 && moles > 0)) return
-    const Mj = x.reduce((sum, n, i) => sum + n * M[i]!, 0) / moles
+  const reported: PhaseAtState[] = [], held: PhaseAtState[] = []
+  for (let j = 0; j < phases; j++) {
+    const phase = split.phases[j]!, x = split.moles[j]!
+    let moles = 0, mass = 0
+    for (let i = 0; i < x.length; i++) { moles += x[i]!; mass += x[i]! * M[i]! }
+    if (!(split.amounts[j]! > 0 && moles > 0)) continue
+    const Mj = mass / moles
     let v = 0, h = 0
     try {
       v = phase === 'gas' ? face.propertyAt('gas', 'compressibility_fraction', p, T) * face.gasConstant_J_per_mol_K * T / p
         : phase === 'oil' ? face.propertyAt('oil', 'molarVolume_m3_per_mol', p, T) : Mj / face.propertyAt('aqueous', 'density_kg_per_m3', p, T)
       h = face.propertyAt(phase, 'enthalpy_J_per_kg', p, T) * Mj
-    } catch (e) { throw presence(e, face, phase, split.amounts[j]! / total(N), p, T) }
+    } catch (e) { throw presence(e, face, phase, split.amounts[j]! / n, p, T) }
+    const at: PhaseAtState = { phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v }
+    if (!absent[j]) reported.push(at)
+    if (seededDrop !== undefined && seededDrop.phase === phase && seededDrop.volumeId === face.volumeId) continue
     V += moles * v; H += moles * h
     if (entropy) S += moles * face.propertyAt(phase, 'entropy_J_per_kg_K', p, T) * Mj
-    const at: PhaseAtState = { phase, moles, molarMass_kg_per_mol: Mj, molarVolume_m3_per_mol: v, molarEnthalpy_J_per_mol: h, massDensity_kg_per_m3: Mj / v }
     held.push(at)
-    if (!absent[j]) phases.push(at)
-  })
-  const kept = split.phases.flatMap((_, j) => (absent[j] ? [] : [j]))
-  return { split: { phases: kept.map(j => split.phases[j]!), amounts: Float64Array.from(kept, j => split.amounts[j]!), moles: kept.map(j => split.moles[j]!), iterations: split.iterations }, trace, phases, held: { split, phases: held }, V, H, S }
-}
-
-/** D2-70 (amends D2-27; page *Phase properties at runtime* item 6, D-8): the split at (p, T) with each phase's D-8 class.
- * A D-8-absent phase keeps its moles (ions it alone carries stay in it); D-8 decides only presence: it is not reported,
- * no vessel outlet draws it (a line cell's donation carries it: `held`, D2-71), and where the table holds it present at a corner of the cell the state is logged as a mismatch,
- * never raised. No phase leaves the split, so K is never re-based. The trace gives β per K-set phase, a D-8-absent
- * one flagged `removed` (D-8 absent, kept in the balances: D2-70; D2-39's logged split). */
-const d8Trace = (face: PropertyFace, N: Float64Array, p: number, T: number): { readonly split: PhaseSplit; readonly absent: ReadonlyArray<boolean>; readonly trace: LoggedState['split'] } => {
-  const split = splitPhases(N, face.ksetAt(p, T)), n = total(N)
-  const absent = split.phases.map((_, j) => split.amounts[j]! > 0 && presenceOf(split.amounts[j]! / n) === 'absent')
-  const corners = absent.includes(true) ? face.presenceAt(p, T).corners : undefined
-  const trace = split.phases.map((phase, j) => {
-    const beta = split.amounts[j]! / n
-    if (!absent[j]) return { phase, beta }
-    if (corners![phase].includes('present')) logMismatch(face, phase, 'absent', beta, p, T)
-    return { phase, beta, removed: true as const }
-  })
-  return { split, absent, trace }
+  }
+  return { split, absent, phases: reported, held, V, H, S, warnings }
 }
 
 /** A present- or boundary-class phase that no table corner carries for properties: the validity event
@@ -122,15 +127,27 @@ const roundOff = 4 * Number.EPSILON // xbuild:literal numerical: round-off corre
 const floorStep = 64 * Number.EPSILON // xbuild:literal numerical: correction taken at the residual's noise floor, 64 ulps
 const maxLnPStep = 0.5 // xbuild:literal Newton step limit in ln p (numerical safeguard across cell kinks), not a plant value
 const maxTStep = 20 // xbuild:literal Newton step limit in T, K (numerical safeguard across cell kinks), not a plant value
-const state = (face: PropertyFace, N: Float64Array, e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number): FlashState => {
+const state = (face: PropertyFace, N: Float64Array, e: Evaluated, p: number, T: number, V_m3: number | undefined, iterations: number, leftOut?: LeftOut): FlashState => {
   const n = total(N)
+  replayWarnings(e.warnings)
   // SR-00: an empty stream (ΣN = 0, an F0 outlet with no moles) has no state to re-flash: nothing is logged.
-  if (n > 0) logState({ volumeId: face.volumeId, familyId: face.familyId, pressure_Pa: p, temperature_K: T, moleFraction_mol_per_mol: Array.from(N, v => v / n), split: e.trace })
+  // The trace gives β per K-set phase, a D-8-absent one flagged `removed` (D-8 absent, kept in the balances: D2-70;
+  // D2-39's logged split).
+  const { split, absent } = e, kept: number[] = [], trace: Array<LoggedState['split'][number]> = []
+  for (let j = 0; j < split.phases.length; j++) {
+    const phase = split.phases[j]!, beta = split.amounts[j]! / n
+    trace.push(absent[j] ? { phase, beta, removed: true } : { phase, beta })
+    if (!absent[j]) kept.push(j)
+  }
+  // Run validity: what the split gave (the trace) against the terms the sums took, not against the routine's own skips.
+  const dropped = trace.filter(x => x.beta > 0 && !e.held.some(q => q.phase === x.phase && q.moles > 0)).map(x => x.phase)
+  if (n > 0) logState({ ...(dropped.length === 0 ? {} : { dropped }), volumeId: face.volumeId, familyId: face.familyId, pressure_Pa: p, temperature_K: T, moleFraction_mol_per_mol: Array.from(N, v => v / n), split: trace })
   const gas = e.phases.find(phase => phase.phase === 'gas')
   const volume = V_m3 ?? e.V
-  return { pressure_Pa: p, temperature_K: T, split: e.split, phases: e.phases, gasVolumeFraction: gas === undefined ? 0 : (gas.moles * gas.molarVolume_m3_per_mol) / volume, iterations, held: e.held }
+  const reported: PhaseSplit = { phases: kept.map(j => split.phases[j]!), amounts: Float64Array.from(kept, j => split.amounts[j]!), moles: kept.map(j => split.moles[j]!), iterations: split.iterations }
+  return { pressure_Pa: p, temperature_K: T, split: reported, phases: e.phases, gasVolumeFraction: gas === undefined ? 0 : (gas.moles * gas.molarVolume_m3_per_mol) / volume, iterations, held: { split, phases: e.held }, ...(leftOut === undefined ? {} : { leftOut }) }
 }
-const total = (N: Float64Array): number => N.reduce((sum, n) => sum + n, 0)
+const total = (N: Float64Array): number => { let sum = 0; for (let i = 0; i < N.length; i++) sum += N[i]!; return sum }
 const fail = (what: string, settings: FlashSettings, detail: string): never => {
   throw new ValidityEvent('uv-not-converged', `${what} did not reach ${settings.tolerance} in ${settings.maxIterations} iterations (${detail})`)
 }
@@ -140,21 +157,23 @@ const fail = (what: string, settings: FlashSettings, detail: string): never => {
  * per value) to a solve kept for the face, its state is returned unchanged, so f at a state that has not moved (the
  * step's predictor at steady state, the scan's evaluation of the accepted state) re-uses its flashes. Per face, keyed by
  * the energy argument; cleared when it holds `memoEntries` (numerical setting). */
-type Memo = { readonly N: Float64Array; readonly a: number; readonly b: number; readonly p: number; readonly T: number; readonly tolerance: number; readonly maxIterations: number; readonly state: FlashState; readonly mismatches: ReadonlyArray<PresenceMismatch>; readonly states: ReadonlyArray<LoggedState> }
+type Memo = { readonly N: Float64Array; readonly a: number; readonly b: number; readonly p: number; readonly T: number; readonly tolerance: number; readonly maxIterations: number; readonly leftOut: LeftOut | undefined; readonly state: FlashState; readonly mismatches: ReadonlyArray<PresenceMismatch>; readonly states: ReadonlyArray<LoggedState>; readonly warnings: ReadonlyArray<ValidityWarning> }
 const memoEntries = 4096 // xbuild:literal numerical: flash memo keys per face and kind before it is cleared
 const memoGuesses = 4 // xbuild:literal numerical: solves kept per key (a guess cycling at round-off between a few (p, T))
 const memos = new WeakMap<PropertyFace, { readonly uv: Map<number, Memo[]>; readonly ps: Map<number, Memo[]> }>()
 const memoOf = (face: PropertyFace) => memos.get(face) ?? (memos.set(face, { uv: new Map(), ps: new Map() }), memos.get(face)!)
-const memoised = (table: Map<number, Memo[]>, N: Float64Array, a: number, b: number, p: number, T: number, settings: FlashSettings, solve: () => FlashState): FlashState => {
+const memoised = (table: Map<number, Memo[]>, N: Float64Array, a: number, b: number, p: number, T: number, settings: FlashSettings, leftOut: LeftOut | undefined, solve: () => FlashState): FlashState => {
   const kept = table.get(a)
-  const hit = kept?.find(m => Object.is(m.a, a) && Object.is(m.b, b) && Object.is(m.p, p) && Object.is(m.T, T) && m.tolerance === settings.tolerance && m.maxIterations === settings.maxIterations && m.N.length === N.length && m.N.every((v, i) => Object.is(v, N[i])))
+  const hit = kept?.find(m => Object.is(m.a, a) && Object.is(m.b, b) && Object.is(m.p, p) && Object.is(m.T, T) && m.tolerance === settings.tolerance && m.maxIterations === settings.maxIterations && m.leftOut === leftOut && m.N.length === N.length && m.N.every((v, i) => Object.is(v, N[i])))
   if (hit !== undefined) {
     replayPresenceMismatches(hit.mismatches, hit.states)
+    replayWarnings(hit.warnings)
     return hit.state
   }
-  const { value, mismatches, states } = recordPresenceMismatches(solve)
+  const { value: { value, mismatches, states }, warnings } = holdWarnings(() => recordPresenceMismatches(solve))
+  replayWarnings(warnings)
   if (kept === undefined && table.size >= memoEntries) table.clear()
-  const entry = { N: Float64Array.from(N), a, b, p, T, tolerance: settings.tolerance, maxIterations: settings.maxIterations, state: value, mismatches, states }
+  const entry = { N: Float64Array.from(N), a, b, p, T, tolerance: settings.tolerance, maxIterations: settings.maxIterations, leftOut, state: value, mismatches, states, warnings }
   table.set(a, [entry, ...(table.get(a) ?? []).slice(0, memoGuesses - 1)])
   return value
 }
@@ -162,14 +181,14 @@ const memoised = (table: Map<number, Memo[]>, N: Float64Array, a: number, b: num
 /** (p, T) and the split for component moles N (mol), internal energy U (J) in rigid volume V (m3). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 // spec: model/operating-equations.md#oe-02-energy-balance-per-volume
-export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3: number, guess: { readonly pressure_Pa: number; readonly temperature_K: number }, settings: FlashSettings): FlashState =>
-  memoised(memoOf(face).uv, N_mol, U_J, V_m3, guess.pressure_Pa, guess.temperature_K, settings, () => solveUVFresh(face, N_mol, U_J, V_m3, guess, settings))
-const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3: number, guess: { readonly pressure_Pa: number; readonly temperature_K: number }, settings: FlashSettings): FlashState => inVolume(face.volumeId, () => {
+export const solveUV = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3: number, guess: { readonly pressure_Pa: number; readonly temperature_K: number }, settings: FlashSettings, leftOut?: LeftOut): FlashState =>
+  memoised(memoOf(face).uv, N_mol, U_J, V_m3, guess.pressure_Pa, guess.temperature_K, settings, leftOut, () => solveUVFresh(face, N_mol, U_J, V_m3, guess, settings, leftOut))
+const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3: number, guess: { readonly pressure_Pa: number; readonly temperature_K: number }, settings: FlashSettings, leftOut: LeftOut | undefined): FlashState => inVolume(face.volumeId, () => {
   const n = total(N_mol)
   if (!(n > 0 && V_m3 > 0)) unsupported('a later case (empty inventory)', `the UV solve on ${face.volumeId} with ${n} mol in ${V_m3} m3`)
   const R = face.gasConstant_J_per_mol_K
   const residual = (p: number, T: number): { r: [number, number]; e: Evaluated } => {
-    const e = evaluate(face, N_mol, p, T, false)
+    const e = evaluate(face, N_mol, p, T, false, leftOut)
     return { r: [(e.V - V_m3) / V_m3, (e.H - p * e.V - U_J) / (n * R * T)], e }
   }
   const norm = (r: readonly [number, number]) => Math.max(Math.abs(r[0]), Math.abs(r[1]))
@@ -180,7 +199,7 @@ const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3
   let polished = 0
   for (let k = 0; k <= settings.maxIterations; k++) {
     const size = norm(now.r)
-    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(face, N_mol, now.e, p, T, V_m3, k)
+    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(face, N_mol, now.e, p, T, V_m3, k, leftOut)
     if (k === settings.maxIterations) break
     // Inside the tolerance the solve polishes to round-off, so (p, T) does not depend on the start guess (the guess is
     // the previous evaluation's; a guess-dependent answer makes f history-dependent, NUM-01). The step is solved on the
@@ -197,7 +216,7 @@ const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3
       return { dx: dx * limit, dT: dT * limit }
     }
     let { dx, dT } = newton(1)
-    if (size <= settings.tolerance && Math.abs(dx) <= roundOff && Math.abs(dT) <= roundOff * T) { p *= Math.exp(dx); T += dT; return state(face, N_mol, residual(p, T).e, p, T, V_m3, k + 1) } // the last correction, taken
+    if (size <= settings.tolerance && Math.abs(dx) <= roundOff && Math.abs(dT) <= roundOff * T) { p *= Math.exp(dx); T += dT; return state(face, N_mol, residual(p, T).e, p, T, V_m3, k + 1, leftOut) } // the last correction, taken
     let next = residual(p * Math.exp(dx), T + dT)
     if (size <= settings.tolerance && !(norm(next.r) < size)) {
       ({ dx, dT } = newton(-1))
@@ -205,8 +224,8 @@ const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3
       // Neither full step reduces it: the residual is at its round-off (halving to √ε cost ~27 of ~30 evaluations per
       // solve; D2-32, fix-steady-rc47).
       if (!(norm(next.r) < size)) {
-        if (Math.abs(dx) <= floorStep && Math.abs(dT) <= floorStep * T) { p *= Math.exp(dx); T += dT; return state(face, N_mol, next.e, p, T, V_m3, k + 1) }
-        return state(face, N_mol, now.e, p, T, V_m3, k)
+        if (Math.abs(dx) <= floorStep && Math.abs(dT) <= floorStep * T) { p *= Math.exp(dx); T += dT; return state(face, N_mol, next.e, p, T, V_m3, k + 1, leftOut) }
+        return state(face, N_mol, now.e, p, T, V_m3, k, leftOut)
       }
     }
     // Backtrack on the residual's max norm: halve until it decreases (kinks between cells or phase sets).
@@ -221,21 +240,21 @@ const solveUVFresh = (face: PropertyFace, N_mol: Float64Array, U_J: number, V_m3
  * (D-31 guard on s). A non-converged solve raises `uv-not-converged`. */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 // spec: model/hydraulics.md#hy-4-multiphase-choke
-export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number, settings: FlashSettings): FlashState =>
-  memoised(memoOf(face).ps, N_mol, S_J_per_K, pressure_Pa, pressure_Pa, guessTemperature_K, settings, () => solvePSFresh(face, N_mol, S_J_per_K, pressure_Pa, guessTemperature_K, settings))
-const solvePSFresh = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number, settings: FlashSettings): FlashState => inVolume(face.volumeId, () => {
+export const solvePS = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number, settings: FlashSettings, leftOut?: LeftOut): FlashState =>
+  memoised(memoOf(face).ps, N_mol, S_J_per_K, pressure_Pa, pressure_Pa, guessTemperature_K, settings, leftOut, () => solvePSFresh(face, N_mol, S_J_per_K, pressure_Pa, guessTemperature_K, settings, leftOut))
+const solvePSFresh = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number, pressure_Pa: number, guessTemperature_K: number, settings: FlashSettings, leftOut: LeftOut | undefined): FlashState => inVolume(face.volumeId, () => {
   const n = total(N_mol)
   if (!(n > 0)) unsupported('a later case (empty inventory)', `the PS solve on ${face.volumeId} with ${n} mol`)
   const scale = n * face.gasConstant_J_per_mol_K
   const residual = (T: number) => {
-    const e = evaluate(face, N_mol, pressure_Pa, T, true)
+    const e = evaluate(face, N_mol, pressure_Pa, T, true, leftOut)
     return { r: (e.S - S_J_per_K) / scale, e }
   }
   let T = guessTemperature_K
   let now = residual(T), polished = 0
   for (let k = 0; k <= settings.maxIterations; k++) {
     const size = Math.abs(now.r)
-    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(face, N_mol, now.e, pressure_Pa, T, undefined, k)
+    if (size <= settings.tolerance && (polished++ === polishSteps || k === settings.maxIterations)) return state(face, N_mol, now.e, pressure_Pa, T, undefined, k, leftOut)
     if (k === settings.maxIterations) break
     const newton = (sign: 1 | -1) => { // the polish rule of solveUV (NUM-01)
       const hT = sign * fdStep * T
@@ -245,14 +264,14 @@ const solvePSFresh = (face: PropertyFace, N_mol: Float64Array, S_J_per_K: number
       return dT * Math.min(1, maxTStep / Math.abs(dT))
     }
     let dT = newton(1)
-    if (size <= settings.tolerance && Math.abs(dT) <= roundOff * T) { T += dT; return state(face, N_mol, residual(T).e, pressure_Pa, T, undefined, k + 1) }
+    if (size <= settings.tolerance && Math.abs(dT) <= roundOff * T) { T += dT; return state(face, N_mol, residual(T).e, pressure_Pa, T, undefined, k + 1, leftOut) }
     let next = residual(T + dT)
     if (size <= settings.tolerance && !(Math.abs(next.r) < size)) {
       dT = newton(-1)
       next = residual(T + dT)
       if (!(Math.abs(next.r) < size)) {
-        if (Math.abs(dT) <= floorStep * T) { T += dT; return state(face, N_mol, next.e, pressure_Pa, T, undefined, k + 1) }
-        return state(face, N_mol, now.e, pressure_Pa, T, undefined, k)
+        if (Math.abs(dT) <= floorStep * T) { T += dT; return state(face, N_mol, next.e, pressure_Pa, T, undefined, k + 1, leftOut) }
+        return state(face, N_mol, now.e, pressure_Pa, T, undefined, k, leftOut)
       }
     }
     let step = 1

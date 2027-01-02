@@ -28,7 +28,7 @@ export interface TemplatePort {
 /** Present carries the receipt id and the fields V2 and V3 read; absent is the block lacking the key (`has`), never a default. */
 export type PropertyReceipt =
   | { readonly state: 'absent' }
-  | ({ readonly state: 'present' } & Pick<PropertyReceiptRecord, 'receiptId' | 'coveredEntries' | 'consumedBlocks'>)
+  | ({ readonly state: 'present' } & Pick<PropertyReceiptRecord, 'receiptId' | 'coveredEntries' | 'consumedBlocks' | 'usedValues' | 'notUsed'>)
 
 /** A catalogue entry as AR-11 V2 reads it: the fluid and the waters it brings. */
 export interface FluidEntry {
@@ -66,8 +66,8 @@ const carried = <Data extends object, Key extends string>(reader: BlockReader<Da
 const presentReceipt = (receiptId: string): PropertyReceipt => {
   const record = propertyReceiptRecord()
   if (record.receiptId !== receiptId) throw new Error(`blocks/phase-properties-table-s1.ts holds ${record.receiptId}, op01-property-method names ${receiptId}; run tools/generate-table.ts`)
-  const { coveredEntries, consumedBlocks } = record
-  return { state: 'present', receiptId, coveredEntries, consumedBlocks }
+  const { coveredEntries, consumedBlocks, usedValues, notUsed } = record
+  return { state: 'present', receiptId, coveredEntries, consumedBlocks, usedValues, notUsed }
 }
 
 export const readScenarioInputs = (): ScenarioInputs => ({

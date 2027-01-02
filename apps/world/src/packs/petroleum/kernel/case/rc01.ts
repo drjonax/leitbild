@@ -2,19 +2,20 @@
 // molar flows, mol/s; the mass keys compare their mass view (mass.ts) with op01-hot-reference#streams at the feed's
 // point. Every key that needs enthalpy or a solved pressure or temperature is absent, with its reason.
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
+import { op01RcReferenceOutputs } from '../../blocks/op01-rc-reference-outputs.ts'
+import { one } from '../../blocks/reader.ts'
 import type { NetworkFlows } from '../network/train/solve.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
+import { absentValue } from '../unsupported.ts'
 import type { CaseKeyElement, CaseKeyResult } from './keys.ts'
 import { massFlows, type MassFlows } from './mass.ts'
 
 /** The run's boundary stream (the fed port's stream) as a closure-set member. */
 export const boundaryStream = '(boundary stream)'
 
-/** A system of op01-hot-reference#systemClosure: its in- and out-streams by op01-hot-reference#streams id.
- * `holdsStreams` is false for the whole train, which never gives a zero-flow stream its denominator. */
+/** A system of op01-hot-reference#systemClosure: its in- and out-streams by op01-hot-reference#streams id. */
 export interface ClosureSystem {
   readonly system: string
-  readonly holdsStreams: boolean
   readonly in: ReadonlyArray<string>
   readonly out: ReadonlyArray<string>
 }
@@ -23,9 +24,9 @@ export interface ClosureSystem {
  * liquids, export gas, 23VG001's drain), named by their hot-reference stream ids. */
 // spec: model/hot-reference.md#closure-per-system
 export const rc01ClosureSystems: ReadonlyArray<ClosureSystem> = [
-  { system: 'separation', holdsStreams: true, in: [boundaryStream, '23VG002-liquid', '23VG003-liquid', '27VG001-liquid'], out: ['20VA001-gas', '20VA002-gas', '20VA003-gas', '20VA001-water', '20VA002-water', '20VA004-oil', '20VA004-water'] },
-  { system: 'gas-compression', holdsStreams: true, in: ['20VA001-gas', '20VA002-gas', '20VA003-gas'], out: ['gas-export', '23VG001-liquid', '23VG002-liquid', '23VG003-liquid', '27VG001-liquid'] },
-  { system: 's1-train', holdsStreams: false, in: [boundaryStream], out: ['gas-export', '20VA001-water', '20VA002-water', '20VA004-water', '20VA004-oil', '23VG001-liquid'] },
+  { system: 'separation', in: [boundaryStream, '23VG002-liquid', '23VG003-liquid', '27VG001-liquid'], out: ['20VA001-gas', '20VA002-gas', '20VA003-gas', '20VA001-water', '20VA002-water', '20VA004-oil', '20VA004-water'] },
+  { system: 'gas-compression', in: ['20VA001-gas', '20VA002-gas', '20VA003-gas'], out: ['gas-export', '23VG001-liquid', '23VG002-liquid', '23VG003-liquid', '27VG001-liquid'] },
+  { system: 's1-train', in: [boundaryStream], out: ['gas-export', '20VA001-water', '20VA002-water', '20VA004-water', '20VA004-oil', '23VG001-liquid'] },
 ]
 
 /** Where the kernel carries a reference stream it has no outlet of that id for: an outlet stream, an outlet past
@@ -77,13 +78,6 @@ const kernelMass = (view: CaseMassView, id: string): number => {
   return total
 }
 
-const referenceMass = (view: CaseMassView, id: string): number => {
-  const streamId = id === boundaryStream ? view.entryStreamId : id
-  const found = view.reference.filter(stream => stream.streamId === streamId)
-  if (found.length !== 1) throw new Error(`unsupported: ${found.length} op01-hot-reference#streams elements ${streamId} at ${view.fieldLifePoint}`)
-  return found[0]!.massFlow_kg_per_s
-}
-
 const measured = (key: string, elements: ReadonlyArray<CaseKeyElement>): CaseKeyResult =>
   ({ key, status: 'measured', value: Math.max(...elements.map(e => e.error)), elements })
 
@@ -97,18 +91,21 @@ export const massClosureKey = (key: string, view: CaseMassView): CaseKeyResult =
   }))
 }
 
-/** A zero-reference stream's denominator: the reference mass in of the one stream-holding system it leaves. */
-const zeroFlowDenominator = (view: CaseMassView, id: string): number => {
-  const holders = view.systems.filter(system => system.holdsStreams && system.out.includes(id))
-  if (holders.length !== 1) throw new Error(`unsupported: zero-flow stream ${id} leaves ${holders.length} stream-holding closure systems`)
-  return holders[0]!.in.reduce((total, member) => total + referenceMass(view, member), 0)
+type RateItem = { readonly element: string; readonly fieldLifePoint?: string; readonly denominator_kg_per_s?: number }
+/** The denominators the page states where a stream's own rate is not it (CR-34): `<case>.references[mass rate].items[]`. */
+// spec: model/reference-cases.md#rc-01-hot-reference
+export const statedDenominators = (key: string, point: string): ReadonlyMap<string, number> => {
+  const references = op01RcReferenceOutputs.get(key.slice(0, 'rcNN'.length) as 'rc01').references as unknown as ReadonlyArray<{ readonly measuredKey: string; readonly items: ReadonlyArray<RateItem> }>
+  const group = one(references, r => r.measuredKey === `op01-s1-gates#${key}`, `op01-rc-reference-outputs mass rates of ${key}`)
+  return new Map(group.items.flatMap(i => (i.fieldLifePoint === point && i.denominator_kg_per_s !== undefined ? [[i.element, i.denominator_kg_per_s] as const] : [])))
 }
 
-/** Per reference stream |ṁ − ṁ_ref| / ṁ_ref, over the holding system's mass in at zero reference flow. */
+/** Per reference stream |ṁ − ṁ_ref| over ṁ_ref, or over the denominator the page states for the item. */
 // spec: model/reference-cases.md#rc-01-hot-reference
-export const massRateKey = (key: string, view: CaseMassView): CaseKeyResult => {
+export const massRateKey = (key: string, view: CaseMassView, stated = statedDenominators(key, view.fieldLifePoint)): CaseKeyResult => {
   return measured(key, view.reference.map(stream => {
-    const denominator = stream.massFlow_kg_per_s === 0 ? zeroFlowDenominator(view, stream.streamId) : stream.massFlow_kg_per_s
+    const denominator = stated.get(stream.streamId) ?? stream.massFlow_kg_per_s
+    if (!(denominator > 0)) return absentValue(`op01-rc-reference-outputs#${key} item ${stream.streamId}`, 'denominator_kg_per_s', view.fieldLifePoint)
     const imposed = view.imposed.some(recycle => recycle.streamId === stream.streamId) ? { imposed: true } : {}
     return { element: stream.streamId, fieldLifePoint: view.fieldLifePoint, error: Math.abs(kernelMass(view, stream.streamId) - stream.massFlow_kg_per_s) / denominator, ...imposed }
   }))

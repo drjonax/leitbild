@@ -3,30 +3,38 @@
 // (`MP p held (W2-23)`), the F0 nodes' held (p, T) and Silvia's own feed into the F0 train. fix-rc53-hold (D2-66): the
 // signed rate and the direction-only hold's switch rule for armed runs.
 import { op01DesignBasis } from '../../blocks/op01-design-basis.ts'
+import { op01SExportCompressor } from '../../blocks/op01-s-export-compressor.ts'
+import { op01SRecompression } from '../../blocks/op01-s-recompression.ts'
+import { op01SSeparation } from '../../blocks/op01-s-separation.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import { op01HotReference } from '../../blocks/op01-hot-reference.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01SHubInlet } from '../../blocks/op01-s-hub-inlet.ts'
+import { op01SHpSeparator } from '../../blocks/op01-s-hp-separator.ts'
+import { op01SLpSeparator } from '../../blocks/op01-s-lp-separator.ts'
 import { op01SMpSeparator } from '../../blocks/op01-s-mp-separator.ts'
+import { op01SCoalescerStabilisation } from '../../blocks/op01-s-coalescer-stabilisation.ts'
+import { op01SScrubbersCoolers } from '../../blocks/op01-s-scrubbers-coolers.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
 import { drawPhase } from '../inventory/inventory-f2.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { solveUV, stateAtPT, unlogged, type FlashSettings, type FlashState } from '../properties/uv.ts'
+import { inVolume, warnOrStop } from '../properties/validity.ts'
 import { unsupported } from '../unsupported.ts'
 import { faceOf, molesOf, negate } from './subsystem-f2.ts'
 
 type Row = Readonly<Record<string, unknown>>
-const blocks: Readonly<Record<string, { readonly get: (key: never) => unknown }>> = { 'op01-design-basis': op01DesignBasis, 'op01-design-basis-s2': op01DesignBasisS2, 'op01-s-hub-inlet': op01SHubInlet, 'op01-s-mp-separator': op01SMpSeparator }
-/** A set-point reference `<fence>#<key>` or `<fence>#<array>[<field>=<value>].<key>` read through its block. */
+const blocks: Readonly<Record<string, { readonly get: (key: never) => unknown }>> = { 'op01-design-basis': op01DesignBasis, 'op01-design-basis-s2': op01DesignBasisS2, 'op01-s-hub-inlet': op01SHubInlet, 'op01-s-hp-separator': op01SHpSeparator, 'op01-s-mp-separator': op01SMpSeparator, 'op01-s-lp-separator': op01SLpSeparator, 'op01-s-coalescer-stabilisation': op01SCoalescerStabilisation, 'op01-s-scrubbers-coolers': op01SScrubbersCoolers, 'op01-s-separation': op01SSeparation, 'op01-s-recompression': op01SRecompression, 'op01-s-export-compressor': op01SExportCompressor }
+/** A set-point reference `<fence>#<key>` or `<fence>#<array>[<field>=<value>,…].<key>` read through its block. */
 // spec: model/hot-reference.md#valve-openings-and-controller-outputs
 export const referenceValue = (ref: string): number => {
-  const m = /^([a-z0-9-]+)#([A-Za-z0-9_]+)(?:\[([A-Za-z]+)=([^\]]+)\]\.([A-Za-z0-9_]+))?$/.exec(ref)
+  const m = /^([a-z0-9-]+)#([A-Za-z0-9_]+)(?:\[([A-Za-z]+=[^\]]+)\]\.([A-Za-z0-9_]+))?$/.exec(ref)
   const block = m === null ? undefined : blocks[m[1]!]
   if (m === null || block === undefined) throw new Error(`unsupported: set-point reference ${ref} is not read at F2 in RC-47`)
-  const [, , key, field, match, leaf] = m
-  const value = field === undefined ? block.get(key as never) : (one(block.get(key as never) as ReadonlyArray<Row>, r => String(r[field]) === match, ref) as Row)[leaf!]
+  const [, , key, match, leaf] = m, fields = match?.split(',').map(part => part.split('=') as [string, string])
+  const value = fields === undefined ? block.get(key as never) : (one(block.get(key as never) as ReadonlyArray<Row>, r => fields.every(([field, is]) => String(r[field]) === is), ref) as Row)[leaf!]
   if (typeof value !== 'number') throw new Error(`unsupported: ${ref} is not a number`)
   return value
 }
@@ -46,10 +54,11 @@ export const heldPressureDraw = (face: PropertyFace, N: Float64Array, U: number,
 /** The signed rate `heldPressureDraw` checks (same arithmetic): below zero the hold would need an inflow. */
 // spec: model/operating-equations.md#oe-01-component-balance-per-phase-and-per-volume
 export const heldPressureRate = (face: PropertyFace, N: Float64Array, U: number, V: number, state: FlashState, rest: InventoryFlow, flash: FlashSettings): number => {
+  if (!state.phases.some(p => p.phase === 'gas')) { inVolume(face.volumeId, () => { warnOrStop('gas-space-lost', 'gas', 'no gas phase to draw (E-7)') }); return 0 } // nothing to hold p with
   const total = N.reduce((a, b) => a + b, 0), gas = negate(drawPhase(state, 'gas', 1))
   const slope = (d: InventoryFlow) => {
     const e = (heldPressureStep * total) / d.component_mol_per_s.reduce((a, b) => a + Math.abs(b), 0)
-    return (unlogged(() => solveUV(face, Float64Array.from(N, (n, i) => n + e * d.component_mol_per_s[i]!), U + e * d.enthalpy_W, V, state, flash)).pressure_Pa - state.pressure_Pa) / e
+    return (unlogged(() => solveUV(face, Float64Array.from(N, (n, i) => n + e * d.component_mol_per_s[i]!), U + e * d.enthalpy_W, V, state, flash, state.leftOut)).pressure_Pa - state.pressure_Pa) / e
   }
   return slope(rest) / slope(gas)
 }

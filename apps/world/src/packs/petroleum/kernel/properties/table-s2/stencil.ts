@@ -42,14 +42,24 @@ const cellEvents = (family: ShapedFamilyS2) => {
   return known
 }
 
+// perf-props: the last cell read, kept with its (p, T): a flash reads the K-set and every property of one (p, T) in turn.
+let last: { readonly grid: GridS2; readonly pressure_Pa: number; readonly temperature_K: number; readonly cell: S2Cell } | undefined
 /** The cell holding (p, T). Outside the grid: `outside-table`; a failed corner: `failed-node` for every phase. */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 export const locateCell = (family: ShapedFamilyS2, grid: GridS2, pressure_Pa: number, temperature_K: number): S2Cell => {
+  if (last !== undefined && last.pressure_Pa === pressure_Pa && last.temperature_K === temperature_K && last.cell.family === family && last.grid === grid) return last.cell
+  const cell = cellOf(family, grid, pressure_Pa, temperature_K)
+  last = { grid, pressure_Pa, temperature_K, cell }
+  return cell
+}
+const cellOf = (family: ShapedFamilyS2, grid: GridS2, pressure_Pa: number, temperature_K: number): S2Cell => {
   const i = interval(grid.pressure_Pa, pressure_Pa, 'pressure_Pa')
   const j = interval(grid.temperature_K, temperature_K, 'temperature_K')
   const nT = grid.temperature_K.length
   const nodes = [i * nT + j, (i + 1) * nT + j, i * nT + j + 1, (i + 1) * nT + j + 1] as const
-  const failed = nodes.find(n => family.presence.gas[n] === -2 || family.presence.oil[n] === -2 || family.presence.aqueous[n] === -2) // xbuild:literal presence code of a failed node
+  const { gas, oil, aqueous } = family.presence
+  let failed: number | undefined
+  for (let k = 0; k < 4 && failed === undefined; k++) { const n = nodes[k]!; if (gas[n] === -2 || oil[n] === -2 || aqueous[n] === -2) failed = n } // xbuild:literal four corners; presence code of a failed node
   if (failed !== undefined) throw new ValidityEvent('failed-node', `cell [${i},${j}, ${family.familyId}]: corner node ${failed} failed (${family.failedNode[String(failed)] ?? 'no code recorded'})`)
   const L = Math.log(grid.pressure_Pa[i + 1]! / grid.pressure_Pa[i]!)
   const dTj = grid.temperature_K[j + 1]! - grid.temperature_K[j]!
@@ -63,10 +73,16 @@ export const locateCell = (family: ShapedFamilyS2, grid: GridS2, pressure_Pa: nu
   }
 }
 
+const cellKey = (i: number, j: number): number => i * 2 ** 16 + j // xbuild:literal two indices in one number
+const listedOf = new WeakMap<ShapedFamilyS2, Set<number>>()
 /** Raises `validity-event-cell` where the receipt lists the cell for `phase` or for all phases ('any': any entry). */
 // spec: model/phase-properties.md#phase-presence
 export const assertCellClean = (cell: S2Cell, phase: TablePhaseS2 | 'any'): void => {
-  const hit = (cellEvents(cell.family).get(`${cell.i},${cell.j}`) ?? []).filter(e => phase === 'any' || e.phase === 'all' || e.phase === phase)
+  const { family } = cell
+  let listed = listedOf.get(family)
+  if (listed === undefined) { listed = new Set(family.cells.validityEvent.map(e => cellKey(e.i, e.j))); listedOf.set(family, listed) }
+  if (!listed.has(cellKey(cell.i, cell.j))) return
+  const hit = (cellEvents(family).get(`${cell.i},${cell.j}`) ?? []).filter(e => phase === 'any' || e.phase === 'all' || e.phase === phase)
   if (hit.length > 0) throw new ValidityEvent('validity-event-cell', `cell [${cell.i},${cell.j}, ${cell.family.familyId}] (${hit.map(e => `${e.phase}: ${e.reason}`).join('; ')})`)
 }
 
@@ -81,22 +97,58 @@ const rowValue = (rows: PackedRows, n: number, column: number): number => {
  * corner is `null-caloric-value` (D-31); any other non-finite value is refused (D-20). */
 // spec: model/phase-properties.md#phase-properties-at-runtime
 export const presentBlend = (cell: S2Cell, phase: TablePhaseS2, field: string, column: number, log = false): { readonly value: number; readonly dLnP: number; readonly dT: number } => {
+  const present = cell.family.presence[phase], { rowOf, values, width } = cell.family.props[phase], { nodes, weight, dLnP, dT } = cell
   let total = 0, sum = 0, dPw = 0, dPv = 0, dTw = 0, dTv = 0
-  const refused: string[] = []
-  cell.nodes.forEach((n, k) => {
-    if (cell.family.presence[phase][n] !== 1) return
-    const raw = rowValue(cell.family.props[phase], n, column)
-    if (!Number.isFinite(raw)) { refused.push(`node ${n}`); return }
+  let refused: string[] | undefined
+  for (let k = 0; k < 4; k++) { // xbuild:literal the four corners
+    const n = nodes[k]!
+    if (present[n] !== 1) continue
+    const r = rowOf[n]!, raw = r < 0 ? Number.NaN : values[r * width + column]!
+    if (!Number.isFinite(raw)) { (refused ??= []).push(`node ${n}`); continue }
     const v = log ? Math.log(raw) : raw
-    total += cell.weight[k]!; sum += cell.weight[k]! * v
-    dPw += cell.dLnP[k]!; dPv += cell.dLnP[k]! * v; dTw += cell.dT[k]!; dTv += cell.dT[k]! * v
-  })
-  const where = `${cell.family.familyId} ${phase} ${field}, cell [${cell.i},${cell.j}]`
-  if (refused.length > 0 && caloric.has(field)) throw new ValidityEvent('null-caloric-value', `null caloric value in ${where} at ${refused.join(', ')} (D-31)`)
-  if (refused.length > 0) throw new TableValueRefused(where, refused)
+    total += weight[k]!; sum += weight[k]! * v
+    dPw += dLnP[k]!; dPv += dLnP[k]! * v; dTw += dT[k]!; dTv += dT[k]! * v
+  }
+  if (refused !== undefined) {
+    const where = `${cell.family.familyId} ${phase} ${field}, cell [${cell.i},${cell.j}]`
+    if (caloric.has(field)) throw new ValidityEvent('null-caloric-value', `null caloric value in ${where} at ${refused.join(', ')} (D-31)`)
+    throw new TableValueRefused(where, refused)
+  }
   if (!(total > 0)) throw new ValidityEvent('presence-mismatch', `no weighted corner of cell [${cell.i},${cell.j}, ${cell.family.familyId}] carries ${phase} as present`)
   const value = sum / total
   return { value, dLnP: (dPv - value * dPw) / total, dT: (dTv - value * dTw) / total }
+}
+
+/** The difference value(a) − value(b) of one field on `presentBlend`'s route, for two states in one cell or in two cells
+ * that share an edge, taken on the weights and not on the two values: (w_a − w_b) over the corners, times the corner's
+ * distance from value(b). It keeps its digits where the states are close. On a shared edge the far corners weigh
+ * nothing, so both cells give the same value there and the two parts add. `undefined`: the cells share no edge. */
+// spec: model/phase-properties.md#phase-properties-at-runtime
+export const blendDifference = (a: S2Cell, b: S2Cell, grid: GridS2, phase: TablePhaseS2, field: string, column: number, at: readonly [number, number], bt: readonly [number, number]): number | undefined => {
+  const [di, dj] = [a.i - b.i, a.j - b.j]
+  if (Math.abs(di) + Math.abs(dj) > 1) return undefined
+  const inCell = (cell: S2Cell, [pa, Ta]: readonly [number, number], [pb, Tb]: readonly [number, number]): number | undefined => {
+    const L = Math.log(grid.pressure_Pa[cell.i + 1]! / grid.pressure_Pa[cell.i]!), dTj = grid.temperature_K[cell.j + 1]! - grid.temperature_K[cell.j]!
+    const du = Math.log1p((pa - pb) / pb) / L, dw = (Ta - Tb) / dTj
+    const ub = Math.log(pb / grid.pressure_Pa[cell.i]!) / L, wb = (Tb - grid.temperature_K[cell.j]!) / dTj
+    const [ua, wa] = [ub + du, wb + dw]
+    const weightB = [(1 - ub) * (1 - wb), ub * (1 - wb), (1 - ub) * wb, ub * wb], change = [-du * (1 - wa) - dw * (1 - ub), du * (1 - wa) - dw * ub, -du * wa + dw * (1 - ub), du * wa + dw * ub]
+    let [totalA, totalB, sumB] = [0, 0, 0]
+    const used: Array<readonly [number, number]> = []
+    cell.nodes.forEach((n, k) => {
+      if (cell.family.presence[phase][n] !== 1) return
+      const v = rowValue(cell.family.props[phase], n, column)
+      used.push([k, v]); totalB += weightB[k]!; totalA += weightB[k]! + change[k]!; sumB += weightB[k]! * v
+    })
+    if (!(totalA > 0 && totalB > 0)) return undefined
+    const difference = used.reduce((sum, [k, v]) => sum + change[k]! * (v - sumB / totalB), 0) / totalA
+    return Number.isFinite(difference) ? difference : undefined
+  }
+  if (di === 0 && dj === 0) return inCell(a, at, bt)
+  // The point on the shared edge: the grid line, and the other coordinate of state a.
+  const edge: readonly [number, number] = di !== 0 ? [grid.pressure_Pa[Math.max(a.i, b.i)]!, at[1]] : [at[0], grid.temperature_K[Math.max(a.j, b.j)]!]
+  const [first, second] = [inCell(a, at, edge), inCell(b, edge, bt)]
+  return first === undefined || second === undefined ? undefined : first + second
 }
 
 const tiny = 1e-300 // xbuild:literal the generator's floor on a mole fraction before ln (run.py lnK_at)
@@ -163,17 +215,38 @@ const cornerLnK = (cell: S2Cell, k: number, a: TablePhaseS2, ref: TablePhaseS2, 
   return out
 }
 
-/** The phases the split carries in the cell (a phase stable-absent at all four corners is held) and, per non-reference
- * phase, ln K against the first carried phase (gas, oil, aqueous order), bilinear over all four corners. */
-// spec: model/phase-properties.md#phase-presence
-export const cellLnK = (cell: S2Cell, grid: GridS2, width: number): { readonly phases: ReadonlyArray<TablePhaseS2>; readonly lnK: ReadonlyArray<Float64Array> } => {
+/** What a cell gives every state in it: the phases its split carries (a phase stable-absent at all four corners is held),
+ * and per non-reference phase ln K against the first carried one (gas, oil, aqueous order) at its corners, one corner
+ * after the other. Built at the cell's first read and kept; a corner without ln K raises at every read. */
+interface CellK { readonly phases: ReadonlyArray<TablePhaseS2>; readonly corners: ReadonlyArray<Float64Array | undefined> }
+const cellKOf = new WeakMap<ShapedFamilyS2, Map<number, CellK>>()
+const cellK = (cell: S2Cell, grid: GridS2, width: number): CellK => {
+  let cells = cellKOf.get(cell.family)
+  if (cells === undefined) cellKOf.set(cell.family, (cells = new Map()))
+  const key = cellKey(cell.i, cell.j), known = cells.get(key)
+  if (known !== undefined) return known
   const phases = phasesS2.filter(phase => !cell.nodes.every(n => cell.family.presence[phase][n] === -1))
   if (phases.length === 0) unsupported('a later case (a cell with every phase held)', `a state in cell [${cell.i},${cell.j}, ${cell.family.familyId}], every phase held`)
   const ref = phases[0]!
-  const lnK = phases.map(a => {
+  const corners = phases.map(a => {
+    if (a === ref) return undefined
+    const all = new Float64Array(cell.nodes.length * width)
+    cell.nodes.forEach((_, k) => all.set(cornerLnK(cell, k, a, ref, grid, width), k * width))
+    return all
+  })
+  const made = { phases, corners }
+  cells.set(key, made)
+  return made
+}
+
+/** The phases the split carries in the cell and, per phase, ln K against the first of them, bilinear over all four
+ * corners. */
+// spec: model/phase-properties.md#phase-presence
+export const cellLnK = (cell: S2Cell, grid: GridS2, width: number): { readonly phases: ReadonlyArray<TablePhaseS2>; readonly lnK: ReadonlyArray<Float64Array> } => {
+  const { phases, corners } = cellK(cell, grid, width), { weight } = cell
+  const lnK = corners.map(all => {
     const row = new Float64Array(width)
-    if (a === ref) return row
-    cell.nodes.forEach((_, k) => cornerLnK(cell, k, a, ref, grid, width).forEach((v, c) => { row[c]! += cell.weight[k]! * v }))
+    if (all !== undefined) for (let k = 0, at = 0; k < 4; k++) { const w = weight[k]!; for (let c = 0; c < width; c++) row[c]! += w * all[at++]! } // xbuild:literal the four corners
     return row
   })
   return { phases, lnK }

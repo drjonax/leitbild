@@ -25,12 +25,28 @@ export interface ProcessValues {
   readonly read: (variableId: string) => number
 }
 /** A write, queued and applied at the next control-node scan; `commandId` names the Run command that issued it (LB-13).
- * `set-point`: in the loop's unit (pressure loops; level loops parked to RC-04). `mode` (F1 CA loops): `output` only
- * with manual; bumpless both ways. */
+ * `set-point`: in the loop's unit. `mode` (F1 and F2 CA loops): `output` only with manual; bumpless both ways. */
 export type WriteCommand =
   | { readonly kind: 'set-point'; readonly value: number; readonly commandId?: string | undefined }
-  | { readonly kind: 'mode'; readonly mode: 'auto' | 'manual'; readonly output?: number | undefined; readonly commandId?: string | undefined }
-export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed'
+  | { readonly kind: 'mode'; readonly mode: 'auto' | 'manual' | 'cascade'; readonly output?: number | undefined; readonly commandId?: string | undefined }
+  /** F2: a loop's external set point XR, a sequence's to write; the loop follows it in cascade. */
+  | { readonly kind: 'external-set-point'; readonly value: number; readonly commandId?: string | undefined }
+  /** F2: an on/off valve; a valve set by hand, to a fraction of travel; a drive (the condensate heater) on or off. */
+  | { readonly kind: 'valve'; readonly position: 'open' | 'closed'; readonly commandId?: string | undefined }
+  | { readonly kind: 'opening'; readonly value: number; readonly commandId?: string | undefined }
+  /** F2: a latched shutdown (LB or SB) or a valve's conflicts reset, a shutdown pushbutton (HS) pressed. */
+  | { readonly kind: 'reset'; readonly commandId?: string | undefined }
+  | { readonly kind: 'press'; readonly commandId?: string | undefined }
+  | { readonly kind: 'drive'; readonly running: boolean; readonly commandId?: string | undefined }
+/** F2: a fault put on a transmitter or a valve, or taken away (`remove`; without `fault`, every fault of the tag). `size`:
+ * a drift's or bias's, a signed fraction of the calibrated span (per second for a drift); the travel a valve that
+ * `stops-short` doesn't pass; for `given`, the truth of a signal the model doesn't calculate (given-signals.ts).
+ * `unavailable`: a transmitter, detector or status input without a reading. */
+export type ValveFault = 'stuck' | 'no-signal' | 'stops-short'
+export interface FaultCommand { readonly tag: string; readonly fault?: 'frozen' | 'drift' | 'bias' | 'unavailable' | 'given' | ValveFault | undefined; readonly size?: number | undefined; readonly remove?: true | undefined }
+/** `held-by-shutdown`: a latched level or single shutdown holds the element. The two `…-permissive-false`: the refusal
+ * reasons of op01-icss-s5#interlocks. `higher-level-latched`, `cause-active`: a reset's (op01-shutdown-levels#resetRule); `not-latched`: nothing to reset. */
+export type WriteRefusalId = 'no-process' | 'unknown-target' | 'out-of-range' | 'mode-not-allowed' | 'held-by-shutdown' | 'open-permissive-false' | 'ramp-permissive-false' | 'higher-level-latched' | 'cause-active' | 'not-latched' | 'not-built'
 /** The runtime's own refusals (runtime/commands.ts, runtime/adapter.ts). */
 export type RuntimeRefusalId = 'invalid-command' | 'unknown-platform' | 'acknowledgement-not-built' | 'unknown-command' | 'kernel-advance-failed'
 /** Every reason id a petroleum command can be refused with (LB-23): the kernel's writes and acknowledgements, the
@@ -38,13 +54,20 @@ export type RuntimeRefusalId = 'invalid-command' | 'unknown-platform' | 'acknowl
 export type PetroleumRefusalId = WriteRefusalId | AcknowledgeRefusalId | RuntimeRefusalId | ValidityReasonId
 export type WriteResult = { readonly ok: true } | { readonly ok: false; readonly reasonId: PetroleumRefusalId; readonly message: string }
 /** `variableId`: the variable the loop controls; `unit` its unit (a set point is in it). */
-export interface LoopTruth { readonly loopTag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number }
+export interface LoopTruth { readonly loopTag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly rangeLow: number; readonly rangeHigh: number; readonly setPoint: number; readonly externalSetPoint?: number | undefined; readonly mode?: string | undefined; readonly output_fraction?: number | undefined }
+/** F2: a valve as the platform holds it: its travel, the last order to an on/off valve, what its limit switches say, whether
+ * it is on its way, its fault, and the latched shutdowns that hold it. `flow`: said of an open blowdown or drain valve, through
+ * which the model lets nothing pass, so that a pressure that stays up isn't read as a failed blowdown. */
+export interface ValveTruth { readonly tag: string; readonly travel_fraction: number; readonly command?: string | undefined; readonly feedback?: 'open' | 'closed' | 'between' | undefined; readonly moving?: boolean | undefined; readonly fault?: ValveFault | undefined; readonly heldBy?: ReadonlyArray<string> | undefined; readonly flow?: 'not-calculated' | undefined
+  /** Through an open blowdown valve, where it is calculated, and the volume it empties. */ readonly flow_kg_per_s?: number | undefined; readonly empties?: string | undefined }
 /** `variableId`: the variable the alarm watches; `limit` is in its `unit` (`quantityOf`, HF-14). */
 export interface AlarmTruth {
   readonly alarmId: string; readonly tag: string; readonly variableId: VariableId; readonly volumeId: string; readonly unit: string; readonly direction: 'high' | 'low'
   readonly active: boolean; readonly since_s?: number | undefined; readonly limit: number; readonly priority: string
   /** F1 only (AS-1). */
   readonly phase?: AlarmPhase | undefined
+  /** A level's alarm while its LB is latched: the causes that latched it first (FO-6). */
+  readonly firstOutCauseIds?: ReadonlyArray<string> | undefined
 }
 /** One read-port variable the subsystem holds, in its unit. */
 export interface VariableValue { readonly variableId: VariableId; readonly unit: string; readonly value: number }
@@ -55,6 +78,10 @@ export interface SubsystemTruth {
   readonly loops: ReadonlyArray<LoopTruth>
   readonly alarms: ReadonlyArray<AlarmTruth>
   readonly flows?: NetworkFlows | undefined
+  readonly valves?: ReadonlyArray<ValveTruth> | undefined
+  /** The latched levels and single shutdowns, each with its first-out. */
+  readonly shutdowns?: ReadonlyArray<{ readonly tag: string; readonly at_s?: number | undefined; readonly firstOut: ReadonlyArray<string>; readonly activatedBy?: string | undefined }> | undefined
+  readonly drives?: ReadonlyArray<{ readonly tag: string; readonly running: boolean; readonly heldBy: ReadonlyArray<string> }> | undefined
 }
 /** A subnetwork's part of the field checkpoint: its inventories (F0: held pressures) and its logic. */
 export interface SubsystemCheckpoint {
@@ -85,6 +112,8 @@ export interface PlatformSubsystem {
   readonly values: ProcessValues
   readonly write: (target: string, command: WriteCommand) => WriteResult
   /** AS-2 acknowledgement, F1 only (absent at F0); refusal reason ids `unknown-alarm`, `not-unacknowledged`. */
+  /** The instructor's faults; a platform without it takes none. */
+  readonly fault?: ((command: FaultCommand) => WriteResult) | undefined
   readonly acknowledge?: ((alarmId: string, commandId?: string) => WriteResult) | undefined
   readonly truth: () => SubsystemTruth
   readonly checkpoint: () => SubsystemCheckpoint

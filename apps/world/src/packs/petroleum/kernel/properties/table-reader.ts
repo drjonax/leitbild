@@ -87,6 +87,8 @@ export interface PropertyReceiptRecord {
   readonly receiptId: string
   readonly coveredEntries: ReadonlyArray<string>
   readonly consumedBlocks: ReadonlyArray<{ readonly fence: string; readonly sha256: string }>
+  readonly usedValues?: ReadonlyArray<{ readonly fence: string; readonly path: string; readonly value: string | number | boolean | null }> | undefined // code trial row 1; without it the hashes judge
+  readonly notUsed?: ReadonlyArray<{ readonly fence: string; readonly path: string }> | undefined
   readonly tableSha256: string
 }
 

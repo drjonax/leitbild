@@ -50,7 +50,16 @@ export const petroleumConfigSchema = z.object({
   /** Model fidelity of the kernel (plan-RC-03): F0 holds pressures; F1 adds 20VA001's inventory, its level loops and alarms;
    * F2 (N and U per inventory, live pressure) is admitted by the codec and refused at field construction until case-RC-47. */
   fidelity: z.enum(['F0', 'F1', 'F2'] as const satisfies ReadonlyArray<Fidelity>).default('F0'),
-}).strict()
+  /** The connected field with its shutdown logic running (trips, buttons, resets); 20VA002's pressure is then held at its
+   * set point as in RC-14. Absent, the field runs without it, as RC-47 does. */
+  shutdownLogic: z.boolean().optional(),
+  /** Silvia's separation as joined parts (kernel/network/silvia), 20VA002 in this version; needs `shutdownLogic`. Absent, only
+   * 20VA002 is live and the train beyond stands at the hot reference, as the reference cases run. */
+  separation: z.enum(['simple', 'detailed']).optional(),
+  /** The simple blowdown (kernel/network/silvia/blowdown.ts): an open blowdown valve empties its section to the flare. Needs the
+   * simple separation. Absent, the valve opens and the pressure behind it stays up. */
+  blowdown: z.enum(['simple']).optional(),
+}).strict().refine(c => c.separation === undefined || c.shutdownLogic === true, 'separation needs shutdownLogic').refine(c => c.blowdown === undefined || c.separation === 'simple', "blowdown needs separation 'simple'")
 export type PetroleumConfig = z.infer<typeof petroleumConfigSchema>
 
 /** The process kinds, exactly the kernel's `PlatformProcess` (the F2 kinds are the connected field's platforms; the

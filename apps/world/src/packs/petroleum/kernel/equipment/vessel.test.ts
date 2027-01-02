@@ -3,7 +3,7 @@
 // weir, and the validity events E-5, E-6 and E-7 at zero gas space.
 import { describe, expect, test } from 'bun:test'
 import { compartmentLevel, compartmentVolume, vesselGeometry, vesselLevels, type Compartment, type VesselLiquids } from './vessel.ts'
-import { ValidityEvent } from '../properties/validity.ts'
+import { ValidityEvent, withWarnings } from '../properties/validity.ts'
 
 const hp = vesselGeometry('20VA001')
 const raised = (run: () => unknown): string => {
@@ -57,9 +57,10 @@ const levels: ReadonlyArray<readonly [string, VesselLiquids, string | number]> =
   ['normal levels: free overflow at the OE-07 weir law', at(1.06, 2.065, 1.38), 0.119488014],
   ['liquid below the crest: no overflow', at(1.06, 1.9, 1.38), 0],
   ['interface at the crest: water over the weir (E-5)', at(1.99, 2.2, 1.38), 'validity water-over-weir'],
-  ['oil bay at the crest: overflow not free (E-5)', at(1.06, 2.065, 1.98), 'validity weir-not-free'],
-  ['no aqueous layer at the water outlet (E-6)', { separationAqueous_m3: 0, separationOil_m3: 20, oilBay_m3: 5 }, 'validity layer-lost'],
-  ['an empty oil bay at the oil outlet (E-6)', { ...at(1.06, 2.065, 1.38), oilBay_m3: 0 }, 'validity layer-lost'],
+  ['oil bay at the crest: overflow not free (E-5)', at(1.06, 2.065, 1.98), 'validity weir-flooded'],
+  ['no aqueous layer: the interface at the bottom (E-14)', { ...at(1.06, 1.9, 1.38), separationAqueous_m3: 0 }, 0],
+  ['an empty oil bay: its level at the bottom', { ...at(1.06, 1.9, 1.38), oilBay_m3: 0 }, 0],
+  ['a negative volume is a lost layer (E-6)', { ...at(1.06, 1.9, 1.38), oilBay_m3: -1e-9 }, 'validity layer-lost'],
   ['a full separation section: no gas space (E-7 at zero)', { separationAqueous_m3: 20, separationOil_m3: 40, oilBay_m3: 5 }, 'validity gas-space-lost'],
 ]
 
@@ -69,6 +70,20 @@ describe('OE-07 levels and weir on the HP vessel', () => {
     const found = vesselLevels(hp, liquids)
     expect(found.weirFlow_m3_per_s).toBeCloseTo(expected, 8)
     expect(found.interfaceLevel_m).toBeCloseTo(compartmentLevel(hp, 'separation', liquids.separationAqueous_m3), 12)
+  })
+
+  test('where the run goes on, each of these stops is one warning and the levels stay in the vessel', () => {
+    for (const [, liquids, expected] of levels) {
+      const { value, warnings } = withWarnings(() => vesselLevels(hp, liquids)), reasons = warnings.map(w => `validity ${w.reasonId}`)
+      if (typeof expected === 'string') expect(reasons).toEqual([expected]); else expect(value).toEqual(vesselLevels(hp, liquids))
+      for (const h of [value.level_m, value.interfaceLevel_m, value.oilBayLevel_m]) expect(h >= 0 && h <= hp.internalDiameter_m).toBe(true)
+    }
+  })
+  test('over a drowned weir the two sides level out: no flow at equal levels, the same flow both ways', () => {
+    const flow = (level: number, bay: number) => withWarnings(() => vesselLevels(hp, at(1.06, level, bay))).value.weirFlow_m3_per_s
+    expect(flow(2.2, 2.2)).toBeCloseTo(0, 12)
+    expect(flow(2.1, 2.3)).toBeCloseTo(-flow(2.3, 2.1), 8)
+    expect(flow(2.3, 2.1)).toBeGreaterThan(0)
   })
 
   test('another vessel or head type is refused', () => {

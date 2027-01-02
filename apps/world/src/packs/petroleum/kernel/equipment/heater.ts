@@ -7,7 +7,7 @@
 import { one } from '../../blocks/reader.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import type { InventoryFlow } from '../inventory/f2-types.ts'
-import { unsupported } from '../unsupported.ts'
+import { absentValue, unsupported } from '../unsupported.ts'
 
 export interface Heater { readonly heaterTag: string; readonly duty_W: number }
 
@@ -18,13 +18,15 @@ export interface HeaterOutlet { readonly flow: InventoryFlow; readonly duty_W: n
 // spec: connections/hub-inlet-and-slug-catcher.md#equations-and-validity
 export const heaterOf = (heaterTag: string, pointId: string): Heater => {
   const row = one(op01FieldHotReference.get('fieldEquipment'), e => e.tag === heaterTag && e.pointId === pointId, `op01-field-hot-reference#fieldEquipment[tag=${heaterTag},pointId=${pointId}]`) as { readonly duty_W?: unknown }
-  if (typeof row.duty_W !== 'number') throw new Error(`unsupported: op01-field-hot-reference#fieldEquipment[tag=${heaterTag},pointId=${pointId}].duty_W is absent`)
+  if (typeof row.duty_W !== 'number') return absentValue(`op01-field-hot-reference#fieldEquipment[tag=${heaterTag}]`, 'duty_W', pointId)
   return { heaterTag, duty_W: row.duty_W }
 }
 
+/** `drawnShare`: where the layer upstream runs empty (inventory-f2.ts), the duty falls with the flow, so that no heat goes
+ * into a stream that isn't there. */
 // spec: connections/hub-inlet-and-slug-catcher.md#equations-and-validity
-export const heaterOutlet = (heater: Heater, inlet: InventoryFlow): HeaterOutlet => {
-  const duty_W = heater.duty_W
+export const heaterOutlet = (heater: Heater, inlet: InventoryFlow, drawnShare = 1): HeaterOutlet => {
+  const duty_W = heater.duty_W * drawnShare
   return { flow: { component_mol_per_s: inlet.component_mol_per_s, enthalpy_W: inlet.enthalpy_W + duty_W }, duty_W }
 }
 

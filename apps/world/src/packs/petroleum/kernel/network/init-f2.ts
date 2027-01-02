@@ -9,6 +9,7 @@
 // direction-only check update per accepted step, SE-04); the Newton Jacobian is coloured on the f pattern for y (each
 // opening row reads one volume, whose states never share a colour) and dense for the openings, refreshed when the
 // residual's contraction exceeds the limit. Trials follow D2-33 (integrator-f2.ts isDomainRefusal).
+import { decideTraces, substanceSteps } from '../properties/traces.ts'
 import { ValidityEvent } from '../properties/validity.ts'
 import { colourColumns, isDomainRefusal, colouredJacobian, createBdf2Integrator, factorDense, solveDense, type ImplicitKernelSystem, type NewtonSettings } from './integrator-f2.ts'
 
@@ -107,6 +108,7 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
   const columnStart = new Int32Array(n + 1), rows: number[] = []
   for (let j = 0; j < n; j++) { for (let k = f.columnStart[j]!; k < f.columnStart[j + 1]!; k++) rows.push(f.rows[k]!); rows.push(...extra[j]!); columnStart[j + 1] = rows.length }
   const pattern = { size: n, columnStart, rows: Int32Array.from(rows) }, colouring = colourColumns(pattern)
+  const substances = system.substances ?? []
   const residual = (yz: Float64Array, uz: Float64Array, r: Float64Array): number => {
     system.steadyResidual(yz, uz, r)
     let size = 0
@@ -116,10 +118,14 @@ const dampedNewton = (system: SteadySystem, y: Float64Array, u: Float64Array, se
   const r = new Float64Array(N), trial = new Float64Array(N)
   let refused: Error | undefined
   const accepted: number[] = []
+  decideTraces(substances, y)
   let size = residual(y, u, r), lu: { A: Float64Array; pivot: Int32Array } | undefined, iterations = 0, previous = Number.POSITIVE_INFINITY, fresh = false
-  for (; size > settings.tolerance && iterations < settings.maxIterations; iterations++) {
+  for (; iterations < settings.maxIterations; iterations++) {
+    // The split's substances are chosen at each iterate (a steady solve has no time step) and held through its trials.
+    if (decideTraces(substances, y)) { size = residual(y, u, r); lu = undefined }
+    if (size <= settings.tolerance) break
     if (lu === undefined || size / previous > settings.contractionLimit) {
-      const fy = colouredJacobian(N, (x, out) => { residual(x, u, out) }, y, pattern, colouring, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), scale[j]!))
+      const fy = colouredJacobian(N, (x, out) => { residual(x, u, out) }, y, pattern, colouring, substanceSteps(substances, y, j => Math.sqrt(Number.EPSILON) * Math.max(Math.abs(y[j]!), scale[j]!)))
       const A = new Float64Array(N * N)
       for (let i = 0; i < N; i++) A.set(fy.subarray(i * n, i * n + n), i * N)
       // Every row against the openings, by forward differences (m evaluations).

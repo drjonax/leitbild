@@ -62,7 +62,9 @@ describe('control valve travel and held-drop flow', () => {
     expect(oil.referenceFlow_m3_per_s / (stream.oilMassFlow_kg_per_s / 767.0)).toBeCloseTo(1, 2)
     expect(heldDropFlow(oil, oil.referenceOpening_fraction)).toBe(oil.referenceFlow_m3_per_s)
     expect(heldDropValve('20VA001', '20LV1002B', 'plateau', table).referenceOpening_fraction).toBe(0)
-    expect(outcome(() => heldDropValve('20VA001', '20LV1002A', 'late', table))).toBe('unsupported')
+    // At late life both water valves are open: C 2.8e-5 and 0.0051 m² at openings 1 and 0.794536 share the stream.
+    const [small, large] = ['20LV1002A', '20LV1002B'].map(tag => heldDropValve('20VA001', tag, 'late', table))
+    expect(small!.referenceFlow_m3_per_s / large!.referenceFlow_m3_per_s).toBeCloseTo(2.8e-5 / (0.0051 * 0.794536), 12)
     expect(outcome(() => heldDropValve('20VA001', '20PV1001', 'plateau', table))).toBe('unsupported')
     expect(outcome(() => heldDropValve('20VA002', '20LV2001', 'plateau', table))).toBe('unsupported')
   })

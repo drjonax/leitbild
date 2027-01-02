@@ -32,6 +32,22 @@ export const pinnedFences = [
   // op01-shutdown-levels-silvia is parked (REL logic-rc53): no module or gate rule reads it; the level actions are the
   // C&E shutdown-level rows.
   'op01-ce', 'op01-shutdown-levels', 'op01-icss-cg', 'op01-signals-s2',
+  // trial 2026-12-26: later rows of alarms the code already reads (kernel/logic/live-rows.ts), and the HIPPS node.
+  'op01-alarms-s4', 'op01-alarms-meg', 'op01-alarms-s5', 'op01-alarms-s6b', 'op01-icss-s5', 'op01-s-esd-segments-s5', 'op01-icss-s6b',
+  // trial 28 Dec 2026: the low-drop limit of every link's flow law (CR-50).
+  'op01-operating-equations',
+  // 29 Dec 2026: the two ends of HY-4's blend band (CR-42, CR-44).
+  'op01-hydraulics-s2',
+  // 29 Dec 2026, the simple Silvia: her shutdown and blowdown valves, the holes and relief valves, the fire and gas rows
+  // with their votes, and the steps of RC-07 and RC-12.
+  'op01-s-esd-segments', 'op01-s-esd-segments-s6b', 'op01-s-relief-blowdown', 'op01-ce-s5', 'op01-ce-s6b', 'op01-fire-and-gas',
+  'op01-s-coalescer-stabilisation-s4', 'op01-rc-reference-outputs-s5', 'op01-signals',
+  // 29 Dec 2026, part B: the two relays of the cable-loss trip.
+  'op01-cg-power',
+  // 29 Dec 2026, TS's reading: the valve conflicts' times, the back pressure at the flare valves, and the flare drum's drain valve.
+  'op01-scd', 'op01-s-flare', 'op01-s-flare-s5',
+  // 30 Dec 2026, the simple blowdown: the hole of the inlet gas line, the vessels' steel, and the settle-out states.
+  'op01-s-relief-s5', 'op01-design-basis-s5', 'op01-s-recompression', 'op01-s-export-compressor',
 ] as const
 
 /** RC-03's case inputs (W-16, D-28): each judgement key of a receipt input file, with the receipts that list it. */

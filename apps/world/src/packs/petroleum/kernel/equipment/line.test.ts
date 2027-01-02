@@ -3,6 +3,7 @@
 // riser face by hand (Nicklin), OE-16, E-13 and the OE-15 link refusals. Cell states are test doubles. D2-71/D2-72: a
 // line cell donates its held split (a D-8-absent phase included), continuously across β = 1e-6, on the S2 table at the
 // RC-14 RC-50 arrival cell; a vessel donates its reported phases.
+import { createLawMonitor, iecGasFlow, mixtureOfState } from './choke.ts'
 import { describe, expect, test } from 'bun:test'
 import { lineClosureInputs as closure } from '../../blocks/line-closure-inputs.ts'
 import { lineClosureInputs } from '../../blocks/line-closure-inputs.ts'
@@ -11,7 +12,7 @@ import { loadPropertyTableS2, s2PropertyFace } from '../properties/table-s2/adap
 import { stateAtPT, type FlashState } from '../properties/uv.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { buildDriftTable, homogeneousFriction } from './drift.ts'
-import { cellHeatLoss, endLinkFlow, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, type LineParameters } from './line.ts'
+import { cellHeatLoss, endLinkFlow, endLinkFlowEitherWay, faceFlux, faceMomentumDerivative, lineEndLink, lineGeometry, seriesXT, type LineParameters, switchesLaw, undrawnPhases } from './line.ts'
 
 const outcome = (run: () => unknown): unknown => { try { return run() } catch (e) { return (e as Error).message.split(':').slice(0, 2).join(':') } }
 const rf1: LineParameters = {
@@ -67,11 +68,28 @@ describe('OE-14 on a riser face (Nicklin), OE-16, E-13, OE-15', () => {
     ['OE-16 submerged: U π D Δx (T − T_sea)', () => cellHeatLoss(geometry, geometry.cells[30]!, 280.15), 90 * Math.PI * 0.23022 * 12454.5 / 50 * 3],
     ['OE-16 above the sea: adiabatic', () => cellHeatLoss(geometry, geometry.cells[0]!, 280.15), 0],
     ['link at zero travel passes nothing', () => endLinkFlow(link, { state: a, face: { propertyAt: () => 1 } as never, donor: 'line-cell' }, b, 0, { tolerance: 1e-9, maxIterations: 30 }).flow.enthalpy_W, 0],
-    ['the gas form on a valve-and-pipe link raises', () => outcome(() => endLinkFlow(link, { state: state(5e6, 400), face: { propertyAt: () => 1 } as never, donor: 'line-cell' }, b, 0.5, { tolerance: 1e-9, maxIterations: 30 })), 'unsupported: the gas form on HV at gas mass fraction 0.9411764705882353 is built in CR-39 (x_T of a link series)'],
-    ['D2-31: outside the start integration (no held branch) the same crossing still raises', () => outcome(() => endLinkFlow(link, { state: state(5e6, 400), face: { propertyAt: () => 1 } as never, donor: 'line-cell' }, b, 0.5, { tolerance: 1e-9, maxIterations: 30 }, () => undefined)), 'unsupported: the gas form on HV at gas mass fraction 0.9411764705882353 is built in CR-39 (x_T of a link series)'],
     ['the link pipe: 1/C² sum at full travel', () => link.seriesCoefficient_m2, (0.0033 ** -2 + link.pipeCoefficient_m2 ** -2) ** -0.5],
   ]
   test.each(cases)('%s', (_, run, expected) => typeof expected === 'number' ? expect(run() as number).toBeCloseTo(expected, 9) : expect(run()).toEqual(expected))
+})
+
+// A cell that has lost its liquid carries none and goes on (the HY-7 table reads its edge there); one refilled from a wet
+// neighbour takes its liquid. Before the clipping the first dry seabed face stopped the run (`outside-table`).
+describe('a dry line cell on the seabed', () => {
+  const face = geometry.faces.find(f => f.faceClass === 'seabed')!
+  const table = buildDriftTable({ innerDiameter_m: rf1.innerDiameter_m, wallRoughness_m: rf1.wallRoughness_m, mean, sines: [face.sinTheta], closure })
+  const gasOnly = (pressure_Pa: number): FlashState => {
+    const wet = state(pressure_Pa), split = { ...wet.split, phases: ['gas'] as const, amounts: wet.split.amounts.slice(0, 1), moles: wet.split.moles.slice(0, 1) }, phases = wet.phases.slice(0, 1)
+    return { ...wet, gasVolumeFraction: 1, split, phases, held: { split, phases } }
+  }
+  const [dry, wet] = [gasOnly(5e6), state(4.99e6)]
+  test.each([['two dry cells', dry, dry, 1], ['dry to wet', dry, wet, 1], ['wet to dry', wet, dry, 1], ['dry to wet, flow back', dry, wet, -1]] as const)('%s: the flows and the momentum are finite, and the gas goes with the flow', (_, a, b, W) => {
+    const flux = faceFlux(face, geometry, a, b, W, table)
+    expect(Math.sign(flux.gas.component_mol_per_s[0]!)).toBe(Math.sign(W))
+    expect(Number.isFinite(flux.liquid.enthalpy_W) && Number.isFinite(faceMomentumDerivative(face, geometry, a, b, W, table))).toBe(true)
+  })
+  test('two dry cells pass no liquid', () => expect([...faceFlux(face, geometry, dry, dry, 1, table).liquid.component_mol_per_s]).toEqual([0, 0]))
+  test('a wet cell upstream gives its liquid to a dry one', () => expect(faceFlux(face, geometry, wet, dry, 1, table).liquid.component_mol_per_s[1]!).toBeGreaterThan(0))
 })
 
 describe('D2-71, D2-72: a line cell donates every phase it holds; a vessel its reported phases', () => {
@@ -149,5 +167,95 @@ describe('D2-71 on the S2 table: the RC-14 RC-50 arrival cell-60 at t = 33.8 s (
     const drawn = flow.component_mol_per_s.reduce((s, v) => s + v, 0), W = flow.component_mol_per_s.reduce((s, v, i) => s + v * M[i]!, 0)
     N.forEach((v, i) => expect(Math.abs(flow.component_mol_per_s[i]! / drawn - v / n)).toBeLessThanOrEqual(1e-12 * v / n))
     expect(Math.abs(flow.enthalpy_W / W - at.H_J / mass)).toBeLessThanOrEqual(1e-12 * Math.abs(at.H_J / mass))
+  })
+})
+
+describe('CR-39, *Series links*, rule 3: which end link switches law', () => {
+  const valve = { characteristic: 'quick-opening', flowCoefficientMax_m2: 0.29 }
+  test.each([['13XV0010, no x_T: HEM at every gas mass fraction', undefined, false, 0], ['a choke with x_T: HY-4 switches', 0.54, true, 1]] as const)('%s', (_, xT, switches, crossings) => {
+    const link = lineEndLink(geometry, 'from', 'V', { tag: 'L', ...valve, pressureDropRatioFactor_fraction: xT })
+    expect(switchesLaw(link)).toBe(switches)
+    const monitor = createLawMonitor()
+    monitor.record('L', 0.6, 1, switchesLaw(link)); monitor.record('L', 0.86, 2, switchesLaw(link))
+    expect(monitor.report()[0]).toMatchObject({ minGasMassFraction: 0.6, maxGasMassFraction: 0.86, flagged: switches })
+    expect(monitor.report()[0]!.crossings).toHaveLength(crossings)
+  })
+})
+
+describe('CR-39, *Series links*, rule 3: the throat of a link without x_T is at most the line bore', () => {
+  const components = op01FluidBasis.get('components') as ReadonlyArray<string>, face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.CG.production-manifold')
+  const N = Float64Array.from(components, c => ({ methane: 0.8, propane: 0.1, 'n-pentane': 0.09, water: 0.01 })[c] ?? 0), settings = { tolerance: 1e-12, maxIterations: 40 }
+  const a = stateAtPT(face, N, 5.2e6, 290, false), b = { pressure_Pa: 5.1e6 } as FlashState
+  const flow = (C: number, xT?: number) => endLinkFlow(lineEndLink(geometry, 'from', 'V', { tag: 'L', characteristic: 'quick-opening', flowCoefficientMax_m2: C, pressureDropRatioFactor_fraction: xT }), { state: a, face, donor: 'vessel' }, b, 1, settings, () => 'hy4-hem-subcritical').flow.enthalpy_W
+  const throat = (C: number) => (C ** -2 + lineEndLink(geometry, 'from', 'V', { tag: 'L', characteristic: 'linear', flowCoefficientMax_m2: C }).pipeCoefficient_m2 ** -2) ** -0.5 / Math.SQRT2
+  test('13XV0010 fully open (C = 0.29 m2): the bore, not C/√2; a link with x_T keeps C/√2', () => {
+    expect(throat(0.29)).toBeGreaterThan(geometry.area_m2)
+    expect(flow(0.29) / flow(0.29, 0.54)).toBeCloseTo(geometry.area_m2 / throat(0.29), 12)
+  })
+  test('a throat smaller than the bore is C/√2', () => expect(flow(0.02)).toBe(flow(0.02, 0.54)))
+})
+
+describe('CR-39, *Series links*, rules 1 and 4: the gas form of a choke with elements in series', () => {
+  // receipt hy4-runtime-s2, seriesXT: the choke's C 0.0033 and x_T 0.54 with none, two and four full-bore valves (0.29) upstream
+  test.each([[0, 0.54], [2, 0.5400728788470375], [4, 0.5401457396246243]])('x_T with %d full-bore valves upstream', (n, expected) => {
+    const Cu = n === 0 ? Infinity : 0.29 / Math.sqrt(n)
+    expect(seriesXT(0.54, 0.0033, (0.0033 ** -2 + Cu ** -2) ** -0.5, Cu)).toBeCloseTo(expected, 14)
+  })
+
+  const components = op01FluidBasis.get('components') as ReadonlyArray<string>, face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.C.rf1-multiphase-pipeline')
+  const settings = { tolerance: 1e-12, maxIterations: 40 }, link = lineEndLink(geometry, 'to', 'V', { tag: 'HV', characteristic: 'equal-percentage', flowCoefficientMax_m2: 0.0033, pressureDropRatioFactor_fraction: 0.54 })
+  const flow = (pentane: number, p2: number, donor: 'line-cell' | 'vessel' = 'line-cell', branch?: 'hy4-hem-subcritical') => {
+    const a = stateAtPT(face, Float64Array.from(components, c => ({ methane: 1 - pentane, 'n-pentane': pentane })[c] ?? 0), 5.2e6, 290, false)
+    const r = endLinkFlow(link, { state: a, face, donor }, { pressure_Pa: p2 } as FlashState, 1, settings, () => branch)
+    return { ...r, kg_per_s: r.flow.enthalpy_W / mixtureOfState(face, a).enthalpy_J_per_kg, a }
+  }
+  test('dry gas takes the IEC gas form on the link\'s C and x_T', () => {
+    const r = flow(0, 5e6), { a } = r, C = link.seriesCoefficient_m2
+    expect(r.gasMassFraction).toBe(1)
+    const xT = seriesXT(0.54, 0.0033, C, link.pipeCoefficient_m2)
+    expect(r.kg_per_s / iecGasFlow(C, xT, face.gasGammaAt(5.2e6, 290).gamma, 5.2e6, mixtureOfState(face, a).density_kg_per_m3, 0.2 / 5.2)).toBeCloseTo(1, 10)
+  })
+  test('the choke is choked at the HEM critical ratio, below F_γ x_T', () => expect(flow(0, 2.6e6).kg_per_s / flow(0, 2.75e6).kg_per_s).toBeCloseTo(1, 7))
+  test('no step at either end of the blend band', () => {
+    // the pentane share at which the gas mass fraction is `at`
+    const share = (at: number) => { let [lo, hi] = [0.05, 0.4]; for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (flow(m, 4e6).gasMassFraction > at) lo = m; else hi = m } return (lo + hi) / 2 }
+    for (const at of [0.8, 0.9]) { const x = share(at); expect(flow(x - 1e-7, 4e6).kg_per_s / flow(x + 1e-7, 4e6).kg_per_s).toBeCloseTo(1, 5) }
+    const mid = share(0.85), full = flow(mid, 4e6).kg_per_s, hem = flow(mid, 4e6, 'line-cell', 'hy4-hem-subcritical').kg_per_s
+    expect(full).not.toBe(hem)
+    expect(Math.abs(full / hem - 1)).toBeLessThan(0.1)
+  })
+})
+
+describe('a phase of a vessel at the D-8 threshold', () => {
+  const components = op01FluidBasis.get('components') as ReadonlyArray<string>, face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.C.rf1-multiphase-pipeline')
+  const settings = { tolerance: 1e-13, maxIterations: 40 }, link = lineEndLink(geometry, 'from', 'V', { tag: 'L', characteristic: 'quick-opening', flowCoefficientMax_m2: 0.29 })
+  const at = (pentane: number) => stateAtPT(face, Float64Array.from(components, c => ({ methane: 1 - pentane, 'n-pentane': pentane })[c] ?? 0), 5e6, 290, false)
+  let [lo, hi] = [0, 0.4]
+  for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (at(m).phases.some(p => p.phase === 'oil')) hi = m; else lo = m }
+  const flow = (pentane: number, undrawn?: ReadonlyArray<'oil'>) => endLinkFlow(link, { state: at(pentane), face, donor: 'vessel', undrawn }, { pressure_Pa: 5e6 - 125 } as FlashState, 1, settings).flow
+  test('held out of the draw through a step, the flow has no jump there; chosen at each iterate, it has', () => {
+    const step = (undrawn?: ReadonlyArray<'oil'>) => Math.abs(flow(hi, undrawn).component_mol_per_s[components.indexOf('n-pentane')]! / flow(lo, undrawn).component_mol_per_s[components.indexOf('n-pentane')]! - 1)
+    expect(undrawnPhases(at(lo))).toContain('oil'); expect(undrawnPhases(at(hi))).not.toContain('oil')
+    expect(step(['oil'])).toBeLessThan(1e-9)
+    expect(step()).toBeGreaterThan(1e-7)
+  })
+})
+
+describe('the blend: the two streams of an end link near zero difference', () => {
+  const components = op01FluidBasis.get('components') as ReadonlyArray<string>, face = s2PropertyFace(loadPropertyTableS2(), components, 'OP01.C.rf1-multiphase-pipeline')
+  const settings = { tolerance: 1e-12, maxIterations: 40 }, link = lineEndLink(geometry, 'from', 'V', { tag: 'L', characteristic: 'quick-opening', flowCoefficientMax_m2: 0.29 })
+  const side = (p: number, wet: boolean) => ({ state: stateAtPT(face, Float64Array.from(components, c => ({ methane: 0.9, 'n-pentane': wet ? 0.1 : 0 })[c] ?? 0), p, 290, false), face, donor: 'vessel' as const })
+  let blend_Pa: number | undefined
+  const at = (d: number) => endLinkFlowEitherWay(link, side(5e6 + d, true), side(5e6, false), 1, settings, undefined, Infinity, blend_Pa).flow
+  const pentane = components.indexOf('n-pentane')
+  test('it meets the one-way law at ±width, and has one slope at zero where the law has two', () => {
+    const slope = (h: number) => (at(h).enthalpy_W - at(0).enthalpy_W) / h
+    const [plain, plainWidth] = [slope(0.01) / slope(-0.01), at(100).enthalpy_W]
+    blend_Pa = 100
+    expect(at(100 - 1e-6).enthalpy_W / plainWidth).toBeCloseTo(1, 6)
+    expect(Math.abs(plain - 1)).toBeGreaterThan(0.05)
+    expect(slope(0.01) / slope(-0.01)).toBeCloseTo(1, 3)
+    // the dry side holds no pentane, so none comes from it, whichever way the net flow goes
+    expect(at(-50).component_mol_per_s[pentane]!).toBeGreaterThan(0)
   })
 })

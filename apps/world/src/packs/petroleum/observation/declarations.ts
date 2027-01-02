@@ -25,8 +25,13 @@ export const setPointRef = (objectId: string, loopTag: string): string => `${obj
 export const alarmRef = (objectId: string, alarmId: string): string => `${objectId}#alarm.${alarmId}`
 
 /** A kernel quantity in World's observation vocabulary: World's `level` is a fraction (% or 1), so a level in metres is a
- * `length`. The unit is the kernel's (`quantityOf`), unchanged. */
-const observedQuantity: Readonly<Record<ReturnType<typeof quantityOf>['quantity'], Quantity>> = { pressure: 'pressure', level: 'length' }
+ * `length`. The unit is the kernel's (`quantityOf`), unchanged; World has none for K, rad/s and m3/s, so those are refused. */
+const worldQuantities: Readonly<Partial<Record<ReturnType<typeof quantityOf>['quantity'], Quantity>>> = { pressure: 'pressure', level: 'length', travel: 'fraction', status: 'state', mass: 'mass', flow: 'flow' }
+const observedQuantity = (quantity: ReturnType<typeof quantityOf>['quantity']): Quantity => {
+  const found = worldQuantities[quantity]
+  if (found === undefined) throw new Error(`unsupported: World's observations have no unit for the kernel's ${quantity}`)
+  return found
+}
 
 /** OP-01's four priorities in process-plant's vocabulary (alarm philosophy, Priority), most urgent first, on World's
  * display ladder in the same order. The wiki states no mapping to World's levels; this one keeps the order. */
@@ -64,11 +69,11 @@ export const declarePlatform = (state: PlatformState): ObservationDeclaration =>
   const { objectId } = state
   const observables: Observable[] = [
     ...state.values.map((entry): Observable => ({
-      ref: valueRef(objectId, entry.variableId), label: `${entry.volumeId} ${entry.variableId.slice(0, entry.variableId.indexOf('.'))}`, quantity: observedQuantity[entry.quantity], unit: entry.unit, valueType: 'number', basis: 'model',
+      ref: valueRef(objectId, entry.variableId), label: `${entry.volumeId} ${entry.variableId.slice(0, entry.variableId.indexOf('.'))}`, quantity: observedQuantity(entry.quantity), unit: entry.unit, valueType: 'number', basis: 'model',
       thresholds: valueThresholds(state, entry.variableId, entry.unit), series: null, element: entry.volumeId,
     })),
     ...state.loops.map((loop): Observable => ({
-      ref: setPointRef(objectId, loop.loopTag), label: `${loop.loopTag} set point`, quantity: observedQuantity[quantityOf(loop.variableId).quantity], unit: loop.unit, valueType: 'number', basis: 'command',
+      ref: setPointRef(objectId, loop.loopTag), label: `${loop.loopTag} set point`, quantity: observedQuantity(quantityOf(loop.variableId).quantity), unit: loop.unit, valueType: 'number', basis: 'command',
       thresholds: [], series: null, tag: loop.loopTag, element: loop.volumeId,
     })),
     ...state.alarms.map((alarm): Observable => ({

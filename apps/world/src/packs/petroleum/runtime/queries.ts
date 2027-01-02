@@ -21,14 +21,23 @@ const outputSchema = z.object({
   time_s: finite,
   pressures_Pa: z.record(z.string(), finite),
   /** Every read-port variable the platform holds (F1 adds the entry vessel's levels), in its unit (HF-14). */
-  values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level']), unit: z.string(), value: finite }).strict()),
+  values: z.array(z.object({ variableId: z.string(), volumeId: z.string(), quantity: z.enum(['pressure', 'level', 'travel', 'status', 'mass', 'temperature', 'speed', 'flow', 'volume-flow']), unit: z.string(), value: finite }).strict()),
   setPoints: z.record(z.string(), finite),
-  loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite }).strict()),
+  loops: z.array(z.object({ loopTag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), rangeLow: finite, rangeHigh: finite, externalSetPoint: finite.optional(), mode: z.string().optional(), output_fraction: finite.optional() }).strict()),
+  /** F2: each valve's travel, an on/off valve's last order and the latched shutdowns that hold it; the drives. A blowdown valve
+   * that is open: `flow_kg_per_s` to the flare from the volume it `empties`, whose pressure falls in `pressures_Pa`; or, where
+   * the model passes nothing through it, `flow`, so that a pressure that stays up isn't read as a valve that failed. */
+  valves: z.array(z.object({ tag: z.string(), travel_fraction: finite, command: z.string().optional(), feedback: z.enum(['open', 'closed', 'between']).optional(), moving: z.boolean().optional(), fault: z.enum(['stuck', 'no-signal', 'stops-short']).optional(), heldBy: z.array(z.string()).optional(), flow: z.literal('not-calculated').optional(), flow_kg_per_s: finite.optional(), empties: z.string().optional() }).strict()).optional(),
+  /** F2: the latched shutdown levels and single shutdowns, with the causes that latched each first. */
+  shutdowns: z.array(z.object({ tag: z.string(), at_s: finite.optional(), firstOut: z.array(z.string()), activatedBy: z.string().optional() }).strict()).optional(),
+  drives: z.array(z.object({ tag: z.string(), running: z.boolean(), heldBy: z.array(z.string()) }).strict()).optional(),
   alarms: z.array(z.object({
     alarmId: z.string(), tag: z.string(), variableId: z.string(), volumeId: z.string(), unit: z.string(), direction: z.enum(['high', 'low']),
     active: z.boolean(), since: isoTimestampSchema.optional(), limit: finite, priority: z.string(),
     /** F1: the AS-1 phase (`clearedAcknowledged` is `normal`); F0 alarms have none. */
-    phase: z.enum(['normal', 'activeUnacknowledged', 'activeAcknowledged', 'clearedUnacknowledged']).optional(),
+    phase: z.enum(['normal', 'activeUnacknowledged', 'activeAcknowledged', 'clearedUnacknowledged', 'suppressed']).optional(),
+    /** F2: the causes that latched a shutdown level first, on its alarm while it stands. */
+    firstOutCauseIds: z.array(z.string()).optional(),
   }).strict()),
 }).strict()
 export type PlatformState = z.output<typeof outputSchema>
@@ -55,9 +64,12 @@ export const platformState = (field: Pick<Field, 'truth' | 'get'>, plantId: stri
     pressures_Pa: { ...truth.pressures_Pa },
     values: truth.values.map(({ variableId, unit, value }) => ({ variableId, volumeId: volumeOf(variableId), quantity: quantityOf(variableId).quantity, unit, value })),
     setPoints: Object.fromEntries(truth.loops.map(loop => [loop.loopTag, loop.setPoint])),
-    loops: truth.loops.map(({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh }) => ({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh })),
-    alarms: truth.alarms.map(({ alarmId, tag, variableId, volumeId, unit, direction, active, since_s, limit, priority, phase }) => ({
-      alarmId, tag, variableId, volumeId, unit, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit, priority, ...(phase === undefined ? {} : { phase }),
+    loops: truth.loops.map(({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh, externalSetPoint, mode, output_fraction }) => ({ loopTag, variableId, volumeId, unit, rangeLow, rangeHigh, ...(externalSetPoint === undefined ? {} : { externalSetPoint }), ...(mode === undefined ? {} : { mode }), ...(output_fraction === undefined ? {} : { output_fraction }) })),
+    ...(truth.valves === undefined ? {} : { valves: truth.valves.map(({ heldBy, command, ...v }) => ({ ...v, ...(command === undefined ? {} : { command }), ...(heldBy === undefined ? {} : { heldBy: [...heldBy] }) })) }),
+    ...(truth.shutdowns === undefined ? {} : { shutdowns: truth.shutdowns.map(({ tag, at_s, firstOut, activatedBy }) => ({ tag, firstOut: [...firstOut], ...(at_s === undefined ? {} : { at_s }), ...(activatedBy === undefined ? {} : { activatedBy }) })) }),
+    ...(truth.drives === undefined ? {} : { drives: truth.drives.map(d => ({ ...d, heldBy: [...d.heldBy] })) }),
+    alarms: truth.alarms.map(({ alarmId, tag, variableId, volumeId, unit, direction, active, since_s, limit, priority, phase, firstOutCauseIds }) => ({
+      alarmId, tag, variableId, volumeId, unit, direction, active, ...(since_s === undefined ? {} : { since: time.toRun(since_s) }), limit, priority, ...(phase === undefined ? {} : { phase }), ...(firstOutCauseIds === undefined ? {} : { firstOutCauseIds: [...firstOutCauseIds] }),
     })),
   }
 }

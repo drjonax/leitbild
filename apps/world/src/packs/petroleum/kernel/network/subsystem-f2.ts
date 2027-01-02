@@ -1,12 +1,15 @@
 // F2 parts of the connected field (NUM, case-RC-47 join): what every F2 platform and connection gives the field beyond
 // its port interface (the steady solve's hooks, the pattern, the segment balance) and shared helpers. The Carl-Gustaf
 // platform is in subsystem-f2-cg.ts (split for RC-14).
+import type { LoadJump } from './silvia/part.ts'
+import type { ValidityWarning } from '../properties/validity.ts'
+import type { LinkDrop } from '../equipment/low-drop.ts'
 import { one } from '../../blocks/reader.ts'
 import { op01FieldHotReference } from '../../blocks/op01-field-hot-reference.ts'
 import { op01FluidBasis } from '../../blocks/op01-fluid-basis.ts'
 import { createLawMonitor, type Choke, type StartBranchRecord } from '../equipment/choke.ts'
 import { bracketedRoot } from '../equipment/drift.ts'
-import type { F2InventoryView, InventoryFlow } from '../inventory/f2-types.ts'
+import type { F2InventoryLayout, F2InventoryView, InventoryFlow } from '../inventory/f2-types.ts'
 import type { PropertyFace } from '../properties/face.ts'
 import { molarMassesAtPin } from '../properties/molar-mass.ts'
 import { s2PropertyFace, streamFamilyOf, type PropertyTableS2 } from '../properties/table-s2/adapter.ts'
@@ -31,6 +34,8 @@ export type PatternBlock = readonly [number, number, number, number]
 
 /** What the field needs of an F2 part beyond its port interface (NUM addition, case-RC-47). Local indices throughout. */
 export interface F2Steady {
+  /** The part's inventories, whose component moles the integrator chooses the split's substances from (traces.ts). */
+  readonly inventories?: ReadonlyArray<F2InventoryLayout> | undefined
   readonly openings: ReadonlyArray<{ readonly valveTag: string; readonly target: OpeningTarget }>
   /** Its opening rows at the last derivative evaluation. */
   readonly openingResidual: (r: Float64Array) => void
@@ -45,9 +50,19 @@ export interface F2Steady {
   /** The local states a neighbour across a port reads (a port volume's slice; a connection end's cell and valve). */
   readonly ends: Readonly<Record<string, ReadonlyArray<readonly [number, number]>>>
   /** Phases, α^g and T (RC-52's window scale NRT, and its MP T log) per volume at the last evaluation. */
-  readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<'gas' | 'oil' | 'aqueous'>; readonly gasVolumeFraction: number; readonly lineCell: boolean; readonly temperature_K?: number | undefined }>
+  readonly phaseState: () => ReadonlyArray<{ readonly volumeId: string; readonly phases: ReadonlyArray<'gas' | 'oil' | 'aqueous'>; readonly gasVolumeFraction: number; readonly lineCell: boolean; readonly dry?: boolean; readonly temperature_K?: number | undefined }>
   readonly balance: () => SegmentBalance
-  /** Valves whose travel sits at a stop at y (E-2, located in RC-53). */
+  /** TRIAL (`trialLongStep`): evaluates only what the logic reads of a connection at a scan inside a long step; what else it
+   * shows then stands as at the step's start. */
+  readonly evaluateRead?: ((y: Float64Array) => void) | undefined
+  /** Testing only (tools/field-run.ts): what the last derivative let across the edge of the part's inventories, but for its
+   * port flows: into it positive, with the heat put in. */
+  readonly crossing?: (() => { readonly flows: ReadonlyArray<InventoryFlow>; readonly heat_W: number }) | undefined
+  /** At a scan, on the part's local y: puts a travel at the stop it reaches (E-2, `travelAtScan`). A valve at rest shut
+   * passes nothing until the next scan at which it has left the stop. A connection gets its ends' valves, and puts the
+   * flow at a face with a closed valve at 0. */
+  readonly rest?: ((y: Float64Array, ends?: { readonly from: PortVolumeState; readonly to: PortVolumeState }) => void) | undefined
+  /** Valves whose travel sits at a stop at y (E-2). */
   readonly endStops: (y: Float64Array) => ReadonlyArray<{ readonly valveTag: string; readonly stop: 'closed' | 'open' }>
   /** After the start: held drops frozen, controllers started bumpless from the solved openings. */
   readonly started: (openings: ReadonlyArray<{ readonly valveTag: string; readonly opening_fraction: number }>, controllerOutputs: ReadonlyArray<{ readonly loopTag: string; readonly output_fraction: number }>) => void
@@ -56,10 +71,20 @@ export interface F2Steady {
   readonly lawRecords: () => ReturnType<ReturnType<typeof createLawMonitor>['report']>
   /** E-12 donor sides at the last evaluation, two per line face (empty off the line). */
   readonly donorSides: () => Int8Array
+  /** The links that may reverse, each with its pressure difference at the last evaluation (CR-50; absent off the line). */
+  readonly linkDrops?: (() => ReadonlyArray<LinkDrop>) | undefined
   /** The gas states whose derived γ the case compares with NeqSim (D2-13): site, volume, p, T, gas composition, γ. */
   readonly gammaStates: () => ReadonlyArray<GammaState>
   /** D2-14 records of a platform with the direction-only element (20PV5001's openings over the run, the element's state). */
   readonly valveRecords?: (() => ValveRecords) | undefined
+  /** TRIAL (the integrator's `trialLongStep`): what the part's logic and on/off valves stand at, where `safety` doesn't say. */
+  readonly discrete?: (() => { readonly state: string; readonly moving: boolean }) | undefined
+  /** Edges a part met and went on over in the scans since the last call: a part that steps in its scan has no accepted step. */
+  readonly warnings?: (() => ReadonlyArray<ValidityWarning>) | undefined
+  /** Where the last load found another pressure or level than the saved one from the same mass (parts of another version). */
+  readonly loadJumps?: (() => ReadonlyArray<LoadJump>) | undefined
+  /** TRIAL (`trialLongStep`): each limit the part's alarms and shutdown nodes read, with the variable's true value now. */
+  readonly distances?: (() => ReadonlyArray<LimitDistance>) | undefined
   /** D2-31: init's start integration on or off (HY-4 links keep their t = 0 branch while on), and the links' records. */
   readonly startIntegration?: ((on: boolean) => void) | undefined
   readonly startRecords?: (() => ReadonlyArray<StartBranchRecord>) | undefined
@@ -70,6 +95,10 @@ export interface F2Steady {
   /** Everything a part holds between evaluations (views, UV warm-start guesses, demands, held F0 and check, law
    * records); the returned function puts it back bit for bit (`ConnectedField.preserve`: a read changes no later step). */
   readonly keep: () => () => void
+  /** Saved states (testing only, field.ts `saveState`): all a part carries from one scan to the next beyond y and what its
+   * start gives again. `loadState` comes after `arm`, with the part's `setState` done. */
+  readonly saveState?: (() => unknown) | undefined
+  readonly loadState?: ((saved: never) => void) | undefined
   /** An accepted step's end (its last evaluation is at that state): discrete states held through a step update here
    * (Silvia: the F0 crossings' hold and the direction-only check, interfaces §1, §4; SE-04; armed, D2-66's MP hold
    * switch at the step's end `t_s`). */
@@ -78,6 +107,9 @@ export interface F2Steady {
   readonly step?: ((step: ProducerStep, y: Float64Array) => void) | undefined
   /** RC-52's end log (D2-42): each producer on line, its rate and target, choke regime and manifold-to-wellhead pressure ratio. */
   readonly wells?: (() => ReadonlyArray<{ readonly wellId: string; readonly rate_Sm3_per_s: number; readonly target_Sm3_per_s: number; readonly regime: string; readonly pressureRatio_fraction: number }>) | undefined
+  /** The truth this platform's transmitters read (its own values and the connections'), given once at the start: `scan`
+   * samples it, armed or not. `hand`: the valves of a connection that this platform's operator sets by hand. */
+  readonly observe?: ((truth: ProcessValues, hand: ReadonlyArray<HandValve>) => void) | undefined
   /** interfaces-rc53: arm this part's safety nodes (`createPlatformSafety`) with `truth` (its own values and the
    * connections' `read`); its scan then runs them after the measurement sample. Records: nodes and on/off valves. */
   readonly arm?: ((arming: SafetyArming, truth: ProcessValues) => void) | undefined
@@ -86,6 +118,11 @@ export interface F2Steady {
    * first scan at which it was ≤ 0 (lost: flagged, W2-39 evidence). */
   readonly criticality?: (() => ReadonlyArray<{ readonly wellId: string; readonly minimum_fraction: number; readonly lost_s?: number | undefined }>) | undefined
 }
+/** A limit and the value it is compared with, both in the variable's unit. */
+export interface LimitDistance { readonly variableId: string; readonly value: number; readonly limit: number }
+/** A valve inside a connection, operated from the platform at its `to` end (the inlet choke 20HV5001 is the line's tail):
+ * its travel at the last scan, and `move`, the opening it is sent to from this scan on. */
+export interface HandValve { readonly valveTag: string; readonly itemId: string; readonly travel: () => number; readonly move: (opening_fraction: number) => void }
 /** RC-52 (D2-42, OQ-52-3 (a)): the producer slots on line from the step on, an instantaneous change at t = 0⁺. */
 export interface ProducerStep { readonly kind: 'producers'; readonly online: ReadonlyArray<boolean> }
 export interface ValveRecords {
@@ -117,7 +154,7 @@ export type F2Platform = ConnectedPlatform & { readonly steady: F2Steady }
 
 /** Field-wide row scales (plan-RC-47 Settings): N rows by the point's field inflow, U rows by Σ ṁ c_p × 1 K. */
 export interface F2Scales { readonly inflow_mol_per_s: number; readonly heatCapacity_W_per_K: number }
-export interface F2Context { readonly table: PropertyTableS2; readonly pointId: string; readonly flash: FlashSettings; readonly scales: F2Scales }
+export interface F2Context { readonly table: PropertyTableS2; readonly pointId: string; readonly flash: FlashSettings; readonly scales: F2Scales; /** The width within which a line's end link carries both sides' fluid at once; none: the page's law. */ readonly donorBlend_Pa?: number | undefined }
 
 // spec: basis/fluid-characterisation.md#component-set-and-index-order
 export const components = (): ReadonlyArray<string> => op01FluidBasis.get('components')
@@ -183,11 +220,9 @@ export const openingRoot = (excess: (h: number) => number, what: string): number
 }
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const portStateOf = (plantId: string, portId: string, view: F2InventoryView): PortVolumeState => ({ plantId, portId, volumeId: view.volumeId, state: view.state })
-const unbuiltWrite = (plantId: string) => ({ ok: false as const, reasonId: 'unknown-target' as const, message: `${plantId}: no operator write is built at F2 in RC-47` })
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const f2Idle = (plantId: string) => ({
-  write: () => unbuiltWrite(plantId),
-  checkpoint: () => { throw new Error('unsupported: the F2 checkpoint is built in RC-40 (with the reused iteration matrix)') },
+  checkpoint: () => { throw new Error('unsupported: an F2 platform is saved with its whole field (field.ts `restorePoint`)') },
 })
 
 /** The gas phase of a state with the face's derived γ (D2-13, `derived γ (W2-05)`). */

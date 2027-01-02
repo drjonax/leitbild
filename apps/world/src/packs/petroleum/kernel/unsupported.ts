@@ -15,3 +15,7 @@ export class UnsupportedError extends Error {
 export const unsupported = (unit: string, what = 'this function'): never => {
   throw new UnsupportedError(unit, what)
 }
+
+/** A value the pages do not hold: one form everywhere, naming element, key and (where it has one) the point. */
+export const absentValue = (element: string, key: string, point?: string): never =>
+  unsupported('a CR on the page', `${element}.${key}${point === undefined ? '' : ` at ${point}`} (absent or not a number at the pin)`)

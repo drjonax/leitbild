@@ -14,14 +14,14 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { cpuUsage } from 'node:process'
 import type { CaseReceipt } from '../gates/receipt.ts'
 import type { Rc47PointInput } from '../kernel/case/rc47.ts'
-import { rc14Arming, rc14Band, rc14Cap, rc14EndRule, rc14KeyNames, rc14KeysOver, rc14Points, runRc14Point, type Rc14Point, type Rc14PointRun, type Rc14TraceSink } from '../kernel/case/rc14.ts'
+import { rc14Arming, rc14Band, rc14Cap, rc14EndRule, rc14KeyNames, rc14KeysOver, rc14Points, runRc14Point, type Rc14Point, type Rc14PointRun, type Rc14Testing, type Rc14TraceSink } from '../kernel/case/rc14.ts'
 import { rc53Arming, runRc53, type Rc53Run } from '../kernel/case/rc53.ts'
 import type { CaseKeyResult } from '../kernel/case/keys.ts'
 import type { SafetyArming } from '../kernel/logic/safety-node.ts'
 import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { MS_PER_S } from '../runtime/clock.ts'
 import { UnsupportedError } from '../kernel/unsupported.ts'
-import { compileRc47, loggedStatesOver, rc47Tables } from './run-case-rc47.ts'
+import { compileRc47, loggedStatesOver, measuredKeys, rc47Tables, warned } from './run-case-rc47.ts'
 import { mergedDiagnostics } from './run-case-rc52.ts'
 import { cpuSeconds, type CaseOutcome } from './run-case.ts'
 
@@ -55,10 +55,10 @@ export const traceSidecar = (path: string): ((pointId: string) => Rc14TraceSink)
 
 /** The case's entry: RC-53 at rf1; RC-14 with the ruled cap (D2-67), the owner's end rule with the ruled band (D2-68)
  * and, given `traceOut`, the trace sidecar. */
-export const transientCase = (caseId: TransientCaseId, options: { readonly traceOut?: string | undefined } = {}): TransientCase => {
+export const transientCase = (caseId: TransientCaseId, options: { readonly traceOut?: string | undefined; readonly testing?: Rc14Testing | undefined } = {}): TransientCase => {
   if (caseId === 'RC-53') return { caseId, points: ['rf1'], runPoint: (input, _, cpu_s) => ({ ...runRc53(input, cpu_s), pointId: 'rf1' as const }) }
   const cap = rc14Cap(), rule = rc14EndRule(rc14Band()), sidecar = options.traceOut === undefined ? undefined : traceSidecar(options.traceOut)
-  return { caseId, points: rc14Points, runPoint: (input, pointId, cpu_s) => runRc14Point(input, pointId as Rc14Point, cpu_s, cap, rule, sidecar?.(pointId)) }
+  return { caseId, points: rc14Points, runPoint: (input, pointId, cpu_s) => runRc14Point(input, pointId as Rc14Point, cpu_s, cap, rule, sidecar?.(pointId), options.testing) }
 }
 
 const injections = (arming: SafetyArming) => [
@@ -92,7 +92,7 @@ export const transientReceiptFields = (caseId: TransientCaseId, all: ReadonlyArr
     return [{ pointId: r.pointId, ...cause, reason: `stopped at t = ${s.t_s} s: ${s.message}`, ...(Number.isFinite(s.t_s) ? { t_s: s.t_s } : {}) }]
   })
   const logged = loggedStatesOver(runs.map(r => ({ pointId: r.pointId, loggedStates: r.loggedStates })))
-  const keys = (caseId === 'RC-53' ? all[0]!.keys : rc14KeysOver(all as ReadonlyArray<Pick<Rc14PointRun, 'pointId' | 'keys'>>)) as CaseReceipt['keys']
+  const keys = measuredKeys((caseId === 'RC-53' ? all[0]!.keys : rc14KeysOver(all as ReadonlyArray<Pick<Rc14PointRun, 'pointId' | 'keys'>>)) as CaseReceipt['keys'], runs)
   return {
     fidelity: 'F2', keys, perf, tables: rc47Tables(runs.map(r => r.tableSha256)),
     fields: {
@@ -103,7 +103,7 @@ export const transientReceiptFields = (caseId: TransientCaseId, all: ReadonlyArr
       ...('loggedStates' in logged ? { loggedStates: { ...logged.loggedStates, scope: { label: 'logged-state scope (Q-LOGSCOPE)' as const, rule: 'D2-48 and D2-51: steady-end states, every D-8 class change per face, one sample of every face at each 60 s window boundary and at the run end (sampledAt_s)' } } } : {}),
       [caseId === 'RC-53' ? 'rc53' : 'rc14']: { points: runs.map(r => ({ pointId: r.pointId, simulated_s: r.simulated_s, start: r.start, valves: r.safety.valves, log: r.log, ...('trace' in r && r.trace !== undefined ? { trace: r.trace } : {}) })) },
     },
-    diagnostics: { points: all.map((r, k) => ({ pointId: r.pointId, ...(ran(r) ? { integrator: mergedDiagnostics(r.reports) } : {}), ...timing[k] })) },
+    diagnostics: { points: all.map((r, k) => ({ pointId: r.pointId, ...(ran(r) ? { integrator: mergedDiagnostics(r.reports), ...warned(r) } : {}), ...timing[k] })) },
   }
 }
 

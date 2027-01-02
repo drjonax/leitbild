@@ -19,7 +19,7 @@ import { one } from '../../blocks/reader.ts'
 import { evaluateAlarm, levelLimitPoint, type AlarmTransition } from '../logic/alarms.ts'
 import { loopRow, rc47LoopTags } from '../logic/controllers.ts'
 import { leadCriterionLabel, type StartResidual, type WindowRecord } from '../network/init-f2.ts'
-import type { ConnectedField } from '../network/field.ts'
+import type { ConnectedField, FieldWarning } from '../network/field.ts'
 import { createBdf2Integrator, type F2AdvanceReport } from '../network/integrator-f2.ts'
 import { referenceValue } from '../network/subsystem-f2-silvia-held.ts'
 import { loadPropertyTable } from '../properties/table-reader.ts'
@@ -102,6 +102,8 @@ export interface Rc52EndRun {
   readonly log: Readonly<Record<string, unknown>>; readonly tableSha256: string
   /** D2-39, D2-48: the accepted states the gate re-flashes (the last accepted step is the run's end). */
   readonly loggedStates: ReadonlyArray<LoggedStateEntry>
+  /** The edges the run went on over (simplified settings); empty with the fine ones. */
+  readonly warnings?: ReadonlyArray<FieldWarning> | undefined
   /** SR-06, D2-54: what stopped the end after the step, at `t_s`; the records run to the last completed scan. */
   readonly stopped?: Rc52Stop
 }
@@ -193,7 +195,7 @@ export const runRc52End = (input: Omit<Rc47PointInput, 'pointId'>, end: Rc52End,
   const records = field.parts.find(p => p.steady.valveRecords !== undefined)!.steady.valveRecords!()
   const wells = cg.wells!()
   return {
-    end, keys, steadiness, start: field.start.residual, windows, loggedStates: field.loggedStates(), alarms, reports, simulated_s, tableSha256: options.propertyTable.sha256, ...(stopped === undefined ? {} : { stopped }),
+    end, keys, steadiness, start: field.start.residual, windows, loggedStates: field.loggedStates(), warnings: field.warnings(), alarms, reports, simulated_s, tableSha256: options.propertyTable.sha256, ...(stopped === undefined ? {} : { stopped }),
     phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
     log: {
       producers: { slots: flags.slots, onLineAfter: flags.after.filter(Boolean).length, wells, total_Sm3_per_s: wells.reduce((s, x) => s + x.rate_Sm3_per_s, 0), target_Sm3_per_s: wells.reduce((s, x) => s + x.target_Sm3_per_s, 0) },

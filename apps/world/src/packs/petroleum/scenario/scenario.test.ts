@@ -221,7 +221,7 @@ describe('AR-11 V0 to V3 (item expansion)', () => {
     const hashes = Object.fromEntries(pin.fluidBlocks.map(({ fence, block }) => [fence, new Bun.CryptoHasher('sha256').update(canonicalJson(block)).digest('hex')]))
     expect(hashes).toEqual({
       'op01-fluid-basis': '9d4b9d4241a6b4fabf6e904396a63cc6adc2adf0f3210599a01c79ac04c899a7',
-      'op01-fluid-catalogue': 'd3e82d5211923e06aa055c8b1e3e5a864f895ff2bb42dfd7cbce42a33f01615b',
+      'op01-fluid-catalogue': '5cbc2532d774551a4de899f3bbfee379e6bf674952ff4780a37118f4e800bb30',
     })
     expect(Object.fromEntries(propertyReceiptRecord().consumedBlocks.map(entry => [entry.fence, entry.sha256]))).toEqual(hashes)
   })

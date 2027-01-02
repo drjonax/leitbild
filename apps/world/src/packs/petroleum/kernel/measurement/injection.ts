@@ -42,28 +42,37 @@ export const withFailures = (measurement: Measurement): ArmableMeasurement => {
       byTag = new Map(failures.map(failure => [failure.tag, failure]))
       if (byTag.size !== failures.length) unsupported('code-logic', 'injection.ts: two failures on one tag')
     },
+    has: tag => measurement.has(tag),
     sample: (t_s, truth) => { measurement.sample(t_s, truth); for (const tag of byTag?.keys() ?? []) measurement.read(tag) },
     read: tag => {
       const indication = measurement.read(tag)
       const failure = byTag?.get(tag)
       return failure !== undefined && indication.sampled_s > failure.from_s ? { ...indication, value: failure.value } : indication
     },
+    saveState: () => measurement.saveState(),
+    loadState: saved => { measurement.loadState(saved) },
   }
 }
 
 const tripKey = /^(op01-s-mp-separator#|op01-s-hub-inlet#)(oilBayLevel|interfaceLevel|level)Trip(?:Low|High)_m$/
 const stackKey = /^op01-design-basis-s2#pressureStacksS2\[volumeId=[^\]]+\]\.trip(?:Low|High)Pressure_Pa$/
 
+/** With the separation as joined parts, the trip keys of its other vessels and of the S1 stacks besides. */
+const separationTripKey = /^(op01-s-hp-separator#|op01-s-lp-separator#|op01-s-coalescer-stabilisation#)(oilBayLevel|interfaceLevel|level)Trip(?:Low|High)_m$/
+const separationStackKey = /^op01-design-basis#pressureStacks\[volumeId=[^\]]+\]\.trip(?:Low|High)Pressure_Pa$/
+
 /** Whether `tripBindingOf` binds `limit` (an F2 volume's trip key; the part's truth may still lack the variable). */
 // spec: interfaces/signal-register.md#measurements-and-states
-export const tripBindable = (limit: string): boolean => stackKey.test(limit) || tripKey.test(limit)
+export const tripBindable = (limit: string, separation = false): boolean => stackKey.test(limit) || tripKey.test(limit) || (separation && (separationStackKey.test(limit) || separationTripKey.test(limit)))
 
 /** A safety-node transmitter's binding by its row's `limit`: a 20VA005 or 20VA002 trip key, or an S2 pressure stack
- * (the line's: its first cell from the `from` end, 13PT0011, Q-PLAN14-2 (a)). Any other key is refused. */
+ * (the line's: its first cell from the `from` end, 13PT0011, Q-PLAN14-2 (a)). With
+ * `separation` those of `separationTripKey` and `separationStackKey` too. Any other key is refused. */
 // spec: interfaces/signal-register.md#measurements-and-states
 // spec: connections/multiphase-pipeline.md#measurement-control-and-failure
-export const tripBindingOf = (tag: string, limit: string): TagBinding => {
-  if (stackKey.test(limit)) return bindingOf(tag, limit)
+export const tripBindingOf = (tag: string, limit: string, separation = false): TagBinding => {
+  if (stackKey.test(limit) || (separation && separationStackKey.test(limit))) return bindingOf(tag, limit)
   if (tripKey.test(limit)) return bindingOf(tag, limit.replace(tripKey, '$1$2Normal_m'))
+  if (separation && separationTripKey.test(limit)) return bindingOf(tag, limit.replace(separationTripKey, '$1$2Normal_m'), true)
   return unsupported('code-logic', `injection.ts: the trip binding of ${tag} by ${limit}`)
 }

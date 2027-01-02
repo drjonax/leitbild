@@ -17,8 +17,8 @@ describeCase('rc53', () => {
     ['no closure: the run length', 100, undefined, 349, 110, 139],
   ] as const)('SIF exceedance: %s', (_, detected, closed, length, pst, value) => expect(rc53SifExceedance(detected, closed, length, pst)).toBeCloseTo(value, 9))
   test('LALL never reached refuses', () => expect(() => rc53SifExceedance(undefined, 10, 349, 110)).toThrow('unsupported'))
-  test('arming: PSD-1 and ESD-1, 20LT5001 failed high at 2.99 m from 0, no command', () => {
-    expect(rc53Arming()).toMatchObject({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1'], failures: [{ tag: 'OP01.S.20LT5001', value: 2.99, quality: 'good', from_s: 0 }], received: [], commands: [] })
+  test('arming: PSD-1, ESD-1 and the HIPPS on its own node (CR-24), 20LT5001 failed high at 2.99 m from 0, no command', () => {
+    expect(rc53Arming()).toMatchObject({ nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1'], failures: [{ tag: 'OP01.S.20LT5001', value: 2.99, quality: 'good', from_s: 0 }], received: [], commands: [] })
   })
   test('a closure is kept only if the run reached it', () => expect([reached(3.2, 5), reached(3.2, 3.2), reached(30.7, 5), reached(undefined, 5)]).toEqual([3.2, 3.2, undefined, undefined]))
   test('the SIF item names 20XV5001; the labels parse in the receipt schema', () => {

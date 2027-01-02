@@ -8,6 +8,7 @@ import { heldDropValve } from '../equipment/valve.ts'
 import { vesselGeometry } from '../equipment/vessel.ts'
 import { f1StateLayout } from '../inventory/inventory.ts'
 import { levelLoop } from '../logic/controllers.ts'
+import { f2AlarmsOf } from '../logic/alarm-list.ts'
 import { controlNodeScanPeriodAtPin, logicInputsAt, processControlScanOrderAtPin } from '../logic/inputs.ts'
 import { bindingOf } from '../measurement/measurement.ts'
 import { createScanRk4Integrator, type KernelEvent } from '../network/integrator-f1.ts'
@@ -27,6 +28,8 @@ import { f2Scales } from '../network/subsystem-f2.ts'
 import { createCarlGustafF2 } from '../network/subsystem-f2-cg.ts'
 import { createLineF2 } from '../network/subsystem-f2-line.ts'
 import { createSilviaF2 } from '../network/subsystem-f2-silvia.ts'
+import { createSilviaParts } from '../network/subsystem-f2-silvia-parts.ts'
+import type { SeparationChoice } from '../network/silvia/separation.ts'
 import { silviaFeedAt } from '../network/subsystem-f2-silvia-held.ts'
 import { lineClosureInputs } from '../../blocks/line-closure-inputs.ts'
 import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline.ts'
@@ -38,7 +41,7 @@ import type { Bdf2Options } from '../network/integrator-f2.ts'
 import type { PropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import type { FlashSettings } from '../properties/uv.ts'
 import type { Fidelity } from '../inventory/f2-types.ts'
-import { unsupported } from '../unsupported.ts'
+import { absentValue, unsupported } from '../unsupported.ts'
 
 /** The boundary rate at a fed port: the hot-reference stream's mass flow at the feed's point through the molar
  * masses, or a stated molar flow (a rate source, RC-03). */
@@ -88,8 +91,8 @@ const f1Train = (base: { readonly plantId: string; readonly ports: ReadonlyArray
   const gasOutlet = one(inputs.streams, s => s.streamId === one(node.outlets, o => o.gas, `gas outlet of ${volumeId}`).streamId, `gas outlet stream of ${volumeId}`)
   const element = one(inputs.equipment, e => e.tag === volumeId, `hot-reference element ${volumeId}`) as unknown as Readonly<Record<string, unknown>>
   const level = (key: string): number => {
-    if (typeof element[key] !== 'number') throw new Error(`unsupported: op01-hot-reference#equipment[tag=${volumeId}].${key} is absent at ${train.fieldLifePoint}`)
-    return element[key]
+    const value = element[key]
+    return typeof value === 'number' ? value : absentValue(`op01-hot-reference#equipment[tag=${volumeId}]`, key, train.fieldLifePoint)
   }
   const fed = Float64Array.from(train.entry.moleFraction, x => x * base.entryScale)
   return createF1TrainSubsystem({
@@ -164,6 +167,12 @@ export interface ConnectedFieldOptions {
   readonly online?: ReadonlyArray<boolean> | undefined
   /** RC-52 (D2-40): 20VA002's p held in the run, the MP gas draw the unknown (`MP p held (W2-23)`); D2-17's held rate otherwise. */
   readonly mpPressureHeld?: true | undefined
+  /** Silvia's separation as joined parts, each in the version chosen; absent, her one detailed separator and steady train. */
+  readonly separation?: SeparationChoice | undefined
+  /** The simplified settings' width of the line's end links, Pa (`F2Context`); the page's law otherwise. */
+  readonly donorBlend_Pa?: number | undefined
+  /** The run goes on with a warning at the edges of `warnedReasons` (validity.ts); it stops there otherwise. */
+  readonly goOnWithWarnings?: boolean | undefined
 }
 
 /** NUM-03: a connection item (its references read to values, `fieldConnectionOf`) as the kernel's instance. The line's
@@ -176,7 +185,7 @@ export const connectionInstanceOf = (item: { readonly itemId: string; readonly c
   const ends = (e: typeof item.from) => ({ plantId: e.plantId, portIds: typeof e.portId === 'string' ? [e.portId] : [...e.portId] })
   const base = { itemId: item.itemId, connectionKind: kind.connectionKind as ConnectionInstance['connectionKind'], from: ends(item.from), to: ends(item.to), physicsInS2: kind.physicsInS2 }
   if (!kind.physicsInS2) return base
-  const number = (name: string) => (typeof item.parameters[name] === 'number' ? item.parameters[name] : unsupported('a CR on the item', `${item.itemId}.${name} (absent)`))
+  const number = (name: string) => (typeof item.parameters[name] === 'number' ? item.parameters[name] : absentValue(item.itemId, name))
   const profile = op01CMultiphasePipeline.get('rf1Profile') as ReadonlyArray<{ readonly z_m: number; readonly label: string }>
   const risers = (item.parameters.risers as ReadonlyArray<{ readonly end: string; readonly riserType: string; readonly verticalHeight_m: number }>).map(r => {
     const end = item.from.plantId.endsWith(r.end) ? 'from' as const : item.to.plantId.endsWith(r.end) ? 'to' as const : unsupported('a CR on the item', `riser end ${r.end} of ${item.itemId}`)
@@ -196,10 +205,10 @@ export const connectionInstanceOf = (item: { readonly itemId: string; readonly c
  * joined by the line. A port that a physics connection uses must carry no `feed` (no rate source at a platform edge).
  * Carl-Gustaf is the platform at a physics item's `from` end, Silvia at its `to` end; the producers are
  * `producers` (op01-rf1-s2#carlGustafInstance.parameters.producers_count unless a template case holds another);
- * Silvia's own feed is at op01-rf1-s2#silviaInstance's point (the S1 port feed names S1's). No alarms (REL). */
+ * Silvia's own feed is at op01-rf1-s2#silviaInstance's point (the S1 port feed names S1's). `alarmIds`: any of `f2AlarmIds()`;
+ * the reference cases give none. */
 // spec: templates/parameters-and-ports.md#what-crossing-a-port-means
 export const fieldFromConnectedPlatforms = (platforms: ReadonlyArray<PlatformInstance>, connections: ReadonlyArray<ConnectionInstance>, options: ConnectedFieldOptions): ConnectedField => {
-  if (options.alarmIds.length > 0) return unsupported('case-RC-52 (F2 alarms)', `alarms ${options.alarmIds.join(', ')} at F2 (REL: no alarms in RC-47)`)
   const physics = connections.filter(c => c.physicsInS2)
   if (physics.length !== 1 || physics[0]!.connectionKind !== 'multiphase-pipeline' || physics[0]!.line === undefined || physics[0]!.from.portIds.length !== 1 || physics[0]!.to.portIds.length !== 1) return unsupported('a later case', `${physics.length} physics connections (RF-1 has one multiphase line)`)
   const item = physics[0]!, line = item.line!
@@ -212,11 +221,12 @@ export const fieldFromConnectedPlatforms = (platforms: ReadonlyArray<PlatformIns
   const producers = options.producers ?? op01Rf1S2.get('carlGustafInstance').parameters.producers_count
   const table = options.propertyTable, silviaFeed = silviaFeedAt(feed, options.pointId, table)
   const onLine = options.online?.filter(on => on).length ?? producers
-  const context = { table, pointId: options.pointId, flash: options.flash, scales: f2Scales(table, options.pointId, onLine, silviaFeed) }
+  const context = { table, pointId: options.pointId, flash: options.flash, scales: f2Scales(table, options.pointId, onLine, silviaFeed), donorBlend_Pa: options.donorBlend_Pa }
   const ports = (p: PlatformInstance) => p.ports.map(port => ({ ...portOf(port), ...(port.feed === undefined ? {} : { at: { kind: 'node' as const, id: silviaFeed.node } }) }))
-  const carlGustaf = createCarlGustafF2({ plantId: cg.plantId, ports: ports(cg), producers, online: options.online }, context)
-  const hub = createSilviaF2({ plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, feed, mpPressureHeld: options.mpPressureHeld }, context)
+  const carlGustaf = createCarlGustafF2({ plantId: cg.plantId, ports: ports(cg), producers, online: options.online, alarms: f2AlarmsOf(options.alarmIds, 'carl-gustaf', options.separation !== undefined) }, context)
+  const at = { plantId: silvia.plantId, ports: ports(silvia), inletPortId: item.to.portIds[0]!, alarms: f2AlarmsOf(options.alarmIds, 'silvia', options.separation !== undefined) }
+  const hub = options.separation === undefined ? createSilviaF2({ ...at, feed, mpPressureHeld: options.mpPressureHeld }, context) : createSilviaParts({ ...at, fieldLifePoint: feed.fieldLifePoint, separation: options.separation }, { table, field: context })
   const lineF2 = createLineF2({ itemId: item.itemId, from: { plantId: cg.plantId, portId: item.from.portIds[0]! }, to: { plantId: silvia.plantId, portId: item.to.portIds[0]! }, line, cells: options.cells,
     volumes: { from: 'OP01.CG.production-manifold', to: 'OP01.S.20VA005' }, segments: { from: 'cg-topsides', line: 'interfield-line', to: 'hub-inlet-train' } }, context)
-  return createConnectedField([carlGustaf, hub], [lineF2], { integrator: createBdf2Integrator(options.integrator), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId: options.pointId, start: options.start })
+  return createConnectedField([carlGustaf, hub], [lineF2], { integrator: createBdf2Integrator(options.integrator), properties: { tableId: table.id, tableSha256: table.sha256, kset: 'table-per-state' }, pointId: options.pointId, start: options.start, goOnWithWarnings: options.goOnWithWarnings })
 }

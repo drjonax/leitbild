@@ -13,7 +13,7 @@ import { ValidityEvent } from '../kernel/properties/validity.ts'
 import { UnsupportedError } from '../kernel/unsupported.ts'
 
 const keys = ['rc47FieldMassClosureError_fraction', 'rc47SegmentMassClosureError_fraction']
-const diagnostics = { bdf1Steps: 600, bdf2Steps: 600, newtonIterations: 2400, maxNewtonIterationsPerStep: 3, worstContraction: 0.1, maxScaledResidual: 1e-10, residualEvaluations: 9000, jacobianBuilds: 2, jacobianReuses: 1198, refreshes: { newtonFailed: 1, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, endStops: [], chattering: 0, dampedIterates: 0, predictorFallbacks: 0, phaseAppearance: [], minimumGasFraction: 0.2 }
+const diagnostics = { bdf1Steps: 600, bdf2Steps: 600, newtonIterations: 2400, maxNewtonIterationsPerStep: 3, worstContraction: 0.1, maxScaledResidual: 1e-10, residualEvaluations: 9000, jacobianBuilds: 2, jacobianReuses: 1198, refreshes: { newtonFailed: 1, rateDegraded: 0, event: 0 }, donorSwitches: { convective: 0, drift: 0 }, endStops: [], chattering: 0, dampedIterates: 0, shortenedToZero: 0, predictorFallbacks: 0, phaseAppearance: [], minimumGasFraction: 0.2 }
 /** Test double for kernel/case/rc47.ts `runRc47Point` (the real point runs minutes). */
 const double = (inputs: Rc47PointInput[]) => (input: Rc47PointInput): Rc47PointRun => {
   inputs.push(input)
@@ -56,7 +56,7 @@ describeCase('RC-47 case entry', () => {
     expect(parsed.openings![0]!.records.map(r => r.flagged)).toEqual([false, true, false, true])
   })
 
-  test('a validity event stops its point only: the four keys absent with its reason (D2-34 wording at RC-49), the others measured', async () => {
+  test('a validity event stops its point only: the five keys absent with its reason (D2-34 wording at RC-49), the others measured', async () => {
     const inputs: Rc47PointInput[] = []
     const scenario = await Bun.file(rc47ScenarioPath).json()
     const run = double(inputs)
@@ -66,8 +66,8 @@ describeCase('RC-47 case entry', () => {
     })
     const parsed = caseReceiptSchema.parse({ case: 'RC-47', pin: 'c'.repeat(40), leitbild: { commit: 'abcdef1' }, consumedPages: [], commands: [], keys: outcome.keys, fidelity: outcome.receipt!.fidelity, perf: outcome.receipt!.perf, ...outcome.receipt!.fields })
     const reason = 'RC-49: E-6 layer-lost at 20VA002 (hot reference has no aqueous inflow at RC-49; W2-31; owner D2-34): validity: layer-lost at OP01.S.20VA002: no aqueous phase at the start state (1470000 Pa, 349.5 K) to fill 0.044 m3 (E-6)'
-    // The double measures the two mass keys; the energy keys are the kernel's too, so the double's points show them unmeasured.
-    expect(parsed.keys).toEqual([...keys.map(key => ({ key, status: 'absent' as const, reason })), ...['rc47FieldEnergyClosureError_K', 'rc47SegmentEnergyClosureError_K'].map(key => ({ key, status: 'absent' as const, reason: `rf1: not measured; ${reason}; RC-50: not measured` }))])
+    // The double measures the two mass keys; the energy keys and the count of dropped phases (CR-69) are the kernel's too, so the double's points show them unmeasured.
+    expect(parsed.keys).toEqual([...keys.map(key => ({ key, status: 'absent' as const, reason })), ...['rc47FieldEnergyClosureError_K', 'rc47SegmentEnergyClosureError_K', 'rc47PhaseDroppedFromBalance_count'].map(key => ({ key, status: 'absent' as const, reason: `rf1: not measured; ${reason}; RC-50: not measured` }))])
     expect(parsed.stoppedPoints).toEqual([{ pointId: 'RC-49', reasonId: 'layer-lost', volumeId: 'OP01.S.20VA002', detail: 'no aqueous phase at the start state (1470000 Pa, 349.5 K) to fill 0.044 m3 (E-6)', reason: reason.slice('RC-49: '.length) }])
     expect(parsed.points!.map(p => p.pointId)).toEqual(['rf1', 'RC-50'])
     expect([...new Set(parsed.perf.phases!.map(p => p.pointId))]).toEqual(['rf1', 'RC-50'])

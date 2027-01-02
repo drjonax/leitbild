@@ -169,7 +169,7 @@ describe('s2PropertyFace on the generated table (plan-RC-47 states at rf1)', () 
 
 describe('D2-28: outlet stream families from op01-property-method-s2#streamFamilies volumes text', () => {
   const cases: ReadonlyArray<readonly [string, string | undefined]> = [
-    ['23VG001-liquid', 'rf1-scrubber-liquid'], ['23VG002-liquid', 'rf1-scrubber-liquid'], ['23VG003-liquid', 'rf1-scrubber-liquid'], ['27VG001-liquid', 'rf1-scrubber-liquid'],
+    ['23VG001-liquid', 'rf1-scrubber-liquid'], ['23VG002-liquid', 'rf1-scrubber-liquid'], ['23VG003-liquid', 'rf1-23VG003-liquid'], ['27VG001-liquid', 'rf1-scrubber-liquid'],
     ['20VA001-water', 'rf1-produced-water'], ['20VA002-water', 'rf1-produced-water'], ['20VA004-water', 'rf1-produced-water'],
     ['20VA005-condensate', 'inlet-condensate'], ['20VA005-aqueous', 'inlet-aqueous'], ['20VA005-gas', 'inlet-gas'],
     ['23VG001-gas', undefined], ['20VA002-gas', undefined], ['20VA002-oil', undefined], ['20VA003-liquid', undefined],

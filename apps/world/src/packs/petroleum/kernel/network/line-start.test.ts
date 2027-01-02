@@ -7,7 +7,7 @@ import { lineClosureInputs as closure } from '../../blocks/line-closure-inputs.t
 import { lineGeometry, type LineParameters } from '../equipment/line.ts'
 import { loadPropertyTableS2 } from '../properties/table-s2/adapter.ts'
 import { stateAtPT } from '../properties/uv.ts'
-import { faceOf, fieldStream, heatCapacityFlow, molesOf } from './subsystem-f2.ts'
+import { faceOf, fieldStream, heatCapacityFlow, massOf, molesOf } from './subsystem-f2.ts'
 import { mixtureOfState } from '../equipment/choke.ts'
 import { createLineF2 } from './subsystem-f2-line.ts'
 
@@ -35,7 +35,7 @@ const started = (line: LineParameters, at = pointOf('rf1')) => {
   const m = part.steady.startPorts!()[0]!.state, manifold = stateAtPT(fromFace, at.n, m.pressure_Pa, m.temperature_K, false) // the manifold the start was shot to
   const flows = part.derivative(0, y, { from: { plantId: 'cg', portId: 'prod-out', volumeId: 'm', state: manifold }, to: { plantId: 's', portId: 'inlet', volumeId: 's', state: { pressure_Pa: at.slugCatcher.pressure_Pa } as never } }, dy)
   part.evaluate(0, y) // the links' D2-15 record takes this state's gas mass fractions
-  return { ...at, part, y, dy, flows, cells: part.truth().cells, faces: lineGeometry(line, closure.cells, closure).faces }
+  return { ...at, part, y, dy, flows, cells: part.truth().cells, faces: lineGeometry(line, closure.cells, closure).faces, carried: part.truth().faces }
 }
 const startTolerance = 1e-7 // line-start.ts's start tolerance (scaled rows)
 
@@ -57,6 +57,8 @@ describe('line start from the plan\'s linear (p, T) guess at every RC-47 point (
     console.log(`${pointId} start: worst scaled row per kind`, JSON.stringify(Object.fromEntries(worst)))
     for (const [, v] of worst) expect(v).toBeLessThanOrEqual(startTolerance)
     expect(Math.abs(s.flows.to.component_mol_per_s.reduce((a, b) => a + b, 0) / s.scales.inflow_mol_per_s - 1)).toBeLessThan(1e-9)
+    // In the steady line every face carries what comes in; W alone doesn't show it.
+    for (const face of s.carried) expect(Math.abs(face.massFlow_kg_per_s / massOf(s.flows.to) - 1)).toBeLessThan(1e-6)
     const arrival = fieldStream('line-arrival', pointId).pressure_Pa
     console.log(`${pointId} start: arrival ${s.cells.at(-1)!.pressure_Pa} Pa vs target ${arrival} Pa; manifold ${JSON.stringify(s.part.steady.startPorts!()[0]!.state.pressure_Pa)} Pa`)
     expect(Math.abs(s.cells.at(-1)!.pressure_Pa / arrival - 1)).toBeLessThanOrEqual(startTolerance)

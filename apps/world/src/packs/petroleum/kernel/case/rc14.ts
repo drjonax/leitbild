@@ -17,6 +17,7 @@
 // closed → PAHH, totals, pre-trip, rise rate over PAH–PAHH against the block's, criticality, HY-4 ranges, XGL times,
 // the max over all cells, last closure to the confirmed maximum, to the stop or to the cap, logged states (D2-51),
 // the MP hold's switches (D2-66).
+import type { FieldWarning, SavedField } from '../network/field.ts'
 import { op01CMultiphasePipeline } from '../../blocks/op01-c-multiphase-pipeline.ts'
 import { op01DesignBasisS2 } from '../../blocks/op01-design-basis-s2.ts'
 import { op01SignalsS2 } from '../../blocks/op01-signals-s2.ts'
@@ -130,7 +131,7 @@ export type Rc14TraceSink = (samples: ReadonlyArray<Rc14Sample>) => void
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
 // spec: connections/multiphase-pipeline.md#protection
 export const rc14Arming = (): SafetyArming => ({
-  nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1'], failures: [],
+  nodes: ['OP01.S.NODE.PSD-1', 'OP01.S.NODE.HIPPS-1', 'OP01.S.NODE.ESD-1', 'OP01.CG.NODE.PSD-1', 'OP01.CG.NODE.ESD-1'], failures: [],
   received: [{ failureId: 'hub-to-cg-shutdown-signal-failed', nodeId: 'OP01.CG.NODE.PSD-1', lbTag: 'OP01.S.LB.PSD', from_s: 0, label: 'hub-to-wellhead signal failed, undetected; leaf parked (D2-61)' }],
   commands: [{ causeId: 'PSD-manual-silvia-cr', at_s: 0 }],
 })
@@ -168,6 +169,8 @@ export interface Rc14PointRun {
   readonly end?: { readonly rule: Rc14EndRule; readonly t_s: number; readonly confirmedBy: Rc14Confirmation } | undefined
   readonly log: Readonly<Record<string, unknown>>
   readonly loggedStates: ReadonlyArray<LoggedStateEntry>
+  /** The edges the run went on over (simplified settings); empty with the fine ones. */
+  readonly warnings?: ReadonlyArray<FieldWarning> | undefined
   readonly tableSha256: string
   readonly stopped?: Rc14Stop | undefined
   /** D2-68: present when the maximum is not confirmed and the last wing or master closed. */
@@ -176,18 +179,24 @@ export interface Rc14PointRun {
 
 const stack = (volumeId: string) => one(op01DesignBasisS2.get('pressureStacksS2') as unknown as ReadonlyArray<Readonly<Record<string, number | string>>>, s => s.volumeId === volumeId, `op01-design-basis-s2#pressureStacksS2[volumeId=${volumeId}]`)
 
+/** Saved states (owner, 28 Dec 2026), testing only: the field and what the case has read, at one completed scan. */
+export interface Rc14Saved { readonly field: SavedField; readonly case: unknown }
+/** `from`: continue there; `until_s`: stop there; `save`: takes every scan's state (live: it serialises at once) and the
+ * run's end. With `from` or `until_s` no key is measured. */
+export interface Rc14Testing { readonly from?: Rc14Saved | undefined; readonly until_s?: number | undefined; readonly save?: { readonly scan: (t_s: number, state: Rc14Saved) => void; readonly end: () => void } | undefined }
+
 /** RC-14 at `point`, run until `endRule`, a stop, or the ruled `cap` (Q-CASE14-1); `sink` gets the trace as it grows. */
 // spec: model/reference-cases.md#rc-14-hub-psd-with-the-hub-to-wellhead-signal-failed
 // spec: model/reference-cases.md#gate-keys-per-case
-export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, cap: Rc14Cap, endRule: Rc14EndRule = rc14EndRule(rc14Band()), sink?: Rc14TraceSink): Rc14PointRun => {
-  const cpu0 = cpu_s(), cap_s = cap.cap_s
+export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14Point, cpu_s: () => number, cap: Rc14Cap, endRule: Rc14EndRule = rc14EndRule(rc14Band()), sink?: Rc14TraceSink, testing?: Rc14Testing): Rc14PointRun => {
+  const cpu0 = cpu_s(), cap_s = Math.min(cap.cap_s, testing?.until_s ?? cap.cap_s)
   const { field, options } = connectedFieldAt({ ...input, pointId: point }, { ...heldAtPoint(point, input.connections), mpPressureHeld: true })
   const startCpu = cpu_s() - cpu0, scan_s = options.integrator.scanPeriod_s
   const cg = field.parts.find(p => p.steady.wells !== undefined)!.steady, silvia = field.parts.find(p => p.steady.valveRecords !== undefined)!
   const lineItem = input.connections.find(c => c.connectionKind === 'multiphase-pipeline')!.itemId, lineId = op01CMultiphasePipeline.get('pressureVolumeId'), manifold = 'OP01.CG.production-manifold', slug = 'OP01.S.20VA005'
   const line = stack(lineId), pah = Number(line.alarmHighPressure_Pa), pahh = Number(line.tripHighPressure_Pa)
   field.arm(rc14Arming())
-  const trees = () => cg.safety!().valves // Carl-Gustaf's on/off elements are exactly its masters and wings
+  const trees = () => cg.safety!().valves.filter(v => /\.13XV000[23]-P\d+$/.test(v.tag)) // xbuild:literal a tag pattern: each producer's master and wing
   const latchOf = (tag: string) => cg.safety!().nodes.concat(silvia.steady.safety!().nodes).flatMap(n => n.latches).find(l => l.tag === tag && l.latched)?.at_s
   const peaks = new Map<string, number>(), at = (k: string, p: number) => peaks.set(k, Math.max(peaks.get(k) ?? p, p))
   const crossed: { pah?: number; pahh?: number } = {}
@@ -195,6 +204,15 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   let flushed = 0, flushedWindow = 0
   const flush = () => { if (sink !== undefined && samples.length > flushed) { sink(samples.slice(flushed)); flushed = samples.length } }
   let isolated: number | undefined, confirmed: number | undefined, confirmedBy: Rc14Confirmation | undefined, peak13 = { t_s: Number.NaN, p: Number.NEGATIVE_INFINITY }
+  const caseState = () => ({ peaks, crossed, after, samples, isolated, peak13 })
+  if (testing?.from !== undefined) {
+    field.loadState(testing.from.field)
+    const s = testing.from.case as ReturnType<typeof caseState>
+    s.peaks.forEach((p, k) => peaks.set(k, p)); Object.assign(crossed, s.crossed); after.push(...s.after); samples.push(...s.samples)
+    ;({ isolated, peak13 } = s)
+    flushed = samples.length; flushedWindow = Math.floor(field.time_s() / rc47PreRun_s)
+  }
+  const saving = testing?.save
   const read = (t_s: number): number => {
     const cells = field.connection(lineItem).cells
     if (cells[0]!.pressure_Pa > peak13.p) peak13 = { t_s, p: cells[0]!.pressure_Pa } // the key's peak and its instant (SC-05)
@@ -217,6 +235,8 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
       if (confirmedBy !== undefined) confirmed = t_s
     },
   })
+  // After the case's own reading of the scan, so that a saved state holds it.
+  const unsave = saving === undefined ? () => {} : field.watch({ scan: t_s => { if (confirmed === undefined) saving.scan(t_s, { field: field.saveState(), case: caseState() }) } })
   const cpu1 = cpu_s()
   const next = (t: number) => {
     if (confirmed !== undefined || t >= cap_s) return undefined
@@ -225,7 +245,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
     return { to_s, window: to_s === window }
   }
   let run: ReturnType<typeof transientRun>
-  try { run = transientRun(field, next) } finally { unwatch(); flush() }
+  try { run = transientRun(field, next) } finally { unwatch(); unsave(); saving?.end(); flush() }
   // next() ends only on a confirmation or at the cap: no confirmation and no stop is the cap (D2-67, a D2-54 stop).
   const { reports, simulated_s } = run, stopped = run.stopped !== undefined ? rc14StopOf(run.stopped) : confirmed === undefined ? rc14CapStop(cap, simulated_s) : undefined
   field.sampleLoggedStates(simulated_s)
@@ -241,7 +261,7 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
   const isolation = one(referenceItems('rc14', 'rc14WellIsolationTimeError_s'), i => i.role === 'gated' && i.fieldLifePoint === point, `#rc14 isolation item at ${point}`)
   const isolationError = lastClosure === undefined || latch === undefined ? Number.NaN : Math.abs(lastClosure - latch - Number(isolation.reference_s))
   const limits = [lineId, manifold, slug].filter(v => peaks.get(v)! > Number(stack(v).designPressure_Pa))
-  const keys: ReadonlyArray<Rc14Key> = [
+  const measured: ReadonlyArray<Rc14Key> = [
     rc14PeakKey(point, peaks.get('13PT0011')!, confirmed !== undefined, stopped),
     Number.isNaN(isolationError) ? { key: 'rc14WellIsolationTimeError_s', status: 'absent', reason: `${cut} before the last wing or master closed` }
       : { key: 'rc14WellIsolationTimeError_s', status: 'measured', value: isolationError, elements: [{ element: String(isolation.element), fieldLifePoint: point, error: isolationError }], labels: ['on-off without C (Q-PLAN53-4)', 'T90 not modelled (logged)'] },
@@ -249,15 +269,19 @@ export const runRc14Point = (input: Omit<Rc47PointInput, 'pointId'>, point: Rc14
     count('rc14ShutdownLevelError_count', ['lbMustLatch', 'lbMustNotLatch', 'sbMustLatch', 'firstOut'], undefined, latch !== undefined && (stopped === undefined || latch <= stopped.t_s)),
     lastClosure === undefined ? count('rc14LimitExceedanceError_count', [], undefined, false) : { key: 'rc14LimitExceedanceError_count', status: 'measured', value: limits.length, elements: [{ fieldLifePoint: point, error: limits.length }] },
   ]
+  // A continued or shortened run tests a repair and never counts as passed: every key absent, its value kept in the log.
+  const testOnly = testing?.from !== undefined ? `continued from the state saved at ${testing.from.field.time_s} s` : testing?.until_s !== undefined ? `run to ${cap_s} s only` : undefined
+  const keys: ReadonlyArray<Rc14Key> = testOnly === undefined ? measured : measured.map(k => ({ key: k.key, status: 'absent' as const, reason: `test only, ${testOnly}: a pass needs a full run from the start` }))
   const block = one(op01CMultiphasePipeline.get('processSafetyTimes') as ReadonlyArray<Readonly<Record<string, unknown>>>, r => r.initiator === 'line-PAHH' && r.pointId === point, `op01-c-multiphase-pipeline#processSafetyTimes[initiator=line-PAHH,pointId=${point}]`)
   const xv3 = valves.find(v => v.tag === 'OP01.S.20XV5003')?.closed_s
   const t90 = one(op01SignalsS2.get('signals') as ReadonlyArray<{ tagId: string; responseTime_s?: number }>, s => s.tagId === 'OP01.CG.13PT0011', 'op01-signals-s2 row OP01.CG.13PT0011').responseTime_s
   return {
-    pointId: point, keys, start: field.start.residual, reports, simulated_s, safety: { nodes, valves }, loggedStates: field.loggedStates(), tableSha256: options.propertyTable.sha256,
+    pointId: point, keys, start: field.start.residual, reports, simulated_s, safety: { nodes, valves }, loggedStates: field.loggedStates(), warnings: field.warnings(), tableSha256: options.propertyTable.sha256,
     ...(confirmed === undefined || confirmedBy === undefined ? {} : { end: { rule: endRule, t_s: confirmed, confirmedBy } }), ...(stopped === undefined ? {} : { stopped }),
     ...(confirmed === undefined && isolated !== undefined ? { trace: rc14Trace(isolated, samples) } : {}),
     phases: [{ phase: 'start', simulated_s: options.start.preIntegration_s, cpu_s: startCpu }, { phase: 'run', simulated_s, cpu_s: runCpu }],
     log: {
+      ...(testOnly === undefined ? {} : { testOnly: { reason: testOnly, measured } }),
       endRule, cap, confirmed_s: confirmed, confirmedBy, mpHold: silvia.steady.valveRecords?.().mpHold,
       ...(lastClosure === undefined ? {} : confirmed !== undefined ? { lastClosureToConfirmedMax_s: peak13.t_s - lastClosure } : stopped?.kind === 'cap' ? { lastClosureToCap_s: simulated_s - lastClosure } : { lastClosureToStop_s: simulated_s - lastClosure }),
       peaks: Object.fromEntries(peaks), limitsExceeded: limits, endStateErrors: errors, latch_s: latch, lastClosure_s: lastClosure,
