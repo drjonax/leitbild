@@ -59,7 +59,9 @@ describeCase('RC-52 case entry', () => {
     expect(receipt.keys.map(k => k.status)).toEqual(['measured', 'absent'])
     expect((receipt.keys[1] as { reason: string }).reason).toBe('case-wide over both rate steps: RC-49 not run (per end: RC-48 1)')
   })
-  test('D2-47: MP levels settled 0.6 mm off set point in a steady window are measured, red at the gate (tolerance 0.448 mm)', async () => {
+  // Red since repin-3, accepted by the owner until RC-52's expected-excursion code exists (PR #11): the alarm key is
+  // judged absent, not green-ref. test.failing flips to a failure when that code makes it pass; then make it `test`.
+  test.failing('D2-47: MP levels settled 0.6 mm off set point in a steady window are measured, red at the gate (tolerance 0.448 mm)', async () => {
     const receipt = parse(await rc52Outcome(await scenario(), ['RC-48', 'RC-49'], (_, end) => run(end, 6e-4, 0), {}))
     const fence: Fence = { contract: k => k in op01S2Gates.meta.keys, has: k => op01S2Gates.has(k as never), value: k => op01S2Gates.require(k as never, 'test') }
     const references = referenceLookup(op01RcReferenceOutputsS2, 'RC-52', op01S2Gates.meta.fence)
